@@ -52,7 +52,7 @@ import {
   WEEKLY_COOLDOWN_MS,
   WORLD_BOSS_ATTACK_COOLDOWN_MS,
 } from "./cooldownCatalog";
-import { PET_EXPEDITION_ZONE_MAP, PET_LABELS } from "./rpgCatalog";
+import { getPetDisplayName, PET_EXPEDITION_ZONE_MAP } from "./rpgCatalog";
 import {
   getPrimaryNpcPartner,
   getRemainingCooldownMs,
@@ -1374,7 +1374,12 @@ export class RpgEconomyService {
       ["berbisnis", ".berbisnis", "kerja", BUSINESS_COOLDOWN_MS],
       // 3. Petualangan, Boss & Geng
       ["adventure", ".adventure", "petualangan", INFINITE_RPG_COOLDOWNS_MS.adventure ?? 48 * 60 * 1000],
-      ["fight_boss", ".fight* (Boss Solo)", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_boss ?? 45 * 60 * 1000],
+      ["fight_kucing", ".fightkucing", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_kucing ?? 45 * 60 * 1000],
+      ["fight_kyubi", ".fightkyubi", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_kyubi ?? 45 * 60 * 1000],
+      ["fight_centaur", ".fightcentaur", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_centaur ?? 45 * 60 * 1000],
+      ["fight_griffin", ".fightgriffin", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_griffin ?? 45 * 60 * 1000],
+      ["fight_naga", ".fightnaga", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_naga ?? 45 * 60 * 1000],
+      ["fight_phonix", ".fightphonix", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_phonix ?? 45 * 60 * 1000],
       ["nebang", ".nebang", "petualangan", INFINITE_RPG_COOLDOWNS_MS.nebang ?? 30 * 60 * 1000],
       ["berkebon", ".berkebon", "petualangan", INFINITE_RPG_COOLDOWNS_MS.berkebon ?? 30 * 60 * 1000],
       ["dungeon", ".dungeon", "petualangan", DUNGEON_COOLDOWN_MS],
@@ -1508,7 +1513,7 @@ export class RpgEconomyService {
     const exp = state.petExpedition;
     const expedition = exp
       ? {
-          petLabel: PET_LABELS[exp.pet],
+          petLabel: getPetDisplayName(exp.pet, state.pets[exp.pet].stage),
           zoneName: PET_EXPEDITION_ZONE_MAP.get(exp.zoneId)?.name ?? exp.zoneId,
           remainingMs: Math.max(0, exp.endsAt - nowMs),
           ready: nowMs >= exp.endsAt,
@@ -1601,7 +1606,12 @@ export class RpgEconomyService {
       "monthly",
       // Petualangan & RPG
       "adventure",
-      "fight_boss",
+      "fight_kucing",
+      "fight_kyubi",
+      "fight_centaur",
+      "fight_griffin",
+      "fight_naga",
+      "fight_phonix",
       "nebang",
       "berkebon",
       "dungeon",

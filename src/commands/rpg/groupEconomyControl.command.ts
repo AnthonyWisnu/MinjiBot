@@ -12,7 +12,7 @@ import {
   parseXpEventMultiplier,
   XP_EVENT_DEFAULT_DURATION_MS,
 } from "../../services/rpg/groupEconomyControl.service";
-import { PET_LABELS } from "../../services/rpg/rpgCatalog";
+import { getPetDisplayName } from "../../services/rpg/rpgCatalog";
 import { getFeaturedPet, parseRpgState } from "../../services/rpg/rpgState";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import {
@@ -236,7 +236,9 @@ async function handleTemaProfil(context: CommandContext): Promise<void> {
         isSuperOwner: false,
         avatarBuffer: avatar,
         themeId: spec.id,
-        featuredPet: featured ? { label: PET_LABELS[featured.id], level: featured.level } : null,
+        featuredPet: featured
+          ? { label: getPetDisplayName(featured.id, featured.stage), level: featured.level }
+          : null,
         customTitle: state.customTitle,
       });
 

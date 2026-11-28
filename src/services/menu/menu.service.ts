@@ -777,6 +777,7 @@ export class MenuService {
         ".open <crate>",
         ".feed <pet>",
         ".ramuan <pet>",
+        ".evolusi [pet]",
         ".fightkucing",
         ".fightkyubi",
         ".fightcentaur",

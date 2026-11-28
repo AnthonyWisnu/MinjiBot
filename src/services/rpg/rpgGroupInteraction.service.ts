@@ -28,6 +28,7 @@ import {
 import { calculatePlayerCombatPower } from "./rpgInfinite.service";
 import {
   computeBossHpDamage,
+  getFeaturedPet,
   getRemainingCooldownMs,
   getRemainingUgdMs,
   parseRpgState,
@@ -86,6 +87,7 @@ export interface DungeonLobby {
 
 export interface DungeonRunResult {
   bossName: string;
+  berserk: boolean;
   won: boolean;
   teamPower: number;
   bossPower: number;
@@ -419,7 +421,7 @@ export class RpgGroupInteractionService {
     }
 
     this.dungeonLobbies.delete(groupJid);
-    const bossName =
+    const baseBossName =
       DUNGEON_BOSSES[this.random.intBetween(0, DUNGEON_BOSSES.length - 1)] ?? DUNGEON_BOSSES[0];
     const teamSize = lobby.players.length;
     const baseLootEach = BigInt(this.random.intBetween(1_800_000, 4_200_000));
@@ -437,16 +439,37 @@ export class RpgGroupInteractionService {
         loaded.push({ profile, state });
       }
 
-      const avgPower = Math.round(teamPower / Math.max(1, teamSize));
-      const bossPower = 75 + teamSize * 38 + Math.round(avgPower * 0.3) + this.random.intBetween(0, 45);
-      const rawWinProb =
-        0.55 + ((teamPower - bossPower) / Math.max(120, teamPower + bossPower)) * 0.65;
-      const winProb = Math.max(0.15, Math.min(0.82, rawWinProb));
-      const won = this.random.chance(winProb);
+      // Skala boss dungeon wajib setara total teamPower (bukan rata-rata per orang)
+      // Mode normal: 68%-99% teamPower (tim solid menang wajar). Peluang 20% Boss BERSERK (103%-128% teamPower)
+      const berserk = this.random.chance(0.2);
+      const bossName = berserk ? `${baseBossName} [BERSERK]` : baseBossName;
+      const bossMinPower = berserk
+        ? Math.max(140, Math.round(teamPower * 1.03))
+        : Math.max(90, Math.round(teamPower * 0.68));
+      const bossMaxPower = berserk
+        ? Math.max(185, Math.round(teamPower * 1.28))
+        : Math.max(130, Math.round(teamPower * 0.99));
+      const bossPower = this.random.intBetween(bossMinPower, bossMaxPower);
+      const won = teamPower >= bossPower;
       const members: DungeonRunResult["members"] = [];
 
       for (const { profile, state } of loaded) {
-        const hpLost = computeBossHpDamage(won ? 28 : 48, state, won ? 14 : 24);
+        const featured = getFeaturedPet(state);
+        const griffinMitPct =
+          featured?.id === "griffin" && featured.stage > 0
+            ? ([0, 5, 10, 16][featured.stage] ?? 0)
+            : 0;
+        const phonixMitPct =
+          featured?.id === "phonix" && featured.stage > 0
+            ? ([0, 6, 12, 20][featured.stage] ?? 0)
+            : 0;
+        const petMitFactor = Math.max(0.7, 1 - (griffinMitPct + phonixMitPct) / 100);
+        const hpLost = computeBossHpDamage(
+          won ? 28 : berserk ? 56 : 48,
+          state,
+          won ? 12 : 24,
+          petMitFactor,
+        );
         const hpAfter = Math.max(0, state.hp - hpLost);
         let nextState = withUpdatedCooldown(withHp(state, hpAfter), "dungeon", nowMs);
         nextState = withToolsDurabilityDelta(nextState, { sword: -5, armor: -5 });
@@ -456,13 +479,26 @@ export class RpgGroupInteractionService {
         let crateGained: CrateType | null = null;
 
         if (won) {
-          const boosted = (baseLootEach * teamBonusBasis) / 100n;
+          const kyubiBonusPct =
+            featured?.id === "kyubi" && featured.stage > 0
+              ? ([0, 6, 12, 20][featured.stage] ?? 0)
+              : 0;
+          const kucingLuck =
+            featured?.id === "kucing" && featured.stage > 0
+              ? ([0, 0.03, 0.06, 0.1][featured.stage] ?? 0)
+              : 0;
+          const phonixXpPct =
+            featured?.id === "phonix" && featured.stage > 0
+              ? ([0, 10, 20, 35][featured.stage] ?? 0)
+              : 0;
+
+          const boosted = (baseLootEach * teamBonusBasis * BigInt(100 + kyubiBonusPct)) / 10_000n;
           moneyGained = clampMoneyCredit(
             profile.moneyBalance,
             scaleMoneyByLevel(boosted, profile.level),
           );
-          xpGained = 250 + teamSize * 40;
-          if (this.random.chance(0.35)) {
+          xpGained = Math.round(((250 + teamSize * 40) * (100 + phonixXpPct)) / 100);
+          if (this.random.chance(Math.min(0.65, 0.35 + kucingLuck))) {
             crateGained = teamSize >= 3 ? "mythic" : "uncommon";
             nextState = withCrateDelta(nextState, crateGained, 1);
           }
@@ -512,6 +548,7 @@ export class RpgGroupInteractionService {
 
       return {
         bossName,
+        berserk,
         won,
         teamPower,
         bossPower,

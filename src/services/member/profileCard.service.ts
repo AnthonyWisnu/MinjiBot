@@ -49,9 +49,9 @@ export class ProfileCardService {
     const safeThemeName = escapeXml(clampText(theme.name.toUpperCase(), 20, "..."));
     const safeCreatedAtWib = escapeXml(clampText(view.createdAtWib, 40, "..."));
     const petBadgeText = input.featuredPet
-      ? `PET: ${input.featuredPet.label.toUpperCase()} LV.${String(input.featuredPet.level)}`
+      ? `${input.featuredPet.label.toUpperCase()} LV.${String(input.featuredPet.level)}`
       : "BELUM ADA PET";
-    const safePetBadge = escapeXml(clampText(petBadgeText, 24, "..."));
+    const safePetBadge = escapeXml(clampText(petBadgeText, 27, "..."));
     const safeCustomTitle = input.customTitle
       ? escapeXml(clampText(input.customTitle.toUpperCase(), 24, "..."))
       : null;

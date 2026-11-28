@@ -8,6 +8,7 @@ import {
 export type CrateType = "common" | "uncommon" | "mythic" | "legendary";
 export type ToolType = "sword" | "armor" | "pickaxe" | "fishingrod";
 export type PetType = "kucing" | "kyubi" | "centaur" | "griffin" | "naga" | "phonix";
+export type PetEvolutionStage = 0 | 1 | 2 | 3;
 
 export interface PetExpeditionState {
   pet: PetType;
@@ -25,6 +26,7 @@ export interface PetState {
   level: number;
   exp: number;
   hunger: number;
+  stage?: PetEvolutionStage;
 }
 
 export interface DailyQuestProgressState {
@@ -173,6 +175,33 @@ export interface MemberRpgState {
 }
 
 export const MAX_PLAYER_HP = 100;
+export const MAX_PET_LEVEL = 50;
+export const MAX_PET_STAGE: PetEvolutionStage = 3;
+export const PET_STAGE_POWER_MULTIPLIERS: readonly [number, number, number, number] = [
+  1,
+  1.3,
+  1.65,
+  2.15,
+];
+
+export function clampPetStage(raw: unknown): PetEvolutionStage {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return 0;
+  const clamped = Math.max(0, Math.min(MAX_PET_STAGE, Math.floor(raw)));
+  if (clamped === 1 || clamped === 2 || clamped === 3) return clamped;
+  return 0;
+}
+
+export function getPetPowerMultiplier(stage?: number): number {
+  return PET_STAGE_POWER_MULTIPLIERS[clampPetStage(stage)];
+}
+
+export function calculateFeaturedPetPower(level: number, stage?: number): number {
+  const safeLevel = Math.max(0, Math.floor(level));
+  if (safeLevel <= 0) return 0;
+  const base = Math.min(20, safeLevel) * 25 + Math.max(0, safeLevel - 20) * 15;
+  return Math.round(base * getPetPowerMultiplier(stage));
+}
+
 export const SKILL_KEYS: readonly SkillKey[] = ["str", "agi", "luk", "int", "cha"] as const;
 export const BUFF_KEYS: readonly BuffKey[] = [
   "jamukuat",
@@ -218,12 +247,12 @@ function createEmptyTools(): Record<ToolType, ToolState> {
 
 function createEmptyPets(): Record<PetType, PetState> {
   return {
-    kucing: { level: 0, exp: 0, hunger: 100 },
-    kyubi: { level: 0, exp: 0, hunger: 100 },
-    centaur: { level: 0, exp: 0, hunger: 100 },
-    griffin: { level: 0, exp: 0, hunger: 100 },
-    naga: { level: 0, exp: 0, hunger: 100 },
-    phonix: { level: 0, exp: 0, hunger: 100 },
+    kucing: { level: 0, exp: 0, hunger: 100, stage: 0 },
+    kyubi: { level: 0, exp: 0, hunger: 100, stage: 0 },
+    centaur: { level: 0, exp: 0, hunger: 100, stage: 0 },
+    griffin: { level: 0, exp: 0, hunger: 100, stage: 0 },
+    naga: { level: 0, exp: 0, hunger: 100, stage: 0 },
+    phonix: { level: 0, exp: 0, hunger: 100, stage: 0 },
   };
 }
 
@@ -351,7 +380,7 @@ export function parseRpgState(raw: unknown): MemberRpgState {
         const rec = entry as Record<string, unknown>;
         const level =
           typeof rec.level === "number" && Number.isInteger(rec.level) && rec.level >= 0
-            ? Math.min(20, rec.level)
+            ? Math.min(MAX_PET_LEVEL, rec.level)
             : 0;
         const exp =
           typeof rec.exp === "number" && Number.isFinite(rec.exp) && rec.exp >= 0
@@ -361,7 +390,8 @@ export function parseRpgState(raw: unknown): MemberRpgState {
           typeof rec.hunger === "number" && Number.isFinite(rec.hunger)
             ? Math.max(0, Math.min(100, Math.floor(rec.hunger)))
             : 100;
-        pets[petKey] = { level, exp, hunger };
+        const stage = clampPetStage(rec.stage);
+        pets[petKey] = { level, exp, hunger, stage };
       }
     }
   }
@@ -935,12 +965,12 @@ export function serializeRpgState(state: MemberRpgState): Prisma.InputJsonValue 
       fishingrod: { ...state.tools.fishingrod },
     },
     pets: {
-      kucing: { ...state.pets.kucing },
-      kyubi: { ...state.pets.kyubi },
-      centaur: { ...state.pets.centaur },
-      griffin: { ...state.pets.griffin },
-      naga: { ...state.pets.naga },
-      phonix: { ...state.pets.phonix },
+      kucing: { ...state.pets.kucing, stage: clampPetStage(state.pets.kucing.stage) },
+      kyubi: { ...state.pets.kyubi, stage: clampPetStage(state.pets.kyubi.stage) },
+      centaur: { ...state.pets.centaur, stage: clampPetStage(state.pets.centaur.stage) },
+      griffin: { ...state.pets.griffin, stage: clampPetStage(state.pets.griffin.stage) },
+      naga: { ...state.pets.naga, stage: clampPetStage(state.pets.naga.stage) },
+      phonix: { ...state.pets.phonix, stage: clampPetStage(state.pets.phonix.stage) },
     },
     customTitle: state.customTitle,
     spouseJid: state.spouseJid,
@@ -1123,14 +1153,16 @@ export function withPetState(
   pet: PetType,
   nextPet: PetState,
 ): MemberRpgState {
+  const prevStage = clampPetStage(state.pets[pet].stage);
   return {
     ...state,
     pets: {
       ...state.pets,
       [pet]: {
-        level: Math.max(0, Math.min(20, Math.floor(nextPet.level))),
+        level: Math.max(0, Math.min(MAX_PET_LEVEL, Math.floor(nextPet.level))),
         exp: Math.max(0, Math.floor(nextPet.exp)),
         hunger: Math.max(0, Math.min(100, Math.floor(nextPet.hunger))),
+        stage: nextPet.stage !== undefined ? clampPetStage(nextPet.stage) : prevStage,
       },
     },
   };
@@ -1467,6 +1499,7 @@ export interface FeaturedPetSummary {
   level: number;
   exp: number;
   hunger: number;
+  stage: PetEvolutionStage;
   power: number;
 }
 
@@ -1475,11 +1508,16 @@ export function getFeaturedPet(state: MemberRpgState): FeaturedPetSummary | null
   for (const petKey of PET_TYPES) {
     const p = state.pets[petKey];
     if (p.level <= 0) continue;
+    const stage = clampPetStage(p.stage);
     if (
       !best ||
       p.level > best.level ||
-      (p.level === best.level && PET_RARITY_ORDER[petKey] > PET_RARITY_ORDER[best.id]) ||
+      (p.level === best.level && stage > best.stage) ||
       (p.level === best.level &&
+        stage === best.stage &&
+        PET_RARITY_ORDER[petKey] > PET_RARITY_ORDER[best.id]) ||
+      (p.level === best.level &&
+        stage === best.stage &&
         PET_RARITY_ORDER[petKey] === PET_RARITY_ORDER[best.id] &&
         p.exp > best.exp)
     ) {
@@ -1488,7 +1526,8 @@ export function getFeaturedPet(state: MemberRpgState): FeaturedPetSummary | null
         level: p.level,
         exp: p.exp,
         hunger: p.hunger,
-        power: p.level * 25,
+        stage,
+        power: calculateFeaturedPetPower(p.level, stage),
       };
     }
   }

@@ -415,11 +415,11 @@ void describe("Prioritas 3: Pengayaan Sistem Pet (.petshop, .telurpet, .ekspedis
     assert.equal(hatched.oldLevel, 1);
     assert.equal(hatched.newLevel, 2);
 
-    // Tetaskan telur saat kucing sudah Lv.20 -> kompensasi item
+    // Tetaskan telur saat kucing sudah Lv.50 (MAX) -> kompensasi item
     const profNow = h.profiles.get(USER_A);
     assert.ok(profNow);
     const maxState = withPetState(parseRpgState(profNow.rpgState), "kucing", {
-      level: 20,
+      level: 50,
       exp: 0,
       hunger: 100,
     });
@@ -441,7 +441,7 @@ void describe("Prioritas 3: Pengayaan Sistem Pet (.petshop, .telurpet, .ekspedis
       /masih menjelajah/i,
     );
 
-    // Klaim setelah 30 menit berhasil & memberi pakan + material + uang + XP
+    // Klaim setelah 90 menit berhasil & memberi pakan + material + uang + XP
     const claimed = await rpg.claimPetExpedition(
       GROUP_JID,
       USER_A,
@@ -461,7 +461,7 @@ void describe("Prioritas 3: Pengayaan Sistem Pet (.petshop, .telurpet, .ekspedis
     const featured = getFeaturedPet(stateAfter);
     assert.ok(featured);
     assert.equal(featured.id, "kucing");
-    assert.equal(featured.level, 20);
+    assert.equal(featured.level, 50);
   });
 
   void it("ProfileCardService dan EventBannerService merender Pet Andalan & Tema Kustom dengan valid", async () => {

@@ -50,7 +50,12 @@ void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durati
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 48 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 30 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 30 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_boss, 45 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 45 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 45 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 45 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_griffin, 45 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 45 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 45 * 60 * 1000);
 
   assert.equal(PET_EXPEDITION_DURATION_MS, 90 * 60 * 1000);
   assert.equal(CAREER_SHIFT_COOLDOWN_MS, 3 * 60 * 60 * 1000);
@@ -145,7 +150,7 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
     ai: 30 * 1000,
   });
 
-  assert.equal(summary.entries.length, 42);
+  assert.equal(summary.entries.length, 47);
   const byKey = new Map(summary.entries.map((e) => [e.key, e]));
 
   assert.equal(byKey.get("kerja")?.remainingMs, 25 * 60 * 1000);

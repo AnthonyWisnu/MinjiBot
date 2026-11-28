@@ -52,7 +52,7 @@ import {
   type InsuranceSpec,
   type InsuranceType,
 } from "./careerPrestigeCatalog";
-import { PET_LABELS } from "./rpgCatalog";
+import { getPetDisplayName } from "./rpgCatalog";
 import { RpgExpansionService } from "./rpgExpansion.service";
 import {
   getFeaturedPet,
@@ -1553,7 +1553,7 @@ export class CareerPrestigeService {
       featuredPet: featured
         ? {
             id: featured.id,
-            label: PET_LABELS[featured.id],
+            label: getPetDisplayName(featured.id, featured.stage),
             level: featured.level,
             power: featured.power,
           }

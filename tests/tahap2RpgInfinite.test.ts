@@ -248,7 +248,7 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
   const groupRpg = new RpgGroupInteractionService(
     harness.profileRepo,
     harness.txRepo,
-    { intBetween: (min) => min, chance: () => true },
+    { intBetween: (min) => min, chance: (prob) => prob !== 0.2 },
     harness.db,
   );
 

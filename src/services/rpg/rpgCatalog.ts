@@ -1,7 +1,15 @@
 import { PET_EXPEDITION_DURATION_MS } from "./cooldownCatalog";
-import type { CrateType, PetType, ToolType } from "./rpgState";
+import {
+  clampPetStage,
+  getPetPowerMultiplier,
+  MAX_PET_LEVEL,
+  type CrateType,
+  type PetEvolutionStage,
+  type PetType,
+  type ToolType,
+} from "./rpgState";
 
-export { PET_EXPEDITION_DURATION_MS };
+export { getPetPowerMultiplier, MAX_PET_LEVEL, PET_EXPEDITION_DURATION_MS };
 
 export interface ShopItemSpec {
   id: string;
@@ -146,11 +154,29 @@ export const TOOL_SPECS: Record<ToolType, ToolCraftSpec> = {
   },
 };
 
+export interface BossAutoWinCriteria {
+  minSwordLv: number;
+  minArmorLv: number;
+  minPower: number;
+}
+
+export interface BossEvolutionPhaseSpec {
+  evolvedName: string;
+  chance: number;
+  minTriggerPower: number;
+  powerMinRatioPct: number;
+  powerMaxRatioPct: number;
+}
+
 export interface BossFightSpec {
   id: PetType;
   label: string;
   bossName: string;
   power: number;
+  powerMin: number;
+  powerMax: number;
+  autoWin: BossAutoWinCriteria | null;
+  evolvePhase: BossEvolutionPhaseSpec | null;
   hpDamageOnWin: number;
   hpDamageOnLose: number;
   minMoney: number;
@@ -166,7 +192,11 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     id: "kucing",
     label: "Kucing",
     bossName: "Raja Kucing Oren",
-    power: 95,
+    power: 115,
+    powerMin: 85,
+    powerMax: 145,
+    autoWin: { minSwordLv: 3, minArmorLv: 3, minPower: 165 },
+    evolvePhase: null,
     hpDamageOnWin: 22,
     hpDamageOnLose: 38,
     minMoney: 600_000,
@@ -180,7 +210,11 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     id: "kyubi",
     label: "Kyubi",
     bossName: "Rubah Ekor Sembilan",
-    power: 170,
+    power: 210,
+    powerMin: 165,
+    powerMax: 255,
+    autoWin: { minSwordLv: 5, minArmorLv: 5, minPower: 280 },
+    evolvePhase: null,
     hpDamageOnWin: 26,
     hpDamageOnLose: 44,
     minMoney: 1_100_000,
@@ -194,7 +228,11 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     id: "centaur",
     label: "Centaur",
     bossName: "Panglima Centaur",
-    power: 250,
+    power: 325,
+    powerMin: 265,
+    powerMax: 390,
+    autoWin: { minSwordLv: 7, minArmorLv: 7, minPower: 430 },
+    evolvePhase: null,
     hpDamageOnWin: 30,
     hpDamageOnLose: 50,
     minMoney: 1_800_000,
@@ -208,7 +246,11 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     id: "griffin",
     label: "Griffin",
     bossName: "Griffin Langit Emas",
-    power: 340,
+    power: 455,
+    powerMin: 380,
+    powerMax: 530,
+    autoWin: { minSwordLv: 9, minArmorLv: 9, minPower: 600 },
+    evolvePhase: null,
     hpDamageOnWin: 34,
     hpDamageOnLose: 56,
     minMoney: 2_800_000,
@@ -222,7 +264,17 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     id: "naga",
     label: "Naga",
     bossName: "Naga Purba Kawah",
-    power: 440,
+    power: 620,
+    powerMin: 520,
+    powerMax: 720,
+    autoWin: null,
+    evolvePhase: {
+      evolvedName: "Abyssal Wyrm Naga [Evolved]",
+      chance: 0.15,
+      minTriggerPower: 760,
+      powerMinRatioPct: 96,
+      powerMaxRatioPct: 124,
+    },
     hpDamageOnWin: 38,
     hpDamageOnLose: 62,
     minMoney: 4_200_000,
@@ -236,7 +288,17 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     id: "phonix",
     label: "Phonix",
     bossName: "Immortal Phoenix",
-    power: 560,
+    power: 800,
+    powerMin: 680,
+    powerMax: 920,
+    autoWin: null,
+    evolvePhase: {
+      evolvedName: "Crimson Eternal Phoenix [Evolved]",
+      chance: 0.25,
+      minTriggerPower: 950,
+      powerMinRatioPct: 98,
+      powerMaxRatioPct: 128,
+    },
     hpDamageOnWin: 44,
     hpDamageOnLose: 72,
     minMoney: 6_000_000,
@@ -344,6 +406,212 @@ export const PET_TIER_WEIGHT: Record<PetType, number> = {
   naga: 5,
   phonix: 6,
 };
+
+export interface PetEvolutionStageSpec {
+  stage: PetEvolutionStage;
+  name: string;
+  minPetLevel: number;
+  costMoney: bigint;
+  materials: Record<string, number>;
+  powerMultiplier: number;
+}
+
+export interface PetSpeciesPerkSpec {
+  title: string;
+  perkSummaryByStage: readonly [string, string, string, string];
+}
+
+function buildStageCost(tier: number, stage: PetEvolutionStage): {
+  costMoney: bigint;
+  materials: Record<string, number>;
+} {
+  if (stage === 0) {
+    return { costMoney: 0n, materials: {} };
+  }
+  if (stage === 1) {
+    return {
+      costMoney: BigInt(tier) * 5_000_000n,
+      materials: { emas: 2 + tier, ramuanpet: 1 },
+    };
+  }
+  if (stage === 2) {
+    return {
+      costMoney: BigInt(tier) * 15_000_000n,
+      materials: { emas: 4 + tier * 2, berlian: 1 + Math.floor(tier / 2), ramuanpet: 2 },
+    };
+  }
+  return {
+    costMoney: BigInt(tier) * 40_000_000n,
+    materials: { emas: 8 + tier * 3, berlian: 4 + tier, ramuanpet: 4 },
+  };
+}
+
+function buildEvolutionPath(
+  petId: PetType,
+  names: readonly [string, string, string, string],
+): readonly [PetEvolutionStageSpec, PetEvolutionStageSpec, PetEvolutionStageSpec, PetEvolutionStageSpec] {
+  const tier = PET_TIER_WEIGHT[petId];
+  const minLevels: readonly [number, number, number, number] = [1, 10, 20, 30];
+  const mults: readonly [number, number, number, number] = [
+    getPetPowerMultiplier(0),
+    getPetPowerMultiplier(1),
+    getPetPowerMultiplier(2),
+    getPetPowerMultiplier(3),
+  ];
+  const buildEntry = (stage: PetEvolutionStage): PetEvolutionStageSpec => {
+    const cost = buildStageCost(tier, stage);
+    return {
+      stage,
+      name: names[stage],
+      minPetLevel: minLevels[stage],
+      costMoney: cost.costMoney,
+      materials: cost.materials,
+      powerMultiplier: mults[stage],
+    };
+  };
+  return [buildEntry(0), buildEntry(1), buildEntry(2), buildEntry(3)];
+}
+
+export const PET_EVOLUTION_PATHS: Record<
+  PetType,
+  readonly [PetEvolutionStageSpec, PetEvolutionStageSpec, PetEvolutionStageSpec, PetEvolutionStageSpec]
+> = {
+  kucing: buildEvolutionPath("kucing", [
+    "Kucing",
+    "Battle Kucing",
+    "Golden Saber Kucing",
+    "Ancient Bastet Kucing",
+  ]),
+  kyubi: buildEvolutionPath("kyubi", [
+    "Kyubi",
+    "Blue Flame Kyubi",
+    "Gold Nine-Tail Kyubi",
+    "Ancient Spirit Kyubi",
+  ]),
+  centaur: buildEvolutionPath("centaur", [
+    "Centaur",
+    "Iron Knight Centaur",
+    "Paladin Gold Centaur",
+    "Ancient Warlord Centaur",
+  ]),
+  griffin: buildEvolutionPath("griffin", [
+    "Griffin",
+    "Silver Sky Griffin",
+    "Royal Gold Griffin",
+    "Ancient Apex Griffin",
+  ]),
+  naga: buildEvolutionPath("naga", [
+    "Naga",
+    "Crimson Wyvern Naga",
+    "Imperial Gold Naga",
+    "Ancient Sky Naga",
+  ]),
+  phonix: buildEvolutionPath("phonix", [
+    "Phonix",
+    "Blue Phonix",
+    "Gold Phonix",
+    "Ancient Phonix",
+  ]),
+};
+
+export const PET_SPECIES_PERKS: Record<PetType, PetSpeciesPerkSpec> = {
+  kucing: {
+    title: "Insting Pemburu Harta",
+    perkSummaryByStage: [
+      "Evolusi di Lv.10 untuk +Drop Pet & Peti Ekspedisi",
+      "+3% drop Pet Boss | +5% peluang Peti Ekspedisi",
+      "+6% drop Pet Boss | +10% peluang Peti Ekspedisi",
+      "+10% drop Pet Boss | +16% peluang Peti Ekspedisi",
+    ],
+  },
+  kyubi: {
+    title: "Pesona Keberuntungan",
+    perkSummaryByStage: [
+      "Evolusi di Lv.10 untuk +Cuan Ekspedisi & Boss",
+      "+6% Rupiah Boss/Dungeon | +8% Cuan Ekspedisi",
+      "+12% Rupiah Boss/Dungeon | +15% Cuan Ekspedisi",
+      "+20% Rupiah Boss/Dungeon | +25% Cuan Ekspedisi",
+    ],
+  },
+  centaur: {
+    title: "Serbuan Vanguard",
+    perkSummaryByStage: [
+      "Evolusi di Lv.10 untuk +ATK Power & Hemat Hunger",
+      "+25 Vanguard Power | -4% lapar ekspedisi",
+      "+55 Vanguard Power | -8% lapar ekspedisi",
+      "+110 Vanguard Power | -12% lapar ekspedisi",
+    ],
+  },
+  griffin: {
+    title: "Perisai Angin Langit",
+    perkSummaryByStage: [
+      "Evolusi di Lv.10 untuk -Damage Boss & Ekstra Supply",
+      "-5% Damage Boss/Dungeon | Peluang supply ekspedisi",
+      "-10% Damage Boss/Dungeon | +1 Ramuan/Pakan ekspedisi",
+      "-16% Damage Boss/Dungeon | +2 Supply ekstra ekspedisi",
+    ],
+  },
+  naga: {
+    title: "Napas Api Purba",
+    perkSummaryByStage: [
+      "Evolusi di Lv.10 untuk +Power Naga & Material Tambang",
+      "+6% Dragonfire Power | +1 material langka ekspedisi",
+      "+12% Dragonfire Power | +2 material langka ekspedisi",
+      "+20% Dragonfire Power | +3 material langka ekspedisi",
+    ],
+  },
+  phonix: {
+    title: "Api Abadi Rebirth",
+    perkSummaryByStage: [
+      "Evolusi di Lv.10 untuk +XP Bonus & -Damage Boss",
+      "+10% XP Boss/Ekspedisi | -6% Damage Boss",
+      "+20% XP Boss/Ekspedisi | -12% Damage Boss",
+      "+35% XP Boss/Ekspedisi | -20% Damage Boss",
+    ],
+  },
+};
+
+export function getPetEvolutionSpec(petId: PetType, stage?: number): PetEvolutionStageSpec {
+  const safeStage = clampPetStage(stage);
+  return PET_EVOLUTION_PATHS[petId][safeStage];
+}
+
+export function getNextPetEvolutionSpec(
+  petId: PetType,
+  currentStage?: number,
+): PetEvolutionStageSpec | null {
+  const safeStage = clampPetStage(currentStage);
+  if (safeStage >= 3) return null;
+  return PET_EVOLUTION_PATHS[petId][(safeStage + 1) as PetEvolutionStage];
+}
+
+export function getPetDisplayName(petId: PetType, stage?: number): string {
+  return getPetEvolutionSpec(petId, stage).name;
+}
+
+export function getPetExpToNextLevel(level: number): number {
+  return Math.min(2_000, Math.max(1, Math.floor(level)) * 100);
+}
+
+export function applyPetExpGain(
+  currentLevel: number,
+  currentExp: number,
+  expGained: number,
+  maxLevel: number = MAX_PET_LEVEL,
+): { level: number; exp: number } {
+  let level = Math.max(1, Math.min(maxLevel, Math.floor(currentLevel)));
+  let exp = Math.max(0, Math.floor(currentExp + expGained));
+  while (level < maxLevel) {
+    const needed = getPetExpToNextLevel(level);
+    if (exp < needed) break;
+    exp -= needed;
+    level += 1;
+  }
+  if (level >= maxLevel) {
+    exp = 0;
+  }
+  return { level, exp };
+}
 
 export interface PetShopSpec {
   id: PetType;
@@ -490,6 +758,6 @@ export function normalizePetType(raw: string | undefined): PetType | null {
   if (val === "centaur") return "centaur";
   if (val === "griffin") return "griffin";
   if (val === "naga" || val === "dragon") return "naga";
-  if (val === "phonix" || val === "phoenix") return "phonix";
+  if (val === "phonix" || val === "phoenix" || val === "ponix") return "phonix";
   return null;
 }

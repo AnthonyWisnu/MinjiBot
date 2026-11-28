@@ -24,12 +24,11 @@ export const RPG_COOLDOWNS_MS: Record<string, number> = {
   casino: 30 * SEC, // sebelumnya 10d
 };
 
-// 2. Petualangan & Solo RPG (3x)
+// 2. Petualangan & Solo RPG (3x, CD per boss dipisah)
 export const INFINITE_RPG_COOLDOWNS_MS: Record<string, number> = {
   adventure: 48 * MIN, // sebelumnya 16m
   nebang: 30 * MIN, // sebelumnya 10m
   berkebon: 30 * MIN, // sebelumnya 10m
-  fight_boss: 45 * MIN, // sebelumnya 15m
   fight_kucing: 45 * MIN,
   fight_kyubi: 45 * MIN,
   fight_centaur: 45 * MIN,

@@ -338,7 +338,7 @@ void test("Tahap 13: Race, Cockfight, Color Wheel, Point Duel, Pet Arena, Point 
     6_000,
   );
   assert.equal(petFight.winnerJid, "6281@s.whatsapp.net");
-  assert.equal(petFight.winnerPetExpGained, 60);
+  assert.equal(petFight.winnerPetExpGained, 90);
 
   // 6. Toko Poin: .belixp & .belikotak
   const xpBuy = await service.buyXpWithPoints("120@g.us", "6281@s.whatsapp.net", 50);

@@ -270,12 +270,12 @@ void test("Durability & .repair: 0% durability disables combat/gathering bonuses
   await assert.rejects(() => rpg.repairTools(GROUP_JID, USER_A, "all"), /prima/i);
 });
 
-void test("Boss anti-1-hit & shared cooldown: Solo Boss <=82% win cap, min HP drain, and World Boss <=2800/3400 hit cap", async () => {
+void test("Boss evolution challenge, auto-win gear check, separate boss CD, and World Boss hit caps", async () => {
   const t0 = 1_785_000_000_000;
   let maxedState = createDefaultRpgState();
   maxedState = withToolState(maxedState, "sword", { level: 10, durability: 100 });
   maxedState = withToolState(maxedState, "armor", { level: 10, durability: 100 });
-  maxedState = withPetState(maxedState, "phonix", { level: 20, exp: 0, hunger: 100 });
+  maxedState = withPetState(maxedState, "phonix", { level: 30, exp: 0, hunger: 100, stage: 3 });
   maxedState.skills.str = 50;
   maxedState.buffs.jamukuat = t0 + 3_600_000;
 
@@ -288,33 +288,39 @@ void test("Boss anti-1-hit & shared cooldown: Solo Boss <=82% win cap, min HP dr
     },
   ]);
 
-  const seenWinProbs: number[] = [];
   const rpg = new RpgInfiniteService(
     h.profileRepo as never,
     h.txRepo as never,
     {
       intBetween: (_min, max) => max,
-      chance: (prob: number) => {
-        seenWinProbs.push(prob);
-        return false; // prove even a maxed character can lose!
-      },
+      chance: () => true, // memicu Evolved Phase pada boss puncak
     },
     h.db as never,
   );
 
-  // Fight Phonix as maxed Lv.99 -> chance strictly capped <= 0.82, takes real HP drain >= 24 (on lose), drains dur -4
+  // Fight Phonix saat maxed: Phoenix masuk Evolved Phase dengan power > playerPower -> kalah logis
   const phonixRes = await rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0));
   assert.equal(phonixRes.won, false);
-  assert.ok((seenWinProbs[0] ?? 1) <= 0.82, `Expected win prob <= 0.82, got ${String(seenWinProbs[0])}`);
+  assert.equal(phonixRes.evolved, true);
+  assert.ok(
+    phonixRes.bossPower > phonixRes.playerPower,
+    `Saat kalah, Boss (${String(phonixRes.bossPower)}) wajib > Player (${String(phonixRes.playerPower)})`,
+  );
   assert.ok(phonixRes.hpLost >= 24);
   assert.equal(phonixRes.swordDurabilityAfter, 96);
   assert.equal(phonixRes.armorDurabilityAfter, 96);
 
-  // Shared 15m cooldown blocks switching to .fightkucing right after .fightphonix
+  // Repeating same boss blocked by fight_phonix cooldown
   await assert.rejects(
-    () => rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 60_000)),
-    /menantang boss lagi dalam/i,
+    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 60_000)),
+    /menantang lagi dalam/i,
   );
+
+  // Cooldown boss dipisah: .fightkucing langsung bisa & auto-win dengan Armor+Sword Lv.3+
+  const kucingRes = await rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 60_000));
+  assert.equal(kucingRes.won, true);
+  assert.equal(kucingRes.autoWon, true);
+  assert.ok(kucingRes.playerPower > kucingRes.bossPower);
 
   // World Boss hard hit cap <= 3400 crit / <= 2800 non-crit + >= 14 HP drain even for Lv.99
   const raid = new RaidFarmBuffBountyService(

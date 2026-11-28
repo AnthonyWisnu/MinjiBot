@@ -10,7 +10,7 @@ import type {
 import { profileCardService } from "../../services/member/profileCard.service";
 import { getProfileThemeSpec } from "../../services/member/profileThemes";
 import { formatNpcRelationLabel } from "../../services/fun/npcRomance.service";
-import { PET_LABELS } from "../../services/rpg/rpgCatalog";
+import { getPetDisplayName } from "../../services/rpg/rpgCatalog";
 import { getFeaturedPet, getPrimaryNpcPartner, parseRpgState } from "../../services/rpg/rpgState";
 import { rpgEconomyService } from "../../services/rpg/rpgEconomy.service";
 import { tenantAdminService } from "../../services/tenant/tenantAdmin.service";
@@ -112,7 +112,7 @@ function formatProfileView(
   const titleLine = rpgState.customTitle ? `• Gelar: *${rpgState.customTitle}*` : null;
   const featuredPet = getFeaturedPet(rpgState);
   const petLine = featuredPet
-    ? `• Pet Andalan: *${PET_LABELS[featuredPet.id]}* (Lv.${String(featuredPet.level)} | Power ${String(featuredPet.power)})`
+    ? `• Pet Andalan: *${getPetDisplayName(featuredPet.id, featuredPet.stage)}* (Lv.${String(featuredPet.level)} | Power ${String(featuredPet.power)})`
     : "• Pet Andalan: Belum punya (.petshop)";
   const themeSpec = getProfileThemeSpec(rpgState.profileTheme);
   const themeLine =
@@ -491,7 +491,9 @@ async function executeProfileOrWallet(
         isSuperOwner,
         avatarBuffer: avatar,
         themeId: rpgState.profileTheme,
-        featuredPet: featured ? { label: PET_LABELS[featured.id], level: featured.level } : null,
+        featuredPet: featured
+          ? { label: getPetDisplayName(featured.id, featured.stage), level: featured.level }
+          : null,
         customTitle: rpgState.customTitle,
       });
       await rawSocket.sendMessage(

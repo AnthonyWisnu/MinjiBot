@@ -218,7 +218,7 @@ void test("Tahap 14: all 20 primary commands + aliases registered, 20T default t
   // Verify default Kas Negara = 20 Triliun
   assert.equal(DEFAULT_GROUP_TREASURY, 20_000_000_000_000n);
   // Verify Money scaled down cleanly while Points/XP stay 100% (10 pts / 40 XP)
-  assert.equal(KUIS_REWARD.CORRECT_MONEY, 350_000n);
+  assert.equal(KUIS_REWARD.CORRECT_MONEY, 120_000n);
   assert.equal(KUIS_REWARD.CORRECT_POINTS, 10);
   assert.equal(KUIS_REWARD.CORRECT_XP, 40);
 

@@ -20,17 +20,23 @@ import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import { INFINITE_RPG_COOLDOWNS_MS } from "./cooldownCatalog";
 import {
+  applyPetExpGain,
   BOSS_FIGHT_SPECS,
   COOK_RECIPES,
   COOK_RECIPE_MAP,
   CRATE_LOOT_SPECS,
+  getNextPetEvolutionSpec,
+  getPetDisplayName,
+  getPetExpToNextLevel,
   PET_EGG_MAP,
+  PET_EVOLUTION_PATHS,
   PET_EXPEDITION_DURATION_MS,
   PET_EXPEDITION_HUNGER_COST,
   PET_EXPEDITION_ZONE_MAP,
   PET_EXPEDITION_ZONES,
   PET_LABELS,
   PET_SHOP_MAP,
+  PET_SPECIES_PERKS,
   PET_TIER_WEIGHT,
   SHOP_CATALOG,
   SHOP_ITEM_MAP,
@@ -38,11 +44,15 @@ import {
   type PetEggTier,
 } from "./rpgCatalog";
 import {
+  calculateFeaturedPetPower,
+  clampPetStage,
   computeBossHpDamage,
   CRATE_TYPES,
   getFeaturedPet,
+  getPetPowerMultiplier,
   getRemainingCooldownMs,
   getRemainingUgdMs,
+  MAX_PET_LEVEL,
   MAX_PLAYER_HP,
   parseRpgState,
   PET_TYPES,
@@ -60,20 +70,23 @@ import {
   withUpdatedCooldown,
   type CrateType,
   type MemberRpgState,
+  type PetEvolutionStage,
   type PetType,
   type ToolType,
 } from "./rpgState";
 
-export { INFINITE_RPG_COOLDOWNS_MS };
+export { INFINITE_RPG_COOLDOWNS_MS, MAX_PET_LEVEL };
 
 const POTION_HEAL_AMOUNT = 40;
 const MIN_HP_FOR_COMBAT = 25;
 const MAX_TOOL_LEVEL = 10;
-const MAX_PET_LEVEL = 20;
 const MAX_OPEN_CRATE_BATCH = 10;
 const MAX_SHOP_QTY = 500;
 export const MAX_DAILY_SHOP_CRATE_BUY = 5;
-export const SHARED_BOSS_COOLDOWN_KEY = "fight_boss";
+
+export function getBossCooldownKey(bossId: PetType): string {
+  return `fight_${bossId}`;
+}
 
 const ADVENTURE_ZONES = [
   "Hutan Kristal Abadi",
@@ -97,7 +110,22 @@ export interface InventorySnapshot {
 }
 
 export interface PetPenSnapshot {
-  pets: { id: PetType; label: string; level: number; exp: number; hunger: number; power: number }[];
+  pets: {
+    id: PetType;
+    label: string;
+    baseLabel: string;
+    level: number;
+    stage: PetEvolutionStage;
+    exp: number;
+    neededExp: number;
+    hunger: number;
+    power: number;
+    perkTitle: string;
+    perkSummary: string;
+    nextEvoName: string | null;
+    nextEvoMinLevel: number | null;
+    readyToEvolve: boolean;
+  }[];
   foodCount: number;
   elixirCount: number;
   expedition: {
@@ -107,6 +135,58 @@ export interface PetPenSnapshot {
     remainingMs: number;
     ready: boolean;
   } | null;
+}
+
+export interface PetEvolutionOverviewEntry {
+  id: PetType;
+  owned: boolean;
+  level: number;
+  stage: PetEvolutionStage;
+  currentName: string;
+  currentPower: number;
+  perkTitle: string;
+  currentPerk: string;
+  stages: {
+    stage: PetEvolutionStage;
+    name: string;
+    minPetLevel: number;
+    costMoney: bigint;
+    materials: Record<string, number>;
+    powerMultiplier: number;
+    perkSummary: string;
+  }[];
+  nextStage: {
+    stage: PetEvolutionStage;
+    name: string;
+    minPetLevel: number;
+    costMoney: bigint;
+    materials: Record<string, number>;
+    readyByLevel: boolean;
+    readyAllRequirements: boolean;
+  } | null;
+}
+
+export interface PetEvolutionOverviewResult {
+  moneyBalance: bigint;
+  items: Record<string, number>;
+  entries: PetEvolutionOverviewEntry[];
+}
+
+export interface PetEvolutionResult {
+  pet: PetType;
+  oldName: string;
+  newName: string;
+  oldStage: PetEvolutionStage;
+  newStage: PetEvolutionStage;
+  petLevel: number;
+  oldPower: number;
+  newPower: number;
+  perkTitle: string;
+  perkSummary: string;
+  moneySpent: bigint;
+  materialsSpent: Record<string, number>;
+  xpGained: number;
+  currentMoney: bigint;
 }
 
 export interface PetAdoptResult {
@@ -229,7 +309,7 @@ export interface OpenCrateResult {
   moneyGained: bigint;
   xpGained: number;
   itemsGained: Record<string, number>;
-  petsGained: { pet: PetType; newLevel: number; unlocked: boolean }[];
+  petsGained: { pet: PetType; petLabel: string; newLevel: number; unlocked: boolean }[];
   currentMoney: bigint;
 }
 
@@ -237,11 +317,15 @@ export interface PetCareResult {
   mode: "feed" | "ramuan";
   pet: PetType;
   petLabel: string;
+  stage: PetEvolutionStage;
   oldLevel: number;
   newLevel: number;
   exp: number;
+  expGained: number;
+  neededExp: number;
   hunger: number;
   remainingSupply: number;
+  readyEvoName: string | null;
 }
 
 export interface ToolRepairEntry {
@@ -264,6 +348,9 @@ export interface ToolRepairResult {
 export interface BossFightResult {
   bossId: PetType;
   bossName: string;
+  evolved: boolean;
+  evolvedFrom: string | null;
+  autoWon: boolean;
   won: boolean;
   playerPower: number;
   bossPower: number;
@@ -274,6 +361,8 @@ export interface BossFightResult {
   crateGained: CrateType | null;
   petDropped: boolean;
   petNewLevel: number;
+  petDisplayName: string;
+  perkNote: string | null;
   currentMoney: bigint;
   swordDurabilityAfter: number;
   armorDurabilityAfter: number;
@@ -340,16 +429,28 @@ export function calculatePlayerCombatPower(
   for (const petKey of PET_TYPES) {
     const pet = state.pets[petKey];
     if (pet.level > 0) {
+      const stage = clampPetStage(pet.stage);
       const weight = matchingPet === petKey ? 16 : 10;
-      const pwr = Math.min(12, pet.level) * weight;
+      const scaledLv = Math.min(20, pet.level) + Math.max(0, pet.level - 20) * 0.6;
+      const pwr = Math.round(scaledLv * weight * getPetPowerMultiplier(stage));
       if (pwr > bestPetPower) bestPetPower = pwr;
     }
   }
 
-  const rawPower = base + swordBonus + armorBonus + bestPetPower;
+  const featured = getFeaturedPet(state);
+  const centaurVanguardBonus =
+    featured?.id === "centaur" && featured.stage > 0
+      ? ([0, 25, 55, 110][featured.stage] ?? 0)
+      : 0;
+  const nagaPowerMult =
+    featured?.id === "naga" && featured.stage > 0
+      ? ([1, 1.06, 1.12, 1.2][featured.stage] ?? 1)
+      : 1;
+
+  const rawPower = base + swordBonus + armorBonus + bestPetPower + centaurVanguardBonus;
   const strMult = 1 + state.skills.str * 0.015;
   const buffMult = state.buffs.jamukuat > nowMs ? 1.25 : 1;
-  return Math.round(rawPower * strMult * buffMult);
+  return Math.round(rawPower * strMult * buffMult * nagaPowerMult);
 }
 
 export function calculateToolRepairQuote(
@@ -438,13 +539,24 @@ export class RpgInfiniteService {
 
     const pets = PET_TYPES.map((id) => {
       const p = state.pets[id];
+      const stage = clampPetStage(p.stage);
+      const nextEvo = getNextPetEvolutionSpec(id, stage);
+      const perkSpec = PET_SPECIES_PERKS[id];
       return {
         id,
-        label: PET_LABELS[id],
+        label: getPetDisplayName(id, stage),
+        baseLabel: PET_LABELS[id],
         level: p.level,
+        stage,
         exp: p.exp,
+        neededExp: p.level >= MAX_PET_LEVEL ? 0 : getPetExpToNextLevel(p.level),
         hunger: p.hunger,
-        power: p.level * 25,
+        power: calculateFeaturedPetPower(p.level, stage),
+        perkTitle: perkSpec.title,
+        perkSummary: perkSpec.perkSummaryByStage[stage],
+        nextEvoName: nextEvo?.name ?? null,
+        nextEvoMinLevel: nextEvo?.minPetLevel ?? null,
+        readyToEvolve: nextEvo !== null && p.level >= nextEvo.minPetLevel,
       };
     });
 
@@ -455,7 +567,7 @@ export class RpgInfiniteService {
       const remainingMs = Math.max(0, exp.endsAt - nowMs);
       expedition = {
         pet: exp.pet,
-        petLabel: PET_LABELS[exp.pet],
+        petLabel: getPetDisplayName(exp.pet, state.pets[exp.pet].stage),
         zoneName: zone?.name ?? "Zona Petualangan",
         remainingMs,
         ready: remainingMs <= 0,
@@ -643,7 +755,7 @@ export class RpgInfiniteService {
         eggLabel: spec.label,
         pricePaid: spec.price,
         pet: hatchedPet,
-        petLabel: PET_LABELS[hatchedPet],
+        petLabel: getPetDisplayName(hatchedPet, nextState.pets[hatchedPet].stage),
         outcome,
         oldLevel,
         newLevel,
@@ -665,7 +777,7 @@ export class RpgInfiniteService {
 
     const ownedPets = PET_TYPES.filter((id) => state.pets[id].level > 0).map((id) => ({
       id,
-      label: PET_LABELS[id],
+      label: getPetDisplayName(id, state.pets[id].stage),
       level: state.pets[id].level,
       hunger: state.pets[id].hunger,
     }));
@@ -681,7 +793,7 @@ export class RpgInfiniteService {
     return {
       active: {
         pet: exp.pet,
-        petLabel: PET_LABELS[exp.pet],
+        petLabel: getPetDisplayName(exp.pet, state.pets[exp.pet].stage),
         petLevel: state.pets[exp.pet].level,
         zoneName: zone?.name ?? "Zona Petualangan",
         remainingMs,
@@ -710,13 +822,17 @@ export class RpgInfiniteService {
 
       if (state.petExpedition) {
         const rem = Math.max(0, state.petExpedition.endsAt - nowMs);
+        const expPetLabel = getPetDisplayName(
+          state.petExpedition.pet,
+          state.pets[state.petExpedition.pet].stage,
+        );
         if (rem <= 0) {
           throw new AppUserError(
-            `Ekspedisi *${PET_LABELS[state.petExpedition.pet]}* sudah selesai! Ketik *.ekspedisipet klaim* dulu untuk ambil hadiahnya.`,
+            `Ekspedisi *${expPetLabel}* sudah selesai! Ketik *.ekspedisipet klaim* dulu untuk ambil hadiahnya.`,
           );
         }
         throw new AppUserError(
-          `Pet *${PET_LABELS[state.petExpedition.pet]}* masih dalam ekspedisi (sisa *${formatRemainingDuration(rem)}*).`,
+          `Pet *${expPetLabel}* masih dalam ekspedisi (sisa *${formatRemainingDuration(rem)}*).`,
         );
       }
 
@@ -730,13 +846,17 @@ export class RpgInfiniteService {
       }
 
       const petState = state.pets[chosenPet];
-      if (petState.hunger < PET_EXPEDITION_HUNGER_COST) {
+      const petStage = clampPetStage(petState.stage);
+      const petLabel = getPetDisplayName(chosenPet, petStage);
+      const centaurDiscount = chosenPet === "centaur" ? ([0, 4, 8, 12][petStage] ?? 0) : 0;
+      const hungerCost = Math.max(8, PET_EXPEDITION_HUNGER_COST - centaurDiscount);
+      if (petState.hunger < hungerCost) {
         throw new AppUserError(
-          `Pet *${PET_LABELS[chosenPet]}* terlalu lapar (${String(petState.hunger)}%). Beri makan dulu lewat *.feed ${chosenPet}*!`,
+          `Pet *${petLabel}* terlalu lapar (${String(petState.hunger)}%). Beri makan dulu lewat *.feed ${chosenPet}*!`,
         );
       }
 
-      const hungerAfter = Math.max(0, petState.hunger - PET_EXPEDITION_HUNGER_COST);
+      const hungerAfter = Math.max(0, petState.hunger - hungerCost);
       let nextState = withPetState(state, chosenPet, {
         ...petState,
         hunger: hungerAfter,
@@ -755,7 +875,7 @@ export class RpgInfiniteService {
 
       return {
         pet: chosenPet,
-        petLabel: PET_LABELS[chosenPet],
+        petLabel,
         petLevel: petState.level,
         zoneName: zone.name,
         durationMs: PET_EXPEDITION_DURATION_MS,
@@ -783,41 +903,51 @@ export class RpgInfiniteService {
       }
 
       const exp = state.petExpedition;
+      const petState = state.pets[exp.pet];
+      const petStage = clampPetStage(petState.stage);
+      const petLabel = getPetDisplayName(exp.pet, petStage);
       const remainingMs = Math.max(0, exp.endsAt - nowMs);
       if (remainingMs > 0) {
         throw new AppUserError(
-          `Pet *${PET_LABELS[exp.pet]}* masih menjelajah! Kembali dalam *${formatRemainingDuration(remainingMs)}*.`,
+          `Pet *${petLabel}* masih menjelajah! Kembali dalam *${formatRemainingDuration(remainingMs)}*.`,
         );
       }
 
-      const petState = state.pets[exp.pet];
       const tier = PET_TIER_WEIGHT[exp.pet];
       const petOldLevel = Math.max(1, petState.level);
       const zone = PET_EXPEDITION_ZONE_MAP.get(exp.zoneId);
 
-      // Loot skala tier & level pet (uang tetap skala 60% anti-inflasi)
+      // Loot skala tier, level, & perk evolusi pet
+      const griffinSupplyBonus = exp.pet === "griffin" ? ([0, 1, 1, 2][petStage] ?? 0) : 0;
+      const nagaMineralBonus = exp.pet === "naga" ? petStage : 0;
+
       const itemsFound: Record<string, number> = {
-        makananpet: this.random.intBetween(1, 2 + (tier >= 4 ? 1 : 0)),
+        makananpet: this.random.intBetween(1, 2 + (tier >= 4 ? 1 : 0)) + (griffinSupplyBonus >= 2 ? 1 : 0),
         kayu: this.random.intBetween(2, 4 + tier),
         batu: this.random.intBetween(2, 4 + tier),
-        besi: this.random.intBetween(1, 2 + Math.floor(tier / 2)),
+        besi: this.random.intBetween(1, 2 + Math.floor(tier / 2)) + nagaMineralBonus,
       };
-      if (this.random.chance(Math.min(0.75, 0.25 + tier * 0.08))) {
-        itemsFound.emas = this.random.intBetween(1, 1 + Math.floor(tier / 3));
+      if (this.random.chance(Math.min(0.8, 0.25 + tier * 0.08 + petStage * 0.05))) {
+        itemsFound.emas = this.random.intBetween(1, 1 + Math.floor(tier / 3)) + Math.floor(nagaMineralBonus / 2);
       }
-      if (tier >= 4 && this.random.chance(0.25 + (tier - 4) * 0.1)) {
-        itemsFound.berlian = 1;
+      if ((tier >= 4 || nagaMineralBonus >= 2) && this.random.chance(0.25 + Math.max(0, tier - 4) * 0.1 + petStage * 0.06)) {
+        itemsFound.berlian = 1 + (nagaMineralBonus >= 3 ? 1 : 0);
       }
-      if (this.random.chance(Math.min(0.45, 0.12 + tier * 0.04 + petOldLevel * 0.01))) {
-        itemsFound.ramuanpet = 1;
+      const ramuanChance = Math.min(0.65, 0.12 + tier * 0.04 + petOldLevel * 0.008 + griffinSupplyBonus * 0.12);
+      if (this.random.chance(ramuanChance)) {
+        itemsFound.ramuanpet = 1 + (griffinSupplyBonus >= 2 ? 1 : 0);
       }
 
       let crateFound: CrateType | null = null;
-      const crateRollChance = Math.min(0.4, 0.14 + tier * 0.04 + petOldLevel * 0.01);
+      const kucingCrateBonus = exp.pet === "kucing" ? ([0, 0.05, 0.1, 0.16][petStage] ?? 0) : 0;
+      const crateRollChance = Math.min(
+        0.72,
+        0.14 + tier * 0.04 + Math.min(25, petOldLevel) * 0.008 + petStage * 0.03 + kucingCrateBonus,
+      );
       if (this.random.chance(crateRollChance)) {
-        if (tier >= 5 && this.random.chance(0.22)) {
+        if ((tier >= 5 || petStage >= 3) && this.random.chance(0.22 + petStage * 0.05)) {
           crateFound = "mythic";
-        } else if (tier >= 3 && this.random.chance(0.4)) {
+        } else if ((tier >= 3 || petStage >= 2) && this.random.chance(0.4)) {
           crateFound = "uncommon";
         } else {
           crateFound = "common";
@@ -825,24 +955,26 @@ export class RpgInfiniteService {
       }
 
       const basePocket = BigInt(this.random.intBetween(350_000, 700_000));
-      const petFactorPct = BigInt(100 + tier * 15 + Math.min(10, petOldLevel) * 4);
+      const kyubiMoneyBonusPct = exp.pet === "kyubi" ? ([0, 8, 15, 25][petStage] ?? 0) : 0;
+      const petFactorPct = BigInt(100 + tier * 15 + Math.min(25, petOldLevel) * 3 + petStage * 12 + kyubiMoneyBonusPct);
       const scaledMoney = (basePocket * petFactorPct) / 100n;
       const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledMoney);
-      const xpGained = applyGroupXpEvent(groupJid, 75 + tier * 15);
 
-      const petExpGained = 60 + tier * 10 + petOldLevel * 5;
-      let nextPetLevel = petOldLevel;
-      let nextPetExp = petState.exp + petExpGained;
-      while (nextPetLevel < MAX_PET_LEVEL && nextPetExp >= nextPetLevel * 100) {
-        nextPetExp -= nextPetLevel * 100;
-        nextPetLevel += 1;
-      }
+      const phonixXpBoostPct = exp.pet === "phonix" ? ([0, 15, 30, 50][petStage] ?? 0) : 0;
+      const basePlayerXp = Math.round(((75 + tier * 15 + petStage * 20) * (100 + phonixXpBoostPct)) / 100);
+      const xpGained = applyGroupXpEvent(groupJid, basePlayerXp);
+
+      const petExpGained = Math.round(((65 + tier * 12 + petOldLevel * 6 + petStage * 30) * (100 + phonixXpBoostPct)) / 100);
+      const leveled = applyPetExpGain(petOldLevel, petState.exp, petExpGained, MAX_PET_LEVEL);
+      const nextPetLevel = leveled.level;
+      const nextPetExp = leveled.exp;
 
       let nextState = withPetExpedition(state, null);
       nextState = withPetState(nextState, exp.pet, {
         level: nextPetLevel,
         exp: nextPetExp,
         hunger: petState.hunger,
+        stage: petStage,
       });
       nextState = withItemsDelta(nextState, itemsFound);
       if (crateFound) {
@@ -877,7 +1009,7 @@ export class RpgInfiniteService {
 
       return {
         pet: exp.pet,
-        petLabel: PET_LABELS[exp.pet],
+        petLabel,
         zoneName: zone?.name ?? "Zona Petualangan",
         moneyGained,
         xpGained,
@@ -1662,6 +1794,190 @@ export class RpgInfiniteService {
     });
   }
 
+  async getPetEvolutionOverview(
+    groupJid: string,
+    userJid: string,
+  ): Promise<PetEvolutionOverviewResult> {
+    const profile = await this.profileRepo.findOrCreate(groupJid, userJid);
+    const state = parseRpgState(profile.rpgState);
+
+    const entries: PetEvolutionOverviewEntry[] = PET_TYPES.map((petId) => {
+      const pet = state.pets[petId];
+      const stage = clampPetStage(pet.stage);
+      const path = PET_EVOLUTION_PATHS[petId];
+      const perkSpec = PET_SPECIES_PERKS[petId];
+      const next = getNextPetEvolutionSpec(petId, stage);
+      const owned = pet.level > 0;
+      const hasAllMaterials =
+        next !== null &&
+        Object.entries(next.materials).every(([k, qty]) => (state.items[k] ?? 0) >= qty);
+      const readyAll =
+        owned &&
+        next !== null &&
+        pet.level >= next.minPetLevel &&
+        profile.moneyBalance >= next.costMoney &&
+        hasAllMaterials;
+
+      return {
+        id: petId,
+        owned,
+        level: pet.level,
+        stage,
+        currentName: getPetDisplayName(petId, stage),
+        currentPower: calculateFeaturedPetPower(pet.level, stage),
+        perkTitle: perkSpec.title,
+        currentPerk: perkSpec.perkSummaryByStage[stage],
+        stages: path.map((s) => ({
+          stage: s.stage,
+          name: s.name,
+          minPetLevel: s.minPetLevel,
+          costMoney: s.costMoney,
+          materials: { ...s.materials },
+          powerMultiplier: s.powerMultiplier,
+          perkSummary: perkSpec.perkSummaryByStage[s.stage],
+        })),
+        nextStage: next
+          ? {
+              stage: next.stage,
+              name: next.name,
+              minPetLevel: next.minPetLevel,
+              costMoney: next.costMoney,
+              materials: { ...next.materials },
+              readyByLevel: owned && pet.level >= next.minPetLevel,
+              readyAllRequirements: readyAll,
+            }
+          : null,
+      };
+    });
+
+    return {
+      moneyBalance: profile.moneyBalance,
+      items: { ...state.items },
+      entries,
+    };
+  }
+
+  async evolvePet(groupJid: string, userJid: string, pet: PetType): Promise<PetEvolutionResult> {
+    const correlationId = generateCorrelationId();
+
+    return this.db.$transaction(async (tx) => {
+      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const state = parseRpgState(profile.rpgState);
+      const cur = state.pets[pet];
+      const oldStage = clampPetStage(cur.stage);
+      const oldName = getPetDisplayName(pet, oldStage);
+
+      if (cur.level <= 0) {
+        throw new AppUserError(
+          `Kamu belum memiliki pet *${PET_LABELS[pet]}*! Dapatkan dulu lewat *.petshop*, *.telurpet*, *.open*, atau *.fight${pet}*.`,
+        );
+      }
+
+      if (state.petExpedition?.pet === pet) {
+        throw new AppUserError(
+          `Pet *${oldName}* sedang menjalankan ekspedisi! Klaim atau tunggu ekspedisi selesai sebelum berevolusi.`,
+        );
+      }
+
+      const nextSpec = getNextPetEvolutionSpec(pet, oldStage);
+      if (!nextSpec) {
+        throw new AppUserError(
+          `Pet *${oldName}* sudah mencapai tahap evolusi maksimal (*Ancient Stage 3*)!`,
+        );
+      }
+
+      if (cur.level < nextSpec.minPetLevel) {
+        throw new AppUserError(
+          `Syarat evolusi ke *${nextSpec.name}* minimal Pet Lv.${String(nextSpec.minPetLevel)} (level saat ini Lv.${String(cur.level)}).`,
+        );
+      }
+
+      const missingMats: string[] = [];
+      for (const [matId, qty] of Object.entries(nextSpec.materials)) {
+        const have = state.items[matId] ?? 0;
+        if (have < qty) {
+          const matLabel = SHOP_ITEM_MAP.get(matId)?.label ?? matId;
+          missingMats.push(`${matLabel} (${String(have)}/${String(qty)})`);
+        }
+      }
+      if (missingMats.length > 0) {
+        throw new AppUserError(
+          `Bahan ritual evolusi *${nextSpec.name}* kurang: ${missingMats.join(", ")}. Cari lewat *.nambang*, *.ekspedisipet*, atau beli di *.shop*!`,
+        );
+      }
+
+      if (profile.moneyBalance < nextSpec.costMoney) {
+        throw new AppUserError(
+          `Biaya ritual evolusi *${nextSpec.name}* adalah ${formatRupiah(nextSpec.costMoney)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+        );
+      }
+
+      const materialDeltas: Record<string, number> = {};
+      for (const [matId, qty] of Object.entries(nextSpec.materials)) {
+        materialDeltas[matId] = -qty;
+      }
+
+      const oldPower = calculateFeaturedPetPower(cur.level, oldStage);
+      const newPower = calculateFeaturedPetPower(cur.level, nextSpec.stage);
+      const xpGained = applyGroupXpEvent(groupJid, nextSpec.stage * 150);
+
+      let nextState = withItemsDelta(state, materialDeltas);
+      nextState = withPetState(nextState, pet, {
+        level: cur.level,
+        exp: cur.exp,
+        hunger: 100,
+        stage: nextSpec.stage,
+      });
+
+      const debitRes = await tx.groupMemberProfile.updateMany({
+        where: { id: profile.id, moneyBalance: { gte: nextSpec.costMoney } },
+        data: {
+          moneyBalance: { decrement: nextSpec.costMoney },
+          experience: { increment: xpGained },
+          rpgState: serializeRpgState(nextState),
+        },
+      });
+      if (debitRes.count === 0) {
+        throw new AppUserError("Saldo dompet tidak cukup saat memproses ritual evolusi pet.");
+      }
+
+      const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });
+      await this.txRepo.create(
+        {
+          profileId: profile.id,
+          groupJid,
+          userJid,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.RPG_LOSS,
+          amount: -nextSpec.costMoney,
+          balanceBefore: profile.moneyBalance,
+          balanceAfter: updated.moneyBalance,
+          correlationId,
+          note: `pet_evolve_${pet}_s${String(nextSpec.stage)}`,
+        },
+        tx,
+      );
+
+      const perkSpec = PET_SPECIES_PERKS[pet];
+      return {
+        pet,
+        oldName,
+        newName: nextSpec.name,
+        oldStage,
+        newStage: nextSpec.stage,
+        petLevel: cur.level,
+        oldPower,
+        newPower,
+        perkTitle: perkSpec.title,
+        perkSummary: perkSpec.perkSummaryByStage[nextSpec.stage],
+        moneySpent: nextSpec.costMoney,
+        materialsSpent: { ...nextSpec.materials },
+        xpGained,
+        currentMoney: updated.moneyBalance,
+      };
+    });
+  }
+
   async openCrate(
     groupJid: string,
     userJid: string,
@@ -1718,8 +2034,14 @@ export class RpgInfiniteService {
               level: newLevel,
               exp: cur.exp,
               hunger: 100,
+              stage: cur.stage,
             });
-            petsGained.push({ pet, newLevel, unlocked });
+            petsGained.push({
+              pet,
+              petLabel: getPetDisplayName(pet, nextState.pets[pet].stage),
+              newLevel,
+              unlocked,
+            });
           }
         }
       }
@@ -1780,6 +2102,8 @@ export class RpgInfiniteService {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
       const currentPet = state.pets[pet];
+      const stage = clampPetStage(currentPet.stage);
+      const petLabel = getPetDisplayName(pet, stage);
 
       if (currentPet.level <= 0) {
         throw new AppUserError(
@@ -1797,29 +2121,46 @@ export class RpgInfiniteService {
       let newLevel = currentPet.level;
       let newExp = currentPet.exp;
       let newHunger = currentPet.hunger;
+      let expGained = 0;
 
       if (mode === "feed") {
         newHunger = Math.min(100, currentPet.hunger + 40);
-        newExp += 50;
-        const neededExp = currentPet.level * 100;
-        if (newExp >= neededExp && newLevel < MAX_PET_LEVEL) {
-          newExp -= neededExp;
-          newLevel += 1;
+        if (currentPet.level < MAX_PET_LEVEL) {
+          expGained = 60;
+          const res = applyPetExpGain(currentPet.level, currentPet.exp, expGained, MAX_PET_LEVEL);
+          newLevel = res.level;
+          newExp = res.exp;
         }
       } else {
         if (currentPet.level >= MAX_PET_LEVEL) {
           throw new AppUserError(
-            `Pet *${PET_LABELS[pet]}* kamu sudah mencapai level maksimal (Lv. ${String(MAX_PET_LEVEL)})!`,
+            `Pet *${petLabel}* kamu sudah mencapai level maksimal (Lv. ${String(MAX_PET_LEVEL)})!`,
           );
         }
-        newLevel = Math.min(MAX_PET_LEVEL, currentPet.level + 1);
         newHunger = 100;
+        if (currentPet.level < 10) {
+          // Lv.1..9: +1 Level instan agar mudah capai Stage 1 (Lv.10)
+          newLevel = Math.min(MAX_PET_LEVEL, currentPet.level + 1);
+          newExp = currentPet.exp;
+        } else {
+          // Lv.10..49: beri EXP besar terukur agar progres ke Lv.50 tetap seimbang & seru
+          expGained =
+            currentPet.level < 20
+              ? 450
+              : currentPet.level < 35
+                ? 600
+                : 800;
+          const res = applyPetExpGain(currentPet.level, currentPet.exp, expGained, MAX_PET_LEVEL);
+          newLevel = res.level;
+          newExp = res.exp;
+        }
       }
 
       const nextState = withPetState(withItemDelta(state, supplyKey, -1), pet, {
         level: newLevel,
         exp: newExp,
         hunger: newHunger,
+        stage,
       });
 
       await tx.groupMemberProfile.update({
@@ -1830,15 +2171,22 @@ export class RpgInfiniteService {
         },
       });
 
+      const nextEvo = getNextPetEvolutionSpec(pet, stage);
+      const readyEvoName = nextEvo && newLevel >= nextEvo.minPetLevel ? nextEvo.name : null;
+
       return {
         mode,
         pet,
-        petLabel: PET_LABELS[pet],
+        petLabel,
+        stage,
         oldLevel: currentPet.level,
         newLevel,
         exp: newExp,
+        expGained,
+        neededExp: newLevel >= MAX_PET_LEVEL ? 0 : getPetExpToNextLevel(newLevel),
         hunger: newHunger,
         remainingSupply: nextState.items[supplyKey] ?? 0,
+        readyEvoName,
       };
     });
   }
@@ -1850,7 +2198,8 @@ export class RpgInfiniteService {
     now: Date = new Date(),
   ): Promise<BossFightResult> {
     const spec = BOSS_FIGHT_SPECS[bossId];
-    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[SHARED_BOSS_COOLDOWN_KEY] ?? 15 * 60 * 1000;
+    const cooldownKey = getBossCooldownKey(bossId);
+    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[cooldownKey] ?? 45 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
@@ -1871,30 +2220,80 @@ export class RpgInfiniteService {
         );
       }
 
-      const cdRem = getRemainingCooldownMs(state, SHARED_BOSS_COOLDOWN_KEY, cooldownMs, nowMs);
+      const cdRem = getRemainingCooldownMs(state, cooldownKey, cooldownMs, nowMs);
       if (cdRem > 0) {
         throw new AppUserError(
-          `Tenagamu masih pulih dari pertarungan boss! Bisa menantang boss lagi dalam *${formatRemainingDuration(cdRem)}*.`,
+          `Tenagamu masih pulih dari pertarungan *${spec.bossName}*! Bisa menantang lagi dalam *${formatRemainingDuration(cdRem)}*.`,
         );
       }
 
       const rawPlayerPower = calculatePlayerCombatPower(profile.level, state, bossId, nowMs);
-      const playerPower = rawPlayerPower + this.random.intBetween(8, 35);
-      // Boss ikut beradaptasi terhadap player kuat + win chance di-cap 82% agar mustahil 100% auto-win
-      const bossPower =
-        spec.power + Math.round(rawPlayerPower * 0.22) + this.random.intBetween(0, 45);
-      const rawWinProb =
-        0.55 + ((playerPower - bossPower) / Math.max(120, playerPower + bossPower)) * 0.65;
-      const winProbability = Math.max(0.1, Math.min(0.82, rawWinProb));
-      const won = this.random.chance(winProbability);
+      const playerPower = rawPlayerPower + this.random.intBetween(5, 25);
+
+      const autoWin =
+        spec.autoWin !== null &&
+        state.tools.sword.level >= spec.autoWin.minSwordLv &&
+        state.tools.sword.durability > 0 &&
+        state.tools.armor.level >= spec.autoWin.minArmorLv &&
+        state.tools.armor.durability > 0 &&
+        rawPlayerPower >= spec.autoWin.minPower;
+
+      let bossName = spec.bossName;
+      let evolved = false;
+      let evolvedFrom: string | null = null;
+      let bossPower = this.random.intBetween(spec.powerMin, spec.powerMax);
+
+      if (autoWin) {
+        bossPower = Math.min(playerPower - 1, bossPower);
+      } else if (
+        spec.evolvePhase &&
+        playerPower >= spec.evolvePhase.minTriggerPower &&
+        this.random.chance(spec.evolvePhase.chance)
+      ) {
+        evolved = true;
+        evolvedFrom = spec.bossName;
+        bossName = spec.evolvePhase.evolvedName;
+        const minEvoPower = Math.max(
+          spec.powerMax + 35,
+          Math.round((playerPower * spec.evolvePhase.powerMinRatioPct) / 100),
+        );
+        const maxEvoPower = Math.max(
+          minEvoPower + 30,
+          Math.round((playerPower * spec.evolvePhase.powerMaxRatioPct) / 100),
+        );
+        bossPower = this.random.intBetween(minEvoPower, maxEvoPower);
+      }
+
+      // Konsisten mutlak: pemenang selalu punya power >= lawannya
+      const won = autoWonOrCompare(autoWin, playerPower, bossPower);
+
+      const featured = getFeaturedPet(state);
+      const griffinMitPct =
+        featured?.id === "griffin" && featured.stage > 0
+          ? ([0, 5, 10, 16][featured.stage] ?? 0)
+          : 0;
+      const phonixMitPct =
+        featured?.id === "phonix" && featured.stage > 0
+          ? ([0, 6, 12, 20][featured.stage] ?? 0)
+          : 0;
+      const petHpFactor = Math.max(0.7, 1 - (griffinMitPct + phonixMitPct) / 100);
 
       const rawDamage =
-        (won ? spec.hpDamageOnWin : spec.hpDamageOnLose) + this.random.intBetween(0, 6);
-      const hpLost = computeBossHpDamage(rawDamage, state, won ? 14 : 24);
+        (won ? spec.hpDamageOnWin : spec.hpDamageOnLose + (evolved ? 8 : 0)) +
+        this.random.intBetween(0, 6);
+      const hpLost = computeBossHpDamage(
+        rawDamage,
+        state,
+        autoWin ? 8 : won ? 12 : 24,
+        petHpFactor,
+      );
       const hpAfter = Math.max(0, state.hp - hpLost);
 
-      let nextState = withUpdatedCooldown(withHp(state, hpAfter), SHARED_BOSS_COOLDOWN_KEY, nowMs);
+      let nextState = withUpdatedCooldown(withHp(state, hpAfter), cooldownKey, nowMs);
       nextState = withToolsDurabilityDelta(nextState, { sword: -4, armor: -4 });
+
+      const curBossPet = state.pets[bossId];
+      const petDisplayName = getPetDisplayName(bossId, curBossPet.stage);
 
       if (!won) {
         await tx.groupMemberProfile.update({
@@ -1907,7 +2306,10 @@ export class RpgInfiniteService {
 
         return {
           bossId,
-          bossName: spec.bossName,
+          bossName,
+          evolved,
+          evolvedFrom,
+          autoWon: false,
           won: false,
           playerPower,
           bossPower,
@@ -1917,38 +2319,69 @@ export class RpgInfiniteService {
           xpGained: 35,
           crateGained: null,
           petDropped: false,
-          petNewLevel: state.pets[bossId].level,
+          petNewLevel: curBossPet.level,
+          petDisplayName,
+          perkNote: null,
           currentMoney: profile.moneyBalance,
           swordDurabilityAfter: nextState.tools.sword.durability,
           armorDurabilityAfter: nextState.tools.armor.durability,
         };
       }
 
-      const rawMoney = BigInt(this.random.intBetween(spec.minMoney, spec.maxMoney));
+      const kyubiMoneyBonusPct =
+        featured?.id === "kyubi" && featured.stage > 0
+          ? ([0, 6, 12, 20][featured.stage] ?? 0)
+          : 0;
+      const kucingLuckBonus =
+        featured?.id === "kucing" && featured.stage > 0
+          ? ([0, 0.03, 0.06, 0.1][featured.stage] ?? 0)
+          : 0;
+      const phonixXpBonusPct =
+        featured?.id === "phonix" && featured.stage > 0
+          ? ([0, 10, 20, 35][featured.stage] ?? 0)
+          : 0;
+
+      const rawBaseMoney = BigInt(this.random.intBetween(spec.minMoney, spec.maxMoney));
+      const moneyWithPerk =
+        kyubiMoneyBonusPct > 0
+          ? (rawBaseMoney * BigInt(100 + kyubiMoneyBonusPct)) / 100n
+          : rawBaseMoney;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
-        scaleMoneyByLevel(rawMoney, profile.level),
+        scaleMoneyByLevel(moneyWithPerk, profile.level),
       );
 
       let crateGained: CrateType | null = null;
-      if (this.random.chance(spec.crateDropChance)) {
+      if (this.random.chance(Math.min(0.65, spec.crateDropChance + kucingLuckBonus))) {
         crateGained = spec.crateDrop;
         nextState = withCrateDelta(nextState, spec.crateDrop, 1);
       }
 
       let petDropped = false;
-      let petNewLevel = state.pets[bossId].level;
-      if (this.random.chance(spec.petDropChance)) {
+      let petNewLevel = curBossPet.level;
+      if (this.random.chance(Math.min(0.6, spec.petDropChance + kucingLuckBonus))) {
         petDropped = true;
-        petNewLevel = Math.min(MAX_PET_LEVEL, state.pets[bossId].level + 1);
+        petNewLevel = Math.min(MAX_PET_LEVEL, curBossPet.level + 1);
         nextState = withPetState(nextState, bossId, {
           level: petNewLevel,
-          exp: state.pets[bossId].exp,
+          exp: curBossPet.exp,
           hunger: 100,
+          stage: curBossPet.stage,
         });
       }
 
-      const xpGained = applyGroupXpEvent(groupJid, spec.xp, nowMs);
+      const boostedXp =
+        phonixXpBonusPct > 0
+          ? Math.round((spec.xp * (100 + phonixXpBonusPct)) / 100)
+          : spec.xp;
+      const xpGained = applyGroupXpEvent(groupJid, boostedXp, nowMs);
+
+      const perkNotes: string[] = [];
+      if (featured && featured.stage > 0) {
+        const featName = getPetDisplayName(featured.id, featured.stage);
+        perkNotes.push(`${featName} (${PET_SPECIES_PERKS[featured.id].title})`);
+      }
+
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: {
@@ -1977,7 +2410,10 @@ export class RpgInfiniteService {
 
       return {
         bossId,
-        bossName: spec.bossName,
+        bossName,
+        evolved,
+        evolvedFrom,
+        autoWon: autoWin,
         won: true,
         playerPower,
         bossPower,
@@ -1988,12 +2424,19 @@ export class RpgInfiniteService {
         crateGained,
         petDropped,
         petNewLevel,
+        petDisplayName,
+        perkNote: perkNotes.length > 0 ? perkNotes.join(", ") : null,
         currentMoney: updated.moneyBalance,
         swordDurabilityAfter: nextState.tools.sword.durability,
         armorDurabilityAfter: nextState.tools.armor.durability,
       };
     });
   }
+}
+
+function autoWonOrCompare(autoWin: boolean, playerPower: number, bossPower: number): boolean {
+  if (autoWin) return true;
+  return playerPower >= bossPower;
 }
 
 export const rpgInfiniteService = new RpgInfiniteService();

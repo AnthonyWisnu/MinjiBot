@@ -2,53 +2,53 @@
  * Reward table untuk semua game yang menggunakan persistent member economy.
  * Nilai ini adalah sumber kebenaran tunggal. Jangan duplikasi di game.service.ts.
  *
- * Skala Ekonomi Anti-Inflasi (Uang 60% dari skala awal; Poin & XP tetap 100%):
- * Selain Poin + XP penuh, setiap game mengguyur Uang Rp 300.000 - Rp 3.000.000
- * (masih dikalikan bonus Level pemain hingga 7x).
+ * Rebalance Anti-Spam & Anti-Inflasi (Uang game kuis/tebak 100rb - 200rb, .mtk terendah):
+ * Poin & XP tetap 100%, hadiah Rupiah dirapikan agar grup tidak dispam demi uang cepat
+ * (masih dikalikan bonus Level pemain hingga 1.4x).
  */
 
 export const KUIS_REWARD = {
   CORRECT_POINTS: 10,
   CORRECT_XP: 40,
-  CORRECT_MONEY: 350_000n,
+  CORRECT_MONEY: 120_000n,
   WRONG_XP: 5,
 } as const;
 
 export const MTK_REWARD = {
   CORRECT_POINTS: 10,
   CORRECT_XP: 40,
-  CORRECT_MONEY: 450_000n,
+  CORRECT_MONEY: 100_000n,
   WRONG_XP: 5,
 } as const;
 
 export const TEBAKKATA_REWARD = {
   CORRECT_POINTS: 12,
   CORRECT_XP: 50,
-  CORRECT_MONEY: 500_000n,
+  CORRECT_MONEY: 135_000n,
   SURRENDER_XP: 10,
 } as const;
 
 export const TEBAKEMOJI_REWARD = {
   CORRECT_POINTS: 10,
   CORRECT_XP: 40,
-  CORRECT_MONEY: 350_000n,
+  CORRECT_MONEY: 115_000n,
   SURRENDER_XP: 10,
 } as const;
 
 export const TEBAKANGKA_REWARD = {
-  BAND_1_3: { POINTS: 20, XP: 80, MONEY: 1_200_000n },
-  BAND_4_7: { POINTS: 15, XP: 60, MONEY: 700_000n },
-  BAND_8_PLUS: { POINTS: 10, XP: 40, MONEY: 350_000n },
+  BAND_1_3: { POINTS: 20, XP: 80, MONEY: 195_000n },
+  BAND_4_7: { POINTS: 15, XP: 60, MONEY: 145_000n },
+  BAND_8_PLUS: { POINTS: 10, XP: 40, MONEY: 105_000n },
   FAIL_XP: 10,
 } as const;
 
 export const FAMILY100_REWARD = {
   ANSWER_POINTS: 8,
   ANSWER_XP: 30,
-  ANSWER_MONEY: 250_000n,
+  ANSWER_MONEY: 30_000n,
   FINAL_BONUS_POINTS: 5,
   FINAL_BONUS_XP: 20,
-  FINAL_BONUS_MONEY: 600_000n,
+  FINAL_BONUS_MONEY: 80_000n,
   CAP_POINTS: 45,
   CAP_XP: 180,
 } as const;
@@ -56,33 +56,33 @@ export const FAMILY100_REWARD = {
 export const KATLA_REWARD = {
   WIN_1_3_POINTS: 22,
   WIN_1_3_XP: 85,
-  WIN_1_3_MONEY: 1_400_000n,
+  WIN_1_3_MONEY: 200_000n,
   WIN_4_6_POINTS: 15,
   WIN_4_6_XP: 60,
-  WIN_4_6_MONEY: 900_000n,
+  WIN_4_6_MONEY: 155_000n,
   PARTICIPANT_XP: 10,
 } as const;
 
 export const CAKLONTONG_REWARD = {
   CORRECT_POINTS: 15,
   CORRECT_XP: 55,
-  CORRECT_MONEY: 650_000n,
+  CORRECT_MONEY: 155_000n,
   SURRENDER_XP: 8,
 } as const;
 
 export const BOM_REWARD = {
   STEP_1_3_POINTS: 5,
   STEP_1_3_XP: 15,
-  STEP_1_3_MONEY: 200_000n,
+  STEP_1_3_MONEY: 15_000n,
   STEP_4_6_POINTS: 8,
   STEP_4_6_XP: 25,
-  STEP_4_6_MONEY: 350_000n,
+  STEP_4_6_MONEY: 25_000n,
   STEP_7_8_POINTS: 12,
   STEP_7_8_XP: 35,
-  STEP_7_8_MONEY: 500_000n,
+  STEP_7_8_MONEY: 35_000n,
   CLEAN_SWEEP_BONUS_POINTS: 15,
   CLEAN_SWEEP_BONUS_XP: 50,
-  CLEAN_SWEEP_BONUS_MONEY: 1_600_000n,
+  CLEAN_SWEEP_BONUS_MONEY: 60_000n,
   BOMB_CONSOLATION_XP: 5,
 } as const;
 

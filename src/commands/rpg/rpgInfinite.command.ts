@@ -16,6 +16,7 @@ import {
 } from "../../services/rpg/rpgGroupInteraction.service";
 import {
   MAX_DAILY_SHOP_CRATE_BUY,
+  MAX_PET_LEVEL,
   rpgInfiniteService,
 } from "../../services/rpg/rpgInfinite.service";
 import type { PetType, ToolType } from "../../services/rpg/rpgState";
@@ -140,17 +141,25 @@ async function handleKandang(context: CommandContext): Promise<void> {
                 ? "*SIAP KLAIM!* (`.ekspedisipet klaim`)"
                 : `${pen.expedition.zoneName} (${formatRemainingDuration(pen.expedition.remainingMs)})`
               : null;
+            const evoTag = p.stage > 0 ? `Stage ${String(p.stage)}/3` : "Base";
+            const expProgress =
+              p.level >= MAX_PET_LEVEL ? "MAX" : `${String(p.exp)}/${String(p.neededExp)}`;
+            const evoLine = p.readyToEvolve
+              ? `✨ SIAP EVOLUSI -> *${p.nextEvoName ?? ""}* (\`.evolusi ${p.id}\`)`
+              : p.nextEvoName && p.nextEvoMinLevel
+                ? `Evo berikut: *${p.nextEvoName}* (Lv.${String(p.nextEvoMinLevel)})`
+                : "Evolusi Maksimal (Ancient)";
 
-            return expStatus
-              ? [
-                  `*${String(idx + 1)}. ${p.label}* (\`${p.id}\`) — *Lv.${String(p.level)}*`,
-                  `  ├ Power   : *${String(p.power)}* | Kenyang ${String(p.hunger)}%`,
-                  `  └ Ekspedisi: ${expStatus}`,
-                ].join("\n")
-              : [
-                  `*${String(idx + 1)}. ${p.label}* (\`${p.id}\`) — *Lv.${String(p.level)}*`,
-                  `  └ Power   : *${String(p.power)}* | Kenyang ${String(p.hunger)}%`,
-                ].join("\n");
+            const subLines = [
+              `  ├ Power : *${String(p.power)}* | ${evoTag} | EXP ${expProgress} | Kenyang ${String(p.hunger)}%`,
+              `  ├ Perk  : ${p.perkTitle} (${p.perkSummary})`,
+              ...(expStatus ? [`  ├ Eksp  : ${expStatus}`] : []),
+              `  └ Evo   : ${evoLine}`,
+            ];
+            return [
+              `*${String(idx + 1)}. ${p.label}* (\`${p.id}\`) — *Lv.${String(p.level)}/${String(MAX_PET_LEVEL)}*`,
+              ...subLines,
+            ].join("\n");
           })
         : ["  _Belum punya pet. Adopsi di `.petshop` atau `.telurpet`!_"];
 
@@ -183,7 +192,7 @@ async function handleKandang(context: CommandContext): Promise<void> {
         ...lockedBlock,
         "",
         "*Perintah Cepat:*",
-        "• `.feed <pet>` | `.ramuan <pet>`",
+        "• `.feed <pet>` | `.ramuan <pet>` | `.evolusi [pet]`",
         "• `.ekspedisipet <pet>` | `.petshop` | `.telurpet`",
       ].join("\n"),
       { mentions: [sender] },
@@ -279,7 +288,7 @@ async function handleTelurPet(context: CommandContext): Promise<void> {
       [
         "╭─〔 PENETASAN TELUR PET 〕─╮",
         "│ 100% menetas! Duplikat = +1 Lv",
-        "│ (Maks Lv.20, lebih = bonus item)",
+        `│ (Maks Lv.${String(MAX_PET_LEVEL)}, lebih = bonus item)`,
         "╰──────────────────────────╯",
         "",
         ...lines,
@@ -306,7 +315,7 @@ async function handleTelurPet(context: CommandContext): Promise<void> {
         ? `PET BARU! *${res.petLabel}* (Lv.1) resmi masuk kandangmu!`
         : res.outcome === "leveled_up"
           ? `PET DUPLIKAT! *${res.petLabel}* naik level: Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}*!`
-          : `PET SUDAH MAX (Lv.20)! Kompensasi: *${formatItemList(res.bonusItems)}*`;
+          : `PET SUDAH MAX (Lv.${String(MAX_PET_LEVEL)})! Kompensasi: *${formatItemList(res.bonusItems)}*`;
 
     await context.reply(
       [
@@ -808,8 +817,8 @@ async function handleOpenCrate(context: CommandContext): Promise<void> {
     const res = await rpgInfiniteService.openCrate(context.chatJid, sender, crate, qty);
     const petLines = res.petsGained.map((p) =>
       p.unlocked
-        ? `• PET BARU! *${p.pet.toUpperCase()}* (Lv.${String(p.newLevel)}) masuk kandang!`
-        : `• PET LEVEL UP! *${p.pet.toUpperCase()}* naik ke Lv.${String(p.newLevel)}!`,
+        ? `• PET BARU! *${p.petLabel}* (Lv.${String(p.newLevel)}) masuk kandang!`
+        : `• PET LEVEL UP! *${p.petLabel}* naik ke Lv.${String(p.newLevel)}!`,
     );
 
     await context.reply(
@@ -834,7 +843,7 @@ async function handlePetCare(context: CommandContext, mode: "feed" | "ramuan"): 
   const pet = normalizePetType(context.args[0]);
   if (!pet) {
     await context.reply(
-      `Format salah.\nGunakan: .${mode} <kucing|kyubi|centaur|griffin|naga|phonix>\nContoh: .${mode} naga`,
+      `Format salah.\nGunakan: .${mode} <kucing|kyubi|centaur|griffin|naga|phonix>\nContoh: .${mode} phonix`,
     );
     return;
   }
@@ -842,10 +851,14 @@ async function handlePetCare(context: CommandContext, mode: "feed" | "ramuan"): 
   try {
     const sender = await resolveSender(context);
     const res = await rpgInfiniteService.careForPet(context.chatJid, sender, pet, mode);
+    const expSuffix =
+      res.newLevel >= MAX_PET_LEVEL
+        ? "MAX"
+        : `EXP ${String(res.exp)}/${String(res.neededExp)}${res.expGained > 0 ? ` (+${String(res.expGained)})` : ""}`;
     const levelNote =
       res.newLevel > res.oldLevel
-        ? `Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}* (NAIK LEVEL!)`
-        : `Lv.${String(res.newLevel)} (EXP ${String(res.exp)})`;
+        ? `Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}* (NAIK LEVEL! | ${expSuffix})`
+        : `Lv.${String(res.newLevel)}/${String(MAX_PET_LEVEL)} (${expSuffix})`;
 
     await context.reply(
       [
@@ -854,10 +867,78 @@ async function handlePetCare(context: CommandContext, mode: "feed" | "ramuan"): 
         `• Status    : ${levelNote}`,
         `• Kenyang   : ${String(res.hunger)}%`,
         `• Sisa Stok : ${String(res.remainingSupply)}`,
+        ...(res.readyEvoName
+          ? [`✨ *Siap Evolusi!* Ketik *.evolusi ${res.pet}* untuk berevolusi menjadi *${res.readyEvoName}*!`]
+          : []),
       ].join("\n"),
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal merawat pet."));
+  }
+}
+
+async function handleEvolusi(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  const rawArg = (context.args[0] ?? "").trim().toLowerCase();
+
+  try {
+    const sender = await resolveSender(context);
+    if (!rawArg || rawArg === "list" || rawArg === "info" || rawArg === "daftar") {
+      const ov = await rpgInfiniteService.getPetEvolutionOverview(context.chatJid, sender);
+      const petBlocks = ov.entries.map((e, idx) => {
+        const header = e.owned
+          ? `*${String(idx + 1)}. ${e.currentName}* (\`${e.id}\`) — Lv.${String(e.level)} | Stage ${String(e.stage)}/3 | Power ${String(e.currentPower)}`
+          : `*${String(idx + 1)}. ${e.currentName}* (\`${e.id}\`) — _Belum dimiliki_`;
+        const pathLine = `  ├ Jalur : ${e.stages.map((s) => `${s.name} (Lv.${String(s.minPetLevel)})`).join(" -> ")}`;
+        const perkLine = `  ├ Perk  : ${e.perkTitle} (${e.currentPerk})`;
+        const nextLine = e.nextStage
+          ? `  └ Next  : *${e.nextStage.name}* | Syarat Lv.${String(e.nextStage.minPetLevel)} | ${formatCompactRupiah(e.nextStage.costMoney)} + ${formatItemList(e.nextStage.materials)} ${e.nextStage.readyAllRequirements ? "✅ *SIAP*" : e.nextStage.readyByLevel ? "⚠️ Bahan/Uang kurang" : ""}`
+          : "  └ Next  : *Maksimal (Ancient Stage 3)* ✨";
+        return [header, pathLine, perkLine, nextLine].join("\n");
+      });
+
+      await context.reply(
+        [
+          "╭─〔 EVOLUSI PET (MANUAL) 〕─╮",
+          `│ Pemilik : ${tagOf(sender)}`,
+          `│ Dompet  : ${formatCompactRupiah(ov.moneyBalance)}`,
+          `│ Maks Lv : Lv.${String(MAX_PET_LEVEL)} (3 Tahap Evo)`,
+          "╰──────────────────────────╯",
+          "",
+          ...petBlocks,
+          "",
+          "*Cara Evolusi:* Ketik `.evolusi <pet>` (contoh: `.evolusi phonix`)",
+        ].join("\n"),
+        { mentions: [sender] },
+      );
+      return;
+    }
+
+    const pet = normalizePetType(rawArg);
+    if (!pet) {
+      await context.reply(
+        "Pet tidak dikenal. Gunakan *.evolusi* untuk lihat jalur evolusi, atau *.evolusi <kucing|kyubi|centaur|griffin|naga|phonix>*.",
+      );
+      return;
+    }
+
+    const res = await rpgInfiniteService.evolvePet(context.chatJid, sender, pet);
+    await context.reply(
+      [
+        "*── [ EVOLUSI PET BERHASIL! ] ──*",
+        `${tagOf(sender)} mengevolusikan pet andalannya!`,
+        `• Transformasi : *${res.oldName}* ➔ *${res.newName}*`,
+        `• Stage        : Stage ${String(res.oldStage)} ➔ *Stage ${String(res.newStage)}/3* (Lv.${String(res.petLevel)})`,
+        `• Power Pet    : ${String(res.oldPower)} ➔ *${String(res.newPower)}*`,
+        `• Perk Aktif   : *${res.perkTitle}* (${res.perkSummary})`,
+        `• Biaya Ritual : -${formatRupiah(res.moneySpent)} | ${formatItemList(res.materialsSpent)}`,
+        `• Bonus XP     : +${String(res.xpGained)} XP`,
+        `• Dompetmu     : ${formatRupiah(res.currentMoney)}`,
+      ].join("\n"),
+      { mentions: [sender] },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal memproses evolusi pet."));
   }
 }
 
@@ -866,15 +947,22 @@ async function handleBossFight(context: CommandContext, bossId: PetType): Promis
   try {
     const sender = await resolveSender(context);
     const res = await rpgInfiniteService.fightBoss(context.chatJid, sender, bossId);
+    const bannerAlerts: string[] = [];
+    if (res.evolved && res.evolvedFrom) {
+      bannerAlerts.push(`⚡ *BOSS EVOLVED!* ${res.evolvedFrom} berevolusi menjadi *${res.bossName}*!`);
+    } else if (res.autoWon) {
+      bannerAlerts.push(`🛡️ *AUTO-WIN!* Armor & Pedangmu terlalu tangguh — *${res.bossName}* takluk seketika!`);
+    }
 
     if (!res.won) {
       const lowDurTip =
         res.swordDurabilityAfter <= 20 || res.armorDurabilityAfter <= 20
           ? "_⚠️ Durability alat menipis/habis! Segera .repair all agar bonus ATK/DEF aktif kembali._"
-          : "_Tips: .craft/.upgrade sword & armor lalu .heal sebelum menantang ulang!_";
+          : "_Tips: .craft/.upgrade sword & armor, upgrade .evolusi pet, lalu .heal sebelum menantang ulang!_";
       await context.reply(
         [
           "*── [ KALAH LAWAN BOSS ] ──*",
+          ...bannerAlerts,
           `${tagOf(sender)} kalah melawan *${res.bossName}*!`,
           `• Power Kamu : ${String(res.playerPower)} vs Boss ${String(res.bossPower)}`,
           `• HP Berkurang: -${String(res.hpLost)} (Sisa ${String(res.hpAfter)}/100)`,
@@ -891,14 +979,16 @@ async function handleBossFight(context: CommandContext, bossId: PetType): Promis
     await context.reply(
       [
         "*── [ BOSS DIKALAHKAN! ] ──*",
+        ...bannerAlerts,
         `${tagOf(sender)} menumbangkan *${res.bossName}*!`,
         `• Power Kamu : ${String(res.playerPower)} vs Boss ${String(res.bossPower)}`,
+        ...(res.perkNote ? [`• Perk Pet   : ${res.perkNote}`] : []),
         "",
         `• Hadiah Uang : +${formatRupiah(res.moneyGained)}`,
         `• XP Didapat  : +${String(res.xpGained)} XP`,
         `• Bonus Peti  : ${res.crateGained ? `1x ${res.crateGained} crate` : "Tidak drop"}`,
         ...(res.petDropped
-          ? [`• RARE DROP! Pet *${bossId.toUpperCase()}* kini Lv.${String(res.petNewLevel)}!`]
+          ? [`• RARE DROP! Pet *${res.petDisplayName}* kini Lv.${String(res.petNewLevel)}!`]
           : []),
         `• Sisa HP     : ${String(res.hpAfter)}/100`,
         `• Durability  : Sword ${String(res.swordDurabilityAfter)}% | Armor ${String(res.armorDurabilityAfter)}%`,
@@ -1019,6 +1109,9 @@ async function handleDungeon(context: CommandContext): Promise<void> {
       await context.reply(
         [
           res.won ? "*── [ DUNGEON CLEARED! ] ──*" : "*── [ RAID DUNGEON GAGAL ] ──*",
+          ...(res.berserk
+            ? ["🔥 *MODE BERSERK!* Boss murka dan kekuatannya melampaui batas normal!"]
+            : []),
           `Boss  : *${res.bossName}*`,
           `Power : Tim ${String(res.teamPower)} vs Boss ${String(res.bossPower)}`,
           "",
@@ -1157,12 +1250,17 @@ export const rpgInfiniteCommands: CommandDefinition[] = [
   { name: "open", aliases: ["gacha", "bukapeti"], execute: handleOpenCrate },
   { name: "feed", execute: (ctx) => handlePetCare(ctx, "feed") },
   { name: "ramuan", execute: (ctx) => handlePetCare(ctx, "ramuan") },
+  { name: "evolusi", aliases: ["evolve", "evo"], execute: handleEvolusi },
   { name: "fightkucing", execute: (ctx) => handleBossFight(ctx, "kucing") },
   { name: "fightkyubi", execute: (ctx) => handleBossFight(ctx, "kyubi") },
   { name: "fightcentaur", execute: (ctx) => handleBossFight(ctx, "centaur") },
   { name: "fightgriffin", execute: (ctx) => handleBossFight(ctx, "griffin") },
   { name: "fightnaga", execute: (ctx) => handleBossFight(ctx, "naga") },
-  { name: "fightphonix", aliases: ["fightphoenix"], execute: (ctx) => handleBossFight(ctx, "phonix") },
+  {
+    name: "fightphonix",
+    aliases: ["fightphoenix", "fightponix"],
+    execute: (ctx) => handleBossFight(ctx, "phonix"),
+  },
   { name: "berbisnis", aliases: ["bisnis"], execute: handleBusiness },
   { name: "dungeon", execute: handleDungeon },
   { name: "serang", aliases: ["membunuh"], execute: handleAttack },

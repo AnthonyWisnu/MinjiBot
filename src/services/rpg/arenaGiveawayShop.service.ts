@@ -26,7 +26,7 @@ import {
 import { normalizeUserJid } from "../../utils/jid";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
-import { PET_LABELS } from "./rpgCatalog";
+import { applyPetExpGain, getPetDisplayName, PET_TIER_WEIGHT } from "./rpgCatalog";
 import {
   ARENA_COOLDOWN_MS,
   PET_ARENA_COOLDOWN_MS,
@@ -36,7 +36,10 @@ import { DEFAULT_GROUP_TREASURY } from "./rpgEconomy.service";
 
 export { ARENA_COOLDOWN_MS, PET_ARENA_COOLDOWN_MS, SEDEKAH_COOLDOWN_MS };
 import {
+  calculateFeaturedPetPower,
+  clampPetStage,
   getRemainingCooldownMs,
+  MAX_PET_LEVEL,
   parseRpgState,
   PET_TYPES,
   serializeRpgState,
@@ -45,6 +48,7 @@ import {
   withPetState,
   withUpdatedCooldown,
   type MemberRpgState,
+  type PetEvolutionStage,
   type PetType,
 } from "./rpgState";
 
@@ -74,7 +78,6 @@ export const POINT_DUEL_TTL_MS = 3 * 60 * 1000;
 
 export const PET_ARENA_MIN_BET = 500_000n;
 export const PET_ARENA_MAX_BET = 15_000_000n;
-const MAX_PET_LEVEL = 20;
 
 export const POINT_SHOP_XP_PER_POINT = 3;
 export const POINT_SHOP_MIN_XP_POINTS = 10;
@@ -368,13 +371,20 @@ function evictOldestIfNeeded<K, V>(map: Map<K, V>, maxEntries: number): void {
   }
 }
 
-function getStrongestPet(state: MemberRpgState): { id: PetType; level: number; exp: number } | null {
-  let best: { id: PetType; level: number; exp: number } | null = null;
+function getStrongestPet(
+  state: MemberRpgState,
+): { id: PetType; level: number; exp: number; stage: PetEvolutionStage } | null {
+  let best: { id: PetType; level: number; exp: number; stage: PetEvolutionStage } | null = null;
   for (const petKey of PET_TYPES) {
     const p = state.pets[petKey];
     if (p.level > 0) {
-      if (!best || p.level > best.level || (p.level === best.level && p.exp > best.exp)) {
-        best = { id: petKey, level: p.level, exp: p.exp };
+      const stage = clampPetStage(p.stage);
+      const curScore = calculateFeaturedPetPower(p.level, stage) + PET_TIER_WEIGHT[petKey] * 25;
+      const bestScore = best
+        ? calculateFeaturedPetPower(best.level, best.stage) + PET_TIER_WEIGHT[best.id] * 25
+        : -1;
+      if (!best || curScore > bestScore || (curScore === bestScore && p.exp > best.exp)) {
+        best = { id: petKey, level: p.level, exp: p.exp, stage };
       }
     }
   }
@@ -1884,8 +1894,16 @@ export class ArenaGiveawayShopService {
         throw new AppUserError("Dompet lawan belum cukup untuk taruhan sabung pet ini.");
       }
 
-      const powerA = petA.level * 25 + Math.floor(petA.exp / 20) + rollA;
-      let powerB = petB.level * 25 + Math.floor(petB.exp / 20) + rollB;
+      const powerA =
+        calculateFeaturedPetPower(petA.level, petA.stage) +
+        PET_TIER_WEIGHT[petA.id] * 25 +
+        Math.floor(petA.exp / 20) +
+        rollA;
+      let powerB =
+        calculateFeaturedPetPower(petB.level, petB.stage) +
+        PET_TIER_WEIGHT[petB.id] * 25 +
+        Math.floor(petB.exp / 20) +
+        rollB;
       if (powerA === powerB) {
         powerB += 1;
       }
@@ -1898,29 +1916,27 @@ export class ArenaGiveawayShopService {
       const winnerPet = aWon ? petA : petB;
       const loserPet = aWon ? petB : petA;
 
-      const winPetExpGain = 60;
-      const losePetExpGain = 20;
+      const winPetExpGain = 90 + winnerPet.stage * 20;
+      const losePetExpGain = 35;
 
-      // Update winner pet EXP & auto level-up
-      let newWinLevel = winnerPet.level;
-      let newWinExp = winnerPet.exp + winPetExpGain;
-      let winnerPetLeveledUp = false;
-      const needed = winnerPet.level * 100;
-      if (newWinExp >= needed && newWinLevel < MAX_PET_LEVEL) {
-        newWinExp -= needed;
-        newWinLevel += 1;
-        winnerPetLeveledUp = true;
-      }
+      // Update winner pet EXP & auto level-up (hingga MAX_PET_LEVEL = 50)
+      const winGain = applyPetExpGain(winnerPet.level, winnerPet.exp, winPetExpGain, MAX_PET_LEVEL);
+      const newWinLevel = winGain.level;
+      const newWinExp = winGain.exp;
+      const winnerPetLeveledUp = newWinLevel > winnerPet.level;
 
       let nextWinnerState = withPetState(winnerStateBase, winnerPet.id, {
         level: newWinLevel,
         exp: newWinExp,
         hunger: Math.max(10, winnerStateBase.pets[winnerPet.id].hunger - 10),
+        stage: winnerPet.stage,
       });
+      const loseGain = applyPetExpGain(loserPet.level, loserPet.exp, losePetExpGain, MAX_PET_LEVEL);
       let nextLoserState = withPetState(loserStateBase, loserPet.id, {
-        level: loserPet.level,
-        exp: loserPet.exp + losePetExpGain,
+        level: loseGain.level,
+        exp: loseGain.exp,
         hunger: Math.max(10, loserStateBase.pets[loserPet.id].hunger - 15),
+        stage: loserPet.stage,
       });
 
       if (aWon) {
@@ -1993,13 +2009,13 @@ export class ArenaGiveawayShopService {
         opponentJid: normB,
         challengerPet: {
           id: petA.id,
-          label: PET_LABELS[petA.id],
+          label: getPetDisplayName(petA.id, petA.stage),
           level: petA.level,
           power: powerA,
         },
         opponentPet: {
           id: petB.id,
-          label: PET_LABELS[petB.id],
+          label: getPetDisplayName(petB.id, petB.stage),
           level: petB.level,
           power: powerB,
         },

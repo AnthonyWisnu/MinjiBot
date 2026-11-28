@@ -112,8 +112,8 @@ void test("Tahap 1 Economy: MemberEconomyService.creditMoney & GameRewardService
   assert.equal(kuisRes.points, KUIS_REWARD.CORRECT_POINTS);
   assert.equal(kuisRes.xp, KUIS_REWARD.CORRECT_XP);
   assert.equal(kuisRes.levelMultiplier, 1.1);
-  assert.equal(kuisRes.money, 385_000n); // Rp 350 Rb * 1.1x Lv.11
-  assert.equal(storedProfile.moneyBalance, 5_000_385_000n);
+  assert.equal(kuisRes.money, 132_000n); // Rp 120 Rb * 1.1x Lv.11
+  assert.equal(storedProfile.moneyBalance, 5_000_132_000n);
 
   const tttRes = await gameReward.awardTicTacToeWin(
     "120@g.us",
@@ -122,7 +122,7 @@ void test("Tahap 1 Economy: MemberEconomyService.creditMoney & GameRewardService
     "corr-2",
   );
   assert.equal(tttRes.money, (TICTACTOE_REWARD.WIN_MONEY * 110n) / 100n);
-  assert.ok(ledger.some((entry) => entry.asset === "MONEY" && entry.amount === 385_000n));
+  assert.ok(ledger.some((entry) => entry.asset === "MONEY" && entry.amount === 132_000n));
 });
 
 void test("Tahap 1 OpenRouter AI: enforces API key, prompt limit, cooldown, daily group quota, and safe errors", async () => {
