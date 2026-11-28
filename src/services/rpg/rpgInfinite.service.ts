@@ -28,6 +28,7 @@ import {
   getNextPetEvolutionSpec,
   getPetDisplayName,
   getPetExpToNextLevel,
+  getRamuanExpPerBottle,
   PET_EGG_MAP,
   PET_EVOLUTION_PATHS,
   PET_EXPEDITION_DURATION_MS,
@@ -82,6 +83,7 @@ const MIN_HP_FOR_COMBAT = 25;
 const MAX_TOOL_LEVEL = 10;
 const MAX_OPEN_CRATE_BATCH = 10;
 const MAX_SHOP_QTY = 500;
+export const MAX_PET_CARE_BATCH = 500;
 export const MAX_DAILY_SHOP_CRATE_BUY = 5;
 
 export function getBossCooldownKey(bossId: PetType): string {
@@ -324,6 +326,9 @@ export interface PetCareResult {
   expGained: number;
   neededExp: number;
   hunger: number;
+  usedCount: number;
+  requestedCount: number;
+  stoppedAtMax: boolean;
   remainingSupply: number;
   readyEvoName: string | null;
 }
@@ -2094,9 +2099,17 @@ export class RpgInfiniteService {
     userJid: string,
     pet: PetType,
     mode: "feed" | "ramuan",
+    requestedQuantity: number | "all" = 1,
   ): Promise<PetCareResult> {
     const supplyKey = mode === "feed" ? "makananpet" : "ramuanpet";
     const supplyLabel = mode === "feed" ? "Pakan Pet (makananpet)" : "Ramuan Kuat Pet (ramuanpet)";
+    const useAll = requestedQuantity === "all";
+
+    if (!useAll && (!Number.isInteger(requestedQuantity) || requestedQuantity <= 0 || requestedQuantity > MAX_PET_CARE_BATCH)) {
+      throw new AppUserError(
+        `Jumlah ${mode} harus antara 1 sampai ${String(MAX_PET_CARE_BATCH)} (atau gunakan *all*).`,
+      );
+    }
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
@@ -2114,59 +2127,100 @@ export class RpgInfiniteService {
       const ownedSupply = state.items[supplyKey] ?? 0;
       if (ownedSupply <= 0) {
         throw new AppUserError(
-          `Stok ${supplyLabel} kosong! Beli dulu dengan *.shop buy ${supplyKey} 2*`,
+          `Stok ${supplyLabel} kosong! Beli dulu dengan *.shop buy ${supplyKey} 5*`,
         );
       }
+
+      if (!useAll && ownedSupply < requestedQuantity) {
+        throw new AppUserError(
+          `Stok ${supplyLabel} kurang! Diminta *${String(requestedQuantity)}*, stokmu baru *${String(ownedSupply)}*. Beli dulu di *.shop buy ${supplyKey}*!`,
+        );
+      }
+
+      if (mode === "ramuan" && currentPet.level >= MAX_PET_LEVEL) {
+        throw new AppUserError(
+          `Pet *${petLabel}* kamu sudah mencapai level maksimal (Lv. ${String(MAX_PET_LEVEL)})!`,
+        );
+      }
+
+      const maxIterations = useAll
+        ? Math.min(ownedSupply, MAX_PET_CARE_BATCH)
+        : requestedQuantity;
 
       let newLevel = currentPet.level;
       let newExp = currentPet.exp;
       let newHunger = currentPet.hunger;
       let expGained = 0;
+      let usedCount = 0;
+      let stoppedAtMax = false;
 
       if (mode === "feed") {
-        newHunger = Math.min(100, currentPet.hunger + 40);
-        if (currentPet.level < MAX_PET_LEVEL) {
-          expGained = 60;
-          const res = applyPetExpGain(currentPet.level, currentPet.exp, expGained, MAX_PET_LEVEL);
-          newLevel = res.level;
-          newExp = res.exp;
-        }
-      } else {
-        if (currentPet.level >= MAX_PET_LEVEL) {
+        if (useAll && newLevel >= MAX_PET_LEVEL && newHunger >= 100) {
           throw new AppUserError(
-            `Pet *${petLabel}* kamu sudah mencapai level maksimal (Lv. ${String(MAX_PET_LEVEL)})!`,
+            `Pet *${petLabel}* sudah kenyang 100% dan level maksimal (Lv. ${String(MAX_PET_LEVEL)})!`,
           );
         }
-        newHunger = 100;
-        if (currentPet.level < 10) {
-          // Lv.1..9: +1 Level instan agar mudah capai Stage 1 (Lv.10)
-          newLevel = Math.min(MAX_PET_LEVEL, currentPet.level + 1);
-          newExp = currentPet.exp;
-        } else {
-          // Lv.10..49: beri EXP besar terukur agar progres ke Lv.50 tetap seimbang & seru
-          expGained =
-            currentPet.level < 20
-              ? 450
-              : currentPet.level < 35
-                ? 600
-                : 800;
-          const res = applyPetExpGain(currentPet.level, currentPet.exp, expGained, MAX_PET_LEVEL);
-          newLevel = res.level;
-          newExp = res.exp;
+        for (let i = 0; i < maxIterations; i += 1) {
+          if (useAll && newLevel >= MAX_PET_LEVEL && newHunger >= 100) {
+            stoppedAtMax = true;
+            break;
+          }
+          usedCount += 1;
+          newHunger = Math.min(100, newHunger + 40);
+          if (newLevel < MAX_PET_LEVEL) {
+            const gain = 60;
+            expGained += gain;
+            const res = applyPetExpGain(newLevel, newExp, gain, MAX_PET_LEVEL);
+            newLevel = res.level;
+            newExp = res.exp;
+            if (newLevel >= MAX_PET_LEVEL && newHunger >= 100 && i < maxIterations - 1) {
+              stoppedAtMax = true;
+              break;
+            }
+          }
+        }
+      } else {
+        for (let i = 0; i < maxIterations; i += 1) {
+          if (newLevel >= MAX_PET_LEVEL) {
+            stoppedAtMax = true;
+            break;
+          }
+          usedCount += 1;
+          newHunger = 100;
+          const perBottleExp = getRamuanExpPerBottle(newLevel);
+          if (perBottleExp === null) {
+            newLevel = Math.min(MAX_PET_LEVEL, newLevel + 1);
+          } else {
+            expGained += perBottleExp;
+            const res = applyPetExpGain(newLevel, newExp, perBottleExp, MAX_PET_LEVEL);
+            newLevel = res.level;
+            newExp = res.exp;
+          }
+          if (newLevel >= MAX_PET_LEVEL && i < maxIterations - 1) {
+            stoppedAtMax = true;
+            break;
+          }
         }
       }
 
-      const nextState = withPetState(withItemDelta(state, supplyKey, -1), pet, {
+      const nextState = withPetState(withItemDelta(state, supplyKey, -usedCount), pet, {
         level: newLevel,
         exp: newExp,
         hunger: newHunger,
         stage,
       });
 
+      const playerXpGain =
+        usedCount <= 1
+          ? mode === "ramuan"
+            ? 80
+            : 30
+          : Math.min(2_500, usedCount * (mode === "ramuan" ? 40 : 15));
+
       await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: {
-          experience: { increment: mode === "ramuan" ? 80 : 30 },
+          experience: { increment: playerXpGain },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -2185,6 +2239,9 @@ export class RpgInfiniteService {
         expGained,
         neededExp: newLevel >= MAX_PET_LEVEL ? 0 : getPetExpToNextLevel(newLevel),
         hunger: newHunger,
+        usedCount,
+        requestedCount: useAll ? maxIterations : requestedQuantity,
+        stoppedAtMax,
         remainingSupply: nextState.items[supplyKey] ?? 0,
         readyEvoName,
       };

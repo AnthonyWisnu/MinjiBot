@@ -20,12 +20,18 @@ import {
   SAMBUNG_KATA_COMBO_TARGET,
   SAMBUNG_KATA_REWARD_PER_WORD,
 } from "../src/services/game/sambungKata.service";
-import { getPetDisplayName, getPetEvolutionSpec } from "../src/services/rpg/rpgCatalog";
+import {
+  getPetDisplayName,
+  getPetEvolutionSpec,
+  getPetExpToNextLevel,
+  getRamuanExpPerBottle,
+} from "../src/services/rpg/rpgCatalog";
 import { RpgGroupInteractionService } from "../src/services/rpg/rpgGroupInteraction.service";
 import {
   calculatePlayerCombatPower,
   MAX_PET_LEVEL,
   RpgInfiniteService,
+  rpgInfiniteService,
 } from "../src/services/rpg/rpgInfinite.service";
 import {
   createDefaultRpgState,
@@ -35,6 +41,7 @@ import {
   withPetState,
   withToolState,
 } from "../src/services/rpg/rpgState";
+import { buildCommandContext } from "./helpers/factories";
 
 const GROUP_JID = "120363297786956380@g.us";
 const USER_A = "628111000111@s.whatsapp.net";
@@ -284,10 +291,10 @@ void test("Manual pet evolution (Lv.10 -> Blue Phonix, Lv.20 -> Gold Phonix, Lv.
   assert.equal(evo1.newStage, 1);
   assert.ok(evo1.newPower > evo1.oldPower);
 
-  // Ramuan at Lv.10+ is balanced: adds EXP (450 EXP vs 1000 needed), NOT instant +1 level!
+  // Ramuan at Lv.10+ is balanced: adds EXP (550 EXP vs 1500 needed), NOT instant +1 level!
   const ramuanBalanced = await rpg.careForPet(GROUP_JID, USER_A, "phonix", "ramuan");
   assert.equal(ramuanBalanced.newLevel, 10);
-  assert.equal(ramuanBalanced.exp, 450);
+  assert.equal(ramuanBalanced.exp, 550);
 
   // Raise phonix level directly to Lv.30 and evolve Blue Phonix -> Gold Phonix -> Ancient Phonix
   const prof = h.profiles.get(USER_A)!;
@@ -324,4 +331,125 @@ void test("Manual pet evolution (Lv.10 -> Blue Phonix, Lv.20 -> Gold Phonix, Lv.
   assert.equal(commandRouter.has("evolve"), true);
   assert.equal(commandRouter.has("evo"), true);
   assert.equal(commandRouter.has("fightponix"), true);
+});
+
+void test("Batch .ramuan/.feed support (<pet> <qty>, <qty> <pet>, all) & steeper Lv.20+ EXP curve", async () => {
+  // Verify Lv.20+ progressively requires noticeably more ramuan bottles per level
+  assert.equal(getRamuanExpPerBottle(9), null);
+  assert.equal(getPetExpToNextLevel(10), 1_500);
+  assert.equal(getRamuanExpPerBottle(10), 550);
+  assert.equal(getPetExpToNextLevel(20), 2_500);
+  assert.equal(getRamuanExpPerBottle(20), 600);
+  assert.equal(getPetExpToNextLevel(30), 6_500);
+  assert.equal(getRamuanExpPerBottle(30), 700);
+  assert.equal(getPetExpToNextLevel(40), 12_500);
+  assert.equal(getRamuanExpPerBottle(40), 850);
+
+  let st = createDefaultRpgState();
+  st = withPetState(st, "naga", { level: 18, exp: 0, hunger: 40, stage: 1 });
+  st = withItemsDelta(st, { ramuanpet: 20, makananpet: 10 });
+  const h = makeHarness([{ userJid: USER_A, level: 30, state: st }]);
+  const rpg = new RpgInfiniteService(
+    h.profileRepo as never,
+    h.txRepo as never,
+    { intBetween: (min) => min, chance: () => false },
+    h.db as never,
+  );
+
+  // Batch 10 ramuan sekaligus dari Lv.18 -> butuh 2.700 + 2.850 = 5.550 EXP untuk tembus Lv.20 (5.500 EXP berhenti di Lv.19 2800/2850!)
+  const batchRamuan = await rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", 10);
+  assert.equal(batchRamuan.usedCount, 10);
+  assert.equal(batchRamuan.remainingSupply, 10);
+  assert.equal(batchRamuan.newLevel, 19);
+  assert.equal(batchRamuan.exp, 2_800);
+  assert.equal(batchRamuan.hunger, 100);
+
+  // Tambah 1 ramuan lagi -> tembus Lv.20 & notif siap evolusi Imperial Gold Naga!
+  const cross20 = await rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", 1);
+  assert.equal(cross20.newLevel, 20);
+  assert.equal(cross20.readyEvoName, "Imperial Gold Naga");
+
+  // Asking more than owned stock fails cleanly
+  await assert.rejects(() => rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", 99), /kurang/i);
+
+  // Bulk feed 5x pakan sekaligus
+  const batchFeed = await rpg.careForPet(GROUP_JID, USER_A, "naga", "feed", 5);
+  assert.equal(batchFeed.usedCount, 5);
+  assert.equal(batchFeed.expGained, 300);
+  assert.equal(batchFeed.remainingSupply, 5);
+
+  // Use .ramuan naga all when almost Lv.50 -> stops automatically at Lv.50 without wasting remaining bottles!
+  const prof = h.profiles.get(USER_A)!;
+  let nearMax = parseRpgState(prof.rpgState);
+  nearMax = withPetState(nearMax, "naga", { level: 49, exp: 19_000, hunger: 100, stage: 3 });
+  // Ensure stock has 50 ramuan
+  nearMax = withItemsDelta(nearMax, { ramuanpet: 40 });
+  prof.rpgState = serializeRpgState(nearMax) as never;
+
+  const stopMaxRes = await rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", "all");
+  assert.equal(stopMaxRes.newLevel, 50);
+  assert.equal(stopMaxRes.stoppedAtMax, true);
+  assert.equal(stopMaxRes.usedCount, 2); // 19000 + 2*850 = 20700 >= 20600 needed at Lv.49!
+  assert.equal(stopMaxRes.remainingSupply, 47); // 9 + 40 - 2 = 47
+
+  // CLI parser supports <pet> <qty>, <qty> <pet>, and <pet> all
+  const calls: { pet: string; qty: number | "all" | undefined }[] = [];
+  const originalCare = rpgInfiniteService.careForPet.bind(rpgInfiniteService);
+  rpgInfiniteService.careForPet = async (_g, _u, pet, mode, qty) => {
+    calls.push({ pet, qty });
+    return {
+      mode,
+      pet,
+      petLabel: "Crimson Wyvern Naga",
+      stage: 1,
+      oldLevel: 18,
+      newLevel: 20,
+      exp: 400,
+      expGained: 5500,
+      neededExp: 2500,
+      hunger: 100,
+      usedCount: typeof qty === "number" ? qty : 10,
+      requestedCount: typeof qty === "number" ? qty : 10,
+      stoppedAtMax: false,
+      remainingSupply: 5,
+      readyEvoName: "Imperial Gold Naga",
+    };
+  };
+
+  try {
+    const ctx1 = buildCommandContext({
+      commandName: "ramuan",
+      args: ["naga", "5"],
+      text: ".ramuan naga 5",
+    });
+    await commandRouter.handle(ctx1);
+    assert.deepEqual(calls[0], { pet: "naga", qty: 5 });
+    assert.match(ctx1.replies[0] ?? "", /5x Ramuan Kuat Pet/);
+
+    const ctx2 = buildCommandContext({
+      commandName: "ramuan",
+      args: ["8", "naga"],
+      text: ".ramuan 8 naga",
+    });
+    await commandRouter.handle(ctx2);
+    assert.deepEqual(calls[1], { pet: "naga", qty: 8 });
+
+    const ctx3 = buildCommandContext({
+      commandName: "ramuan",
+      args: ["naga", "all"],
+      text: ".ramuan naga all",
+    });
+    await commandRouter.handle(ctx3);
+    assert.deepEqual(calls[2], { pet: "naga", qty: "all" });
+
+    const ctx4 = buildCommandContext({
+      commandName: "feed",
+      args: ["naga", "4"],
+      text: ".feed naga 4",
+    });
+    await commandRouter.handle(ctx4);
+    assert.deepEqual(calls[3], { pet: "naga", qty: 4 });
+  } finally {
+    rpgInfiniteService.careForPet = originalCare;
+  }
 });

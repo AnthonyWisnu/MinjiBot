@@ -590,7 +590,26 @@ export function getPetDisplayName(petId: PetType, stage?: number): string {
 }
 
 export function getPetExpToNextLevel(level: number): number {
-  return Math.min(2_000, Math.max(1, Math.floor(level)) * 100);
+  const safeLv = Math.max(1, Math.floor(level));
+  if (safeLv < 10) return safeLv * 100;
+  if (safeLv < 20) return safeLv * 150;
+  if (safeLv < 30) return 2_500 + (safeLv - 20) * 350;
+  if (safeLv < 40) return 6_500 + (safeLv - 30) * 550;
+  return 12_500 + (safeLv - 40) * 900;
+}
+
+/**
+ * EXP per 1 Ramuan Kuat Pet pada level pet saat ini.
+ * Null berarti < Lv.10 (+1 Level instan), Lv.10+ memberi EXP terukur
+ * sehingga Lv.20+ terasa makin menantang dan butuh jauh lebih banyak ramuan.
+ */
+export function getRamuanExpPerBottle(level: number): number | null {
+  const safeLv = Math.max(1, Math.floor(level));
+  if (safeLv < 10) return null;
+  if (safeLv < 20) return 550;
+  if (safeLv < 30) return 600;
+  if (safeLv < 40) return 700;
+  return 850;
 }
 
 export function applyPetExpGain(

@@ -192,8 +192,8 @@ async function handleKandang(context: CommandContext): Promise<void> {
         ...lockedBlock,
         "",
         "*Perintah Cepat:*",
-        "• `.feed <pet>` | `.ramuan <pet>` | `.evolusi [pet]`",
-        "• `.ekspedisipet <pet>` | `.petshop` | `.telurpet`",
+        "• `.feed <pet> [qty|all]` | `.ramuan <pet> [qty|all]`",
+        "• `.evolusi [pet]` | `.ekspedisipet <pet>` | `.petshop` | `.telurpet`",
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -838,32 +838,75 @@ async function handleOpenCrate(context: CommandContext): Promise<void> {
   }
 }
 
+function parsePetCareCountArg(raw: string | undefined): number | "all" | null {
+  if (!raw || raw.trim().length === 0) return 1;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "all" || normalized === "semua" || normalized === "max" || normalized === "maks") {
+    return "all";
+  }
+  if (!/^\d+$/.test(normalized)) return null;
+  const qty = Number.parseInt(normalized, 10);
+  if (!Number.isInteger(qty) || qty <= 0) return null;
+  return qty;
+}
+
+function parsePetCareArgs(args: readonly string[]): {
+  pet: PetType;
+  quantity: number | "all";
+} | null {
+  const firstPet = normalizePetType(args[0]);
+  const secondPet = normalizePetType(args[1]);
+  if (firstPet) {
+    const quantity = parsePetCareCountArg(args[1]);
+    return quantity !== null ? { pet: firstPet, quantity } : null;
+  }
+  if (secondPet) {
+    const quantity = parsePetCareCountArg(args[0]);
+    return quantity !== null ? { pet: secondPet, quantity } : null;
+  }
+  return null;
+}
+
 async function handlePetCare(context: CommandContext, mode: "feed" | "ramuan"): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
-  const pet = normalizePetType(context.args[0]);
-  if (!pet) {
+  const parsed = parsePetCareArgs(context.args);
+  if (!parsed) {
     await context.reply(
-      `Format salah.\nGunakan: .${mode} <kucing|kyubi|centaur|griffin|naga|phonix>\nContoh: .${mode} phonix`,
+      [
+        "Format salah.",
+        `Gunakan: .${mode} <pet> [jumlah|all]  (atau .${mode} [jumlah|all] <pet>)`,
+        `Contoh: .${mode} naga 10  |  .${mode} naga all  |  .${mode} 5 phonix`,
+      ].join("\n"),
     );
     return;
   }
 
   try {
     const sender = await resolveSender(context);
-    const res = await rpgInfiniteService.careForPet(context.chatJid, sender, pet, mode);
+    const res = await rpgInfiniteService.careForPet(
+      context.chatJid,
+      sender,
+      parsed.pet,
+      mode,
+      parsed.quantity,
+    );
     const expSuffix =
       res.newLevel >= MAX_PET_LEVEL
-        ? "MAX"
-        : `EXP ${String(res.exp)}/${String(res.neededExp)}${res.expGained > 0 ? ` (+${String(res.expGained)})` : ""}`;
+        ? `MAX${res.expGained > 0 ? ` (+${res.expGained.toLocaleString("id-ID")} EXP)` : ""}`
+        : `EXP ${res.exp.toLocaleString("id-ID")}/${res.neededExp.toLocaleString("id-ID")}${res.expGained > 0 ? ` (+${res.expGained.toLocaleString("id-ID")})` : ""}`;
+    const levelDelta = res.newLevel - res.oldLevel;
     const levelNote =
-      res.newLevel > res.oldLevel
-        ? `Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}* (NAIK LEVEL! | ${expSuffix})`
+      levelDelta > 0
+        ? `Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}* (NAIK ${String(levelDelta)} LV! | ${expSuffix})`
         : `Lv.${String(res.newLevel)}/${String(MAX_PET_LEVEL)} (${expSuffix})`;
+    const supplyLabel = mode === "feed" ? "Pakan Pet" : "Ramuan Kuat Pet";
+    const usageNote = `${String(res.usedCount)}x ${supplyLabel}${res.stoppedAtMax ? " (otomatis berhenti di Lv.50 MAX)" : ""}`;
 
     await context.reply(
       [
         mode === "feed" ? "*── [ BERI MAKAN PET ] ──*" : "*── [ RAMUAN KUAT PET ] ──*",
         `• Pet       : *${res.petLabel}*`,
+        `• Pemakaian : ${usageNote}`,
         `• Status    : ${levelNote}`,
         `• Kenyang   : ${String(res.hunger)}%`,
         `• Sisa Stok : ${String(res.remainingSupply)}`,
