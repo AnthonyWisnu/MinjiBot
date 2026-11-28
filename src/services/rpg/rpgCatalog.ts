@@ -23,7 +23,7 @@ export interface ShopItemSpec {
 export const SHOP_CATALOG: readonly ShopItemSpec[] = [
   // Supplies
   { id: "potion", label: "Potion HP (+40 HP)", category: "supply", buyPrice: 400_000n, sellPrice: 140_000n },
-  { id: "makananpet", label: "Pakan Pet", category: "supply", buyPrice: 450_000n, sellPrice: 150_000n },
+  { id: "makananpet", label: "Pakan Pet", category: "supply", buyPrice: 700_000n, sellPrice: 230_000n },
   { id: "ramuanpet", label: "Ramuan Kuat Pet", category: "supply", buyPrice: 6_000_000n, sellPrice: 2_100_000n },
   // Crates (uang murni ~60% harga beli & cashback jual <90% agar bebas spam cetak uang)
   { id: "common", label: "Common Crate", category: "crate", buyPrice: 2_500_000n, sellPrice: 900_000n, isCrate: "common" },
@@ -592,10 +592,10 @@ export function getPetDisplayName(petId: PetType, stage?: number): string {
 export function getPetExpToNextLevel(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
   if (safeLv < 10) return safeLv * 100;
-  if (safeLv < 20) return safeLv * 225;
-  if (safeLv < 30) return 3_750 + (safeLv - 20) * 525;
-  if (safeLv < 40) return 9_750 + (safeLv - 30) * 825;
-  return 18_750 + (safeLv - 40) * 1_350;
+  if (safeLv < 20) return 3_600 + (safeLv - 10) * 200; // 7-10 ramuan (@550 EXP)
+  if (safeLv < 30) return 7_000 + (safeLv - 20) * 550; // 12-20 ramuan (@600 EXP)
+  if (safeLv < 40) return 13_800 + (safeLv - 30) * 800; // 20-30 ramuan (@700 EXP)
+  return 25_200 + (safeLv - 40) * 950; // 30-40 ramuan (@850 EXP)
 }
 
 /**
