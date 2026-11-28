@@ -2,24 +2,25 @@
 
 # ⚡ MinjiBot V2
 
-**Enterprise-Grade Multi-Tenant WhatsApp Bot Platform featuring Group-Rental Architecture, Persistent Member Economy, High-Throughput Media Engine, and Real-Time Host Telemetry.**
+**Enterprise-Grade Multi-Tenant WhatsApp Bot Platform featuring Group-Rental Architecture, Persistent Dual-Currency Economy & Deep RPG Ecosystem, Optional OpenRouter Vision/AI, High-Throughput Media Engine, Baileys v7 Native Tools, and Authenticated Web QR Pairing.**
 
-[![Node.js](https://img.shields.io/badge/Node.js-v20%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Strict%205.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Baileys](https://img.shields.io/badge/WhatsApp%20Engine-Baileys-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/WhiskeySockets/Baileys)
+[![Node.js](https://img.shields.io/badge/Node.js-v20.11%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8%20Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Baileys](https://img.shields.io/badge/WhatsApp%20Engine-Baileys%20v7-25D366?style=for-the-badge&logo=whatsapp&logoColor=white)](https://github.com/WhiskeySockets/Baileys)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Prisma](https://img.shields.io/badge/ORM-Prisma-2D3748?style=for-the-badge&logo=prisma&logoColor=white)](https://www.prisma.io)
-[![Test Suite](<https://img.shields.io/badge/Test%20Suite-418%20Passing%20(100%25)-brightgreen?style=for-the-badge&logo=node.js&logoColor=white>)]()
+[![Prisma](https://img.shields.io/badge/ORM-Prisma%206.19-2D3748?style=for-the-badge&logo=prisma&logoColor=white)](https://www.prisma.io)
+[![Commands](https://img.shields.io/badge/Commands-562%20Primary%20%7C%20910%20Triggers-7C3AED?style=for-the-badge&logo=probot&logoColor=white)](#-command-ecosystem-562-commands)
+[![Test Suite](<https://img.shields.io/badge/Test%20Suite-583%20Passing%20(100%25)-brightgreen?style=for-the-badge&logo=node.js&logoColor=white>)]()
 [![PM2](https://img.shields.io/badge/Process%20Manager-PM2-2B037A?style=for-the-badge&logo=pm2&logoColor=white)](https://pm2.keymetrics.io)
 [![CI/CD](https://img.shields.io/badge/CI%2FCD-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/features/actions)
 
 <p align="center">
   <a href="#-key-features">Key Features</a> •
   <a href="#-system-architecture">Architecture</a> •
-  <a href="#-command-showcase">Commands</a> •
+  <a href="#-command-ecosystem-562-commands">Commands</a> •
   <a href="#-getting-started">Getting Started</a> •
-  <a href="#-production-deployment--cicd">Production & CI/CD</a> •
-  <a href="#-audit-remediation--code-quality">Audit & Compliance</a>
+  <a href="#-web-qr-pairing--production-deployment">Web QR & Deployment</a> •
+  <a href="#-audit-remediation--verification">Audit & Quality</a>
 </p>
 
 </div>
@@ -28,182 +29,149 @@
 
 ## 🌟 Key Features
 
-### 🏢 1. Multi-Tenant Group Rental Engine
+### 🏢 1. Multi-Tenant Group Rental & Identity Engine
 
-- **Tenant Isolation**: Each WhatsApp group is isolated as an independent tenant group. Zero global premium clutter—privileges and economics are scoped strictly to the active rental contract of that group.
-- **Automated Rental Lifecycle**: Formal state transitions (`PENDING` ➔ `ACTIVE` ➔ `EXPIRED` ➔ `BLOCKED` ➔ `REMOVED`) managed atomically with automatic contract expiration notifications.
-- **Role Hierarchy**: Super Owner (`SUPER_OWNER_JIDS` full bypass), Tenant Owner (`ownerJid`), Tenant Admin (`tenantAdminJids`), and regular group Members.
-- **SaaS Tenant Panel (`.panel` / `.tenantstatus`)**: Executive administrative dashboard presenting group identity, tenant code, active remaining rental days (WIB), bot admin permissions, management team roster, and modular switchboard.
+- **Strict Tenant Isolation**: Every WhatsApp group is modeled as an independent `TenantGroup` with composite member identity `(groupJid, userJid)`—zero global premium clutter and zero balance leakage across groups.
+- **Automated Rental Lifecycle**: Formal state machine (`PENDING` ➔ `ACTIVE` ➔ `EXPIRED` ➔ `BLOCKED` ➔ `REMOVED`) with automatic contract expiry enforcement and `TenantGuard` TTL caching.
+- **Dual-JID (`@lid` & `@s.whatsapp.net`) Resolution**: `IdentityResolverService` unifies WhatsApp LID and phone JIDs across permissions, profiles, tagging, and economy transfers.
+- **4-Tier Role Hierarchy**:
+  - `SUPER_OWNER` (`SUPER_OWNER_JIDS`): Global operator bypass, tenant provisioning, quota/limit overrides.
+  - `TENANT_OWNER`: Group renter with private-chat management (`TenantPrivateSession`), feature switches, admin assignment, and free heavy-feature usage (`skipLimit: true`) in owned groups.
+  - `TENANT_ADMIN`: Explicitly appointed moderators (`.addtenantadmin`)—regular WhatsApp group admins must still be assigned as Tenant Admins to use bot admin controls.
+  - `MEMBER`: Group members operating within their per-group economy profile.
+- **SaaS Panel & Searchable Sub-Menus**:
+  - `.panel` / `.tenantstatus`: Executive tenant dashboard showing contract dates (WIB), bot WhatsApp admin readiness, management roster, and module switches.
+  - `.menu [kategori]`: Live WIB clock + host CPU/RAM telemetry header with role-adaptive dashboards and focused category pages (`ai`, `rpg`, `game`, `kasino`, `sosial`, `fun`, `anime`, `media`, `util`, `islami`, `info`, `grup`, `bisnis`, `all`).
+  - `.carifitur <kata>`: Smart fuzzy & synonym search across all `562` registered primary commands (`910` total triggers including aliases).
 
-### 📊 2. Rich Visual Menu & Live Server Telemetry (`.menu`)
+### 💰 2. Persistent Group Economy, Banking & Wealth Governance
 
-- **Dynamic User Profile Presentation**: Fetches the caller's WhatsApp profile picture with high-resolution circular framing, automatically falling back to official MinjiBot brand avatar (`assets/minji.png`) if private or unset.
-- **Live Server Telemetry Header**:
-  - Live Indonesian WIB Time, Day, and Date formatted in `Asia/Jakarta`.
-  - Host server metrics: `Country: Indonesia`, `Platform (linux)`, `CPU Cores & Clock Speed`, `RAM Free / Total`, and `Architecture (x64)`.
-- **Adaptive Menu Sections**: Automatically tailors available command lists according to caller permissions (Super Owner, Tenant Owner, Group Member, or Private Chat mode).
+- **Multi-Asset Ledger (`GroupMemberTransaction`)**:
+  - **Points & Limits**: Virtual utility credits and heavy-feature fuel protected by atomic Prisma `$transaction` **Reserve ➔ Execute ➔ Consume/Refund** settlement, correlation IDs, startup orphaned-reservation reconciliation, and `.buy`/`.buyall` (`100` Points per `1` Limit).
+  - **Rupiah (Wallet + ATM Bank) & Exchange**: `.atm` / `.pull`, `.transfer` (level-scaled daily limit: `Rp 15M + Rp 500k × level`), `.tukar` (`Rp 50.000` per Point), `.giftpoint`, `.giftlimit`.
+  - **XP & Rank Progression**: `Warrior` (0) ➔ `Elite` (1k) ➔ `Master` (5k) ➔ `Grandmaster` (15k) ➔ `Epic` (40k) ➔ `Legend` (100k) ➔ `Mythic` (250k+) with automated real-time group level-up broadcasts and optional time-boxed `.eventxp` multipliers.
+- **Daily, Weekly & Monthly Rewards (WIB)**:
+  - `.daily` / `.claim`: `50–150` Points, `100` XP, `Rp 900.000–Rp 2.100.000` (`+ Rp 180.000`/streak day up to 10-day streak), and `25%` chance of `+3` Bonus Limit, resetting at `00:00 WIB` with automatic Top-10 daily auto-wealth tax sweep.
+  - `.weekly`: `Rp 1.5M–3M`, `250–500` Points, `350` XP, `5` Limits (`7d` cooldown).
+  - `.monthly`: `Rp 6M–12M`, `1.000–2.000` Points, `1.200` XP, `20` Limits (`30d` cooldown).
+- **Profile 2.0 Glassmorphism Cards & Themes (`.profile`, `.temaprofil`)**:
+  - Locally rendered `800×450` PNG cards via Sharp featuring circular avatar mask, rank badge, featured Pet badge (`PET LV.X`), custom purchasable title (`.beligelar`), win rate, streak, and `7` unlockable visual themes (_Midnight Glass_, _Sakura Blossom_, _Emerald Vault_, _Cyberpunk_, _Crimson_, _Gold_, _Celestial_).
+- **Group Monetary Policy & Analytics**:
+  - `.ekonomigrup`: Admin audit report covering total wallet/bank/deposito/clan supply, active member ratio, Top-3 wealth concentration, 24h net inflow/outflow, and group treasury (`TenantGroup.treasuryBalance`).
+  - `.pajaktop` / `.pajak`: Progressive wealth taxation feeding the Group Treasury.
+  - `.toprich`, `.toprank`, `.toppoint`, `.toplevel`, `.topstreak`, `.topmenang`, `.topdermawan`, `.topaktif`, and `.stats`.
 
-### 💎 3. Persistent Group Member Economy
+### ⚔️ 3. Deep RPG, Pet Evolution Lv.50, World Boss & Empire Ecosystem
 
-- **Group-Scoped Balances**: Composite identity `(groupJid, userJid)`. Balances in Group A never bleed into Group B.
-- **Three-Asset Balance System**:
-  - **Points**: Virtual currency earned from activities, daily claims, and mini games. Used for slot bets, gifts, and purchasing limits.
-  - **Limits**: Fuel for heavy media features with strict atomic `Reserve ➔ Execute ➔ Consume/Refund` ledger operations.
-  - **XP & Tiers**: Permanent progression tiers (_Warrior, Elite, Master, Grandmaster, Epic, Legend, Mythic_) with automatic real-time level-up celebration broadcasts in chat.
-- **Daily Claims (`.daily` / `.claim`)**: 10–30 Points, 50 XP, 10% bonus limit chance, and daily streak tracking resetting at 00:00 WIB.
-- **P2P Economy**: Intra-group peer gifting (`.giftpoint`, `.giftlimit`) and limit exchange (`.belilimit` — 100 Points per 1 Limit).
+- **Jobs, Gathering, Crime & Cooldown Hub**: `.kerja`, `.ojek`, `.mulung`, `.nambang`, `.berburu`, `.mancing`, `.adventure`, `.nebang`, `.berkebon`, `.masak`, `.korupsi`, `.megakorupsi`, `.maling`, `.bansos`, `.duel`, `.serang`, `.dungeon`, with equipment crafting (`.craft`, `.upgrade`), tool durability & `.repair`, jail/UGD bailouts, and unified `.cooldown` tracking.
+- **Pet Ecosystem & Evolution up to Lv. 50**:
+  - `6` collectible species (`kucing`, `kyubi`, `centaur`, `griffin`, `naga`, `phonix`) via `.petshop` or `.telurpet` (`biasa`/`langka`/`mitos`).
+  - `90m` `.ekspedisipet` zones, batch feeding (`.feed <pet> [qty|all]`, `makananpet` `Rp 700.000`), batch leveling (`.ramuan <pet> [qty|all]`, `ramuanpet` `Rp 6.000.000`), progressive Lv.10–49 bottle curve (`7–10` / `12–20` / `20–30` / `30–40` bottles per level), `.evolusi` up to Stage 3 & `MAX_PET_LEVEL = 50`, species combat/drop perks, and `6` solo bosses (`.fightkucing` .. `.fightphonix`) featuring evolved Naga & Phoenix phases with independent `45m` cooldowns.
+- **World Boss Raids, Skill Tree, Farming & Bounty**:
+  - Persistent group `.worldboss` raids (`.serangboss`, `.statusboss`, `.topdamage`), 5-attribute Skill Tree (`str`, `agi`, `luk`, `int`, `cha`), multi-plot `.ladang` crop farming with dynamic 15-minute commodity pricing (`.pasarharga`, `.jualsemua`), `.blackmarket` buffs, and player `.bounty` hunting.
+- **Stocks, Crypto, Properties, Career, Startup & Rebirth**:
+  - Passive-income `.properti` real estate, `.deposito` (`Rp 5M–Rp 1B`, `0.5%/day` capped at 7 days), `11` IDX/market stocks (`.saham`, `.portofolio`), simulated 5-minute epoch crypto market (`.crypto market`: `BTC`, `ETH`, `SOL`, `DOGE`, `MINJI`) plus `.hargakripto` live CoinGecko market quotes, visual gacha cards (`.gachakartu`, `.koleksi`), `.trade` P2P barter, `.buatkode`/`.redeem`, Daily Quests (`.misi`) & Achievements.
+  - `8` level-gated Careers (`.karir` from _Kurir_ Lv.1 to _Konglomerat_ Lv.60), Startups (`.buatstartup`, Lv.20+ gate), Pinjol loans & `3` Insurance tiers (`.asuransi`), `.prestige` / `.rebirth` (Lv.30+ gate, up to ★10 `+80%` permanent money & XP boost), `.sultancard` / `.flex`, and `.networth`.
+- **Group Politics, Clans, Auction & Giveaways**:
+  - Group Presidential Elections (`.pemilu`, `.daftarcalon`, `.coblos`, `.presiden`, `.bagianggaran`, `.kudeta`), persistent Clans (`GroupClan`: `.geng`, `.gengupgrade`, `.gengbuff`, `.gengwar`), P2P auctions (`.lelang`/`.bid`), `.danakaget`/`.poinkaget` envelopes with automated expiry refund, `.lotere`, `.jackpot`, `.balapkuda`, `.balapsiput`, `.aduayam`, `.tebakwarna`, `.sabungpet`, `.tokopoin`, `.sedekah`, and `.halloffame`.
 
-### 🚀 4. High-Throughput Media Downloader Pipeline (v2.1)
+### 🤖 4. Optional OpenRouter AI & Vision Suite
 
-- **Global Headroom**: Supports files up to **400 MB** (`MAX_DOWNLOAD_FILE_MB = 400`) with zero VPS disk retention (ephemeral temp files are purged instantly upon delivery).
-- **Smart WhatsApp Delivery Engine**: Videos $\le$ 100 MB are sent as native inline video players; videos > 100 MB up to 400 MB are automatically routed as HD Document Videos (`video/mp4`) to seamlessly bypass WhatsApp's 100 MB inline streaming ceiling.
-- **YouTube Video (`.yt`)**: Smart Adaptive Resolution Engine prioritizing **720p 60FPS** and **720p 30FPS** for crystal-clear fidelity, with intelligent dynamic fallback to **480p** for long-form content up to **1 Hour (3,600s)** (and `music.youtube.com` up to **90 Minutes / 5,400s**). Codec: mobile-safe **AVC1 (H.264) + AAC**.
-- **YouTube Music / Play (`.play`)**: High-fidelity MP3 audio stream for tracks and podcasts up to **90 Minutes (5,400s)** supporting both keyword search and direct YouTube/YouTube Music URLs.
-- **TikTok (`.tt`)**: Watermark-free HD video download up to **70 Minutes (4,200s)** or photo slides carousel up to **25 photos** + extracted background audio (BGM).
-- **Instagram (`.ig`)**: Unified downloader supporting Reels, Posts, multi-slide Carousels (up to **15 slides**), and Stories (video up to **70 Minutes / 4,200s**).
-- **X / Twitter (`.x` / `.twt`)**: Full multi-media and mixed-media engine supporting up to **10 media items** (photos, videos, or mixed combinations) with video duration up to **90 Minutes (5,400s)** in mobile-safe AVC1/H.264 + AAC via dual-engine `gallery-dl` + `yt-dlp`.
-- **Pinterest (`.pin`)**: Hybrid keyword search (3 HD photos per query) plus original uncompressed HD photo and video downloader with automated `pin.it` shortlink redirect resolution.
-- **HD Image Enhancer (`.hd`)**: Upscales and sharpens low-res photos using local Sharp Super-Clarity algorithms (mks2021 + CLAHE + LAB Sharpening) without external API costs.
+- Activated via `OPENROUTER_API_KEY` (default model `google/gemini-2.5-flash-lite`), protected by per-group daily quota (`AI_DAILY_QUOTA_PER_GROUP = 80`), `1` Limit per request (free for Owners), and `AI_COOLDOWN_MS = 45s`.
+- **Chat, Vision & Utilities**: `.ai` / `.tanya` / `.gpt` / `.minji` (supports text and image analysis), `.simi`, `.ringkas` & `.tanyachat` powered by bounded in-memory `ChatMemoryInterceptor`, `.ocr` / `.jelaskanfoto`, `.roast`, `.puji`, `.pantunai`, `.cerpen`, `.curhat`, `.debat`, `.koding`, `.perbaiki`, `.summarize`, and `.ide`.
 
-### 🛡️ 5. The Admin Powerhouse & Tenant Defense
+### 🚀 5. High-Throughput Media Engine, Sound Stickers & Creative Studio
 
-- **Tiered Warning System (`.warn`, `.unwarn`, `.warns`, `.resetwarn`, `.setwarn`)**: Progressive discipline enforcement with automatic group kick upon reaching threshold (default: 3 warnings), reason logging, and protected account immunity.
-- **Anti-Raid & Bot Surge Defense (`.antiraid`, `.grup <buka|tutup>`)**: Zero-lag in-memory sliding window detecting abnormal join surges ($\ge 4$ members in $\le 10$s) to auto-lock the group to announcement mode, revoke invitation links, and alert administrators.
-- **HideTag (`.hidetag <pesan>`)**: Broadcast announcements with invisible background mentions to notify all members cleanly without message clutter.
-- **Anti-Delete (`.antidelete`)**: Intercepts revoked messages via high-speed in-memory LRU cache (500 capacity, 2MB media cap, 2-hour TTL) and resends deleted text/media with sender identity and timestamp.
-- **Anti-Link & Anti-Spam**: Automatic deletion of WhatsApp group invitation links and multi-tier rate limiting (Normal/Soft/Strict modes).
+- **Bounded Downloader Pipeline**: Configurable size ceiling (`MAX_DOWNLOAD_FILE_MB`, default `300` MB in schema / `.env.example`, tested up to `400` MB on VPS), bounded subprocess concurrency queue (`mediaQueueService`), strict SSRF/domain validation (`urlValidator`), and ephemeral temp file auto-cleanup.
+- **Smart WhatsApp Delivery**: Videos `<= 100 MB` send as inline WhatsApp video players; larger videos send automatically as HD Document Videos (`video/mp4`).
+- **8 Downloader Platforms + Audio/HD**:
+  - `.tt` (TikTok watermark-free video max 70m, or up to 25 carousel photos + BGM), `.ig` (Instagram Reels/Posts/Carousels max 15 slides/Stories), `.yt` (Smart Adaptive 720p/480p AVC1+AAC up to 1h; YTM up to 90m), `.x` / `.twt` (up to 10 mixed items, 90m video), `.pin` (keyword search + HD media), `.fb` / `.facebook`, `.threads`, `.gitclone` (GitHub repo ZIP), `.play` (YouTube MP3 up to 90m), `.lirik`, and `.hd` (local Sharp Super-Clarity `mks2021` + `CLAHE` + `LAB` sharpen, `2560px` standard / `3840px` `.hd doc` 4K, MozJPEG 95 `4:4:4`).
+- **Stickers, Sound Stickers, Quote Cards & Audio Effects**:
+  - Branded stickers (`.s`, `.smeme`, `.brat`, `.ttp`, `.emojimix`, `.tahta`, `.carbon`, `.wm`, `.style`, `.resize`), **Sound Stickers** (`.sa` via `audioStickerCodec` embedding animated WebP + audio envelope), `.toimg`/`.gambar`, `.tovideo`, `.ptv`/`.videonote`, `.sw` group status, `.quote`, `.tweet` (parody-watermarked), `15` photo filters/memes (`.wanted`, `.jail`, `.rip`, `.triggered`, `.polaroid`, etc.), and `12` local FFmpeg audio effects (`.bass`, `.chipmunk`, `.slowed`, `.nightcore`, `.robot`, `.reverse`, `.fast`, `.deep`, `.earrape`, `.smooth`, `.tomp3`, `.tovn`).
 
-### 🎨 6. Social Status & Viral Studio
+### 🛡️ 6. Tenant Moderation, Anti-Raid & Baileys Native Group Tools
 
-- **Profile 2.0 Glassmorphism Card (`.profile`)**: High-resolution 800×450 visual card rendered locally with Sharp (no browser overhead), featuring circular avatar mask, tier badge, dynamic accent colors, XP progress bar, and 4 statistical counters.
-- **Group Analytics & Sider Hunter (`.stats`, `.topaktif`, `.silent [hari]`)**: Non-blocking message counter, top 10 most active chatters leaderboard, and silent member detector to cull lurkers.
-- **Viral Studio (`.quote`, `.tweet`)**:
-  - `.quote` [reply]: Editorial dark glassmorphism quote card generator with optional WhatsApp sticker flag (`-s`).
-  - `.tweet <teks>` / `.tweet @user <teks>`: Twitter / X Dark Mode tweet mockup generator with verified blue check and deterministic metrics.
-- **Creative Media Tools**: Text sticker generator (`.brat`), meme maker (`.smeme`), sticker converter (`.toimg`, `.tovideo`), and audio effects studio (`.bass`, `.chipmunk`, `.slowed`, `.nightcore`, `.tovn`).
+- **Tiered Warnings (`.warn`, `.unwarn`, `.warns`, `.resetwarn`, `.setwarn`)**: Progressive strike tracking with atomic auto-kick upon reaching threshold and immunity for Bot / Tenant Owner / Super Owner.
+- **Anti-Raid Surge Lock (`.antiraid`, `.grup <buka|tutup>`)**: Sliding-window join surge detector (default `>= 4` joins within `10s`) that locks the group to announcement mode, revokes the invite link, and alerts admins.
+- **Anti-Delete (`AntiDeleteService`)**: Volatile in-memory LRU cache (`500` entries max, `2 MB` per media, `64 MB` total RAM cap, `2h` TTL) that recovers revoked messages while strictly skipping View-Once (`viewOnceMessage*`) and admin moderation deletes.
+- **Anti-Link, Anti-Spam, Reminders & Analytics**: Group invite link cleaner (`.antilink`), flood control modes (`.antispam`), `.hidetag`/`.tagall`, `.silent [hari]` sider detector, WIB scheduler (`.remind`), custom sticker shortcuts (`.setcmd`), attendance/polls/notes (`.mulaiabsen`, `.poll`, `.buatcatatan`), and Baileys v7 native actions (`.buatevent`, `.pinpesan`, `.pesansementara`, `.setppgrup`).
 
-### 🎰 7. Mini Games & Interactive Quizzes
+### 🎰 7. Mini Games, Social RP, Islami & Daily Utilities
 
-- **Educational Anti-Greed Slot Machine (`.slot`)**: Fruit emojis + lucky 7️⃣ with dynamic weighted RNG (Spins 1–3: ~65% win rate; Spins 4–10: ~35%; Spins 11+: ~20%; **ALL-IN**: ~6% win rate with anti-gambling advisory).
-- **Family 100 Survey Board (`.family100`)**: Interactive survey board with out-of-order guessing and answerer attribution. Supports swipe-to-reply without prefix.
-- **TicTacToe PvP (`.tictactoe @user`)**: Turn-based grid battle with **Swipe-to-Reply** challenge acceptance and move placement (`1`–`9`).
-- **Brain Teasers**: Math calculations (`.mtk`), Word Scramble (`.tebakkata`), Emoji Riddles (`.tebakemoji`), and Number Guessing (`.tebakangka`).
+- **Multiplayer & Interactive Games**: `.werewolf`/`.ww`, `.undercover`/`.uc`, `.sambungkata`, `.tictactoe`/`.ttt`, `.war`/`.attack`, `.family100`, `.katla`, `.bom`, `.kuis`, `.mtk`, `.tebakkata`, `.tebakemoji`, `.tebakangka`, `.caklontong`, plus `12` quick quizzes (`.susunkata`, `.tebakbendera`, `.tebaklagu`, `.benarsalah`, etc.) with swipe-to-reply support and anti-spam Rupiah/XP/Point rewards.
+- **Casino Suite**: Educational Weighted-RNG `.slot` (`65% -> 35% -> 20%`, ALL-IN `6%`) plus `.blackjack`/`.bj`, `.hilow`, `.suit`, `.dadu`, `.koin`, `.roulette`, `.tebakdadu`, `.russian`, `.spin`/`.wheel`.
+- **Social, Romance, Anime & Hiburan Lokal**: Group marriage (`.nikah`), `41` curated Anime/Game **NPC Romance** characters (`.cocoknpc`, `.tembaknpc`, `.kencan`, `.nikahnpc`, `.waifuku`), `.menfess` anonymous messaging, `38` SFW Anime Roleplay/Image commands (`.peluk`, `.kabedon`, `.gendong`, `.waifu`, `.husbando`, `.neko`, `.kitsune` via `nekos.best`), and `15` offline entertainment banks (`.pantun`, `.gombal`, `.darkjokes`, `.tebakreceh`, etc.).
+- **Islami & 39+ Info/Utility Tools**: `10` Islami commands (`.alquran`, `.jadwalshalat`, `.asmaulhusna`, `.dzikir`, `.hadits`, `.kisahnabi`, etc.), live BMKG `.infogempa`, `.infocuaca`, `.kurs`, `.berita`, `.kbbi`, `.kamusen`, `.translate`, `.githubstalk`, `.npmsearch`, `.whois`, `.anime`/`.manga`/`.pokemon`, and `29` offline calculators/converters/encoders (`.bmi`, `.splitbill`, `.morse`, `.hash`, `.passgen`, `.uuid`, etc.).
 
 ---
 
 ## 🏗️ System Architecture
 
+MinjiBot enforces a strict 3-tier layered architecture (**Commands ➔ Services ➔ Repositories**), keeping command handlers slim (argument parsing + response formatting) and isolating database atomicity (`prisma.$transaction`) inside repositories and domain services.
+
 ```mermaid
 flowchart TD
-    WA[WhatsApp Network] <--> |Baileys WebSockets| BL[Lifecycle & Subscribers]
-    BL --> |Event Subscribers| ES[Group Participants & Message Revoke]
-    BL --> |Messages Upsert| MIP[Modular Interceptor Pipeline]
+    WA[WhatsApp Network] <--> |Baileys v7 WebSockets| BL[BotLifecycle & Event Subscribers]
+    WEB[Web QR Pairing Portal<br/>qrWebServer] <--> |QR SVG & Session Reset| BL
+    BL --> |Participants / Revoke| ES[antiRaid, welcome & antiDelete]
+    BL --> |messages.upsert| MIP[9-Stage Priority Interceptor Pipeline]
 
-    subgraph Modular Interceptor Pipeline Chain
-        MIP --> IP1["Priority 10: PendingTenant Interceptor"]
-        IP1 --> IP2["Priority 20: AntiDelete Interceptor"]
-        IP2 --> IP3["Priority 35: Activity Tracker Interceptor"]
-        IP3 --> IP4["Priority 40: AFK & AntiLink Interceptors"]
-        IP4 --> IP5["Priority 60: AntiSpam Interceptor"]
-        IP5 --> IP6["Priority 70: Interactive Reply Interceptor"]
+    subgraph 9-Stage Modular Interceptor Pipeline
+        MIP --> IP1["P5: TenantContextInterceptor (20s cache)"]
+        IP1 --> IP2["P10: PendingTenantInterceptor"]
+        IP2 --> IP3["P20: AntiDeleteInterceptor (LRU RAM)"]
+        IP3 --> IP4["P35-38: ActivityTracker & ChatMemory"]
+        IP4 --> IP5["P40-60: AFK, AntiLink & AntiSpam"]
+        IP5 --> IP6["P70: InteractiveReplyInterceptor"]
     end
 
     subgraph Security & Access Guards
-        IP6 --> |Uncaught by Pipeline| RG[Role Guard]
-        RG --> TG[Tenant Guard]
-        TG --> FG[Feature Guard]
+        IP6 --> |Command Dispatch| RG[RoleGuard + IdentityResolver]
+        RG --> TG[TenantGuard]
+        TG --> FG[FeatureGuard]
     end
 
-    subgraph Application Service Layer
-        FG --> CR[Command Router]
-        CR --> DS["Media Downloader Suite (.tt, .ig, .yt, .x, .pin)"]
-        CR --> VS["Viral Studio (.profile, .quote, .tweet)"]
-        CR --> MS["Tenant Moderation (.warn, .antiraid, .antidelete)"]
-        CR --> ESV["Member Economy (.daily, .belilimit, .slot)"]
-        CR --> GS["Game Engine (.family100, .tictactoe, .kuis)"]
-        CR --> TS["Tenant SaaS Panel (.panel, .activatetenant)"]
+    subgraph Application Services Layer
+        FG --> CR[CommandRouter - 562 Primary Commands]
+        CR --> AI["AI Suite (.ai, .ringkas, .ocr)"]
+        CR --> DS["Media Pipeline (.tt, .yt, .ig, .x, .hd, .sa)"]
+        CR --> RPG["RPG, Pets Lv.50, WorldBoss, Stocks & Politics"]
+        CR --> GM["Games & Casino (.ww, .uc, .slot, .bj)"]
+        CR --> MOD["Moderation & Baileys Native (.warn, .antiraid, .poll)"]
+        CR --> UT["Islami, Anime RP, Info & 29+ Daily Utilities"]
     end
 
-    subgraph Storage & Infrastructure
-        ESV & MS & TS --> RL[Ledger & Warning Repositories]
-        GS & VS --> GP[Group Member Profile Repository]
-        RL & GP --> PR[Prisma ORM]
-        PR <--> PG[(PostgreSQL Database)]
+    subgraph Persistence & Delivery
+        AI & RPG & GM & MOD --> PR[Repositories & Prisma ORM]
+        PR <--> PG[(PostgreSQL - 15 Migrations)]
         DS --> SMW[Smart WhatsApp Delivery Engine]
-        SMW -->|Video <= 100MB| WA
-        SMW -->|Video > 100MB <= 400MB| Doc[Document Video Stream]
-        Doc --> WA
+        SMW -->|<= 100 MB Inline| WA
+        SMW -->|> 100 MB Document| WA
     end
 ```
 
 ---
 
-## 📋 Command Showcase
+## 📋 Command Ecosystem (562 Commands)
 
-| Category              | Command                    | Aliases         | Description                                                     | Limit / Cost | Access              |
-| --------------------- | -------------------------- | --------------- | --------------------------------------------------------------- | ------------ | ------------------- |
-| **Member Economy**    | `.daily`                   | `.claim`        | Claim daily points (10–30), XP (50), streak bonus               | Free         | Member              |
-|                       | `.profile`                 |                 | Visual Glassmorphism 2.0 card (avatar, rank, XP bar)            | Free         | Member              |
-|                       | `.belilimit <n>`           |                 | Buy limit with points (100 Points / 1 Limit)                    | Points       | Member              |
-|                       | `.giftpoint @user <n>`     |                 | Send points to a fellow group member                            | Points       | Member              |
-|                       | `.giftlimit @user <n>`     |                 | Send limits to a fellow group member                            | Limit        | Member              |
-|                       | `.toppoint`                | `.toprank`      | View top 10 richest and highest XP members                      | Free         | Member              |
-| **Media Downloader**  | `.tt <url>`                |                 | Download TikTok video (max 70m) or photos (max 25) + BGM        | 1 Limit      | Member / Free Owner |
-|                       | `.ig <url>`                |                 | Download Instagram Reel, Post, Carousel (15), Story (70m)       | 1 Limit      | Member / Free Owner |
-|                       | `.yt <url>`                |                 | Download YouTube video (Adaptive 720p/480p, max 1h / YTM 90m)   | 1 Limit      | Member / Free Owner |
-|                       | `.x <url>`                 | `.twt`          | Download X / Twitter post (up to 10 media, max 90m video)       | 1 Limit      | Member / Free Owner |
-|                       | `.pin <query\|url>`        | `.pinterest`    | Search 3 Pinterest HD photos by keyword or download link media  | 1 Limit      | Member / Free Owner |
-|                       | `.play <query\|url>`       |                 | Stream high-bitrate YouTube MP3 audio (max 90m)                 | 1 Limit      | Member / Free Owner |
-|                       | `.lirik <judul>`           |                 | Search song lyrics with optional document flag                  | 1 Limit      | Member / Free Owner |
-|                       | `.hd`                      |                 | Enhance photo quality using Sharp Super-Clarity                 | 1 Limit      | Member / Free Owner |
-| **Creative Studio**   | `.s`                       | `.sticker`      | Convert photo/video/sticker to branded MinjiBot sticker         | Free         | Member              |
-|                       | `.ptv`                     | `.videonote`    | Convert video with sound into circular WhatsApp Video Note      | Free         | Member              |
-|                       | `.smeme <teks>`            |                 | Create top/bottom meme sticker with official watermark          | Free         | Member              |
-|                       | `.brat <teks>`             |                 | Create dynamic Brat aesthetic text sticker (Charli XCX style)   | Free         | Member              |
-|                       | `.quote` [reply]           | `.q`            | Render dark glassmorphism quote card (add `-s` for sticker)     | Free         | Member              |
-|                       | `.tweet` [@u] `<txt>`      | `.twit`         | Render Dark Mode X tweet mockup with verified blue badge        | Free         | Member              |
-|                       | `.toimg`                   | `.tovideo`      | Convert sticker back into PNG image or MP4 video                | Free         | Member              |
-|                       | `.bass` / `.chipmunk`      |                 | Audio effects: bass boost or chipmunk voice                     | Free         | Member              |
-|                       | `.slowed` / `.nightcore`   |                 | Audio effects: slowed+reverb or nightcore tempo                 | Free         | Member              |
-|                       | `.tovn`                    | `.vn`           | Convert any audio track into official WhatsApp Voice Note (PTT) | Free         | Member              |
-| **Interactive Games** | `.slot` [amount\|allin]    |                 | Play educational slot machine with dynamic weighted RNG         | Variable     | Member              |
-|                       | `.family100`               |                 | Start interactive Family 100 survey game (reply to answer)      | Free         | Member              |
-|                       | `.tictactoe @user`         | `.ttt`          | Challenge a member to a TicTacToe PvP battle (reply 1–9)        | Free         | Member              |
-|                       | `.mtk`                     | `.math`         | Fast math calculation challenge (reply to answer)               | Free         | Member              |
-|                       | `.tebakkata`               |                 | Word scramble riddle game (reply to answer)                     | Free         | Member              |
-|                       | `.tebakemoji`              |                 | Guess the emoji riddle game (reply to answer)                   | Free         | Member              |
-|                       | `.nyerah`                  |                 | Surrender active quiz or TicTacToe match                        | Free         | Member              |
-| **Tenant Moderation** | `.warn @user <alasan>`     |                 | Issue warning to member (Auto-kick on threshold)                | Free         | Tenant Admin        |
-|                       | `.unwarn @user`            |                 | Remove latest warning from member                               | Free         | Tenant Admin        |
-|                       | `.warns [@user]`           |                 | View warning history and violation list                         | Free         | Tenant Admin        |
-|                       | `.resetwarn @user`         |                 | Reset all warnings for a member                                 | Free         | Tenant Admin        |
-|                       | `.setwarn <1-10>`          |                 | Configure warning threshold before auto-kick                    | Free         | Tenant Owner        |
-|                       | `.antiraid` [on\|off]      |                 | Toggle anti-raid surge defense                                  | Free         | Tenant Admin        |
-|                       | `.grup <buka\|tutup>`      |                 | Manually lock/unlock group chat to announcement mode            | Free         | Tenant Admin        |
-|                       | `.panel`                   | `.tenantstatus` | Open SaaS administrative dashboard and switchboard              | Free         | Tenant Admin        |
-|                       | `.hidetag <pesan>`         |                 | Broadcast announcement with hidden background mentions          | Free         | Tenant Admin        |
-|                       | `.antidelete` [on\|off]    |                 | Toggle anti-revoke deleted message recovery                     | Free         | Tenant Admin        |
-|                       | `.antilink` [on\|off]      |                 | Toggle group anti-invite link moderation                        | Free         | Tenant Admin        |
-|                       | `.antispam` [mode]         |                 | Configure spam protection (normal / soft / strict)              | Free         | Tenant Admin        |
-|                       | `.welcome` [on\|off]       |                 | Toggle welcome greeting with avatar photo                       | Free         | Tenant Admin        |
-|                       | `.setwelcome <pesan>`      |                 | Customize group greeting message template                       | Free         | Tenant Owner        |
-|                       | `.goodbye` [on\|off]       |                 | Toggle goodbye notice when member departs                       | Free         | Tenant Admin        |
-|                       | `.setgoodbye <pesan>`      |                 | Customize group goodbye notice template                         | Free         | Tenant Owner        |
-|                       | `.reminder <time> <msg>`   |                 | Schedule automatic group reminder (WIB)                         | Free         | Tenant Admin        |
-| **Tenant Owner**      | `.setowner @user`          |                 | Reassign official Tenant Owner in group                         | Free         | Tenant Owner        |
-|                       | `.addadmin @user`          |                 | Designate a member as Tenant Admin                              | Free         | Tenant Owner        |
-|                       | `.deladmin @user`          |                 | Revoke Tenant Admin privileges                                  | Free         | Tenant Owner        |
-|                       | `.transferowner <kd> <u>`  |                 | Transfer tenant ownership via confirmation code                 | Free         | Tenant Owner        |
-| **Super Owner**       | `.pendinggroup`            |                 | List all detected pending tenant groups                         | Free         | Super Owner         |
-|                       | `.activatetenant <kd> <u>` |                 | Activate rental contract for tenant group                       | Free         | Super Owner         |
-|                       | `.listtenant`              |                 | List all registered tenant groups and active rentals            | Free         | Super Owner         |
-|                       | `.tenantinfo <kode>`       |                 | Inspect detailed tenant profile and contract dates              | Free         | Super Owner         |
-|                       | `.extendtenant <kd> <d>`   |                 | Extend rental contract duration by _d_ days                     | Free         | Super Owner         |
-|                       | `.blocktenant <kode>`      |                 | Block tenant group from executing commands                      | Free         | Super Owner         |
-|                       | `.unblocktenant <kode>`    |                 | Unblock previously banned tenant group                          | Free         | Super Owner         |
-|                       | `.removetenant <kode>`     |                 | Remove tenant group from active tracking                        | Free         | Super Owner         |
-|                       | `.addpointall <kode> <n>`  |                 | Grant bonus points to all members in tenant                     | Free         | Super Owner         |
-|                       | `.addlimitall <kode> <n>`  |                 | Grant bonus limits to all members in tenant                     | Free         | Super Owner         |
+All commands are browsable live inside WhatsApp using `.menu [kategori]` or searched instantly with `.carifitur <kata>`.
+
+| Category               | Highlights & Representative Commands                                                                                                                                                                                                                                                                 | Cost / Access                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| **Navigation & SaaS**  | `.menu [ai\|rpg\|game\|kasino\|sosial\|fun\|anime\|media\|util\|islami\|info\|grup\|bisnis\|all]`, `.carifitur`, `.panel`                                                                                                                                                                            | Free / Panel for Admin+      |
+| **AI & Vision**        | `.ai`, `.tanya`, `.gpt`, `.minji`, `.simi`, `.ringkas`, `.tanyachat`, `.ocr`, `.jelaskanfoto`, `.roast`, `.puji`, `.koding`, `.ide`                                                                                                                                                                  | `1` Limit (Free for Owner)   |
+| **Member Economy**     | `.profile`, `.temaprofil`, `.dompet`, `.daily`, `.weekly`, `.monthly`, `.atm`, `.pull`, `.transfer`, `.buy`, `.buyall`, `.tukar`, `.top*`                                                                                                                                                            | Free / Virtual Balances      |
+| **RPG, Pets & Raid**   | `.kerja`, `.adventure`, `.kandang`, `.telurpet`, `.ekspedisipet`, `.feed`, `.ramuan`, `.evolusi`, `.fightkucing`..`.fightphonix`, `.dungeon`, `.worldboss`, `.serangboss`, `.skill`, `.ladang`, `.blackmarket`, `.bounty`, `.cooldown`                                                               | Free / RPG Energy & Cooldown |
+| **Business & Empire**  | `.misi`, `.achievement`, `.properti`, `.deposito`, `.saham`, `.crypto market`, `.hargakripto`, `.gachakartu`, `.trade`, `.redeem`, `.karir`, `.startup`, `.pinjam`, `.asuransi`, `.prestige`, `.rebirth`, `.flex`, `.networth`                                                                       | Virtual Rupiah               |
+| **Politics & Arena**   | `.pemilu`, `.daftarcalon`, `.coblos`, `.presiden`, `.kudeta`, `.geng`, `.gengwar`, `.lelang`, `.danakaget`, `.poinkaget`, `.lotere`, `.jackpot`, `.balapkuda`, `.sabungpet`, `.tokopoin`, `.halloffame`, `.ekonomigrup`, `.pajaktop`, `.eventxp`                                                     | Free / Virtual Bet / Admin   |
+| **Media & Download**   | `.tt`, `.ig`, `.yt`, `.x` (`.twt`), `.pin`, `.facebook` (`.fb`), `.threads`, `.gitclone`, `.play`, `.lirik`, `.hd [doc]`                                                                                                                                                                             | `1` Limit (Free for Owner)   |
+| **Creative & Audio**   | `.s`, `.sa` (sound sticker), `.smeme`, `.brat`, `.ttp`, `.emojimix`, `.tahta`, `.carbon`, `.wm`, `.toimg`, `.tovideo`, `.ptv`, `.sw`, `.quote`, `.tweet`, `15` photo memes (`.wanted`, `.jail`, etc.), `12` audio effects (`.bass`, `.nightcore`, `.tovn`, etc.)                                     | Free                         |
+| **Games & Casino**     | `.kuis`, `.family100`, `.mtk`, `.katla`, `.bom`, `.slot`, `.tictactoe`, `.werewolf`, `.undercover`, `.sambungkata`, `.war`, `12` quick quizzes (`.tebakbendera`, `.tebaklagu`, etc.), `.blackjack`, `.hilow`, `.suit`, `.roulette`, `.russian`, `.spin`                                              | Free / Points / Rupiah       |
+| **Social & Anime**     | `.nikah`, `.tembak`, `.cocoknpc`, `.tembaknpc`, `.kencan`, `.nikahnpc`, `.waifuku`, `.menfess`, `38` anime RP/cards (`.peluk`, `.kabedon`, `.waifu`, `.neko`), `15` local fun banks (`.pantun`, `.jokes`, `.darkjokes`), `.cekkhodam`                                                                | Free                         |
+| **Islami & Info**      | `.alquran`, `.jadwalshalat`, `.asmaulhusna`, `.ayatkursi`, `.dzikir`, `.hadits`, `.kisahnabi`, `.infogempa`, `.infocuaca`, `.translate`, `.kbbi`, `.wikipedia`, `.githubstalk`, `.npmsearch`, `.whois`, `.anime`, `.manga`, `.pokemon`, `.cekip`                                                     | Free                         |
+| **Daily Utilities**    | `.kurs`, `.berita`, `.kamusen`, `.hitungumur`, `.bmi`, `.diskon`, `.splitbill`, `.tim`, `.countdown`, `.jamdunia`, `.konversi`, `.morse`, `.biner`, `.base64enc`, `.hash`, `.passgen`, `.uuid`, `.color`                                                                                             | Free                         |
+| **Group & Moderation** | `.warn`, `.unwarn`, `.warns`, `.resetwarn`, `.setwarn`, `.antiraid`, `.antidelete`, `.antilink`, `.antispam`, `.welcome`, `.goodbye`, `.grup`, `.hidetag`, `.tagall`, `.silent`, `.kick`, `.promote`, `.demote`, `.del`, `.poll`, `.buatevent`, `.pinpesan`, `.pesansementara`, `.setcmd`, `.remind` | Tenant Admin / Owner         |
+| **Super Owner**        | `.pendinggroup`, `.activatetenant`, `.listtenant`, `.tenantinfo`, `.extendtenant`, `.settenantexpire`, `.blocktenant`, `.unblocktenant`, `.removetenant`, `.purgetenant`, `.addlimitall`, `.addpoint`, `.addlimit`                                                                                   | Super Owner Only             |
 
 ---
 
@@ -211,11 +179,11 @@ flowchart TD
 
 ### Prerequisites
 
-- **Node.js**: `v20.x` or later (LTS recommended)
-- **PostgreSQL**: `v14.x` or later
-- **FFmpeg**: Installed and accessible in system `PATH`
-- **yt-dlp**: Installed and accessible in system `PATH` (for YouTube, Instagram, TikTok, and X video extraction)
-- **gallery-dl**: Installed and accessible in system `PATH` (for Instagram carousel, Pinterest HD, and X multi-photo/video)
+- **Node.js**: `v20.11.0` or later (`package.json` `engines.node`)
+- **PostgreSQL**: `v14.x` or `v16.x` (matches `postgres:16-alpine` in `docker-compose.yml`)
+- **FFmpeg**: Installed in system `PATH` (or set `FFMPEG_PATH`; `ffmpeg-static` is also bundled)
+- **yt-dlp**: Required for YouTube, Instagram, TikTok, Facebook, and X video extraction
+- **gallery-dl**: Required for multi-photo carousels (Instagram, Pinterest, X/Twitter, Threads)
 
 ### Linux VPS System Packages (Ubuntu / Debian)
 
@@ -227,32 +195,36 @@ sudo pip3 install --break-system-packages gallery-dl
 
 ### Installation
 
-1. **Clone the repository**:
+1. **Clone the repository & install dependencies**:
 
    ```bash
    git clone https://github.com/AnthonyWisnu/MinjiBot.git
    cd MinjiBot
-   ```
-
-2. **Install dependencies**:
-
-   ```bash
    npm install
    ```
 
-3. **Configure Environment Variables**:
+2. **Configure environment variables**:
 
    ```bash
    cp .env.example .env
    ```
 
-   Edit `.env` with your credentials:
+   Key variables from `.env.example` / `src/config/env.ts`:
 
    ```ini
-   DATABASE_URL="postgresql://user:password@localhost:5432/minjibot?schema=public"
-   SUPER_OWNER_JIDS="628123456789@s.whatsapp.net"
+   NODE_ENV=development
+   DATABASE_URL="postgresql://postgres:postgres@localhost:5432/minjibot?schema=public"
    COMMAND_PREFIX="."
-   MAX_DOWNLOAD_FILE_MB=400
+   SUPER_OWNER_JIDS="6281234567890@s.whatsapp.net"
+   SESSION_DIR="./sessions"
+   TEMP_DIR="./tmp"
+   LOG_LEVEL="info"
+   BOT_BROWSER_NAME="MinjiBot"
+   RECONNECT_INITIAL_MS=3000
+   RECONNECT_MAX_MS=60000
+
+   # Media & Downloader Configuration
+   MAX_DOWNLOAD_FILE_MB=300
    MAX_TIKTOK_DURATION_SEC=4200
    MAX_INSTAGRAM_DURATION_SEC=4200
    MAX_YOUTUBE_DURATION_SEC=3600
@@ -262,70 +234,103 @@ sudo pip3 install --break-system-packages gallery-dl
    GALLERY_DL_BIN="gallery-dl"
    DOWNLOADER_TIMEOUT_MS=600000
    HD_MAX_INPUT_MB=10
-   HD_AI_MAX_CONCURRENT_JOBS=1
+   HD_AI_MAX_CONCURRENT_JOBS=2
+
+   # Tenant, Reminder & Avatar
    TENANT_SESSION_TTL_DAYS=7
    REMINDER_POLL_MS=30000
+   BOT_AVATAR_PATH="assets/minji.png"
+
+   # Optional OpenRouter AI
+   OPENROUTER_API_KEY=""
+   OPENROUTER_MODEL="google/gemini-2.5-flash-lite"
+   AI_DAILY_QUOTA_PER_GROUP=80
+
+   # Optional Authenticated Web QR Pairing Portal
+   QR_WEB_ENABLED=false
+   QR_WEB_HOST="127.0.0.1"
+   QR_WEB_PORT=3004
+   QR_WEB_TOKEN=""
    ```
 
-4. **Initialize Database Schema**:
+3. **Initialize Database & Run**:
 
    ```bash
-   npx prisma generate
-   npx prisma migrate deploy
-   ```
+   npm run prisma:generate
+   npm run prisma:deploy
 
-5. **Build and Run**:
-
-   ```bash
-   # Development
+   # Development (hot watch via tsx)
    npm run dev
 
-   # Production Build
+   # Production Build & Start
    npm run build
-   node dist/index.js
+   npm start
    ```
 
-6. **Link WhatsApp Session**:
-   Scan the printed terminal QR code using WhatsApp on your smartphone (_Linked Devices_).
+### Docker Compose Deployment
+
+The repository includes a multi-stage `Dockerfile` and `docker-compose.yml` running `postgres:16-alpine` alongside the bot container with persistent `./sessions` and `./tmp` mounts:
+
+```bash
+cp .env.example .env
+# Edit .env with SUPER_OWNER_JIDS and desired tokens
+docker compose up -d --build
+```
 
 ---
 
-## 🌐 Production Deployment & CI/CD
+## 🌐 Web QR Pairing & Production Deployment
 
-MinjiBot is engineered for zero-downtime, continuous deployment to Linux VPS servers via a native **GitHub Actions Self-Hosted Runner**:
+### Authenticated Web QR Pairing Portal (`src/bot/qrWebServer.ts`)
+
+When operating headless behind PM2 or a reverse proxy, set `QR_WEB_ENABLED=true` and `QR_WEB_TOKEN="<secret>"` in `.env` (binds safely to `127.0.0.1:3004` by default):
+
+- Protected via `timingSafeEqual` SHA-256 token comparison (`?token=...`, `X-QR-Token`, or `Authorization: Bearer ...`), strict CSP, and `Cache-Control: no-store`.
+- Serves an inline crisp SVG QR code with real-time connection state polling (`/api/qr`) and an interactive session reset/re-pair endpoint (`POST /api/reset-session`).
+- Exposes an unauthenticated liveness check at `GET /health`.
+
+### PM2 & GitHub Actions Self-Hosted Deployment
+
+Production runs on Linux VPS with PM2 configured via `ecosystem.config.cjs` (`instances: 1`, `exec_mode: "fork"`, `max_memory_restart: "750M"`, `--max-old-space-size=640`, `kill_timeout: 10000` to flush `ActivityBuffer`, Baileys creds queue, and Prisma cleanly).
+
+Continuous deployment is automated in `.github/workflows/deploy.yml` on every push to `main`:
 
 ```text
 [git push origin main] ➔ [GitHub Actions Self-Hosted Runner (vps-minji)]
                                       │
-[flock atomic concurrency lock] ➔ [git reset --hard origin/main]
+[flock lock /tmp/minjibot_deploy.lock] ➔ [git fetch & reset --hard origin/main]
                                       │
-[npm ci & prisma migrate deploy] ➔ [nice -n 10 npm run build]
+[npm ci & prisma db push]             ➔ [nice -n 10 npm run build]
                                       │
-[pm2 restart minjibot --update-env] ◄─┘
+[pm2 start ecosystem.config.cjs --update-env && pm2 save]
 ```
 
-Manual deployment with PM2:
+Manual PM2 setup on a fresh VPS:
 
 ```bash
 npm run build
-pm2 start dist/index.js --name minjibot
+pm2 start ecosystem.config.cjs --update-env
 pm2 save
 ```
 
 ---
 
-## 🧪 Audit Remediation & Code Quality
+## 🧪 Audit Remediation & Verification
 
-MinjiBot has undergone a rigorous 5-phase architectural and security audit with **37 findings remediated**:
+MinjiBot completed a 5-phase architectural, security, performance, legal, and QA audit (`audit/REMEDIATION_PLAN.md` — 36 active findings resolved + 1 N/A):
 
-- **Phase 1: Security & Stability**: SSRF prevention with DNS rebinding protection (`assertSafeExternalUrl`), command injection hardening (`runExternalProcess`), and Baileys reconnection exponential backoff.
-- **Phase 2: Logic & Architecture**: Decoupled Modular Interceptor Pipeline, strict 3-tier layering (Commands ➔ Services ➔ Repositories), and composite member profiling.
-- **Phase 3: Performance & Reliability**: In-memory LRU message caches with memory caps, streaming media chunking, and ephemeral temp directory auto-cleanup.
-- **Phase 4: Code Quality**: 100% TypeScript Strict mode, ESLint strict configuration (`0 errors, 0 warnings`), and standardized Prettier formatting.
-- **Phase 5: Automated Testing**: Comprehensive test suite enforcing **411/411 unit and integration tests passing 100%**:
+- **Phase 1 — Security & Stability**: Strict domain & anti-DNS-rebinding SSRF checks, subprocess argument hardening (`runExternalProcess`), SVG/Sharp pixel & frame limits, and DM access isolation.
+- **Phase 2 — Logic & Architecture**: Dual-JID (`@lid` / `@s.whatsapp.net`) resolution, atomic `$transaction` ledger guarantees, Sharp Super-Clarity `.hd` pipeline, and strict `Commands ➔ Services ➔ Repositories` layering.
+- **Phase 3 — Performance & Resilience**: 9-stage pipeline with shared cached `TenantContext`, bounded media queues, `GroupMetadataCacheManager` stale fallback against WhatsApp `429` limits, serialized `saveCreds()`, and `ActivityBuffer` batching.
+- **Phase 4 — Code Quality & Legal Compliance**: Zero-warning ESLint (`npm run lint`), MIT `LICENSE`, `PRIVACY.md`, parody-watermarked `.tweet`, and `.deletemydata` / `.purgetenant`.
+- **Phase 5 — Automated Testing & Production Readiness**: Automated unit and integration test suite (**583/583 passing** across `85` test files) covering commands, economy, RPG, media, moderation, and lifecycle.
+
+Verification commands:
 
 ```bash
-npm test
+npm run build     # Compile strict TypeScript in src/
+npm run lint      # ESLint check across src/
+npm test          # Run 583 tests across tests/**/*.test.ts
 ```
 
 ---
@@ -333,15 +338,15 @@ npm test
 ## ⚠️ Important Disclaimer (Unofficial WhatsApp API)
 
 > [!WARNING]
-> MinjiBot is an unofficial software engineered on top of the reverse-engineered WhatsApp Multi-Device protocol via [`@whiskeysockets/baileys`](https://github.com/WhiskeySockets/Baileys). It is **NOT** affiliated with, authorized, maintained, or endorsed by WhatsApp Inc., Meta Platforms Inc., or any of its subsidiaries.
+> MinjiBot is unofficial software built on top of the reverse-engineered WhatsApp Multi-Device protocol via [`@whiskeysockets/baileys`](https://github.com/WhiskeySockets/Baileys). It is **NOT** affiliated with, authorized, maintained, or endorsed by WhatsApp Inc., Meta Platforms Inc., or any of its subsidiaries.
 >
-> Automated usage of WhatsApp accounts carries intrinsic risks under Meta's Terms of Service. Abusive behaviors—including excessive mass mentions (`.tagall`), unsolicited direct messaging, and high-frequency command spam—may result in temporary or permanent phone number bans. We strongly advise operating MinjiBot exclusively using a dedicated secondary SIM card/number.
+> Automated usage of WhatsApp accounts carries inherent risks under Meta's Terms of Service. Abusive behaviors—including excessive mass mentions (`.tagall`), unsolicited direct messaging, and high-frequency command spam—may lead to temporary or permanent phone number bans. Always operate MinjiBot using a dedicated secondary number/SIM.
 
 ---
 
 ## 🔒 Privacy & Data Transparency
 
-MinjiBot is committed to zero persistent storage of ordinary chat conversations. Group chat messages are never recorded in the permanent database, except for transient administrative security features (such as bounded Anti-Delete cache and activity counters). Review our full data collection and retention guidelines in [PRIVACY.md](PRIVACY.md).
+MinjiBot stores zero ordinary chat transcripts in PostgreSQL. Volatile message recovery (`.antidelete`) and AI group context (`.ringkas` / `.tanyachat`) reside strictly in bounded server RAM with automatic eviction, and View-Once messages are never bypassed or decrypted for forwarding. Members can erase all personal group data permanently via `.deletemydata`, and Super Owners can purge terminated tenants via `.purgetenant`. See [PRIVACY.md](PRIVACY.md) for full details.
 
 ---
 
@@ -350,5 +355,5 @@ MinjiBot is committed to zero persistent storage of ordinary chat conversations.
 This project is licensed under the [MIT License](LICENSE).
 
 <div align="center">
-  <sub>Engineered with passion by <b>Anthony Wisnu</b>. Built for high-reliability communities.</sub>
+  <sub>Engineered by <b>Anthony Wisnu</b>. Built for resilient, high-engagement WhatsApp communities.</sub>
 </div>
