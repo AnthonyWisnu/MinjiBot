@@ -25,6 +25,7 @@ import {
   getPetEvolutionSpec,
   getPetExpToNextLevel,
   getRamuanExpPerBottle,
+  SHOP_ITEM_MAP,
 } from "../src/services/rpg/rpgCatalog";
 import { RpgGroupInteractionService } from "../src/services/rpg/rpgGroupInteraction.service";
 import {
@@ -256,13 +257,18 @@ void test("Boss power consistency: Raja Kucing auto-win with Sword+Armor Lv.3+, 
 
 void test("Manual pet evolution (Lv.10 -> Blue Phonix, Lv.20 -> Gold Phonix, Lv.30 -> Ancient Phonix), Lv.50 cap, ramuan rebalance & power", async () => {
   assert.equal(MAX_PET_LEVEL, 50);
+  assert.equal(SHOP_ITEM_MAP.get("makananpet")?.buyPrice, 675_000n);
+  assert.equal(SHOP_ITEM_MAP.get("ramuanpet")?.buyPrice, 6_000_000n);
   assert.equal(getPetDisplayName("phonix", 0), "Phonix");
   assert.equal(getPetDisplayName("phonix", 1), "Blue Phonix");
   assert.equal(getPetDisplayName("phonix", 2), "Gold Phonix");
   assert.equal(getPetDisplayName("phonix", 3), "Ancient Phonix");
   assert.equal(getPetEvolutionSpec("phonix", 1).minPetLevel, 10);
+  assert.equal(getPetEvolutionSpec("phonix", 1).costMoney, 45_000_000n);
   assert.equal(getPetEvolutionSpec("phonix", 2).minPetLevel, 20);
+  assert.equal(getPetEvolutionSpec("phonix", 2).costMoney, 135_000_000n);
   assert.equal(getPetEvolutionSpec("phonix", 3).minPetLevel, 30);
+  assert.equal(getPetEvolutionSpec("phonix", 3).costMoney, 360_000_000n);
 
   let st = createDefaultRpgState();
   st = withPetState(st, "phonix", { level: 9, exp: 0, hunger: 50, stage: 0 });

@@ -23,8 +23,8 @@ export interface ShopItemSpec {
 export const SHOP_CATALOG: readonly ShopItemSpec[] = [
   // Supplies
   { id: "potion", label: "Potion HP (+40 HP)", category: "supply", buyPrice: 400_000n, sellPrice: 140_000n },
-  { id: "makananpet", label: "Pakan Pet", category: "supply", buyPrice: 450_000n, sellPrice: 150_000n },
-  { id: "ramuanpet", label: "Ramuan Kuat Pet", category: "supply", buyPrice: 4_000_000n, sellPrice: 1_400_000n },
+  { id: "makananpet", label: "Pakan Pet", category: "supply", buyPrice: 675_000n, sellPrice: 225_000n },
+  { id: "ramuanpet", label: "Ramuan Kuat Pet", category: "supply", buyPrice: 6_000_000n, sellPrice: 2_100_000n },
   // Crates (uang murni ~60% harga beli & cashback jual <90% agar bebas spam cetak uang)
   { id: "common", label: "Common Crate", category: "crate", buyPrice: 2_500_000n, sellPrice: 900_000n, isCrate: "common" },
   { id: "uncommon", label: "Uncommon Crate", category: "crate", buyPrice: 7_500_000n, sellPrice: 2_500_000n, isCrate: "uncommon" },
@@ -430,18 +430,18 @@ function buildStageCost(tier: number, stage: PetEvolutionStage): {
   }
   if (stage === 1) {
     return {
-      costMoney: BigInt(tier) * 5_000_000n,
+      costMoney: BigInt(tier) * 7_500_000n,
       materials: { emas: 2 + tier, ramuanpet: 1 },
     };
   }
   if (stage === 2) {
     return {
-      costMoney: BigInt(tier) * 15_000_000n,
+      costMoney: BigInt(tier) * 22_500_000n,
       materials: { emas: 4 + tier * 2, berlian: 1 + Math.floor(tier / 2), ramuanpet: 2 },
     };
   }
   return {
-    costMoney: BigInt(tier) * 40_000_000n,
+    costMoney: BigInt(tier) * 60_000_000n,
     materials: { emas: 8 + tier * 3, berlian: 4 + tier, ramuanpet: 4 },
   };
 }
