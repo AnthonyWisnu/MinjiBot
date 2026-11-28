@@ -23,7 +23,7 @@ export interface ShopItemSpec {
 export const SHOP_CATALOG: readonly ShopItemSpec[] = [
   // Supplies
   { id: "potion", label: "Potion HP (+40 HP)", category: "supply", buyPrice: 400_000n, sellPrice: 140_000n },
-  { id: "makananpet", label: "Pakan Pet", category: "supply", buyPrice: 675_000n, sellPrice: 225_000n },
+  { id: "makananpet", label: "Pakan Pet", category: "supply", buyPrice: 450_000n, sellPrice: 150_000n },
   { id: "ramuanpet", label: "Ramuan Kuat Pet", category: "supply", buyPrice: 6_000_000n, sellPrice: 2_100_000n },
   // Crates (uang murni ~60% harga beli & cashback jual <90% agar bebas spam cetak uang)
   { id: "common", label: "Common Crate", category: "crate", buyPrice: 2_500_000n, sellPrice: 900_000n, isCrate: "common" },
@@ -430,18 +430,18 @@ function buildStageCost(tier: number, stage: PetEvolutionStage): {
   }
   if (stage === 1) {
     return {
-      costMoney: BigInt(tier) * 7_500_000n,
+      costMoney: BigInt(tier) * 5_000_000n,
       materials: { emas: 2 + tier, ramuanpet: 1 },
     };
   }
   if (stage === 2) {
     return {
-      costMoney: BigInt(tier) * 22_500_000n,
+      costMoney: BigInt(tier) * 15_000_000n,
       materials: { emas: 4 + tier * 2, berlian: 1 + Math.floor(tier / 2), ramuanpet: 2 },
     };
   }
   return {
-    costMoney: BigInt(tier) * 60_000_000n,
+    costMoney: BigInt(tier) * 40_000_000n,
     materials: { emas: 8 + tier * 3, berlian: 4 + tier, ramuanpet: 4 },
   };
 }
@@ -592,10 +592,10 @@ export function getPetDisplayName(petId: PetType, stage?: number): string {
 export function getPetExpToNextLevel(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
   if (safeLv < 10) return safeLv * 100;
-  if (safeLv < 20) return safeLv * 150;
-  if (safeLv < 30) return 2_500 + (safeLv - 20) * 350;
-  if (safeLv < 40) return 6_500 + (safeLv - 30) * 550;
-  return 12_500 + (safeLv - 40) * 900;
+  if (safeLv < 20) return safeLv * 225;
+  if (safeLv < 30) return 3_750 + (safeLv - 20) * 525;
+  if (safeLv < 40) return 9_750 + (safeLv - 30) * 825;
+  return 18_750 + (safeLv - 40) * 1_350;
 }
 
 /**

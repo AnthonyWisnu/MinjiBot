@@ -257,18 +257,18 @@ void test("Boss power consistency: Raja Kucing auto-win with Sword+Armor Lv.3+, 
 
 void test("Manual pet evolution (Lv.10 -> Blue Phonix, Lv.20 -> Gold Phonix, Lv.30 -> Ancient Phonix), Lv.50 cap, ramuan rebalance & power", async () => {
   assert.equal(MAX_PET_LEVEL, 50);
-  assert.equal(SHOP_ITEM_MAP.get("makananpet")?.buyPrice, 675_000n);
+  assert.equal(SHOP_ITEM_MAP.get("makananpet")?.buyPrice, 450_000n);
   assert.equal(SHOP_ITEM_MAP.get("ramuanpet")?.buyPrice, 6_000_000n);
   assert.equal(getPetDisplayName("phonix", 0), "Phonix");
   assert.equal(getPetDisplayName("phonix", 1), "Blue Phonix");
   assert.equal(getPetDisplayName("phonix", 2), "Gold Phonix");
   assert.equal(getPetDisplayName("phonix", 3), "Ancient Phonix");
   assert.equal(getPetEvolutionSpec("phonix", 1).minPetLevel, 10);
-  assert.equal(getPetEvolutionSpec("phonix", 1).costMoney, 45_000_000n);
+  assert.equal(getPetEvolutionSpec("phonix", 1).costMoney, 30_000_000n);
   assert.equal(getPetEvolutionSpec("phonix", 2).minPetLevel, 20);
-  assert.equal(getPetEvolutionSpec("phonix", 2).costMoney, 135_000_000n);
+  assert.equal(getPetEvolutionSpec("phonix", 2).costMoney, 90_000_000n);
   assert.equal(getPetEvolutionSpec("phonix", 3).minPetLevel, 30);
-  assert.equal(getPetEvolutionSpec("phonix", 3).costMoney, 360_000_000n);
+  assert.equal(getPetEvolutionSpec("phonix", 3).costMoney, 240_000_000n);
 
   let st = createDefaultRpgState();
   st = withPetState(st, "phonix", { level: 9, exp: 0, hunger: 50, stage: 0 });
@@ -340,15 +340,16 @@ void test("Manual pet evolution (Lv.10 -> Blue Phonix, Lv.20 -> Gold Phonix, Lv.
 });
 
 void test("Batch .ramuan/.feed support (<pet> <qty>, <qty> <pet>, all) & steeper Lv.20+ EXP curve", async () => {
-  // Verify Lv.20+ progressively requires noticeably more ramuan bottles per level
+  // Verify 1.5x scaled EXP brackets Lv.10..49
   assert.equal(getRamuanExpPerBottle(9), null);
-  assert.equal(getPetExpToNextLevel(10), 1_500);
+  assert.equal(getPetExpToNextLevel(10), 2_250);
   assert.equal(getRamuanExpPerBottle(10), 550);
-  assert.equal(getPetExpToNextLevel(20), 2_500);
+  assert.equal(getPetExpToNextLevel(20), 3_750);
   assert.equal(getRamuanExpPerBottle(20), 600);
-  assert.equal(getPetExpToNextLevel(30), 6_500);
+  assert.equal(getPetExpToNextLevel(30), 9_750);
   assert.equal(getRamuanExpPerBottle(30), 700);
-  assert.equal(getPetExpToNextLevel(40), 12_500);
+  assert.equal(getPetExpToNextLevel(40), 18_750);
+  assert.equal(getPetExpToNextLevel(49), 30_900);
   assert.equal(getRamuanExpPerBottle(40), 850);
 
   let st = createDefaultRpgState();
@@ -362,16 +363,16 @@ void test("Batch .ramuan/.feed support (<pet> <qty>, <qty> <pet>, all) & steeper
     h.db as never,
   );
 
-  // Batch 10 ramuan sekaligus dari Lv.18 -> butuh 2.700 + 2.850 = 5.550 EXP untuk tembus Lv.20 (5.500 EXP berhenti di Lv.19 2800/2850!)
+  // Batch 10 ramuan dari Lv.18 (need 4.050 + 4.275 = 8.325) -> 5.500 EXP = Lv.19 (1.450/4.275)
   const batchRamuan = await rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", 10);
   assert.equal(batchRamuan.usedCount, 10);
   assert.equal(batchRamuan.remainingSupply, 10);
   assert.equal(batchRamuan.newLevel, 19);
-  assert.equal(batchRamuan.exp, 2_800);
+  assert.equal(batchRamuan.exp, 1_450);
   assert.equal(batchRamuan.hunger, 100);
 
-  // Tambah 1 ramuan lagi -> tembus Lv.20 & notif siap evolusi Imperial Gold Naga!
-  const cross20 = await rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", 1);
+  // Tambah 6 ramuan lagi (3.300 EXP >= 2.825 sisa) -> tembus Lv.20 & notif siap evolusi Imperial Gold Naga!
+  const cross20 = await rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", 6);
   assert.equal(cross20.newLevel, 20);
   assert.equal(cross20.readyEvoName, "Imperial Gold Naga");
 
@@ -387,16 +388,16 @@ void test("Batch .ramuan/.feed support (<pet> <qty>, <qty> <pet>, all) & steeper
   // Use .ramuan naga all when almost Lv.50 -> stops automatically at Lv.50 without wasting remaining bottles!
   const prof = h.profiles.get(USER_A)!;
   let nearMax = parseRpgState(prof.rpgState);
-  nearMax = withPetState(nearMax, "naga", { level: 49, exp: 19_000, hunger: 100, stage: 3 });
-  // Ensure stock has 50 ramuan
+  nearMax = withPetState(nearMax, "naga", { level: 49, exp: 29_500, hunger: 100, stage: 3 });
+  // Ensure stock has 4 + 40 = 44 ramuan
   nearMax = withItemsDelta(nearMax, { ramuanpet: 40 });
   prof.rpgState = serializeRpgState(nearMax) as never;
 
   const stopMaxRes = await rpg.careForPet(GROUP_JID, USER_A, "naga", "ramuan", "all");
   assert.equal(stopMaxRes.newLevel, 50);
   assert.equal(stopMaxRes.stoppedAtMax, true);
-  assert.equal(stopMaxRes.usedCount, 2); // 19000 + 2*850 = 20700 >= 20600 needed at Lv.49!
-  assert.equal(stopMaxRes.remainingSupply, 47); // 9 + 40 - 2 = 47
+  assert.equal(stopMaxRes.usedCount, 2); // 29500 + 2*850 = 31200 >= 30900 needed at Lv.49!
+  assert.equal(stopMaxRes.remainingSupply, 42); // 4 + 40 - 2 = 42
 
   // CLI parser supports <pet> <qty>, <qty> <pet>, and <pet> all
   const calls: { pet: string; qty: number | "all" | undefined }[] = [];
