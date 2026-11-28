@@ -7,7 +7,6 @@ import {
   DEPOSITO_MAX_INTEREST_DAYS,
   DEPOSITO_MAX_PRINCIPAL,
   DEPOSITO_MIN_AMOUNT,
-  GACHA_PULL_PRICE,
   PROPERTY_SELL_REFUND_PERCENT,
 } from "../../services/rpg/rpgExpansionCatalog";
 import type { CommandContext, CommandDefinition } from "../../types/command";
@@ -618,34 +617,69 @@ async function handleHargaKripto(context: CommandContext): Promise<void> {
 
 async function handleGachaKartu(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
+  const rawCount = (context.args[0] ?? "").trim().toLowerCase();
+  let count = 1;
+  if (rawCount) {
+    if (!/^\d+$/.test(rawCount)) {
+      await context.reply("Format: *.gachakartu [1-10]*\nContoh: .gachakartu atau .gachakartu 5");
+      return;
+    }
+    count = Number.parseInt(rawCount, 10);
+  }
+
   try {
     const sender = await resolveSender(context);
-    const res = await rpgExpansionService.pullGachaCard(context.chatJid, sender);
+    const res = await rpgExpansionService.pullGachaCardBatch(context.chatJid, sender, count);
     const trimmedName = context.message.pushName?.trim();
     const ownerLabel =
       trimmedName && trimmedName.length > 0 ? trimmedName : (sender.split("@")[0] ?? "Member");
 
     const imageBuffer = await gachaCardService.renderCard({
-      card: res.card,
+      card: res.featuredPull.card,
       ownerLabel,
-      isNew: res.isNew,
-      ownedCopies: res.ownedCopies,
-      cashbackMoney: res.cashback,
+      isNew: res.featuredPull.isNew,
+      ownedCopies: res.featuredPull.ownedCopies,
+      cashbackMoney: res.featuredPull.cashback,
     });
 
-    const dupLine = res.isNew
-      ? "Status : *KARTU BARU!*"
-      : `Status : Duplikat (x${String(res.ownedCopies)}) -> Cashback +${formatRupiah(res.cashback)}`;
-
-    const caption = [
-      "*── [ GACHA KARTU KOLEKSI ] ──*",
-      `Kolektor: ${tagOf(sender)}`,
-      `Kartu   : *[${res.card.rarity}] ${res.card.name}* (#${res.card.serial})`,
-      `Power   : ${String(res.card.power)}`,
-      dupLine,
-      `Koleksi : ${String(res.uniqueOwned)} / ${String(res.totalCatalog)} unik (+${String(res.xpAwarded)} XP)`,
-      `Biaya   : ${formatCompactRupiah(GACHA_PULL_PRICE)} | Dompet: ${formatCompactRupiah(res.currentMoney)}`,
-    ].join("\n");
+    let caption: string;
+    if (res.count === 1) {
+      const only = res.featuredPull;
+      const dupLine = only.isNew
+        ? "Status : *KARTU BARU!*"
+        : `Status : Duplikat (x${String(only.ownedCopies)}) -> Cashback +${formatRupiah(only.cashback)}`;
+      caption = [
+        "*── [ GACHA KARTU KOLEKSI ] ──*",
+        `Kolektor: ${tagOf(sender)}`,
+        `Kartu   : *[${only.card.rarity}] ${only.card.name}* (#${only.card.serial})`,
+        `Power   : ${String(only.card.power)}`,
+        dupLine,
+        `Koleksi : ${String(res.uniqueOwned)} / ${String(res.totalCatalog)} unik (+${String(res.xpAwarded)} XP)`,
+        `Biaya   : ${formatCompactRupiah(res.totalCost)} | Dompet: ${formatCompactRupiah(res.currentMoney)}`,
+      ].join("\n");
+    } else {
+      const pullLines = res.pulls.map((p, idx) => {
+        const tag = p.isNew
+          ? "✨ *BARU!*"
+          : `Dup x${String(p.ownedCopies)} (+${formatCompactRupiah(p.cashback)})`;
+        return `${String(idx + 1)}. *[${p.card.rarity}] ${p.card.name}* (#${p.card.serial}) — ${tag}`;
+      });
+      const netStr =
+        res.netDelta >= 0n
+          ? `+${formatCompactRupiah(res.netDelta)}`
+          : `-${formatCompactRupiah(-res.netDelta)}`;
+      caption = [
+        `*── [ MULTI-GACHA ${String(res.count)}x KARTU ] ──*`,
+        `Kolektor : ${tagOf(sender)}`,
+        `Highlight: *[${res.featuredPull.card.rarity}] ${res.featuredPull.card.name}* (PWR ${String(res.featuredPull.card.power)})`,
+        "",
+        ...pullLines,
+        "",
+        `Biaya    : ${formatCompactRupiah(res.totalCost)} | Cashback: +${formatCompactRupiah(res.totalCashback)} (Net ${netStr})`,
+        `Koleksi  : ${String(res.uniqueOwned)} / ${String(res.totalCatalog)} unik (+${String(res.xpAwarded)} XP)`,
+        `Dompet   : ${formatCompactRupiah(res.currentMoney)}`,
+      ].join("\n");
+    }
 
     await context.socket.sendMessage(
       context.chatJid,

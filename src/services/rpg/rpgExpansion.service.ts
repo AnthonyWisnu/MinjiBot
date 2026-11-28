@@ -76,6 +76,7 @@ const MAX_TRADE_QTY = 10_000;
 const MAX_REDEEM_LIMIT = 100;
 const MAX_REDEEM_MONEY = 10_000_000_000n;
 const MAX_REDEEM_CLAIMS = 200;
+export const MAX_GACHA_CARD_BATCH = 10;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 
@@ -223,6 +224,26 @@ export interface GachaPullResult {
   ownedCopies: number;
   cost: bigint;
   cashback: bigint;
+  xpAwarded: number;
+  uniqueOwned: number;
+  totalCatalog: number;
+  currentMoney: bigint;
+}
+
+export interface GachaPullBatchItem {
+  card: GachaCardSpec;
+  isNew: boolean;
+  ownedCopies: number;
+  cashback: bigint;
+}
+
+export interface GachaPullBatchResult {
+  pulls: GachaPullBatchItem[];
+  featuredPull: GachaPullBatchItem;
+  count: number;
+  totalCost: bigint;
+  totalCashback: bigint;
+  netDelta: bigint;
   xpAwarded: number;
   uniqueOwned: number;
   totalCatalog: number;
@@ -1468,30 +1489,84 @@ export class RpgExpansionService {
     userJid: string,
     randomValue?: number,
   ): Promise<GachaPullResult> {
+    const res = await this.pullGachaCardBatch(
+      groupJid,
+      userJid,
+      1,
+      randomValue !== undefined ? [randomValue] : undefined,
+    );
+    const first = res.pulls[0];
+    if (!first) {
+      throw new AppUserError("Gagal menarik kartu gacha.");
+    }
+    return {
+      card: first.card,
+      isNew: first.isNew,
+      ownedCopies: first.ownedCopies,
+      cost: GACHA_PULL_PRICE,
+      cashback: first.cashback,
+      xpAwarded: res.xpAwarded,
+      uniqueOwned: res.uniqueOwned,
+      totalCatalog: res.totalCatalog,
+      currentMoney: res.currentMoney,
+    };
+  }
+
+  async pullGachaCardBatch(
+    groupJid: string,
+    userJid: string,
+    count = 1,
+    randomValues?: readonly number[],
+  ): Promise<GachaPullBatchResult> {
+    if (!Number.isInteger(count) || count < 1 || count > MAX_GACHA_CARD_BATCH) {
+      throw new AppUserError(
+        `Jumlah tarik gacha kartu harus antara 1 sampai ${String(MAX_GACHA_CARD_BATCH)}.`,
+      );
+    }
+
     const correlationId = generateCorrelationId();
-    const xpAwarded = 80;
+    const totalCost = GACHA_PULL_PRICE * BigInt(count);
+    const xpAwarded = 80 * count;
+    const rarityPriority: Record<GachaCardSpec["rarity"], number> = {
+      UR: 0,
+      SSR: 1,
+      SR: 2,
+      R: 3,
+    };
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
-      if (profile.moneyBalance < GACHA_PULL_PRICE) {
+      if (profile.moneyBalance < totalCost) {
         throw new AppUserError(
-          `Dompet tidak cukup untuk gacha kartu! Biaya 1x pull: ${formatRupiah(GACHA_PULL_PRICE)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+          `Dompet tidak cukup untuk ${String(count)}x gacha kartu! Biaya: ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
-      const state = parseRpgState(profile.rpgState);
-      const card = rollGachaCard(randomValue);
-      const prevCopies = state.cards[card.id] ?? 0;
-      const isNew = prevCopies === 0;
-      const cashback = isNew ? 0n : card.duplicateCashback;
-      const nextState = withCardDelta(state, card.id, 1);
+      let nextState = parseRpgState(profile.rpgState);
+      const pulls: GachaPullBatchItem[] = [];
+      let totalCashback = 0n;
 
-      const netDebit = GACHA_PULL_PRICE > cashback ? GACHA_PULL_PRICE - cashback : 0n;
-      const netCredit = cashback > GACHA_PULL_PRICE ? cashback - GACHA_PULL_PRICE : 0n;
+      for (let i = 0; i < count; i += 1) {
+        const card = rollGachaCard(randomValues?.[i]);
+        const prevCopies = nextState.cards[card.id] ?? 0;
+        const isNew = prevCopies === 0;
+        const cashback = isNew ? 0n : card.duplicateCashback;
+        nextState = withCardDelta(nextState, card.id, 1);
+        totalCashback += cashback;
+        pulls.push({
+          card,
+          isNew,
+          ownedCopies: prevCopies + 1,
+          cashback,
+        });
+      }
+
+      const netDebit = totalCost > totalCashback ? totalCost - totalCashback : 0n;
+      const netCredit = totalCashback > totalCost ? totalCashback - totalCost : 0n;
 
       if (netDebit > 0n) {
         const res = await tx.groupMemberProfile.updateMany({
-          where: { id: profile.id, moneyBalance: { gte: GACHA_PULL_PRICE } },
+          where: { id: profile.id, moneyBalance: { gte: totalCost } },
           data: {
             moneyBalance: { decrement: netDebit },
             experience: { increment: xpAwarded },
@@ -1504,7 +1579,7 @@ export class RpgExpansionService {
       } else {
         const clamped = clampMoneyCredit(profile.moneyBalance, netCredit);
         const res = await tx.groupMemberProfile.updateMany({
-          where: { id: profile.id, moneyBalance: { gte: GACHA_PULL_PRICE } },
+          where: { id: profile.id, moneyBalance: { gte: totalCost } },
           data: {
             moneyBalance: { increment: clamped },
             totalMoneyEarned: { increment: clamped },
@@ -1521,6 +1596,12 @@ export class RpgExpansionService {
         where: { id: profile.id },
       });
 
+      const firstPull = pulls[0];
+      const note =
+        count === 1 && firstPull
+          ? `gacha_card:${firstPull.card.id}:${firstPull.isNew ? "new" : "dup"}`
+          : `gacha_card_batch:x${String(count)}`;
+
       await this.txRepo.create(
         {
           profileId: profile.id,
@@ -1528,21 +1609,34 @@ export class RpgExpansionService {
           userJid,
           asset: MemberTransactionAsset.MONEY,
           type: MemberTransactionType.RPG_LOSS,
-          amount: cashback - GACHA_PULL_PRICE,
+          amount: totalCashback - totalCost,
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `gacha_card:${card.id}:${isNew ? "new" : "dup"}`,
+          note,
         },
         tx,
       );
 
+      const sortedByHighlight = [...pulls].sort((a, b) => {
+        const ra = rarityPriority[a.card.rarity];
+        const rb = rarityPriority[b.card.rarity];
+        if (ra !== rb) return ra - rb;
+        if (a.isNew !== b.isNew) return a.isNew ? -1 : 1;
+        return b.card.power - a.card.power;
+      });
+      const featuredPull = sortedByHighlight[0];
+      if (!featuredPull) {
+        throw new AppUserError("Gagal menarik kartu gacha.");
+      }
+
       return {
-        card,
-        isNew,
-        ownedCopies: prevCopies + 1,
-        cost: GACHA_PULL_PRICE,
-        cashback,
+        pulls,
+        featuredPull,
+        count,
+        totalCost,
+        totalCashback,
+        netDelta: totalCashback - totalCost,
         xpAwarded,
         uniqueOwned: Object.keys(nextState.cards).length,
         totalCatalog: GACHA_CARDS.length,

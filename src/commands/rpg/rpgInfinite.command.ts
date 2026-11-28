@@ -592,6 +592,58 @@ async function handleCook(context: CommandContext): Promise<void> {
   }
 }
 
+function parseShopBuyArgs(
+  args: readonly string[],
+): { requests: { itemId: string; quantity: number }[] } | { error: string } {
+  const rawJoined = args.slice(1).join(" ").trim();
+  const tokens = rawJoined
+    .split(/[\s,]+/)
+    .flatMap((part) => (part.includes(":") ? part.split(":") : [part]))
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => t.length > 0);
+
+  if (tokens.length === 0) {
+    return { error: "empty" };
+  }
+
+  const requests: { itemId: string; quantity: number }[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (!token) continue;
+    if (/^-?\d+$/.test(token)) {
+      return {
+        error: `Urutan argumen salah di "${token}". Format multi-item: *.shop buy kayu 10 besi 5 emas 2*`,
+      };
+    }
+    let quantity = 1;
+    const nextToken = tokens[i + 1];
+    if (nextToken !== undefined && /^-?\d+$/.test(nextToken)) {
+      const parsed = Number.parseInt(nextToken, 10);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        return { error: "Jumlah beli harus angka bulat positif." };
+      }
+      quantity = parsed;
+      i += 1;
+    }
+    requests.push({ itemId: token, quantity });
+  }
+  return { requests };
+}
+
+function resolveSellAllScope(rawScope: string | undefined): "food" | "material" | "all" | null {
+  const norm = (rawScope ?? "").trim().toLowerCase();
+  if (!norm || norm === "food" || norm === "makanan" || norm === "hasil") {
+    return "food";
+  }
+  if (norm === "bahan" || norm === "material") {
+    return "material";
+  }
+  if (norm === "all" || norm === "semua") {
+    return "all";
+  }
+  return null;
+}
+
 async function handleShop(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const sub = (context.args[0] ?? "list").trim().toLowerCase();
@@ -625,8 +677,8 @@ async function handleShop(context: CommandContext): Promise<void> {
         ...sellOnly.map((i) => `• \`${i.id}\` (${i.label}) : ${formatCompactRupiah(i.sellPrice)}`),
         "",
         "*Perintah Cepat:*",
-        "• `.shop buy <kode> [jml]`",
-        "• `.shop sell <kode> [jml|all]`",
+        "• `.shop buy <kode> [jml]` | `.shop buy kayu 10 besi 5`",
+        "• `.shop sell <kode> [jml|all]` | `.shop sellall [bahan|all]`",
       ].join("\n"),
     );
     return;
@@ -639,23 +691,87 @@ async function handleShop(context: CommandContext): Promise<void> {
     const sender = await resolveSender(context);
 
     if (sub === "buy" || sub === "beli") {
-      if (!itemArg) {
-        await context.reply("Format: .shop buy <item> [jumlah]\nContoh: .shop buy potion 3");
+      const parsed = parseShopBuyArgs(context.args);
+      if ("error" in parsed) {
+        if (parsed.error === "empty") {
+          await context.reply(
+            [
+              "Format: *.shop buy <item> [jml]*",
+              "Multi : *.shop buy kayu 10 besi 5 emas 2*",
+            ].join("\n"),
+          );
+          return;
+        }
+        await context.reply(parsed.error);
         return;
       }
-      const qty = qtyArg ? Number.parseInt(qtyArg, 10) : 1;
-      if (!Number.isInteger(qty) || qty <= 0) {
-        await context.reply("Jumlah beli harus angka bulat positif.");
+
+      const res = await rpgInfiniteService.shopBuyBatch(
+        context.chatJid,
+        sender,
+        parsed.requests,
+      );
+
+      if (res.items.length === 1 && res.items[0]) {
+        const single = res.items[0];
+        await context.reply(
+          [
+            "*── [ PEMBELIAN BERHASIL ] ──*",
+            `• Item       : ${String(single.quantity)}x ${single.itemLabel}`,
+            `• Total Bayar: ${formatRupiah(res.totalMoney)}`,
+            `• Stok Kamu  : ${String(single.remainingQty)}`,
+            `• Sisa Dompet: ${formatRupiah(res.currentMoney)}`,
+          ].join("\n"),
+        );
         return;
       }
-      const res = await rpgInfiniteService.shopBuy(context.chatJid, sender, itemArg, qty);
+
+      const lines = res.items.map(
+        (entry, idx) =>
+          `  ${idx === res.items.length - 1 ? "└" : "├"} *${entry.itemLabel}* x${String(entry.quantity)} (${formatCompactRupiah(entry.subtotalMoney)}) — Stok: ${String(entry.remainingQty)}`,
+      );
       await context.reply(
         [
-          "*── [ PEMBELIAN BERHASIL ] ──*",
-          `• Item       : ${String(res.quantity)}x ${res.itemLabel}`,
-          `• Total Bayar: ${formatRupiah(res.totalMoney)}`,
-          `• Stok Kamu  : ${String(res.remainingQty)}`,
-          `• Sisa Dompet: ${formatRupiah(res.currentMoney)}`,
+          "*── [ PEMBELIAN TOKO MULTI-ITEM ] ──*",
+          ...lines,
+          `• Total Bayar : *-${formatRupiah(res.totalMoney)}*`,
+          `• Sisa Dompet : ${formatRupiah(res.currentMoney)}`,
+        ].join("\n"),
+      );
+      return;
+    }
+
+    if (
+      sub === "sellall" ||
+      sub === "jualsemua" ||
+      (sub === "sell" && itemArg && (itemArg.toLowerCase() === "all" || itemArg.toLowerCase() === "semua"))
+    ) {
+      const scopeArg = sub === "sell" ? context.args[2] : context.args[1];
+      const scope = resolveSellAllScope(scopeArg);
+      if (!scope) {
+        await context.reply(
+          "Format: *.shop sellall [bahan|all]*\n• `.shop sellall` = jual buah/ikan/daging/masakan\n• `.shop sellall bahan` = jual kayu/batu/besi/emas/berlian\n• `.shop sellall all` = jual makanan + bahan (potion/peti tetap aman)",
+        );
+        return;
+      }
+
+      const res = await rpgInfiniteService.shopSellAll(context.chatJid, sender, scope);
+      const itemLines = res.itemsSold.map(
+        (entry, idx) =>
+          `  ${idx === res.itemsSold.length - 1 ? "└" : "├"} ${entry.itemLabel} x${String(entry.quantity)} = *+${formatCompactRupiah(entry.subtotalMoney)}*`,
+      );
+      const safeNote =
+        scope === "food"
+          ? "\n_Info: Bahan crafting, potion, pakan/ramuan pet & peti tetap aman di tas. Pakai .shop sellall bahan untuk jual material._"
+          : "\n_Info: Potion, pakan/ramuan pet, buff & peti tetap aman di tas._";
+
+      await context.reply(
+        [
+          "*── [ JUAL MASSAL TOKO BERHASIL ] ──*",
+          ...itemLines,
+          `• Total Item  : ${String(res.totalQuantity)} unit`,
+          `• Hasil Jual  : *+${formatRupiah(res.totalMoney)}*`,
+          `• Dompetmu    : ${formatRupiah(res.currentMoney)}${safeNote}`,
         ].join("\n"),
       );
       return;
@@ -663,7 +779,9 @@ async function handleShop(context: CommandContext): Promise<void> {
 
     if (sub === "sell" || sub === "jual") {
       if (!itemArg) {
-        await context.reply("Format: .shop sell <item> [jumlah|all]\nContoh: .shop sell steak all");
+        await context.reply(
+          "Format: .shop sell <item> [jumlah|all]\nMassal: *.shop sellall*\nContoh: .shop sell steak all",
+        );
         return;
       }
       const qtyOrAll =
@@ -690,17 +808,57 @@ async function handleShop(context: CommandContext): Promise<void> {
     }
 
     await context.reply(
-      "Format toko:\n• .shop list\n• .shop buy <item> [jumlah]\n• .shop sell <item> [jumlah|all]",
+      "Format toko:\n• .shop list\n• .shop buy <item> [jml] (bisa multi-item: .shop buy kayu 10 besi 5)\n• .shop sell <item> [jml|all]\n• .shop sellall [bahan|all]",
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memproses transaksi toko."));
   }
 }
 
+function parseUpgradeStepToken(raw: string | undefined): number | "max" | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "max" || normalized === "maks" || normalized === "all" || normalized === "semua") {
+    return "max";
+  }
+  if (!/^\d+$/.test(normalized)) return null;
+  const parsed = Number.parseInt(normalized, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 async function handleForge(context: CommandContext, mode: "craft" | "upgrade"): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
-  const tool = normalizeToolType(context.args[0]);
-  if (!tool) {
+  const rawArg0 = (context.args[0] ?? "").trim().toLowerCase();
+  const rawArg1 = (context.args[1] ?? "").trim().toLowerCase();
+
+  const isCraftAll = mode === "craft" && (rawArg0 === "all" || rawArg0 === "semua");
+
+  let tool = normalizeToolType(rawArg0);
+  let upgradeSteps: number | "max" = 1;
+
+  if (mode === "upgrade") {
+    if (tool) {
+      if (rawArg1) {
+        const parsed = parseUpgradeStepToken(rawArg1);
+        if (parsed === null) {
+          await context.reply(
+            "Jumlah upgrade harus angka positif atau 'max'. Contoh: *.upgrade sword 3* atau *.upgrade sword max*",
+          );
+          return;
+        }
+        upgradeSteps = parsed;
+      }
+    } else if (rawArg1) {
+      const toolSecond = normalizeToolType(rawArg1);
+      const parsedFirst = parseUpgradeStepToken(rawArg0);
+      if (toolSecond && parsedFirst !== null) {
+        tool = toolSecond;
+        upgradeSteps = parsedFirst;
+      }
+    }
+  }
+
+  if (!isCraftAll && !tool) {
     const toolCards = Object.values(TOOL_SPECS).map((s, idx) => {
       const mats = Object.entries(mode === "craft" ? s.craftMaterials : s.upgradeMaterials)
         .map(([k, v]) => `${String(v)} ${k}`)
@@ -729,7 +887,9 @@ async function handleForge(context: CommandContext, mode: "craft" | "upgrade"): 
         ...toolCards,
         "",
         "*Perintah Cepat:*",
-        `• \`.${mode} <kode>\` (contoh: \`.${mode} sword\`)`,
+        mode === "craft"
+          ? "• `.craft <kode|all>` (contoh: `.craft sword` atau `.craft all`)"
+          : "• `.upgrade <kode> [jml|max]` (contoh: `.upgrade sword 3` | `.upgrade sword max`)",
         "• `.tas` (cek bahan & level alat)",
       ].join("\n"),
     );
@@ -738,18 +898,87 @@ async function handleForge(context: CommandContext, mode: "craft" | "upgrade"): 
 
   try {
     const sender = await resolveSender(context);
-    const res =
-      mode === "craft"
-        ? await rpgInfiniteService.craftTool(context.chatJid, sender, tool)
-        : await rpgInfiniteService.upgradeTool(context.chatJid, sender, tool);
+    if (mode === "craft") {
+      const craftTarget: ToolType | "all" | null = isCraftAll ? "all" : tool;
+      if (!craftTarget) {
+        return;
+      }
+      const res = await rpgInfiniteService.craftToolsBatch(
+        context.chatJid,
+        sender,
+        craftTarget,
+      );
+      if (res.crafted.length === 1 && res.crafted[0]) {
+        const single = res.crafted[0];
+        await context.reply(
+          [
+            "*── [ CRAFT BERHASIL ] ──*",
+            `• Alat       : *${single.toolLabel}* -> Lv.${String(single.newLevel)}`,
+            `• Durability : 100%`,
+            `• Biaya      : ${formatRupiah(res.totalMoneySpent)}`,
+            `• Bonus XP   : +${String(res.xpGained)} XP`,
+            `• Sisa Dompet: ${formatRupiah(res.currentMoney)}`,
+          ].join("\n"),
+        );
+        return;
+      }
 
+      const lines = res.crafted.map(
+        (c, idx) =>
+          `  ${idx === res.crafted.length - 1 ? "└" : "├"} *${c.toolLabel}* -> Lv.${String(c.newLevel)} (${formatCompactRupiah(c.moneySpent)})`,
+      );
+      await context.reply(
+        [
+          "*── [ CRAFT SEMUA ALAT BERHASIL ] ──*",
+          ...lines,
+          `• Total Biaya : -${formatRupiah(res.totalMoneySpent)}`,
+          `• Bahan Pakai : ${formatItemList(res.materialsUsed)}`,
+          `• Bonus XP    : +${String(res.xpGained)} XP`,
+          `• Sisa Dompet : ${formatRupiah(res.currentMoney)}`,
+        ].join("\n"),
+      );
+      return;
+    }
+
+    if (!tool) {
+      return;
+    }
+
+    const res = await rpgInfiniteService.upgradeToolBatch(
+      context.chatJid,
+      sender,
+      tool,
+      upgradeSteps,
+    );
+    if (res.levelsGained === 1) {
+      await context.reply(
+        [
+          "*── [ UPGRADE BERHASIL ] ──*",
+          `• Alat       : *${res.toolLabel}* -> Lv.${String(res.newLevel)}`,
+          `• Durability : ${String(res.durability)}%`,
+          `• Biaya      : ${formatRupiah(res.totalMoneySpent)}`,
+          `• Bonus XP   : +${String(res.xpGained)} XP`,
+          `• Sisa Dompet: ${formatRupiah(res.currentMoney)}`,
+        ].join("\n"),
+      );
+      return;
+    }
+
+    const stopNote =
+      res.stoppedReason === "max_level"
+        ? " *(MAX Lv.10!)*"
+        : res.stoppedReason === "insufficient_resources"
+          ? " *(berhenti di batas uang/bahan)*"
+          : "";
     await context.reply(
       [
-        mode === "craft" ? "*── [ CRAFT BERHASIL ] ──*" : "*── [ UPGRADE BERHASIL ] ──*",
-        `• Alat       : *${res.toolLabel}* -> Lv.${String(res.newLevel)}`,
-        `• Durability : ${String(res.durability)}%`,
-        `• Biaya      : ${formatRupiah(res.moneySpent)}`,
-        `• Sisa Dompet: ${formatRupiah(res.currentMoney)}`,
+        "*── [ BATCH UPGRADE ALAT ] ──*",
+        `• Alat        : *${res.toolLabel}* Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}* (+${String(res.levelsGained)} Lv)${stopNote}`,
+        `• Durability  : ${String(res.durability)}%`,
+        `• Total Biaya : -${formatRupiah(res.totalMoneySpent)}`,
+        `• Bahan Pakai : ${formatItemList(res.materialsUsed)}`,
+        `• Bonus XP    : +${String(res.xpGained)} XP`,
+        `• Sisa Dompet : ${formatRupiah(res.currentMoney)}`,
       ].join("\n"),
     );
   } catch (error: unknown) {

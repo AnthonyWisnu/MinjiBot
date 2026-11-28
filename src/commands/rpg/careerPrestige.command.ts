@@ -552,7 +552,7 @@ async function handleAsuransi(context: CommandContext): Promise<void> {
         ...lines,
         "",
         "*Perintah Cepat:*",
-        "• `.beliasuransi <brankas|bpjs|pengacara>`",
+        "• `.beliasuransi <brankas|bpjs|pengacara|all>`",
         `• \`.bebaspenjara\` (${formatCompactRupiah(JAIL_BAIL_COST)} / gratis Pengacara)`,
         `• \`.bebasugd\` (${formatCompactRupiah(UGD_VIP_RELEASE_COST)} / gratis BPJS)`,
       ].join("\n"),
@@ -565,15 +565,35 @@ async function handleAsuransi(context: CommandContext): Promise<void> {
 
 async function handleBeliAsuransi(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
-  const rawType = context.args[0];
+  const rawType = (context.args[0] ?? "").trim().toLowerCase();
   if (!rawType) {
     await context.reply(
-      "Format: .beliasuransi <brankas|bpjs|pengacara>\nContoh: .beliasuransi brankas",
+      "Format: .beliasuransi <brankas|bpjs|pengacara|all>\nContoh: .beliasuransi brankas atau .beliasuransi all",
     );
     return;
   }
   try {
     const sender = await resolveSender(context);
+    if (rawType === "all" || rawType === "semua" || rawType === "paket") {
+      const res = await careerPrestigeService.buyAllInsurances(context.chatJid, sender);
+      const nowMs = Date.now();
+      const lines = res.specs.map(
+        (spec, idx) =>
+          `  ${idx === res.specs.length - 1 ? "└" : "├"} *${spec.name}* (${formatRemainingDuration(Math.max(0, res.expiresAtByType[spec.id] - nowMs))})`,
+      );
+      await context.reply(
+        [
+          "*── [ SEMUA POLIS ASURANSI AKTIF! ] ──*",
+          `Pemilik : ${tagOf(sender)}`,
+          ...lines,
+          `Total   : -${formatRupiah(res.totalCost)}`,
+          `Dompet  : ${formatRupiah(res.currentMoney)}`,
+        ].join("\n"),
+        { mentions: [sender] },
+      );
+      return;
+    }
+
     const res = await careerPrestigeService.buyInsurance(context.chatJid, sender, rawType);
     await context.reply(
       [

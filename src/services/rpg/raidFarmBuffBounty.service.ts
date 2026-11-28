@@ -57,6 +57,7 @@ import {
   withFarm,
   withHp,
   withItemDelta,
+  withItemsDelta,
   withSkills,
   withToolsDurabilityDelta,
   withUgdUntil,
@@ -487,6 +488,11 @@ export interface BlackMarketOverviewResult {
   currentMoney: bigint;
 }
 
+export interface BatchBuffRequest {
+  buffId: string;
+  quantity: number;
+}
+
 export interface BuyBuffResult {
   spec: BlackMarketBuffSpec;
   quantity: number;
@@ -495,10 +501,32 @@ export interface BuyBuffResult {
   currentMoney: bigint;
 }
 
+export interface BuyBuffBatchResult {
+  items: {
+    spec: BlackMarketBuffSpec;
+    quantity: number;
+    subtotalCost: bigint;
+    ownedAfter: number;
+  }[];
+  totalCost: bigint;
+  currentMoney: bigint;
+}
+
 export interface UseBuffResult {
   spec: BlackMarketBuffSpec;
   remainingOwned: number;
   activeRemainingMs: number;
+}
+
+export interface UseBuffBatchResult {
+  activated: {
+    spec: BlackMarketBuffSpec;
+    usedCount: number;
+    remainingOwned: number;
+    activeRemainingMs: number;
+    reachedCap: boolean;
+  }[];
+  skippedMaxed: BlackMarketBuffSpec[];
 }
 
 export interface BountyEntry {
@@ -1868,29 +1896,80 @@ export class RaidFarmBuffBountyService {
     rawBuffId: string,
     quantity = 1,
   ): Promise<BuyBuffResult> {
-    const key = rawBuffId.trim().toLowerCase() as BuffKey;
-    const spec = BLACK_MARKET_MAP.get(key);
-    if (!spec) {
-      const ids = BUFF_KEYS.join(", ");
-      throw new AppUserError(`Item Black Market "${rawBuffId}" tidak ditemukan. Pilihan: ${ids}.`);
+    const res = await this.buyBlackMarketBuffBatch(groupJid, userJid, [
+      { buffId: rawBuffId, quantity },
+    ]);
+    const item = res.items[0];
+    if (!item) {
+      throw new AppUserError("Item Black Market tidak ditemukan.");
     }
-    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 10) {
-      throw new AppUserError("Jumlah pembelian item Black Market harus antara 1 sampai 10.");
+    return {
+      spec: item.spec,
+      quantity: item.quantity,
+      totalCost: res.totalCost,
+      ownedAfter: item.ownedAfter,
+      currentMoney: res.currentMoney,
+    };
+  }
+
+  async buyBlackMarketBuffBatch(
+    groupJid: string,
+    userJid: string,
+    requests: readonly BatchBuffRequest[],
+  ): Promise<BuyBuffBatchResult> {
+    if (requests.length === 0) {
+      throw new AppUserError("Masukkan minimal 1 item Black Market yang ingin dibeli.");
     }
 
-    const totalCost = spec.price * BigInt(quantity);
+    const aggregated = new Map<BuffKey, { spec: BlackMarketBuffSpec; quantity: number }>();
+    for (const req of requests) {
+      const key = req.buffId.trim().toLowerCase() as BuffKey;
+      const spec = BLACK_MARKET_MAP.get(key);
+      if (!spec) {
+        const ids = BUFF_KEYS.join(", ");
+        throw new AppUserError(
+          `Item Black Market "${req.buffId}" tidak ditemukan. Pilihan: ${ids}.`,
+        );
+      }
+      if (!Number.isInteger(req.quantity) || req.quantity <= 0 || req.quantity > 10) {
+        throw new AppUserError("Jumlah pembelian item Black Market harus antara 1 sampai 10.");
+      }
+
+      const prev = aggregated.get(key);
+      const nextQty = (prev?.quantity ?? 0) + req.quantity;
+      if (nextQty > 10) {
+        throw new AppUserError(
+          `Total pembelian *${spec.label}* dalam 1 transaksi maksimal 10.`,
+        );
+      }
+      aggregated.set(key, { spec, quantity: nextQty });
+    }
+
+    const orderList = Array.from(aggregated.values());
+    let totalCost = 0n;
+    const itemDeltas: Record<string, number> = {};
+    for (const entry of orderList) {
+      totalCost += entry.spec.price * BigInt(entry.quantity);
+      itemDeltas[entry.spec.itemKey] = entry.quantity;
+    }
+
     const correlationId = generateCorrelationId();
+    const note =
+      orderList.length === 1 && orderList[0]
+        ? `bm_buy_${orderList[0].spec.id}`
+        : `bm_buy_batch:${orderList.map((o) => `${o.spec.id}x${String(o.quantity)}`).join(",")}`;
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       if (profile.moneyBalance < totalCost) {
+        const summary = orderList.map((o) => `${String(o.quantity)}x ${o.spec.label}`).join(", ");
         throw new AppUserError(
-          `Uang dompet kurang! Harga ${String(quantity)}x ${spec.label} = *${formatRupiah(totalCost)}*, dompetmu ${formatRupiah(profile.moneyBalance)}.`,
+          `Uang dompet kurang! Harga ${summary} = *${formatRupiah(totalCost)}*, dompetmu ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
       const state = parseRpgState(profile.rpgState);
-      const nextState = withItemDelta(state, spec.itemKey, quantity);
+      const nextState = withItemsDelta(state, itemDeltas);
       const res = await tx.groupMemberProfile.updateMany({
         where: { id: profile.id, moneyBalance: { gte: totalCost } },
         data: {
@@ -1914,16 +1993,19 @@ export class RaidFarmBuffBountyService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `bm_buy_${spec.id}`,
+          note,
         },
         tx,
       );
 
       return {
-        spec,
-        quantity,
+        items: orderList.map((entry) => ({
+          spec: entry.spec,
+          quantity: entry.quantity,
+          subtotalCost: entry.spec.price * BigInt(entry.quantity),
+          ownedAfter: nextState.items[entry.spec.itemKey] ?? 0,
+        })),
         totalCost,
-        ownedAfter: nextState.items[spec.itemKey] ?? 0,
         currentMoney: updated.moneyBalance,
       };
     });
@@ -1935,37 +2017,117 @@ export class RaidFarmBuffBountyService {
     rawBuffId: string,
     nowMs: number = Date.now(),
   ): Promise<UseBuffResult> {
-    const key = rawBuffId.trim().toLowerCase() as BuffKey;
-    const spec = BLACK_MARKET_MAP.get(key);
-    if (!spec) {
-      const ids = BUFF_KEYS.join(", ");
-      throw new AppUserError(`Buff "${rawBuffId}" tidak dikenal. Pilihan: ${ids}.`);
+    const res = await this.useBlackMarketBuffBatch(groupJid, userJid, rawBuffId, 1, nowMs);
+    const first = res.activated[0];
+    if (!first) {
+      throw new AppUserError("Gagal mengaktifkan buff.");
+    }
+    return {
+      spec: first.spec,
+      remainingOwned: first.remainingOwned,
+      activeRemainingMs: first.activeRemainingMs,
+    };
+  }
+
+  async useBlackMarketBuffBatch(
+    groupJid: string,
+    userJid: string,
+    rawTarget: string,
+    requestedCount: number | "all" = 1,
+    nowMs: number = Date.now(),
+  ): Promise<UseBuffBatchResult> {
+    if (
+      requestedCount !== "all" &&
+      (!Number.isInteger(requestedCount) || requestedCount <= 0 || requestedCount > 50)
+    ) {
+      throw new AppUserError("Jumlah pemakaian buff harus antara 1 sampai 50 atau 'all'.");
+    }
+
+    const normalizedTarget = rawTarget.trim().toLowerCase();
+    const isAllTarget = normalizedTarget === "all" || normalizedTarget === "semua";
+    let singleSpec: BlackMarketBuffSpec | undefined;
+    if (!isAllTarget) {
+      singleSpec = BLACK_MARKET_MAP.get(normalizedTarget as BuffKey);
+      if (!singleSpec) {
+        const ids = BUFF_KEYS.join(", ");
+        throw new AppUserError(`Buff "${rawTarget}" tidak dikenal. Pilihan: ${ids}, atau all.`);
+      }
     }
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
-      const state = parseRpgState(profile.rpgState);
-      const owned = state.items[spec.itemKey] ?? 0;
-      if (owned <= 0) {
-        throw new AppUserError(
-          `Kamu belum punya *${spec.label}*! Beli dulu di *.belibuff ${spec.id}*.`,
+      let nextState = parseRpgState(profile.rpgState);
+      const candidates = singleSpec ? [singleSpec] : BLACK_MARKET_CATALOG;
+      const activated: UseBuffBatchResult["activated"] = [];
+      const skippedMaxed: BlackMarketBuffSpec[] = [];
+
+      for (const spec of candidates) {
+        const owned = nextState.items[spec.itemKey] ?? 0;
+        if (owned <= 0) {
+          if (singleSpec) {
+            throw new AppUserError(
+              `Kamu belum punya *${spec.label}*! Beli dulu di *.belibuff ${spec.id}*.`,
+            );
+          }
+          continue;
+        }
+
+        let curUntil = nextState.buffs[spec.id];
+        if (Math.max(0, curUntil - nowMs) >= BUFF_MAX_STACK_MS) {
+          if (singleSpec) {
+            throw new AppUserError(
+              `*${spec.label}* sudah aktif di durasi maksimal (6 jam). Pakai lagi nanti setelah durasinya turun!`,
+            );
+          }
+          skippedMaxed.push(spec);
+          continue;
+        }
+
+        const maxAllowed = requestedCount === "all" ? owned : Math.min(owned, requestedCount);
+        let usedCount = 0;
+        while (usedCount < maxAllowed && curUntil - nowMs < BUFF_MAX_STACK_MS) {
+          const baseStart = Math.max(nowMs, curUntil);
+          curUntil = Math.min(nowMs + BUFF_MAX_STACK_MS, baseStart + BUFF_DURATION_MS);
+          usedCount += 1;
+        }
+
+        if (usedCount <= 0) {
+          skippedMaxed.push(spec);
+          continue;
+        }
+
+        nextState = withBuffUntil(
+          withItemDelta(nextState, spec.itemKey, -usedCount),
+          spec.id,
+          curUntil,
         );
+        const activeRemainingMs = Math.max(0, curUntil - nowMs);
+        activated.push({
+          spec,
+          usedCount,
+          remainingOwned: nextState.items[spec.itemKey] ?? 0,
+          activeRemainingMs,
+          reachedCap: activeRemainingMs >= BUFF_MAX_STACK_MS,
+        });
       }
 
-      const baseStart = Math.max(nowMs, state.buffs[spec.id]);
-      const cappedUntil = Math.min(nowMs + BUFF_MAX_STACK_MS, baseStart + BUFF_DURATION_MS);
-      const nextState = withBuffUntil(withItemDelta(state, spec.itemKey, -1), spec.id, cappedUntil);
+      if (activated.length === 0) {
+        if (skippedMaxed.length > 0) {
+          throw new AppUserError(
+            "Semua buff yang kamu punya sudah mencapai batas durasi maksimal (6 jam).",
+          );
+        }
+        throw new AppUserError(
+          "Stok buff di tas kamu masih kosong! Beli dulu di *.blackmarket* atau *.belibuff all*.",
+        );
+      }
 
       await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: { rpgState: serializeRpgState(nextState) },
       });
 
-      return {
-        spec,
-        remainingOwned: nextState.items[spec.itemKey] ?? 0,
-        activeRemainingMs: Math.max(0, cappedUntil - nowMs),
-      };
+      return { activated, skippedMaxed };
     });
   }
 

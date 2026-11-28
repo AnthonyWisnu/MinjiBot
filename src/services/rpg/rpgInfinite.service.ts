@@ -294,6 +294,38 @@ export interface ShopTradeResult {
   remainingQty: number;
 }
 
+export interface ShopBuyBatchRequest {
+  itemId: string;
+  quantity: number;
+}
+
+export interface ShopBuyBatchResult {
+  items: {
+    itemId: string;
+    itemLabel: string;
+    quantity: number;
+    subtotalMoney: bigint;
+    remainingQty: number;
+  }[];
+  totalMoney: bigint;
+  currentMoney: bigint;
+}
+
+export type ShopSellAllScope = "food" | "material" | "all";
+
+export interface ShopSellAllResult {
+  scope: ShopSellAllScope;
+  itemsSold: {
+    itemId: string;
+    itemLabel: string;
+    quantity: number;
+    subtotalMoney: bigint;
+  }[];
+  totalQuantity: number;
+  totalMoney: bigint;
+  currentMoney: bigint;
+}
+
 export interface ToolForgeResult {
   mode: "craft" | "upgrade";
   toolId: ToolType;
@@ -301,6 +333,33 @@ export interface ToolForgeResult {
   newLevel: number;
   durability: number;
   moneySpent: bigint;
+  currentMoney: bigint;
+}
+
+export interface ToolCraftBatchResult {
+  crafted: {
+    toolId: ToolType;
+    toolLabel: string;
+    newLevel: number;
+    moneySpent: bigint;
+  }[];
+  totalMoneySpent: bigint;
+  materialsUsed: Record<string, number>;
+  xpGained: number;
+  currentMoney: bigint;
+}
+
+export interface ToolUpgradeBatchResult {
+  toolId: ToolType;
+  toolLabel: string;
+  oldLevel: number;
+  newLevel: number;
+  levelsGained: number;
+  durability: number;
+  totalMoneySpent: bigint;
+  materialsUsed: Record<string, number>;
+  xpGained: number;
+  stoppedReason: "reached_target" | "max_level" | "insufficient_resources";
   currentMoney: bigint;
 }
 
@@ -1351,41 +1410,95 @@ export class RpgInfiniteService {
     quantity = 1,
     now: Date = new Date(),
   ): Promise<ShopTradeResult> {
-    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_SHOP_QTY) {
-      throw new AppUserError(`Jumlah pembelian harus antara 1 sampai ${String(MAX_SHOP_QTY)}.`);
+    const res = await this.shopBuyBatch(groupJid, userJid, [{ itemId: rawItemId, quantity }], now);
+    const first = res.items[0];
+    if (!first) {
+      throw new AppUserError("Item tidak ditemukan di toko.");
+    }
+    return {
+      mode: "buy",
+      itemId: first.itemId,
+      itemLabel: first.itemLabel,
+      quantity: first.quantity,
+      totalMoney: res.totalMoney,
+      currentMoney: res.currentMoney,
+      remainingQty: first.remainingQty,
+    };
+  }
+
+  async shopBuyBatch(
+    groupJid: string,
+    userJid: string,
+    requests: readonly ShopBuyBatchRequest[],
+    now: Date = new Date(),
+  ): Promise<ShopBuyBatchResult> {
+    if (requests.length === 0) {
+      throw new AppUserError("Masukkan minimal 1 item yang ingin dibeli di toko.");
     }
 
-    const spec = SHOP_ITEM_MAP.get(rawItemId.trim().toLowerCase());
-    if (!spec) {
-      throw new AppUserError(
-        `Item "${rawItemId}" tidak ada di toko. Ketik *.shop list* untuk lihat daftar barang.`,
-      );
-    }
-    if (spec.buyPrice === null) {
-      throw new AppUserError(
-        `${spec.label} tidak dijual di toko. Dapatkan lewat .berkebon, .adventure, atau .masak!`,
-      );
+    const aggregated = new Map<string, { spec: (typeof SHOP_CATALOG)[number]; quantity: number }>();
+    for (const req of requests) {
+      const normalizedId = req.itemId.trim().toLowerCase();
+      const spec = SHOP_ITEM_MAP.get(normalizedId);
+      if (!spec) {
+        throw new AppUserError(
+          `Item "${req.itemId}" tidak ada di toko. Ketik *.shop list* untuk lihat daftar barang.`,
+        );
+      }
+      if (spec.buyPrice === null) {
+        throw new AppUserError(
+          `${spec.label} tidak dijual di toko. Dapatkan lewat .berkebon, .adventure, atau .masak!`,
+        );
+      }
+      if (!Number.isInteger(req.quantity) || req.quantity <= 0 || req.quantity > MAX_SHOP_QTY) {
+        throw new AppUserError(`Jumlah pembelian harus antara 1 sampai ${String(MAX_SHOP_QTY)}.`);
+      }
+
+      const prev = aggregated.get(spec.id);
+      const nextQty = (prev?.quantity ?? 0) + req.quantity;
+      if (nextQty > MAX_SHOP_QTY) {
+        throw new AppUserError(
+          `Total pembelian *${spec.label}* maksimal ${String(MAX_SHOP_QTY)} per transaksi.`,
+        );
+      }
+      aggregated.set(spec.id, { spec, quantity: nextQty });
     }
 
-    const totalCost = spec.buyPrice * BigInt(quantity);
+    const orderList = Array.from(aggregated.values());
+    let totalCost = 0n;
+    let totalCratesRequested = 0;
+    for (const entry of orderList) {
+      totalCost += (entry.spec.buyPrice ?? 0n) * BigInt(entry.quantity);
+      if (entry.spec.isCrate) {
+        totalCratesRequested += entry.quantity;
+      }
+    }
+
     const todayKey = toWibDateKey(now);
     const correlationId = generateCorrelationId();
+    const note =
+      orderList.length === 1 && orderList[0]
+        ? `shop_buy_${orderList[0].spec.id}x${String(orderList[0].quantity)}`
+        : `shop_buy_batch:${orderList.map((o) => `${o.spec.id}x${String(o.quantity)}`).join(",")}`;
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       if (profile.moneyBalance < totalCost) {
+        const labelText =
+          orderList.length === 1 && orderList[0]
+            ? `${String(orderList[0].quantity)}x ${orderList[0].spec.label}`
+            : orderList.map((o) => `${String(o.quantity)}x ${o.spec.label}`).join(", ");
         throw new AppUserError(
-          `Uang dompet kurang! Harga ${String(quantity)}x ${spec.label} = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+          `Uang dompet kurang! Harga ${labelText} = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
-      const state = parseRpgState(profile.rpgState);
-      let nextState = state;
-      if (spec.isCrate) {
+      let nextState = parseRpgState(profile.rpgState);
+      if (totalCratesRequested > 0) {
         const boughtToday =
-          state.dailyShopCrateBuy.dateKey === todayKey ? state.dailyShopCrateBuy.count : 0;
+          nextState.dailyShopCrateBuy.dateKey === todayKey ? nextState.dailyShopCrateBuy.count : 0;
         const remainingQuota = Math.max(0, MAX_DAILY_SHOP_CRATE_BUY - boughtToday);
-        if (quantity > remainingQuota) {
+        if (totalCratesRequested > remainingQuota) {
           throw new AppUserError(
             remainingQuota <= 0
               ? `Batas pembelian peti di toko hari ini sudah habis (${String(MAX_DAILY_SHOP_CRATE_BUY)}/${String(MAX_DAILY_SHOP_CRATE_BUY)} peti, reset 00:00 WIB). Cari peti tambahan lewat *.adventure*, *.fight*, *.world*, atau *.ekspedisipet*!`
@@ -1393,12 +1506,22 @@ export class RpgInfiniteService {
           );
         }
         nextState = withDailyShopCrateBuy(
-          withCrateDelta(state, spec.isCrate, quantity),
+          nextState,
           todayKey,
-          boughtToday + quantity,
+          boughtToday + totalCratesRequested,
         );
-      } else {
-        nextState = withItemDelta(state, spec.id, quantity);
+      }
+
+      const itemDeltas: Record<string, number> = {};
+      for (const entry of orderList) {
+        if (entry.spec.isCrate) {
+          nextState = withCrateDelta(nextState, entry.spec.isCrate, entry.quantity);
+        } else {
+          itemDeltas[entry.spec.id] = (itemDeltas[entry.spec.id] ?? 0) + entry.quantity;
+        }
+      }
+      if (Object.keys(itemDeltas).length > 0) {
+        nextState = withItemsDelta(nextState, itemDeltas);
       }
 
       const debitRes = await tx.groupMemberProfile.updateMany({
@@ -1424,23 +1547,23 @@ export class RpgInfiniteService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `shop_buy_${spec.id}x${String(quantity)}`,
+          note,
         },
         tx,
       );
 
-      const remainingQty = spec.isCrate
-        ? nextState.crates[spec.isCrate]
-        : (nextState.items[spec.id] ?? 0);
-
       return {
-        mode: "buy",
-        itemId: spec.id,
-        itemLabel: spec.label,
-        quantity,
+        items: orderList.map((entry) => ({
+          itemId: entry.spec.id,
+          itemLabel: entry.spec.label,
+          quantity: entry.quantity,
+          subtotalMoney: (entry.spec.buyPrice ?? 0n) * BigInt(entry.quantity),
+          remainingQty: entry.spec.isCrate
+            ? nextState.crates[entry.spec.isCrate]
+            : (nextState.items[entry.spec.id] ?? 0),
+        })),
         totalMoney: totalCost,
         currentMoney: updated.moneyBalance,
-        remainingQty,
       };
     });
   }
@@ -1522,29 +1645,166 @@ export class RpgInfiniteService {
     });
   }
 
+  async shopSellAll(
+    groupJid: string,
+    userJid: string,
+    scope: ShopSellAllScope = "food",
+  ): Promise<ShopSellAllResult> {
+    const correlationId = generateCorrelationId();
+
+    return this.db.$transaction(async (tx) => {
+      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const state = parseRpgState(profile.rpgState);
+      const itemDeltas: Record<string, number> = {};
+      const itemsSold: ShopSellAllResult["itemsSold"] = [];
+      let totalQuantity = 0;
+      let rawProceeds = 0n;
+
+      for (const spec of SHOP_CATALOG) {
+        const matchesScope =
+          scope === "food"
+            ? spec.category === "food"
+            : scope === "material"
+              ? spec.category === "material"
+              : spec.category === "food" || spec.category === "material";
+        if (!matchesScope || spec.isCrate) continue;
+
+        const qty = state.items[spec.id] ?? 0;
+        if (qty <= 0) continue;
+
+        const subtotal = spec.sellPrice * BigInt(qty);
+        itemDeltas[spec.id] = -qty;
+        itemsSold.push({
+          itemId: spec.id,
+          itemLabel: spec.label,
+          quantity: qty,
+          subtotalMoney: subtotal,
+        });
+        totalQuantity += qty;
+        rawProceeds += subtotal;
+      }
+
+      if (itemsSold.length === 0) {
+        if (scope === "food") {
+          throw new AppUserError(
+            "Tidak ada hasil buruan/masakan/buah di tas untuk dijual. (Supplies, peti & bahan crafting tetap aman; pakai *.shop sellall bahan* untuk menjual bahan tambang/kayu).",
+          );
+        }
+        if (scope === "material") {
+          throw new AppUserError("Tidak ada bahan crafting (kayu/batu/besi/emas/berlian) di tas untuk dijual.");
+        }
+        throw new AppUserError(
+          "Tidak ada item makanan atau bahan crafting di tas untuk dijual.",
+        );
+      }
+
+      const proceeds = clampMoneyCredit(profile.moneyBalance, rawProceeds);
+      const nextState = withItemsDelta(state, itemDeltas);
+
+      const updated = await tx.groupMemberProfile.update({
+        where: { id: profile.id },
+        data: {
+          moneyBalance: { increment: proceeds },
+          totalMoneyEarned: { increment: proceeds },
+          rpgState: serializeRpgState(nextState),
+        },
+      });
+
+      await this.txRepo.create(
+        {
+          profileId: profile.id,
+          groupJid,
+          userJid,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.RPG_EARN,
+          amount: proceeds,
+          balanceBefore: profile.moneyBalance,
+          balanceAfter: updated.moneyBalance,
+          correlationId,
+          note: `shop_sellall_${scope}`,
+        },
+        tx,
+      );
+
+      return {
+        scope,
+        itemsSold,
+        totalQuantity,
+        totalMoney: proceeds,
+        currentMoney: updated.moneyBalance,
+      };
+    });
+  }
+
   async craftTool(groupJid: string, userJid: string, tool: ToolType): Promise<ToolForgeResult> {
-    const spec = TOOL_SPECS[tool];
+    const res = await this.craftToolsBatch(groupJid, userJid, tool);
+    const entry = res.crafted[0];
+    if (!entry) {
+      throw new AppUserError("Gagal membuat alat.");
+    }
+    return {
+      mode: "craft",
+      toolId: entry.toolId,
+      toolLabel: entry.toolLabel,
+      newLevel: entry.newLevel,
+      durability: 100,
+      moneySpent: entry.moneySpent,
+      currentMoney: res.currentMoney,
+    };
+  }
+
+  async craftToolsBatch(
+    groupJid: string,
+    userJid: string,
+    target: ToolType | "all",
+  ): Promise<ToolCraftBatchResult> {
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
 
-      if (state.tools[tool].level > 0) {
+      const candidates: ToolType[] =
+        target === "all"
+          ? TOOL_TYPES.filter((t) => state.tools[t].level <= 0)
+          : [target];
+
+      if (candidates.length === 0) {
         throw new AppUserError(
-          `Kamu sudah punya ${spec.label} (Lv. ${String(state.tools[tool].level)}). Gunakan *.upgrade ${tool}* untuk menaikkan levelnya!`,
+          "Semua alat (Pedang, Armor, Pickaxe, Pancingan) sudah kamu miliki! Gunakan *.upgrade <alat> [jml|max]*.",
         );
       }
 
-      if (profile.moneyBalance < spec.craftCostMoney) {
+      if (target !== "all" && state.tools[target].level > 0) {
+        const spec = TOOL_SPECS[target];
         throw new AppUserError(
-          `Biaya craft ${spec.label} adalah ${formatRupiah(spec.craftCostMoney)}, dompetmu baru ${formatRupiah(profile.moneyBalance)}.`,
+          `Kamu sudah punya ${spec.label} (Lv. ${String(state.tools[target].level)}). Gunakan *.upgrade ${target}* untuk menaikkan levelnya!`,
+        );
+      }
+
+      let totalMoneyCost = 0n;
+      const totalMaterials: Record<string, number> = {};
+      for (const toolId of candidates) {
+        const spec = TOOL_SPECS[toolId];
+        totalMoneyCost += spec.craftCostMoney;
+        for (const [mat, qty] of Object.entries(spec.craftMaterials)) {
+          totalMaterials[mat] = (totalMaterials[mat] ?? 0) + qty;
+        }
+      }
+
+      if (profile.moneyBalance < totalMoneyCost) {
+        const label =
+          candidates.length === 1 && candidates[0]
+            ? TOOL_SPECS[candidates[0]].label
+            : `${String(candidates.length)} alat sekaligus`;
+        throw new AppUserError(
+          `Biaya craft ${label} adalah ${formatRupiah(totalMoneyCost)}, dompetmu baru ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
       const missing: string[] = [];
       const deltas: Record<string, number> = {};
-      for (const [mat, reqQty] of Object.entries(spec.craftMaterials)) {
+      for (const [mat, reqQty] of Object.entries(totalMaterials)) {
         const owned = state.items[mat] ?? 0;
         if (owned < reqQty) {
           missing.push(`${mat} (${String(owned)}/${String(reqQty)})`);
@@ -1552,19 +1812,32 @@ export class RpgInfiniteService {
         deltas[mat] = -reqQty;
       }
       if (missing.length > 0) {
-        throw new AppUserError(`Bahan kurang untuk craft ${spec.label}: ${missing.join(", ")}.`);
+        const label =
+          candidates.length === 1 && candidates[0]
+            ? TOOL_SPECS[candidates[0]].label
+            : `${String(candidates.length)} alat sekaligus`;
+        throw new AppUserError(`Bahan kurang untuk craft ${label}: ${missing.join(", ")}.`);
       }
 
-      const nextState = withToolState(withItemsDelta(state, deltas), tool, {
-        level: 1,
-        durability: 100,
-      });
+      let nextState = withItemsDelta(state, deltas);
+      const crafted: ToolCraftBatchResult["crafted"] = [];
+      for (const toolId of candidates) {
+        const spec = TOOL_SPECS[toolId];
+        nextState = withToolState(nextState, toolId, { level: 1, durability: 100 });
+        crafted.push({
+          toolId,
+          toolLabel: spec.label,
+          newLevel: 1,
+          moneySpent: spec.craftCostMoney,
+        });
+      }
 
+      const xpGained = 120 * crafted.length;
       const debitRes = await tx.groupMemberProfile.updateMany({
-        where: { id: profile.id, moneyBalance: { gte: spec.craftCostMoney } },
+        where: { id: profile.id, moneyBalance: { gte: totalMoneyCost } },
         data: {
-          moneyBalance: { decrement: spec.craftCostMoney },
-          experience: { increment: 120 },
+          moneyBalance: { decrement: totalMoneyCost },
+          experience: { increment: xpGained },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -1580,28 +1853,56 @@ export class RpgInfiniteService {
           userJid,
           asset: MemberTransactionAsset.MONEY,
           type: MemberTransactionType.RPG_LOSS,
-          amount: -spec.craftCostMoney,
+          amount: -totalMoneyCost,
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `craft_${tool}`,
+          note:
+            crafted.length === 1 && crafted[0]
+              ? `craft_${crafted[0].toolId}`
+              : `craft_all:${crafted.map((c) => c.toolId).join(",")}`,
         },
         tx,
       );
 
       return {
-        mode: "craft",
-        toolId: tool,
-        toolLabel: spec.label,
-        newLevel: 1,
-        durability: 100,
-        moneySpent: spec.craftCostMoney,
+        crafted,
+        totalMoneySpent: totalMoneyCost,
+        materialsUsed: totalMaterials,
+        xpGained,
         currentMoney: updated.moneyBalance,
       };
     });
   }
 
   async upgradeTool(groupJid: string, userJid: string, tool: ToolType): Promise<ToolForgeResult> {
+    const res = await this.upgradeToolBatch(groupJid, userJid, tool, 1);
+    return {
+      mode: "upgrade",
+      toolId: res.toolId,
+      toolLabel: res.toolLabel,
+      newLevel: res.newLevel,
+      durability: res.durability,
+      moneySpent: res.totalMoneySpent,
+      currentMoney: res.currentMoney,
+    };
+  }
+
+  async upgradeToolBatch(
+    groupJid: string,
+    userJid: string,
+    tool: ToolType,
+    stepsOrMax: number | "max" = 1,
+  ): Promise<ToolUpgradeBatchResult> {
+    if (
+      stepsOrMax !== "max" &&
+      (!Number.isInteger(stepsOrMax) || stepsOrMax <= 0 || stepsOrMax > MAX_TOOL_LEVEL)
+    ) {
+      throw new AppUserError(
+        `Jumlah upgrade harus antara 1 sampai ${String(MAX_TOOL_LEVEL)} atau 'max'.`,
+      );
+    }
+
     const spec = TOOL_SPECS[tool];
     const correlationId = generateCorrelationId();
 
@@ -1616,43 +1917,98 @@ export class RpgInfiniteService {
         );
       }
       if (current.level >= MAX_TOOL_LEVEL) {
-        throw new AppUserError(`${spec.label} kamu sudah mencapai level maksimal (Lv. ${String(MAX_TOOL_LEVEL)})!`);
-      }
-
-      const nextLevel = current.level + 1;
-      const upgradeCost = spec.upgradeMoneyPerLevel * BigInt(nextLevel);
-      if (profile.moneyBalance < upgradeCost) {
         throw new AppUserError(
-          `Biaya upgrade ${spec.label} ke Lv. ${String(nextLevel)} adalah ${formatRupiah(upgradeCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+          `${spec.label} kamu sudah mencapai level maksimal (Lv. ${String(MAX_TOOL_LEVEL)})!`,
         );
       }
 
-      const missing: string[] = [];
-      const deltas: Record<string, number> = {};
-      for (const [mat, reqBase] of Object.entries(spec.upgradeMaterials)) {
-        const reqQty = reqBase * nextLevel;
-        const owned = state.items[mat] ?? 0;
-        if (owned < reqQty) {
-          missing.push(`${mat} (${String(owned)}/${String(reqQty)})`);
+      const remainingLevels = MAX_TOOL_LEVEL - current.level;
+      if (stepsOrMax !== "max" && stepsOrMax > remainingLevels) {
+        throw new AppUserError(
+          `${spec.label} saat ini Lv.${String(current.level)} — sisa upgrade hingga Lv.${String(MAX_TOOL_LEVEL)} hanya *${String(remainingLevels)} level*. Gunakan *.upgrade ${tool} max* atau masukkan <= ${String(remainingLevels)}.`,
+        );
+      }
+
+      const maxTargetSteps = stepsOrMax === "max" ? remainingLevels : stepsOrMax;
+      let runningMoney = profile.moneyBalance;
+      const runningItems: Record<string, number> = { ...state.items };
+      const materialsUsed: Record<string, number> = {};
+      let totalMoneyCost = 0n;
+      let totalXpGained = 0;
+      let levelsGained = 0;
+      let stoppedReason: ToolUpgradeBatchResult["stoppedReason"] = "reached_target";
+
+      for (let step = 0; step < maxTargetSteps; step += 1) {
+        const nextLevel = current.level + levelsGained + 1;
+        const stepMoney = spec.upgradeMoneyPerLevel * BigInt(nextLevel);
+        const stepMissing: string[] = [];
+
+        for (const [mat, reqBase] of Object.entries(spec.upgradeMaterials)) {
+          const reqQty = reqBase * nextLevel;
+          const owned = runningItems[mat] ?? 0;
+          if (owned < reqQty) {
+            stepMissing.push(`${mat} (${String(owned)}/${String(reqQty)})`);
+          }
         }
-        deltas[mat] = -reqQty;
-      }
-      if (missing.length > 0) {
-        throw new AppUserError(
-          `Bahan kurang untuk upgrade ${spec.label} ke Lv. ${String(nextLevel)}: ${missing.join(", ")}.`,
-        );
+
+        if (runningMoney < stepMoney || stepMissing.length > 0) {
+          if (stepsOrMax !== "max" || levelsGained === 0) {
+            if (runningMoney < stepMoney && levelsGained === 0) {
+              throw new AppUserError(
+                `Biaya upgrade ${spec.label} ke Lv. ${String(nextLevel)} adalah ${formatRupiah(stepMoney)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+              );
+            }
+            if (stepMissing.length > 0 && levelsGained === 0) {
+              throw new AppUserError(
+                `Bahan kurang untuk upgrade ${spec.label} ke Lv. ${String(nextLevel)}: ${stepMissing.join(", ")}.`,
+              );
+            }
+            if (runningMoney < stepMoney) {
+              const totalNeededSoFar = totalMoneyCost + stepMoney;
+              throw new AppUserError(
+                `Dompet kurang untuk upgrade +${String(maxTargetSteps)} level ke Lv.${String(current.level + maxTargetSteps)} (kurang untuk tahap Lv.${String(nextLevel)}, butuh minimal ${formatRupiah(totalNeededSoFar)}).`,
+              );
+            }
+            throw new AppUserError(
+              `Bahan kurang saat tahap upgrade ke Lv.${String(nextLevel)}: ${stepMissing.join(", ")}.`,
+            );
+          }
+
+          stoppedReason = "insufficient_resources";
+          break;
+        }
+
+        runningMoney -= stepMoney;
+        totalMoneyCost += stepMoney;
+        totalXpGained += 150 * nextLevel;
+        for (const [mat, reqBase] of Object.entries(spec.upgradeMaterials)) {
+          const reqQty = reqBase * nextLevel;
+          runningItems[mat] = (runningItems[mat] ?? 0) - reqQty;
+          materialsUsed[mat] = (materialsUsed[mat] ?? 0) + reqQty;
+        }
+        levelsGained += 1;
       }
 
-      const nextState = withToolState(withItemsDelta(state, deltas), tool, {
-        level: nextLevel,
+      const finalLevel = current.level + levelsGained;
+      if (finalLevel >= MAX_TOOL_LEVEL) {
+        stoppedReason = "max_level";
+      }
+
+      const itemDeltas: Record<string, number> = {};
+      for (const [mat, qty] of Object.entries(materialsUsed)) {
+        itemDeltas[mat] = -qty;
+      }
+
+      const nextState = withToolState(withItemsDelta(state, itemDeltas), tool, {
+        level: finalLevel,
         durability: 100,
       });
 
       const debitRes = await tx.groupMemberProfile.updateMany({
-        where: { id: profile.id, moneyBalance: { gte: upgradeCost } },
+        where: { id: profile.id, moneyBalance: { gte: totalMoneyCost } },
         data: {
-          moneyBalance: { decrement: upgradeCost },
-          experience: { increment: 150 * nextLevel },
+          moneyBalance: { decrement: totalMoneyCost },
+          experience: { increment: totalXpGained },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -1668,22 +2024,29 @@ export class RpgInfiniteService {
           userJid,
           asset: MemberTransactionAsset.MONEY,
           type: MemberTransactionType.RPG_LOSS,
-          amount: -upgradeCost,
+          amount: -totalMoneyCost,
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `upgrade_${tool}_lv${String(nextLevel)}`,
+          note:
+            levelsGained === 1
+              ? `upgrade_${tool}_lv${String(finalLevel)}`
+              : `upgrade_${tool}_lv${String(current.level)}_to_${String(finalLevel)}`,
         },
         tx,
       );
 
       return {
-        mode: "upgrade",
         toolId: tool,
         toolLabel: spec.label,
-        newLevel: nextLevel,
+        oldLevel: current.level,
+        newLevel: finalLevel,
+        levelsGained,
         durability: 100,
-        moneySpent: upgradeCost,
+        totalMoneySpent: totalMoneyCost,
+        materialsUsed,
+        xpGained: totalXpGained,
+        stoppedReason,
         currentMoney: updated.moneyBalance,
       };
     });

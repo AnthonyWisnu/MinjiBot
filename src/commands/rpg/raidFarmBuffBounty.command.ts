@@ -757,8 +757,9 @@ async function handleBlackMarket(context: CommandContext): Promise<void> {
         ...lines,
         "",
         "*Perintah Cepat:*",
-        "• `.belibuff <kode> [jml]`",
-        "• `.gunakan <kode>` | `.buffaktif`",
+        "• `.belibuff <kode> [jml]` | `.belibuff all [jml]`",
+        "• `.belibuff jamukuat 2 perisaibaja 2`",
+        "• `.gunakan <kode> [jml|all]` | `.gunakan all` | `.buffaktif`",
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -766,41 +767,131 @@ async function handleBlackMarket(context: CommandContext): Promise<void> {
   }
 }
 
+function parseBuffCountToken(raw: string | undefined): number | "all" | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "all" || normalized === "semua" || normalized === "max" || normalized === "maks") {
+    return "all";
+  }
+  if (!/^\d+$/.test(normalized)) return null;
+  const parsed = Number.parseInt(normalized, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parseBuyBuffRequests(
+  rawText: string,
+): { requests: { buffId: string; quantity: number }[] } | { error: string } {
+  const tokens = rawText
+    .trim()
+    .split(/[\s,]+/)
+    .flatMap((part) => (part.includes(":") ? part.split(":") : [part]))
+    .map((t) => t.trim().toLowerCase())
+    .filter((t) => t.length > 0);
+
+  if (tokens.length === 0) {
+    return { error: "empty" };
+  }
+
+  if (tokens[0] === "all" || tokens[0] === "semua") {
+    const qtyToken = tokens[1];
+    let qty = 1;
+    if (qtyToken !== undefined) {
+      if (!/^\d+$/.test(qtyToken)) {
+        return { error: "Jumlah pembelian untuk `.belibuff all [jumlah]` harus berupa angka bulat positif." };
+      }
+      qty = Number.parseInt(qtyToken, 10);
+      if (!Number.isInteger(qty) || qty <= 0) {
+        return { error: "Jumlah pembelian harus berupa angka positif." };
+      }
+    }
+    return {
+      requests: BLACK_MARKET_CATALOG.map((b) => ({ buffId: b.id, quantity: qty })),
+    };
+  }
+
+  const requests: { buffId: string; quantity: number }[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (!token) continue;
+    if (/^-?\d+$/.test(token)) {
+      return {
+        error: `Urutan argumen salah di "${token}". Format multi-item: *.belibuff jamukuat 2 perisaibaja 2*`,
+      };
+    }
+
+    let quantity = 1;
+    const nextToken = tokens[i + 1];
+    if (nextToken !== undefined && /^-?\d+$/.test(nextToken)) {
+      const parsed = Number.parseInt(nextToken, 10);
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        return { error: "Jumlah pembelian harus berupa angka positif." };
+      }
+      quantity = parsed;
+      i += 1;
+    }
+    requests.push({ buffId: token, quantity });
+  }
+
+  return { requests };
+}
+
 async function handleBeliBuff(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const senderJid = await resolveSender(context);
 
-  const itemId = context.args[0];
-  if (!itemId) {
-    const ids = BLACK_MARKET_CATALOG.map((b) => b.id).join(", ");
-    await context.reply(
-      `Format: *.belibuff <item> [jumlah]*\nItem: ${ids}\nContoh: *.belibuff jamukuat 1*`,
-    );
-    return;
-  }
-
-  const qty = context.args[1] ? Number.parseInt(context.args[1], 10) : 1;
-  if (!Number.isInteger(qty) || qty <= 0) {
-    await context.reply("Jumlah pembelian harus berupa angka positif.");
+  const parsed = parseBuyBuffRequests(context.argsText);
+  if ("error" in parsed) {
+    if (parsed.error === "empty") {
+      const ids = BLACK_MARKET_CATALOG.map((b) => b.id).join(", ");
+      await context.reply(
+        [
+          `Format: *.belibuff <item> [jml]* | *.belibuff all [jml]*`,
+          `Multi : *.belibuff jamukuat 2 perisaibaja 2*`,
+          `Item  : ${ids}`,
+        ].join("\n"),
+      );
+      return;
+    }
+    await context.reply(parsed.error);
     return;
   }
 
   try {
-    const res = await raidFarmBuffBountyService.buyBlackMarketBuff(
+    const res = await raidFarmBuffBountyService.buyBlackMarketBuffBatch(
       context.chatJid,
       senderJid,
-      itemId,
-      qty,
+      parsed.requests,
     );
+
+    if (res.items.length === 1 && res.items[0]) {
+      const single = res.items[0];
+      await context.reply(
+        [
+          "*── [ PEMBELIAN BLACK MARKET ] ──*",
+          `Item      : *${single.spec.label}* x${String(single.quantity)}`,
+          `Total     : -${formatRupiah(res.totalCost)}`,
+          `Stok Tas  : ${String(single.ownedAfter)}`,
+          `Dompet    : ${formatRupiah(res.currentMoney)}`,
+          "",
+          `Aktifkan sekarang: *.gunakan ${single.spec.id} ${String(single.quantity)}*`,
+        ].join("\n"),
+      );
+      return;
+    }
+
+    const itemLines = res.items.map(
+      (item, idx) =>
+        `  ${idx === res.items.length - 1 ? "└" : "├"} *${item.spec.label}* x${String(item.quantity)} (${formatCompactRupiah(item.subtotalCost)}) — Tas: ${String(item.ownedAfter)}`,
+    );
+
     await context.reply(
       [
-        "*── [ PEMBELIAN BLACK MARKET ] ──*",
-        `Item      : *${res.spec.label}* x${String(res.quantity)}`,
-        `Total     : -${formatRupiah(res.totalCost)}`,
-        `Stok Tas  : ${String(res.ownedAfter)}`,
+        "*── [ BELI PAKET BLACK MARKET ] ──*",
+        ...itemLines,
+        `Total     : *-${formatRupiah(res.totalCost)}*`,
         `Dompet    : ${formatRupiah(res.currentMoney)}`,
         "",
-        `Aktifkan sekarang: *.gunakan ${res.spec.id}*`,
+        "Aktifkan semua sekaligus: *.gunakan all*",
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -842,7 +933,7 @@ async function handleBuffAktif(context: CommandContext): Promise<void> {
             })
           : ["  _Kosong. Kunjungi `.blackmarket`!_"]),
         "",
-        "*Perintah Cepat:* `.gunakan <kode>` | `.blackmarket`",
+        "*Perintah Cepat:* `.gunakan <kode> [jml|all]` | `.gunakan all` | `.blackmarket`",
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -854,26 +945,84 @@ async function handleGunakan(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const senderJid = await resolveSender(context);
 
-  const itemId = context.args[0];
-  if (!itemId) {
+  const arg0 = (context.args[0] ?? "").trim().toLowerCase();
+  const arg1 = (context.args[1] ?? "").trim().toLowerCase();
+  if (!arg0) {
     const ids = BLACK_MARKET_CATALOG.map((b) => b.id).join(", ");
-    await context.reply(`Format: *.gunakan <item>*\nItem buff: ${ids}`);
+    await context.reply(
+      [
+        `Format: *.gunakan <item> [jml|all]* | *.gunakan all [jml|all]*`,
+        `Item  : ${ids}`,
+        `Contoh: *.gunakan jamukuat 3* | *.gunakan all*`,
+      ].join("\n"),
+    );
     return;
   }
 
+  let target: string = arg0;
+  let count: number | "all" = 1;
+
+  if (arg0 === "all" || arg0 === "semua") {
+    target = "all";
+    if (arg1) {
+      const parsedCount = parseBuffCountToken(arg1);
+      if (parsedCount === null) {
+        await context.reply("Jumlah pemakaian untuk *.gunakan all [jml|all]* harus angka positif atau 'all'.");
+        return;
+      }
+      count = parsedCount;
+    }
+  } else {
+    const countAsFirst = parseBuffCountToken(arg0);
+    if (countAsFirst !== null && arg1) {
+      target = arg1;
+      count = countAsFirst;
+    } else if (arg1) {
+      const countAsSecond = parseBuffCountToken(arg1);
+      if (countAsSecond === null) {
+        await context.reply("Jumlah pemakaian buff harus angka positif atau 'all'. Contoh: *.gunakan jamukuat 3*");
+        return;
+      }
+      count = countAsSecond;
+    }
+  }
+
   try {
-    const res = await raidFarmBuffBountyService.useBlackMarketBuff(
+    const res = await raidFarmBuffBountyService.useBlackMarketBuffBatch(
       context.chatJid,
       senderJid,
-      itemId,
+      target,
+      count,
     );
+
+    if (res.activated.length === 1 && target !== "all" && res.activated[0]) {
+      const entry = res.activated[0];
+      const capNote = entry.reachedCap ? " *(Batas Max 6 jam)*" : "";
+      await context.reply(
+        [
+          "*── [ BUFF DIAKTIFKAN! ] ──*",
+          `Item        : *${entry.spec.label}* x${String(entry.usedCount)}`,
+          `Efek        : ${entry.spec.effect}`,
+          `Durasi Aktif: *${formatRemainingDuration(entry.activeRemainingMs)}*${capNote}`,
+          `Sisa di Tas : ${String(entry.remainingOwned)}`,
+        ].join("\n"),
+      );
+      return;
+    }
+
+    const lines = res.activated.map((entry, idx) => {
+      const branch = idx === res.activated.length - 1 ? "└" : "├";
+      const capTag = entry.reachedCap ? " [MAX]" : "";
+      return `  ${branch} *${entry.spec.label}* x${String(entry.usedCount)} -> *${formatRemainingDuration(entry.activeRemainingMs)}*${capTag} (Sisa: ${String(entry.remainingOwned)})`;
+    });
+
     await context.reply(
       [
-        "*── [ BUFF DIAKTIFKAN! ] ──*",
-        `Item        : *${res.spec.label}*`,
-        `Efek        : ${res.spec.effect}`,
-        `Durasi Aktif: *${formatRemainingDuration(res.activeRemainingMs)}*`,
-        `Sisa di Tas : ${String(res.remainingOwned)}`,
+        "*── [ SEMUA BUFF DIAKTIFKAN! ] ──*",
+        ...lines,
+        ...(res.skippedMaxed.length > 0
+          ? [`_Dilewati (sudah max 6 jam): ${res.skippedMaxed.map((s) => s.label).join(", ")}_`]
+          : []),
       ].join("\n"),
     );
   } catch (error: unknown) {

@@ -1190,6 +1190,74 @@ export class CareerPrestigeService {
     });
   }
 
+  async buyAllInsurances(
+    groupJid: string,
+    userJid: string,
+    now: Date = new Date(),
+  ): Promise<{
+    specs: InsuranceSpec[];
+    totalCost: bigint;
+    expiresAtByType: Record<InsuranceType, number>;
+    currentMoney: bigint;
+  }> {
+    const specs = [...INSURANCE_CATALOG];
+    let totalCost = 0n;
+    for (const spec of specs) {
+      totalCost += spec.price;
+    }
+
+    const nowMs = now.getTime();
+    const correlationId = generateCorrelationId();
+
+    return this.db.$transaction(async (tx) => {
+      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      if (profile.moneyBalance < totalCost) {
+        throw new AppUserError(
+          `Dompet tidak cukup! Harga paket semua asuransi (${String(specs.length)} polis) = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+        );
+      }
+
+      let nextState = parseRpgState(profile.rpgState);
+      const expiresAtByType = {} as Record<InsuranceType, number>;
+      for (const spec of specs) {
+        const baseStart = Math.max(nowMs, nextState.insurances[spec.id]);
+        const expiresAt = baseStart + spec.durationMs;
+        expiresAtByType[spec.id] = expiresAt;
+        nextState = withInsuranceUntil(nextState, spec.id, expiresAt);
+      }
+
+      const res = await tx.groupMemberProfile.updateMany({
+        where: { id: profile.id, moneyBalance: { gte: totalCost } },
+        data: {
+          moneyBalance: { decrement: totalCost },
+          rpgState: serializeRpgState(nextState),
+        },
+      });
+      if (res.count === 0) {
+        throw new AppUserError("Saldo dompet tidak cukup membeli paket asuransi.");
+      }
+
+      const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });
+      await this.txRepo.create(
+        {
+          profileId: profile.id,
+          groupJid,
+          userJid,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.RPG_LOSS,
+          amount: -totalCost,
+          balanceBefore: profile.moneyBalance,
+          balanceAfter: updated.moneyBalance,
+          correlationId,
+          note: "buy_insurance:all",
+        },
+        tx,
+      );
+
+      return { specs, totalCost, expiresAtByType, currentMoney: updated.moneyBalance };
+    });
+  }
+
   async releaseFromJail(
     groupJid: string,
     userJid: string,
