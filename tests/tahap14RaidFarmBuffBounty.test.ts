@@ -362,6 +362,34 @@ void test("Tahap 14: World Boss Raid spawn, multi-player attack, kill distributi
         moneyBalance: 10_000_000n,
         rpgState: serializeRpgState(strongState) as never,
       },
+      {
+        groupJid: "120@g.us",
+        userJid: "6285@s.whatsapp.net",
+        level: 50,
+        moneyBalance: 10_000_000n,
+        rpgState: serializeRpgState(strongState) as never,
+      },
+      {
+        groupJid: "120@g.us",
+        userJid: "6286@s.whatsapp.net",
+        level: 50,
+        moneyBalance: 10_000_000n,
+        rpgState: serializeRpgState(strongState) as never,
+      },
+      {
+        groupJid: "120@g.us",
+        userJid: "6287@s.whatsapp.net",
+        level: 50,
+        moneyBalance: 10_000_000n,
+        rpgState: serializeRpgState(strongState) as never,
+      },
+      {
+        groupJid: "120@g.us",
+        userJid: "6288@s.whatsapp.net",
+        level: 50,
+        moneyBalance: 10_000_000n,
+        rpgState: serializeRpgState(strongState) as never,
+      },
     ],
     { fixedInt: (_min, max) => max, fixedChance: true },
   );
@@ -373,12 +401,16 @@ void test("Tahap 14: World Boss Raid spawn, multi-player attack, kill distributi
   const spawned = await service.inspectOrSpawnWorldBoss("120@g.us", t0);
   assert.equal(spawned.spawned, true);
 
-  // Attack until defeated (4 raiders alternating every ~6.25m -> >24m cooldown per player inside 12h boss TTL)
+  // Attack until defeated (8 raiders alternating every ~7.67m -> >60m cooldown per player inside 12h boss TTL)
   const attackers = [
     "6281@s.whatsapp.net",
     "6282@s.whatsapp.net",
     "6283@s.whatsapp.net",
     "6284@s.whatsapp.net",
+    "6285@s.whatsapp.net",
+    "6286@s.whatsapp.net",
+    "6287@s.whatsapp.net",
+    "6288@s.whatsapp.net",
   ];
   let t = t0;
   let defeated = false;
@@ -399,7 +431,7 @@ void test("Tahap 14: World Boss Raid spawn, multi-player attack, kill distributi
     assert.ok(res.hpLost >= 14, "Boss counterattack must deal real HP damage");
     lastResult = res;
     defeated = res.defeated;
-    t += 375_000;
+    t += 460_000;
   }
 
   assert.equal(defeated, true);

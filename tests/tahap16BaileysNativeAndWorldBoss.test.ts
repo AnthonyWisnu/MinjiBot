@@ -28,6 +28,14 @@ import {
 const GROUP_JID = "120363999000161616@g.us";
 const USER_1 = "628111111111@s.whatsapp.net";
 const USER_2 = "628222222222@s.whatsapp.net";
+const RAIDERS = [
+  USER_1,
+  USER_2,
+  "628333333333@s.whatsapp.net",
+  "628444444444@s.whatsapp.net",
+  "628555555555@s.whatsapp.net",
+  "628666666666@s.whatsapp.net",
+] as const;
 
 function createPersistentBossHarness() {
   const profiles = new Map<string, GroupMemberProfile>();
@@ -69,8 +77,9 @@ function createPersistentBossHarness() {
     };
   };
 
-  profiles.set(USER_1, makeProfile(USER_1));
-  profiles.set(USER_2, makeProfile(USER_2));
+  for (const uid of RAIDERS) {
+    profiles.set(uid, makeProfile(uid));
+  }
 
   const profileRepo = {
     findOrCreate: async (_g: string, userJid: string) => {
@@ -214,8 +223,8 @@ describe("World Boss Persistence, Auto-Spawn & All-Time TopDamage", () => {
     assert.equal(topWhileNewBossZeroHits.activeBossPendingName, spawnedFresh.boss.spec.name);
     assert.ok(topWhileNewBossZeroHits.allTimeTop.length >= 1);
 
-    // 5. Kalahkan boss baru hingga tumbang (simulasi multi-serang + heal berkala) -> history bertambah & respawn cooldown 1 jam aktif
-    for (const uid of [USER_1, USER_2]) {
+    // 5. Kalahkan boss baru hingga tumbang (simulasi 6 anggota grup raid -> >60m jeda per pemain dalam TTL 12 jam)
+    for (const uid of RAIDERS) {
       const p = h.profiles.get(uid);
       if (p) {
         const st = parseRpgState(p.rpgState);
@@ -228,8 +237,8 @@ describe("World Boss Persistence, Auto-Spawn & All-Time TopDamage", () => {
     }
     let t = tExpired + 3_000;
     let defeated = false;
-    for (let i = 0; i < 60 && !defeated; i += 1) {
-      const attacker = i % 2 === 0 ? USER_1 : USER_2;
+    for (let i = 0; i < 65 && !defeated; i += 1) {
+      const attacker = RAIDERS[i % RAIDERS.length] ?? USER_1;
       const p = h.profiles.get(attacker);
       if (p) {
         const st = parseRpgState(p.rpgState);
@@ -240,7 +249,7 @@ describe("World Boss Persistence, Auto-Spawn & All-Time TopDamage", () => {
       }
       const res = await svcAfterRestart.attackWorldBoss(GROUP_JID, attacker, t);
       defeated = res.defeated;
-      t += 750_000;
+      t += 650_000;
     }
     assert.equal(defeated, true);
 

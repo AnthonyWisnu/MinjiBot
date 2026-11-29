@@ -53,8 +53,8 @@ export const BUSINESS_COOLDOWN_MS = 3 * HOUR; // sebelumnya 1j
 export const ATTACK_COOLDOWN_MS = 90 * MIN; // sebelumnya 30m
 export const DUNGEON_COOLDOWN_MS = 2 * HOUR; // sebelumnya 40m
 
-// 6. World Boss Raid & Bounty (3x)
-export const WORLD_BOSS_ATTACK_COOLDOWN_MS = 24 * MIN; // sebelumnya 8m
+// 6. World Boss Raid & Bounty
+export const WORLD_BOSS_ATTACK_COOLDOWN_MS = 60 * MIN; // 1 jam per serangan
 export const WORLD_BOSS_RESPAWN_COOLDOWN_MS = 3 * HOUR; // sebelumnya 1j
 export const BOUNTY_HUNT_COOLDOWN_MS = 60 * MIN; // sebelumnya 20m
 

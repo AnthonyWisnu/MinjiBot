@@ -64,7 +64,7 @@ void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durati
   assert.equal(BUSINESS_COOLDOWN_MS, 3 * 60 * 60 * 1000);
   assert.equal(ATTACK_COOLDOWN_MS, 90 * 60 * 1000);
   assert.equal(DUNGEON_COOLDOWN_MS, 2 * 60 * 60 * 1000);
-  assert.equal(WORLD_BOSS_ATTACK_COOLDOWN_MS, 24 * 60 * 1000);
+  assert.equal(WORLD_BOSS_ATTACK_COOLDOWN_MS, 60 * 60 * 1000);
   assert.equal(WORLD_BOSS_RESPAWN_COOLDOWN_MS, 3 * 60 * 60 * 1000);
   assert.equal(BOUNTY_HUNT_COOLDOWN_MS, 60 * 60 * 1000);
   assert.equal(ARENA_COOLDOWN_MS, 30 * 1000);
