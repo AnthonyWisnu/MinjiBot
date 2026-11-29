@@ -12,6 +12,7 @@ import {
   writeGroupEventSection,
 } from "../group/groupEventState.store";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
+import { isFlashWeatherActive } from "../group/groupFlashEvent.cache";
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
@@ -32,6 +33,11 @@ import {
   WORLD_BOSS_ATTACK_COOLDOWN_MS,
   WORLD_BOSS_RESPAWN_COOLDOWN_MS,
 } from "./cooldownCatalog";
+import {
+  ENCHANT_BOSS_SLAYER_PCT,
+  ENCHANT_EXECUTIONER_CRIT,
+  ENCHANT_VAMPIRIC_HEAL,
+} from "./rpgCatalog";
 import { calculatePlayerCombatPower } from "./rpgInfinite.service";
 
 export { BOUNTY_HUNT_COOLDOWN_MS, WORLD_BOSS_ATTACK_COOLDOWN_MS, WORLD_BOSS_RESPAWN_COOLDOWN_MS };
@@ -71,7 +77,7 @@ import {
 const MAX_ACTIVE_GROUPS = 100;
 const MAX_BOUNTIES_PER_GROUP = 20;
 
-export const WORLD_BOSS_TTL_MS = 9 * 60 * 60 * 1000;
+export const WORLD_BOSS_TTL_MS = 12 * 60 * 60 * 1000;
 export const WORLD_BOSS_MIN_HP = 25;
 export const WORLD_BOSS_MIN_DAMAGE_PER_HIT = 250;
 export const WORLD_BOSS_MAX_DAMAGE_PER_HIT = 2_800;
@@ -108,54 +114,54 @@ export const WORLD_BOSS_CATALOG: readonly WorldBossSpec[] = [
     id: "naga_obsidian",
     name: "Naga Obsidian Purba",
     title: "Penguasa Kawah Gelap",
-    maxHp: 30_000,
-    rewardPool: 16_000_000n,
-    baseXp: 300,
+    maxHp: 75_000,
+    rewardPool: 18_500_000n,
+    baseXp: 340,
     crateDrop: "mythic",
   },
   {
     id: "titan_petir",
     name: "Titan Petir Langit",
     title: "Penjaga Badai Abadi",
-    maxHp: 40_000,
-    rewardPool: 22_000_000n,
-    baseXp: 400,
+    maxHp: 100_000,
+    rewardPool: 25_000_000n,
+    baseXp: 440,
     crateDrop: "mythic",
   },
   {
     id: "leviathan_palung",
     name: "Leviathan Palung Gelap",
     title: "Monster Samudra Dalam",
-    maxHp: 52_000,
-    rewardPool: 28_000_000n,
-    baseXp: 500,
+    maxHp: 130_000,
+    rewardPool: 32_500_000n,
+    baseXp: 560,
     crateDrop: "mythic",
   },
   {
     id: "kaisar_iblis",
     name: "Kaisar Iblis Kawah Merah",
     title: "Tiran Neraka Api",
-    maxHp: 65_000,
-    rewardPool: 36_000_000n,
-    baseXp: 650,
+    maxHp: 165_000,
+    rewardPool: 41_500_000n,
+    baseXp: 700,
     crateDrop: "legendary",
   },
   {
     id: "mecha_kraken",
     name: "Mecha Kraken Cyber",
     title: "Mesin Penghancur Kota",
-    maxHp: 78_000,
-    rewardPool: 44_000_000n,
-    baseXp: 800,
+    maxHp: 205_000,
+    rewardPool: 51_000_000n,
+    baseXp: 860,
     crateDrop: "legendary",
   },
   {
     id: "dewa_phoenix",
     name: "Dewa Phoenix Abadi",
     title: "Burung Api Legendaris",
-    maxHp: 95_000,
-    rewardPool: 55_000_000n,
-    baseXp: 1_000,
+    maxHp: 250_000,
+    rewardPool: 63_000_000n,
+    baseXp: 1_100,
     crateDrop: "legendary",
   },
 ] as const;
@@ -1221,17 +1227,39 @@ export class RaidFarmBuffBountyService {
       }
 
       const power = calculatePlayerCombatPower(profile.level, state, undefined, nowMs);
+      const swordActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
+      const swordEnchant = swordActive ? state.tools.sword.enchant : null;
+      const bossSlayerPct =
+        swordEnchant?.id === "boss_slayer" ? ENCHANT_BOSS_SLAYER_PCT[swordEnchant.tier] : 0;
+      const executionerCritBonus =
+        swordEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
       const variancePct = this.random.intBetween(150, 210);
-      const critChance = Math.min(0.4, 0.1 + state.skills.agi * 0.015);
+      const critChance = Math.min(0.6, 0.1 + state.skills.agi * 0.015 + executionerCritBonus);
       const isCrit = this.random.chance(critChance);
       const critMult = isCrit ? 1.45 + state.skills.luk * 0.008 : 1;
 
-      const rawUncapped = Math.round(((power * variancePct) / 100 + state.skills.str * 6) * critMult);
-      const perHitCap = isCrit ? WORLD_BOSS_MAX_CRIT_DAMAGE_PER_HIT : WORLD_BOSS_MAX_DAMAGE_PER_HIT;
-      const cappedHit = Math.max(WORLD_BOSS_MIN_DAMAGE_PER_HIT, Math.min(perHitCap, rawUncapped));
+      const bossSlayerFactor = 1 + bossSlayerPct / 100;
+      const bossFrenzyActive = isFlashWeatherActive(groupJid, "boss_frenzy", nowMs);
+      const frenzyDmgMult = bossFrenzyActive ? 1.3 : 1;
+      const rawUncapped = Math.round(
+        ((power * variancePct) / 100 + state.skills.str * 6) *
+          critMult *
+          bossSlayerFactor *
+          frenzyDmgMult,
+      );
+      const highGearBonusCapPct =
+        state.tools.sword.level >= 20 && swordActive
+          ? Math.min(25, (state.tools.sword.level - 15) * 2)
+          : 0;
+      const basePerHitCap = isCrit ? WORLD_BOSS_MAX_CRIT_DAMAGE_PER_HIT : WORLD_BOSS_MAX_DAMAGE_PER_HIT;
+      const effectivePerHitCap = Math.round(
+        basePerHitCap * bossSlayerFactor * (1 + highGearBonusCapPct / 100) * frenzyDmgMult,
+      );
+      const cappedHit = Math.max(WORLD_BOSS_MIN_DAMAGE_PER_HIT, Math.min(effectivePerHitCap, rawUncapped));
       const damageDealt = Math.min(activeBoss.currentHp, cappedHit);
 
-      const rawCounter = this.random.intBetween(20, 34);
+      const rawCounter =
+        this.random.intBetween(24, 40) + (state.tools.sword.level >= 20 ? 6 : 0);
       const shieldFactor = isBuffActive(state, "perisaibaja", nowMs) ? 0.65 : 1;
       const hpLost = computeBossHpDamage(
         rawCounter,
@@ -1239,18 +1267,25 @@ export class RaidFarmBuffBountyService {
         isBuffActive(state, "perisaibaja", nowMs) ? 10 : 14,
         shieldFactor,
       );
-      const hpAfter = Math.max(1, state.hp - hpLost);
+      const rawHpAfter = Math.max(1, state.hp - hpLost);
+      const vampiricHealed =
+        swordEnchant?.id === "vampiric" ? ENCHANT_VAMPIRIC_HEAL[swordEnchant.tier] : 0;
+      const hpAfter =
+        vampiricHealed > 0 ? Math.min(MAX_PLAYER_HP, rawHpAfter + vampiricHealed) : rawHpAfter;
 
+      const basePartXp = bossFrenzyActive ? Math.round(45 * 1.35) : 45;
       const participationXp = applyXpMultipliers(
-        45,
+        basePartXp,
         state.skills.int,
         isBuffActive(state, "ramuanxp", nowMs),
         groupJid,
         nowMs,
       );
 
+      const wearDelta =
+        state.tools.sword.level >= 20 || state.tools.armor.level >= 20 ? -6 : -5;
       let updatedState = withUpdatedCooldown(withHp(state, hpAfter), "worldboss_hit", nowMs);
-      updatedState = withToolsDurabilityDelta(updatedState, { sword: -5, armor: -5 });
+      updatedState = withToolsDurabilityDelta(updatedState, { sword: wearDelta, armor: wearDelta });
       updatedState = withBossRaidStatsDelta(updatedState, { damageDelta: damageDealt });
 
       await tx.groupMemberProfile.update({
@@ -1741,13 +1776,15 @@ export class RaidFarmBuffBountyService {
       const yielded: Record<string, number> = {};
       let harvestedPlots = 0;
 
+      const hujanSuburActive = isFlashWeatherActive(groupJid, "hujan_subur", nowMs);
       for (const plot of state.farm.plots) {
         if (plot.readyAt <= nowMs) {
           harvestedPlots += 1;
           const spec = FARM_CROP_MAP.get(plot.cropId);
-          const baseQty = spec
+          const rawQty = spec
             ? this.random.intBetween(spec.minYield, spec.maxYield)
             : 3;
+          const baseQty = hujanSuburActive ? Math.ceil(rawQty * 1.5) : rawQty;
           const extraLuckChance = Math.min(0.6, state.skills.luk * 0.02);
           const bonus = this.random.chance(extraLuckChance) ? 1 : 0;
           yielded[plot.cropId] = (yielded[plot.cropId] ?? 0) + baseQty + bonus;
@@ -1767,8 +1804,9 @@ export class RaidFarmBuffBountyService {
         nextHarvest[cropId] = (nextHarvest[cropId] ?? 0) + qty;
       }
 
+      const baseHarvestXp = hujanSuburActive ? 55 * harvestedPlots : 40 * harvestedPlots;
       const xpGained = applyXpMultipliers(
-        40 * harvestedPlots,
+        baseHarvestXp,
         state.skills.int,
         isBuffActive(state, "ramuanxp", nowMs),
         groupJid,
@@ -1882,8 +1920,9 @@ export class RaidFarmBuffBountyService {
   ): Promise<BlackMarketOverviewResult> {
     const profile = await this.profileRepo.findOrCreate(groupJid, userJid);
     const state = parseRpgState(profile.rpgState);
+    const discountActive = isFlashWeatherActive(groupJid, "diskon_bm", nowMs);
     const items = BLACK_MARKET_CATALOG.map((spec) => ({
-      spec,
+      spec: discountActive ? { ...spec, price: (spec.price * 75n) / 100n } : spec,
       ownedQty: state.items[spec.itemKey] ?? 0,
       activeRemainingMs: Math.max(0, state.buffs[spec.id] - nowMs),
     }));
@@ -1946,10 +1985,14 @@ export class RaidFarmBuffBountyService {
     }
 
     const orderList = Array.from(aggregated.values());
+    const discountActive = isFlashWeatherActive(groupJid, "diskon_bm");
     let totalCost = 0n;
     const itemDeltas: Record<string, number> = {};
+    const unitPriceBySpec = new Map<BuffKey, bigint>();
     for (const entry of orderList) {
-      totalCost += entry.spec.price * BigInt(entry.quantity);
+      const unitPrice = discountActive ? (entry.spec.price * 75n) / 100n : entry.spec.price;
+      unitPriceBySpec.set(entry.spec.id, unitPrice);
+      totalCost += unitPrice * BigInt(entry.quantity);
       itemDeltas[entry.spec.itemKey] = entry.quantity;
     }
 
@@ -1999,12 +2042,15 @@ export class RaidFarmBuffBountyService {
       );
 
       return {
-        items: orderList.map((entry) => ({
-          spec: entry.spec,
-          quantity: entry.quantity,
-          subtotalCost: entry.spec.price * BigInt(entry.quantity),
-          ownedAfter: nextState.items[entry.spec.itemKey] ?? 0,
-        })),
+        items: orderList.map((entry) => {
+          const effectiveUnit = unitPriceBySpec.get(entry.spec.id) ?? entry.spec.price;
+          return {
+            spec: discountActive ? { ...entry.spec, price: effectiveUnit } : entry.spec,
+            quantity: entry.quantity,
+            subtotalCost: effectiveUnit * BigInt(entry.quantity),
+            ownedAfter: nextState.items[entry.spec.itemKey] ?? 0,
+          };
+        }),
         totalCost,
         currentMoney: updated.moneyBalance,
       };

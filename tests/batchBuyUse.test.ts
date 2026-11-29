@@ -306,10 +306,10 @@ void test("Batch Shop, Craft All & Upgrade Batch: multi-item buy, kuota peti, se
   assert.equal(upBatch.totalMoneySpent, (2n + 3n + 4n) * 3_500_000n);
   assert.equal(upBatch.durability, 100);
 
-  // 5. .upgrade sword max climbs further as far as remaining money/materials allow (or Lv.10 max)
+  // 5. .upgrade sword max climbs further as far as remaining money/materials allow (up to Lv.30 max)
   const upMax = await service.upgradeToolBatch("120@g.us", "6281@s.whatsapp.net", "sword", "max");
   assert.equal(upMax.oldLevel, 4);
-  assert.ok(upMax.newLevel > 4 && upMax.newLevel <= 10);
+  assert.ok(upMax.newLevel > 4 && upMax.newLevel <= 30);
 });
 
 void test("Batch Gacha Kartu (.gachakartu [1-10]) & Asuransi All (.beliasuransi all)", async () => {

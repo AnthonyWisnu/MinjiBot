@@ -274,6 +274,7 @@ export class DailyClaimService {
         state,
         todayKey: wibDateKey,
         correlationId,
+        now,
       });
 
       return {

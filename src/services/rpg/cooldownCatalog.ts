@@ -8,33 +8,33 @@ const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// 1. Kerja, Ekonomi & Kriminal Dasar (3x anti-spam & anti-inflasi)
+// 1. Kerja, Ekonomi & Kriminal Dasar (min 1 jam untuk job/farming)
 export const RPG_COOLDOWNS_MS: Record<string, number> = {
-  mulung: 18 * MIN, // sebelumnya 6m
-  kerja: 30 * MIN, // sebelumnya 10m
-  ojek: 30 * MIN, // sebelumnya 10m
-  nambang: 60 * MIN, // sebelumnya 20m
-  berburu: 60 * MIN, // sebelumnya 20m
-  mancing: 60 * MIN, // sebelumnya 20m
-  korupsi: 90 * MIN, // sebelumnya 30m
-  megakorupsi: 6 * HOUR, // sebelumnya 2j
-  pajak: 3 * HOUR, // sebelumnya 1j
-  maling: 2 * HOUR, // sebelumnya 40m
-  bansos: 18 * HOUR, // sebelumnya 6j
-  casino: 30 * SEC, // sebelumnya 10d
+  mulung: 60 * MIN, // 1 jam
+  kerja: 60 * MIN, // 1 jam
+  ojek: 60 * MIN, // 1 jam
+  nambang: 60 * MIN, // 1 jam
+  berburu: 60 * MIN, // 1 jam
+  mancing: 60 * MIN, // 1 jam
+  korupsi: 90 * MIN, // 1,5 jam
+  megakorupsi: 6 * HOUR, // 6 jam
+  pajak: 3 * HOUR, // 3 jam
+  maling: 2 * HOUR, // 2 jam
+  bansos: 18 * HOUR, // 18 jam
+  casino: 30 * SEC, // minigame kilat
 };
 
-// 2. Petualangan & Solo RPG (3x, CD per boss dipisah)
+// 2. Petualangan & Solo RPG (min 1 jam, CD per boss dipisah)
 export const INFINITE_RPG_COOLDOWNS_MS: Record<string, number> = {
-  adventure: 48 * MIN, // sebelumnya 16m
-  nebang: 30 * MIN, // sebelumnya 10m
-  berkebon: 30 * MIN, // sebelumnya 10m
-  fight_kucing: 45 * MIN,
-  fight_kyubi: 45 * MIN,
-  fight_centaur: 45 * MIN,
-  fight_griffin: 45 * MIN,
-  fight_naga: 45 * MIN,
-  fight_phonix: 45 * MIN,
+  adventure: 60 * MIN, // 1 jam
+  nebang: 60 * MIN, // 1 jam
+  berkebon: 60 * MIN, // 1 jam
+  fight_kucing: 60 * MIN, // 1 jam
+  fight_kyubi: 60 * MIN, // 1 jam
+  fight_centaur: 60 * MIN, // 1 jam
+  fight_griffin: 60 * MIN, // 1 jam
+  fight_naga: 60 * MIN, // 1 jam
+  fight_phonix: 60 * MIN, // 1 jam
 };
 
 // 3. Pet & Ekspedisi (3x)
@@ -76,3 +76,11 @@ export const NPC_DATE_COOLDOWN_MS = 6 * HOUR; // sebelumnya 2j
 export const AI_COOLDOWN_MS = 45 * SEC; // sebelumnya 15d
 export const MENFESS_COOLDOWN_MS = 15 * MIN; // sebelumnya 5m
 export const GROUP_STATUS_COOLDOWN_MS = 90 * SEC; // sebelumnya 30d
+
+// 11. Lab Alkemis & Flash Event Cuaca Grup (Fase 3)
+export const HOURGLASS_USE_COOLDOWN_MS = 18 * HOUR;
+export const FLASH_WEATHER_DURATION_MS = 35 * MIN;
+export const FLASH_WEATHER_MANUAL_DURATION_MS = 45 * MIN;
+export const FLASH_WEATHER_MIN_INTERVAL_MS = 24 * HOUR;
+export const FLASH_WEATHER_MAX_INTERVAL_MS = 48 * HOUR;
+export const FLASH_WEATHER_MANUAL_COOLDOWN_MS = 24 * HOUR;

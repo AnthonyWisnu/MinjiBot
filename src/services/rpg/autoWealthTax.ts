@@ -1,14 +1,28 @@
-import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
-
-import { MAX_SAFE_MONEY_BIGINT, minBigInt } from "../../utils/currency";
 import {
+  MemberTransactionAsset,
+  MemberTransactionType,
+  type GroupMemberProfile,
+} from "@prisma/client";
+
+import { roleGuard } from "../../guards/roleGuard";
+import { MAX_SAFE_MONEY_BIGINT, minBigInt } from "../../utils/currency";
+import { normalizeUserJid } from "../../utils/jid";
+import { computeMemberNetWorthBreakdown, rankProfilesByNetWorth } from "./netWorth";
+import {
+  getPendingWealthTax,
   serializeRpgState,
   withAutoWealthTaxDay,
+  withDeposito,
+  withPendingWealthTax,
   type MemberRpgState,
 } from "./rpgState";
 
-export const AUTO_WEALTH_TAX_THRESHOLD = 2_000_000_000n;
-export const AUTO_WEALTH_TAX_RATE_BPS = 150n; // 1,5% per hari WIB atas kelebihan di atas Rp 2 Miliar
+export const AUTO_WEALTH_TAX_THRESHOLD = 2_000_000_000n; // Bebas pajak <= Rp 2 Miliar
+export const AUTO_WEALTH_TAX_TIER1_MAX = 10_000_000_000n; // Rp 2 M - Rp 10 M
+export const AUTO_WEALTH_TAX_TIER2_MAX = 50_000_000_000n; // > Rp 10 M - Rp 50 M
+export const AUTO_WEALTH_TAX_TIER1_BPS = 40n; // 0,40% per hari WIB
+export const AUTO_WEALTH_TAX_TIER2_BPS = 50n; // 0,50% per hari WIB
+export const AUTO_WEALTH_TAX_TIER3_BPS = 60n; // 0,60% per hari WIB (> Rp 50 M)
 
 export interface AutoWealthTaxTx {
   groupMemberProfile?: {
@@ -16,6 +30,7 @@ export interface AutoWealthTaxTx {
       where: Record<string, unknown>;
       data: Record<string, unknown>;
     }): Promise<{ count: number }>;
+    findMany?(args: { where: Record<string, unknown> }): Promise<GroupMemberProfile[]>;
   };
   tenantGroup?: {
     findUnique(args: { where: { groupJid: string } }): Promise<{ treasuryBalance: bigint } | null>;
@@ -65,20 +80,40 @@ export interface AutoWealthTaxTxRepo {
 
 export interface AutoWealthTaxOutcome {
   taxPaid: bigint;
+  depositoDebit: bigint;
+  pendingTaxAdded: bigint;
+  pendingTaxAfter: bigint;
   walletAfter: bigint;
   bankAfter: bigint;
   nextState: MemberRpgState;
 }
 
 /**
- * Menghitung pajak kekayaan otomatis (1,5%/hari WIB) hanya atas kelebihan saldo di atas Rp 2 Miliar.
+ * Tarif pajak progresif Net Worth (0,40% - 0,60%) sesuai tingkat kekayaan total.
  */
-export function computeAutoWealthTax(totalLiquid: bigint): bigint {
-  if (totalLiquid <= AUTO_WEALTH_TAX_THRESHOLD) {
+export function resolveAutoWealthTaxBps(netWorth: bigint): bigint {
+  if (netWorth <= AUTO_WEALTH_TAX_THRESHOLD) {
     return 0n;
   }
-  const excess = totalLiquid - AUTO_WEALTH_TAX_THRESHOLD;
-  return (excess * AUTO_WEALTH_TAX_RATE_BPS) / 10_000n;
+  if (netWorth <= AUTO_WEALTH_TAX_TIER1_MAX) {
+    return AUTO_WEALTH_TAX_TIER1_BPS;
+  }
+  if (netWorth <= AUTO_WEALTH_TAX_TIER2_MAX) {
+    return AUTO_WEALTH_TAX_TIER2_BPS;
+  }
+  return AUTO_WEALTH_TAX_TIER3_BPS;
+}
+
+/**
+ * Menghitung pajak kekayaan otomatis (0,40% - 0,60%/hari WIB) atas kelebihan Net Worth > Rp 2 Miliar.
+ */
+export function computeAutoWealthTax(netWorth: bigint): bigint {
+  if (netWorth <= AUTO_WEALTH_TAX_THRESHOLD) {
+    return 0n;
+  }
+  const excess = netWorth - AUTO_WEALTH_TAX_THRESHOLD;
+  const bps = resolveAutoWealthTaxBps(netWorth);
+  return (excess * bps) / 10_000n;
 }
 
 /**
@@ -105,8 +140,68 @@ export async function creditTreasuryInTx(
 }
 
 /**
- * Memungut pajak kekayaan harian otomatis (1x per hari WIB) untuk sultan > Rp 2 Miliar saat aktivitas utama.
- * Memprioritaskan penarikan dari Bank terlebih dahulu agar saldo tabungan besar ikut terkendali.
+ * Melunasi sisa tunggakan pajak Net Worth (hingga 75% per pencairan) saat .panen/.dividen/.cairdeposito,
+ * lalu menyetorkan ke Kas Negara tanpa menghapus aset fisik milik member.
+ */
+export async function settlePendingWealthTaxFromInflowInTx(input: {
+  tx: AutoWealthTaxTx;
+  profileId: string;
+  groupJid: string;
+  userJid: string;
+  grossInflow: bigint;
+  walletBefore: bigint;
+  state: MemberRpgState;
+  correlationId: string;
+  txRepo?: AutoWealthTaxTxRepo;
+}): Promise<{ settledTax: bigint; netInflow: bigint; nextState: MemberRpgState }> {
+  const { tx, profileId, groupJid, userJid, grossInflow, walletBefore, state, correlationId, txRepo } =
+    input;
+  const pending = getPendingWealthTax(state);
+  if (pending <= 0n || grossInflow <= 0n) {
+    return { settledTax: 0n, netInflow: grossInflow, nextState: state };
+  }
+
+  const maxSeize = (grossInflow * 75n) / 100n;
+  const seizeLimit = maxSeize > 0n ? maxSeize : grossInflow;
+  const settledTax = minBigInt(pending, seizeLimit);
+  if (settledTax <= 0n) {
+    return { settledTax: 0n, netInflow: grossInflow, nextState: state };
+  }
+
+  const remainingPending = pending - settledTax;
+  const nextState = withPendingWealthTax(state, remainingPending);
+  await creditTreasuryInTx(tx, groupJid, settledTax);
+
+  const entry = {
+    profileId,
+    groupJid,
+    userJid,
+    asset: MemberTransactionAsset.MONEY,
+    type: MemberTransactionType.TAX_DEBIT,
+    amount: -settledTax,
+    balanceBefore: walletBefore,
+    balanceAfter: walletBefore,
+    correlationId,
+    note: "pending_wealth_tax_settle",
+  };
+
+  if (txRepo) {
+    await txRepo.create(entry, tx);
+  } else if (tx.groupMemberTransaction?.createMany) {
+    await tx.groupMemberTransaction.createMany({ data: [entry] });
+  }
+
+  return {
+    settledTax,
+    netInflow: grossInflow - settledTax,
+    nextState,
+  };
+}
+
+/**
+ * Memungut pajak kekayaan harian otomatis (1x per hari WIB) berbasis Net Worth untuk Top 10 grup
+ * yang Net Worth-nya > Rp 2 Miliar, dengan prioritas potong aman:
+ * Bank -> Dompet -> Pokok Deposito -> Tunggakan Pajak (.panen/.dividen/.cairdeposito).
  */
 export async function applyDailyAutoWealthTaxInTx(input: {
   tx: AutoWealthTaxTx;
@@ -119,26 +214,136 @@ export async function applyDailyAutoWealthTaxInTx(input: {
   todayKey: string;
   correlationId: string;
   txRepo?: AutoWealthTaxTxRepo;
+  now?: Date;
 }): Promise<AutoWealthTaxOutcome> {
-  const { tx, profileId, groupJid, userJid, currentWallet, currentBank, state, todayKey, correlationId, txRepo } = input;
+  const {
+    tx,
+    profileId,
+    groupJid,
+    userJid,
+    currentWallet,
+    currentBank,
+    state,
+    todayKey,
+    correlationId,
+    txRepo,
+    now = new Date(),
+  } = input;
 
-  if (state.autoWealthTaxDay === todayKey) {
-    return { taxPaid: 0n, walletAfter: currentWallet, bankAfter: currentBank, nextState: state };
+  const existingPending = getPendingWealthTax(state);
+  const noopResult: AutoWealthTaxOutcome = {
+    taxPaid: 0n,
+    depositoDebit: 0n,
+    pendingTaxAdded: 0n,
+    pendingTaxAfter: existingPending,
+    walletAfter: currentWallet,
+    bankAfter: currentBank,
+    nextState: state,
+  };
+
+  if (state.autoWealthTaxDay === todayKey || roleGuard.isSuperOwner(userJid)) {
+    return noopResult;
   }
 
-  const taxDue = computeAutoWealthTax(currentWallet + currentBank);
+  const serializedCurrent = serializeRpgState(state);
+  const normUser = normalizeUserJid(userJid);
+  let basisNetWorth = computeMemberNetWorthBreakdown(
+    {
+      moneyBalance: currentWallet,
+      bankBalance: currentBank,
+      rpgState: serializedCurrent as GroupMemberProfile["rpgState"],
+    },
+    now,
+  ).netWorth;
+
+  if (tx.groupMemberProfile?.findMany) {
+    const allProfiles = await tx.groupMemberProfile.findMany({ where: { groupJid } });
+    if (allProfiles.length > 0) {
+      const hasCaller = allProfiles.some((p) => normalizeUserJid(p.userJid) === normUser);
+      const merged = allProfiles.map((p) =>
+        normalizeUserJid(p.userJid) === normUser
+          ? {
+              ...p,
+              moneyBalance: currentWallet,
+              bankBalance: currentBank,
+              rpgState: serializedCurrent as GroupMemberProfile["rpgState"],
+            }
+          : p,
+      );
+      if (!hasCaller) {
+        merged.push({
+          id: profileId,
+          groupJid,
+          userJid: normUser,
+          moneyBalance: currentWallet,
+          bankBalance: currentBank,
+          rpgState: serializedCurrent as GroupMemberProfile["rpgState"],
+          pointsBalance: 0,
+          limitBalance: 0,
+          reservedLimit: 0,
+          experience: 0,
+          level: 1,
+          totalMoneyEarned: 0n,
+          totalPointsEarned: 0,
+          totalLimitsEarned: 0,
+          totalGamesPlayed: 0,
+          totalGamesWon: 0,
+          currentStreak: 0,
+          longestStreak: 0,
+          lastDailyClaimAt: null,
+          lastWeeklyClaimAt: null,
+          lastMonthlyClaimAt: null,
+          partnerJid: null,
+          partnerSince: null,
+          messageCount: 0,
+          lastActiveAt: now,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+
+      const ranked = rankProfilesByNetWorth(merged, now);
+      const callerEntry = ranked.find(
+        (entry) => normalizeUserJid(entry.profile.userJid) === normUser,
+      );
+      if (!callerEntry || callerEntry.rank > 10) {
+        return noopResult;
+      }
+      basisNetWorth = callerEntry.breakdown.netWorth;
+    }
+  }
+
+  const taxDue = computeAutoWealthTax(basisNetWorth);
   if (taxDue <= 0n || !tx.groupMemberProfile?.updateMany) {
-    return { taxPaid: 0n, walletAfter: currentWallet, bankAfter: currentBank, nextState: state };
+    return noopResult;
   }
 
   const bankDebit = minBigInt(currentBank, taxDue);
-  const walletDebit = minBigInt(currentWallet, taxDue - bankDebit);
-  const totalTax = bankDebit + walletDebit;
-  if (totalTax <= 0n) {
-    return { taxPaid: 0n, walletAfter: currentWallet, bankAfter: currentBank, nextState: state };
+  const remAfterBank = taxDue - bankDebit;
+  const walletDebit = minBigInt(currentWallet, remAfterBank);
+  const remAfterCash = remAfterBank - walletDebit;
+
+  let depositoDebit = 0n;
+  let stateAfterDep = state;
+  if (remAfterCash > 0n && state.deposito) {
+    const depPrincipal = BigInt(state.deposito.principal);
+    if (depPrincipal > 0n) {
+      depositoDebit = minBigInt(depPrincipal, remAfterCash);
+      const nextDepPrincipal = depPrincipal - depositoDebit;
+      stateAfterDep =
+        nextDepPrincipal > 0n
+          ? withDeposito(state, { ...state.deposito, principal: nextDepPrincipal.toString() })
+          : withDeposito(state, null);
+    }
   }
 
-  const nextState = withAutoWealthTaxDay(state, todayKey);
+  const pendingTaxAdded = remAfterCash - depositoDebit;
+  const pendingTaxAfter = existingPending + pendingTaxAdded;
+  const nextState = withPendingWealthTax(
+    withAutoWealthTaxDay(stateAfterDep, todayKey),
+    pendingTaxAfter,
+  );
+
   const debitRes = await tx.groupMemberProfile.updateMany({
     where: {
       id: profileId,
@@ -153,10 +358,13 @@ export async function applyDailyAutoWealthTaxInTx(input: {
   });
 
   if (debitRes.count === 0) {
-    return { taxPaid: 0n, walletAfter: currentWallet, bankAfter: currentBank, nextState: state };
+    return noopResult;
   }
 
-  await creditTreasuryInTx(tx, groupJid, totalTax);
+  const totalPaidNow = bankDebit + walletDebit + depositoDebit;
+  if (totalPaidNow > 0n) {
+    await creditTreasuryInTx(tx, groupJid, totalPaidNow);
+  }
 
   const bankAfter = currentBank - bankDebit;
   const walletAfter = currentWallet - walletDebit;
@@ -186,7 +394,7 @@ export async function applyDailyAutoWealthTaxInTx(input: {
       balanceAfter: bankAfter,
       correlationId,
       idempotencyKey: `auto_wealth_tax:${groupJid}:${userJid}:${todayKey}:bank`,
-      note: "auto_wealth_tax_2b_bank",
+      note: "auto_wealth_tax_networth_bank",
     });
   }
   if (walletDebit > 0n) {
@@ -201,7 +409,23 @@ export async function applyDailyAutoWealthTaxInTx(input: {
       balanceAfter: walletAfter,
       correlationId,
       idempotencyKey: `auto_wealth_tax:${groupJid}:${userJid}:${todayKey}:wallet`,
-      note: "auto_wealth_tax_2b_wallet",
+      note: "auto_wealth_tax_networth_wallet",
+    });
+  }
+  if (depositoDebit > 0n) {
+    const depBefore = state.deposito ? BigInt(state.deposito.principal) : depositoDebit;
+    entries.push({
+      profileId,
+      groupJid,
+      userJid,
+      asset: MemberTransactionAsset.MONEY,
+      type: MemberTransactionType.TAX_DEBIT,
+      amount: -depositoDebit,
+      balanceBefore: depBefore,
+      balanceAfter: depBefore - depositoDebit,
+      correlationId,
+      idempotencyKey: `auto_wealth_tax:${groupJid}:${userJid}:${todayKey}:deposito`,
+      note: "auto_wealth_tax_networth_deposito",
     });
   }
 
@@ -215,5 +439,13 @@ export async function applyDailyAutoWealthTaxInTx(input: {
     }
   }
 
-  return { taxPaid: totalTax, walletAfter, bankAfter, nextState };
+  return {
+    taxPaid: totalPaidNow,
+    depositoDebit,
+    pendingTaxAdded,
+    pendingTaxAfter,
+    walletAfter,
+    bankAfter,
+    nextState,
+  };
 }

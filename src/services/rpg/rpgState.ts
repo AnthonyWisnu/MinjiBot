@@ -8,7 +8,24 @@ import {
 export type CrateType = "common" | "uncommon" | "mythic" | "legendary";
 export type ToolType = "sword" | "armor" | "pickaxe" | "fishingrod";
 export type PetType = "kucing" | "kyubi" | "centaur" | "griffin" | "naga" | "phonix";
-export type PetEvolutionStage = 0 | 1 | 2 | 3;
+export type PetEvolutionStage = 0 | 1 | 2 | 3 | 4 | 5;
+
+export type ToolEnchantTier = "rare" | "epic" | "mythic";
+export type ToolEnchantId =
+  | "vampiric"
+  | "boss_slayer"
+  | "executioner"
+  | "thorns"
+  | "fortress"
+  | "sturdy"
+  | "vein_seeker"
+  | "treasure_catch"
+  | "abundant_harvest";
+
+export interface ToolEnchantState {
+  id: ToolEnchantId;
+  tier: ToolEnchantTier;
+}
 
 export interface PetExpeditionState {
   pet: PetType;
@@ -20,6 +37,7 @@ export interface PetExpeditionState {
 export interface ToolState {
   level: number;
   durability: number;
+  enchant?: ToolEnchantState | null;
 }
 
 export interface PetState {
@@ -171,23 +189,56 @@ export interface MemberRpgState {
   dailyShopCrateBuy: DailyShopCrateBuyState;
   dailyTransferOut: DailyTransferOutState;
   autoWealthTaxDay: string;
+  pendingWealthTax: string;
   npcRomance: NpcRomanceState;
 }
 
 export const MAX_PLAYER_HP = 100;
+export const MAX_TOOL_LEVEL = 30;
+export const ENCHANT_MIN_TOOL_LEVEL = 20;
 export const MAX_PET_LEVEL = 50;
-export const MAX_PET_STAGE: PetEvolutionStage = 3;
-export const PET_STAGE_POWER_MULTIPLIERS: readonly [number, number, number, number] = [
-  1,
-  1.3,
-  1.65,
-  2.15,
-];
+export const MAX_PET_STAGE: PetEvolutionStage = 5;
+export const PET_STAGE_POWER_MULTIPLIERS: readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+] = [1, 1.3, 1.65, 2.15, 2.75, 3.5];
+
+const VALID_TOOL_ENCHANT_IDS = new Set<ToolEnchantId>([
+  "vampiric",
+  "boss_slayer",
+  "executioner",
+  "thorns",
+  "fortress",
+  "sturdy",
+  "vein_seeker",
+  "treasure_catch",
+  "abundant_harvest",
+]);
+
+export function parseToolEnchant(raw: unknown): ToolEnchantState | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const id = typeof rec.id === "string" ? rec.id.trim().toLowerCase() : "";
+  const tier = typeof rec.tier === "string" ? rec.tier.trim().toLowerCase() : "";
+  if (
+    VALID_TOOL_ENCHANT_IDS.has(id as ToolEnchantId) &&
+    (tier === "rare" || tier === "epic" || tier === "mythic")
+  ) {
+    return { id: id as ToolEnchantId, tier };
+  }
+  return null;
+}
 
 export function clampPetStage(raw: unknown): PetEvolutionStage {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return 0;
   const clamped = Math.max(0, Math.min(MAX_PET_STAGE, Math.floor(raw)));
-  if (clamped === 1 || clamped === 2 || clamped === 3) return clamped;
+  if (clamped === 1 || clamped === 2 || clamped === 3 || clamped === 4 || clamped === 5) {
+    return clamped;
+  }
   return 0;
 }
 
@@ -297,6 +348,7 @@ export function createDefaultRpgState(): MemberRpgState {
     dailyShopCrateBuy: { dateKey: "", count: 0 },
     dailyTransferOut: { dateKey: "", amount: "0" },
     autoWealthTaxDay: "",
+    pendingWealthTax: "0",
     npcRomance: {
       maxSlots: 1,
       primaryKey: null,
@@ -360,13 +412,14 @@ export function parseRpgState(raw: unknown): MemberRpgState {
         const rec = entry as Record<string, unknown>;
         const level =
           typeof rec.level === "number" && Number.isInteger(rec.level) && rec.level >= 0
-            ? Math.min(10, rec.level)
+            ? Math.min(MAX_TOOL_LEVEL, rec.level)
             : 0;
         const durability =
           typeof rec.durability === "number" && Number.isFinite(rec.durability) && rec.durability >= 0
             ? Math.min(100, Math.floor(rec.durability))
             : 0;
-        tools[toolKey] = { level, durability };
+        const enchant = level >= ENCHANT_MIN_TOOL_LEVEL ? parseToolEnchant(rec.enchant) : null;
+        tools[toolKey] = enchant ? { level, durability, enchant } : { level, durability };
       }
     }
   }
@@ -764,6 +817,10 @@ export function parseRpgState(raw: unknown): MemberRpgState {
 
   const autoWealthTaxDay =
     typeof obj.autoWealthTaxDay === "string" ? obj.autoWealthTaxDay.slice(0, 16) : "";
+  const pendingWealthTax =
+    typeof obj.pendingWealthTax === "string" && /^\d+$/.test(obj.pendingWealthTax)
+      ? obj.pendingWealthTax
+      : "0";
 
   const npcRomance: NpcRomanceState = {
     maxSlots: 1,
@@ -940,7 +997,16 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     dailyShopCrateBuy,
     dailyTransferOut,
     autoWealthTaxDay,
+    pendingWealthTax,
     npcRomance,
+  };
+}
+
+function serializeToolState(tool: ToolState): Prisma.InputJsonObject {
+  return {
+    level: tool.level,
+    durability: tool.durability,
+    ...(tool.enchant ? { enchant: { id: tool.enchant.id, tier: tool.enchant.tier } } : {}),
   };
 }
 
@@ -959,10 +1025,10 @@ export function serializeRpgState(state: MemberRpgState): Prisma.InputJsonValue 
     items: state.items,
     crates: state.crates,
     tools: {
-      sword: { ...state.tools.sword },
-      armor: { ...state.tools.armor },
-      pickaxe: { ...state.tools.pickaxe },
-      fishingrod: { ...state.tools.fishingrod },
+      sword: serializeToolState(state.tools.sword),
+      armor: serializeToolState(state.tools.armor),
+      pickaxe: serializeToolState(state.tools.pickaxe),
+      fishingrod: serializeToolState(state.tools.fishingrod),
     },
     pets: {
       kucing: { ...state.pets.kucing, stage: clampPetStage(state.pets.kucing.stage) },
@@ -1008,6 +1074,9 @@ export function serializeRpgState(state: MemberRpgState): Prisma.InputJsonValue 
     dailyShopCrateBuy: { ...state.dailyShopCrateBuy },
     dailyTransferOut: { ...state.dailyTransferOut },
     ...(state.autoWealthTaxDay ? { autoWealthTaxDay: state.autoWealthTaxDay } : {}),
+    ...(state.pendingWealthTax && state.pendingWealthTax !== "0"
+      ? { pendingWealthTax: state.pendingWealthTax }
+      : {}),
     npcRomance: {
       maxSlots: state.npcRomance.maxSlots,
       primaryKey: state.npcRomance.primaryKey,
@@ -1059,6 +1128,22 @@ export function withUpdatedCooldown(
   };
 }
 
+export function withClearedCooldown(state: MemberRpgState, actionKey: string): MemberRpgState {
+  if (!(actionKey in state.cooldowns)) {
+    return state;
+  }
+  const nextCooldowns: Record<string, number> = {};
+  for (const [k, v] of Object.entries(state.cooldowns)) {
+    if (k !== actionKey) {
+      nextCooldowns[k] = v;
+    }
+  }
+  return {
+    ...state,
+    cooldowns: nextCooldowns,
+  };
+}
+
 export function withJailUntil(state: MemberRpgState, untilMs: number): MemberRpgState {
   return {
     ...state,
@@ -1070,6 +1155,16 @@ export function withUgdUntil(state: MemberRpgState, untilMs: number): MemberRpgS
   return {
     ...state,
     ugdUntil: Math.max(state.ugdUntil, untilMs),
+  };
+}
+
+export function withClearedUgd(state: MemberRpgState): MemberRpgState {
+  if (state.ugdUntil === 0) {
+    return state;
+  }
+  return {
+    ...state,
+    ugdUntil: 0,
   };
 }
 
@@ -1131,18 +1226,33 @@ export function withCrateDelta(
   };
 }
 
+export function getEnchantTierIndex(tier: ToolEnchantTier): 0 | 1 | 2 {
+  if (tier === "mythic") return 2;
+  if (tier === "epic") return 1;
+  return 0;
+}
+
 export function withToolState(
   state: MemberRpgState,
   tool: ToolType,
   nextTool: ToolState,
 ): MemberRpgState {
+  const clampedLevel = Math.max(0, Math.min(MAX_TOOL_LEVEL, Math.floor(nextTool.level)));
+  const resolvedEnchant =
+    clampedLevel >= ENCHANT_MIN_TOOL_LEVEL
+      ? nextTool.enchant !== undefined
+        ? nextTool.enchant
+        : state.tools[tool].enchant ?? null
+      : null;
+
   return {
     ...state,
     tools: {
       ...state.tools,
       [tool]: {
-        level: Math.max(0, Math.min(10, Math.floor(nextTool.level))),
+        level: clampedLevel,
         durability: Math.max(0, Math.min(100, Math.floor(nextTool.durability))),
+        ...(resolvedEnchant ? { enchant: { ...resolvedEnchant } } : {}),
       },
     },
   };
@@ -1566,19 +1676,55 @@ export function withAutoWealthTaxDay(state: MemberRpgState, dateKey: string): Me
   };
 }
 
+export function getPendingWealthTax(state: MemberRpgState): bigint {
+  try {
+    const val = BigInt(state.pendingWealthTax || "0");
+    return val > 0n ? val : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
+export function withPendingWealthTax(state: MemberRpgState, amount: bigint): MemberRpgState {
+  const safe = amount > 0n ? amount : 0n;
+  return {
+    ...state,
+    pendingWealthTax: safe.toString(),
+  };
+}
+
 export function withToolsDurabilityDelta(
   state: MemberRpgState,
   deltas: Partial<Record<ToolType, number>>,
 ): MemberRpgState {
   let next = state;
+  const armorSturdyTier =
+    state.tools.armor.level > 0 &&
+    state.tools.armor.durability > 0 &&
+    state.tools.armor.enchant?.id === "sturdy"
+      ? state.tools.armor.enchant.tier
+      : null;
+
   for (const toolKey of TOOL_TYPES) {
-    const delta = deltas[toolKey];
-    if (delta === undefined || delta === 0) continue;
+    const rawDelta = deltas[toolKey];
+    if (rawDelta === undefined || rawDelta === 0) continue;
     const cur = next.tools[toolKey];
     if (cur.level <= 0) continue;
+
+    let effectiveDelta = Math.trunc(rawDelta);
+    if (effectiveDelta < 0) {
+      const ownSturdyTier =
+        cur.durability > 0 && cur.enchant?.id === "sturdy" ? cur.enchant.tier : null;
+      const applicableTier = ownSturdyTier ?? (toolKey === "sword" || toolKey === "armor" ? armorSturdyTier : null);
+      if (applicableTier) {
+        const discountRate = ([0.3, 0.4, 0.5] as const)[getEnchantTierIndex(applicableTier)];
+        effectiveDelta = -Math.max(1, Math.round(Math.abs(effectiveDelta) * (1 - discountRate)));
+      }
+    }
+
     next = withToolState(next, toolKey, {
       level: cur.level,
-      durability: Math.max(0, Math.min(100, cur.durability + Math.trunc(delta))),
+      durability: Math.max(0, Math.min(100, cur.durability + effectiveDelta)),
     });
   }
   return next;
@@ -1589,7 +1735,14 @@ export function computeArmorDamageReductionRate(state: MemberRpgState): number {
   if (armor.level <= 0 || armor.durability <= 0) {
     return 0;
   }
-  return Math.min(0.4, armor.level * 0.04);
+  const baseLv = Math.min(10, armor.level);
+  const masterLv = Math.max(0, armor.level - 10);
+  const baseMit = baseLv * 0.04 + masterLv * 0.0075; // Lv.10 = 40%, Lv.30 = 55%
+  const fortressBonus =
+    armor.enchant?.id === "fortress"
+      ? ([0.05, 0.08, 0.12] as const)[getEnchantTierIndex(armor.enchant.tier)]
+      : 0;
+  return Math.min(0.62, baseMit + fortressBonus);
 }
 
 export function computeBossHpDamage(

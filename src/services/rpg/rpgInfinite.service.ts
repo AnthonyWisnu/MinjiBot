@@ -16,32 +16,69 @@ import {
 } from "../../utils/currency";
 import { toWibDateKey } from "../../utils/wibDate";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
+import { isFlashWeatherActive } from "../group/groupFlashEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
-import { INFINITE_RPG_COOLDOWNS_MS } from "./cooldownCatalog";
+import { HOURGLASS_USE_COOLDOWN_MS, INFINITE_RPG_COOLDOWNS_MS } from "./cooldownCatalog";
 import {
+  ALCHEMY_HOURGLASS_RESETTABLE,
+  ALCHEMY_RECIPE_MAP,
+  ALCHEMY_RECIPES,
   applyPetExpGain,
   BOSS_FIGHT_SPECS,
   COOK_RECIPES,
   COOK_RECIPE_MAP,
   CRATE_LOOT_SPECS,
+  ENCHANT_ABUNDANT_EXTRA,
+  ENCHANT_BOSS_SLAYER_PCT,
+  ENCHANT_EXECUTIONER_CRIT,
+  ENCHANT_MIN_TOOL_LEVEL,
+  ENCHANT_TREASURE_BONUS,
+  ENCHANT_VAMPIRIC_HEAL,
+  ENCHANT_VEIN_BONUS,
+  findToolEnchantSpec,
+  formatToolEnchantTag,
   getNextPetEvolutionSpec,
   getPetDisplayName,
   getPetExpToNextLevel,
   getRamuanExpPerBottle,
+  getToolEnchantsForTool,
+  getToolUpgradeRequirements,
+  KAPSUL_PET_EXP,
+  MAX_PET_STAGE,
+  MAX_TOOL_LEVEL,
+  normalizeAlchemyItemId,
+  normalizePetType,
+  PET_CENTAUR_HUNGER_DISCOUNT,
+  PET_CENTAUR_VANGUARD_POWER,
   PET_EGG_MAP,
   PET_EVOLUTION_PATHS,
   PET_EXPEDITION_DURATION_MS,
   PET_EXPEDITION_HUNGER_COST,
   PET_EXPEDITION_ZONE_MAP,
   PET_EXPEDITION_ZONES,
+  PET_GRIFFIN_BOSS_MIT_PCT,
+  PET_GRIFFIN_EXP_SUPPLY_BONUS,
+  PET_KUCING_BOSS_DROP_BONUS,
+  PET_KUCING_CRATE_BONUS,
+  PET_KYUBI_BOSS_MONEY_PCT,
+  PET_KYUBI_EXP_MONEY_PCT,
   PET_LABELS,
+  PET_NAGA_MINERAL_BONUS,
+  PET_NAGA_POWER_MULT,
+  PET_PHONIX_BOSS_MIT_PCT,
+  PET_PHONIX_BOSS_XP_PCT,
+  PET_PHONIX_EXP_XP_PCT,
   PET_SHOP_MAP,
   PET_SPECIES_PERKS,
   PET_TIER_WEIGHT,
   SHOP_CATALOG,
   SHOP_ITEM_MAP,
+  TOOL_ENCHANT_MATERIALS,
+  TOOL_ENCHANT_MONEY_COST,
+  TOOL_ENCHANT_TIER_LABELS,
   TOOL_SPECS,
+  type AlchemyItemId,
   type PetEggTier,
 } from "./rpgCatalog";
 import {
@@ -59,6 +96,8 @@ import {
   PET_TYPES,
   serializeRpgState,
   TOOL_TYPES,
+  withClearedCooldown,
+  withClearedUgd,
   withCrateDelta,
   withDailyShopCrateBuy,
   withHp,
@@ -73,14 +112,15 @@ import {
   type MemberRpgState,
   type PetEvolutionStage,
   type PetType,
+  type ToolEnchantId,
+  type ToolEnchantTier,
   type ToolType,
 } from "./rpgState";
 
-export { INFINITE_RPG_COOLDOWNS_MS, MAX_PET_LEVEL };
+export { ENCHANT_MIN_TOOL_LEVEL, INFINITE_RPG_COOLDOWNS_MS, MAX_PET_LEVEL, MAX_PET_STAGE, MAX_TOOL_LEVEL };
 
 const POTION_HEAL_AMOUNT = 40;
 const MIN_HP_FOR_COMBAT = 25;
-const MAX_TOOL_LEVEL = 10;
 const MAX_OPEN_CRATE_BATCH = 10;
 const MAX_SHOP_QTY = 500;
 export const MAX_PET_CARE_BATCH = 500;
@@ -106,7 +146,14 @@ export interface InventorySnapshot {
   moneyBalance: bigint;
   bankBalance: bigint;
   ugdRemainingMs: number;
-  tools: { id: ToolType; label: string; level: number; durability: number }[];
+  tools: {
+    id: ToolType;
+    label: string;
+    level: number;
+    durability: number;
+    enchantTag?: string;
+    enchantEffect?: string | null;
+  }[];
   crates: { id: CrateType; count: number }[];
   items: { id: string; label: string; count: number; sellPrice: bigint }[];
 }
@@ -264,6 +311,8 @@ export interface AdventureResult {
   itemsFound: Record<string, number>;
   crateFound: CrateType | null;
   currentMoney: bigint;
+  vampiricHealed?: number;
+  enchantNote?: string | null;
 }
 
 export interface GatherResult {
@@ -273,6 +322,7 @@ export interface GatherResult {
   itemsGained: Record<string, number>;
   toolBonusPercent: number;
   currentMoney: bigint;
+  enchantNote?: string | null;
 }
 
 export interface CookResult {
@@ -282,6 +332,31 @@ export interface CookResult {
   xpGained: number;
   totalOwned: number;
   sellValueEach: bigint;
+}
+
+export interface AlchemyCraftResult {
+  recipeId: AlchemyItemId;
+  recipeLabel: string;
+  quantity: number;
+  xpGained: number;
+  totalOwned: number;
+  effectDesc: string;
+  ingredientsUsed: Record<string, number>;
+}
+
+export interface AlchemyUseResult {
+  itemId: AlchemyItemId;
+  itemLabel: string;
+  quantityUsed: number;
+  remainingOwned: number;
+  summaryText: string;
+  hpAfter?: number;
+  clearedUgd?: boolean;
+  petLabel?: string;
+  petOldLevel?: number;
+  petNewLevel?: number;
+  petExpGained?: number;
+  resetActionLabel?: string;
 }
 
 export interface ShopTradeResult {
@@ -363,6 +438,51 @@ export interface ToolUpgradeBatchResult {
   currentMoney: bigint;
 }
 
+export interface EnchantOverviewEntry {
+  id: ToolType;
+  label: string;
+  level: number;
+  durability: number;
+  eligible: boolean;
+  currentEnchantTag: string | null;
+  currentEnchantEffect: string | null;
+  availableEnchants: {
+    id: ToolEnchantId;
+    name: string;
+    rareEffect: string;
+    epicEffect: string;
+    mythicEffect: string;
+  }[];
+}
+
+export interface EnchantOverviewResult {
+  minToolLevel: number;
+  costMoney: bigint;
+  materials: Record<string, number>;
+  forgeStoneCount: number;
+  moneyBalance: bigint;
+  items: Record<string, number>;
+  tools: EnchantOverviewEntry[];
+}
+
+export interface EnchantToolResult {
+  toolId: ToolType;
+  toolLabel: string;
+  toolLevel: number;
+  enchantId: ToolEnchantId;
+  enchantName: string;
+  tier: ToolEnchantTier;
+  tierLabel: string;
+  tag: string;
+  effect: string;
+  previousEnchantTag: string | null;
+  usedForgeStone: boolean;
+  moneySpent: bigint;
+  materialsSpent: Record<string, number>;
+  xpGained: number;
+  currentMoney: bigint;
+}
+
 export interface OpenCrateResult {
   crate: CrateType;
   crateLabel: string;
@@ -430,6 +550,8 @@ export interface BossFightResult {
   currentMoney: bigint;
   swordDurabilityAfter: number;
   armorDurabilityAfter: number;
+  vampiricHealed?: number;
+  enchantNote?: string | null;
 }
 
 interface InfiniteProfileStore {
@@ -480,14 +602,18 @@ export function calculatePlayerCombatPower(
 ): number {
   const safeLevel = Math.max(1, Math.floor(level));
   const base = Math.min(35, safeLevel) * 4 + Math.max(0, safeLevel - 35) * 2;
+  const swordLv =
+    state.tools.sword.level > 0 && state.tools.sword.durability > 0 ? state.tools.sword.level : 0;
   const swordBonus =
-    state.tools.sword.level > 0 && state.tools.sword.durability > 0
-      ? state.tools.sword.level * 18
-      : 0;
+    Math.min(10, swordLv) * 18 +
+    Math.max(0, Math.min(10, swordLv - 10)) * 15 +
+    Math.max(0, swordLv - 20) * 12;
+  const armorLv =
+    state.tools.armor.level > 0 && state.tools.armor.durability > 0 ? state.tools.armor.level : 0;
   const armorBonus =
-    state.tools.armor.level > 0 && state.tools.armor.durability > 0
-      ? state.tools.armor.level * 12
-      : 0;
+    Math.min(10, armorLv) * 12 +
+    Math.max(0, Math.min(10, armorLv - 10)) * 10 +
+    Math.max(0, armorLv - 20) * 8;
 
   let bestPetPower = 0;
   for (const petKey of PET_TYPES) {
@@ -504,11 +630,11 @@ export function calculatePlayerCombatPower(
   const featured = getFeaturedPet(state);
   const centaurVanguardBonus =
     featured?.id === "centaur" && featured.stage > 0
-      ? ([0, 25, 55, 110][featured.stage] ?? 0)
+      ? PET_CENTAUR_VANGUARD_POWER[featured.stage]
       : 0;
   const nagaPowerMult =
     featured?.id === "naga" && featured.stage > 0
-      ? ([1, 1.06, 1.12, 1.2][featured.stage] ?? 1)
+      ? PET_NAGA_POWER_MULT[featured.stage]
       : 1;
 
   const rawPower = base + swordBonus + armorBonus + bestPetPower + centaurVanguardBonus;
@@ -553,12 +679,18 @@ export class RpgInfiniteService {
     const profile = await this.profileRepo.findOrCreate(groupJid, userJid);
     const state = parseRpgState(profile.rpgState);
 
-    const tools = TOOL_TYPES.map((id) => ({
-      id,
-      label: TOOL_SPECS[id].label,
-      level: state.tools[id].level,
-      durability: state.tools[id].durability,
-    }));
+    const tools = TOOL_TYPES.map((id) => {
+      const tool = state.tools[id];
+      const spec = tool.enchant ? findToolEnchantSpec(id, tool.enchant.id) : null;
+      return {
+        id,
+        label: TOOL_SPECS[id].label,
+        level: tool.level,
+        durability: tool.durability,
+        enchantTag: formatToolEnchantTag(id, tool.enchant),
+        enchantEffect: spec && tool.enchant ? spec.effectByTier[tool.enchant.tier] : null,
+      };
+    });
 
     const crates = CRATE_TYPES.map((id) => ({
       id,
@@ -912,8 +1044,9 @@ export class RpgInfiniteService {
       const petState = state.pets[chosenPet];
       const petStage = clampPetStage(petState.stage);
       const petLabel = getPetDisplayName(chosenPet, petStage);
-      const centaurDiscount = chosenPet === "centaur" ? ([0, 4, 8, 12][petStage] ?? 0) : 0;
-      const hungerCost = Math.max(8, PET_EXPEDITION_HUNGER_COST - centaurDiscount);
+      const centaurDiscount =
+        chosenPet === "centaur" ? PET_CENTAUR_HUNGER_DISCOUNT[petStage] : 0;
+      const hungerCost = Math.max(5, PET_EXPEDITION_HUNGER_COST - centaurDiscount);
       if (petState.hunger < hungerCost) {
         throw new AppUserError(
           `Pet *${petLabel}* terlalu lapar (${String(petState.hunger)}%). Beri makan dulu lewat *.feed ${chosenPet}*!`,
@@ -982,36 +1115,45 @@ export class RpgInfiniteService {
       const zone = PET_EXPEDITION_ZONE_MAP.get(exp.zoneId);
 
       // Loot skala tier, level, & perk evolusi pet
-      const griffinSupplyBonus = exp.pet === "griffin" ? ([0, 1, 1, 2][petStage] ?? 0) : 0;
-      const nagaMineralBonus = exp.pet === "naga" ? petStage : 0;
+      const griffinSupplyBonus =
+        exp.pet === "griffin" ? PET_GRIFFIN_EXP_SUPPLY_BONUS[petStage] : 0;
+      const nagaMineralBonus = exp.pet === "naga" ? PET_NAGA_MINERAL_BONUS[petStage] : 0;
 
       const itemsFound: Record<string, number> = {
-        makananpet: this.random.intBetween(1, 2 + (tier >= 4 ? 1 : 0)) + (griffinSupplyBonus >= 2 ? 1 : 0),
+        makananpet:
+          this.random.intBetween(1, 2 + (tier >= 4 ? 1 : 0)) + (griffinSupplyBonus >= 2 ? 1 : 0),
         kayu: this.random.intBetween(2, 4 + tier),
         batu: this.random.intBetween(2, 4 + tier),
         besi: this.random.intBetween(1, 2 + Math.floor(tier / 2)) + nagaMineralBonus,
       };
-      if (this.random.chance(Math.min(0.8, 0.25 + tier * 0.08 + petStage * 0.05))) {
-        itemsFound.emas = this.random.intBetween(1, 1 + Math.floor(tier / 3)) + Math.floor(nagaMineralBonus / 2);
+      if (this.random.chance(Math.min(0.85, 0.25 + tier * 0.08 + petStage * 0.05))) {
+        itemsFound.emas =
+          this.random.intBetween(1, 1 + Math.floor(tier / 3)) + Math.floor(nagaMineralBonus / 2);
       }
-      if ((tier >= 4 || nagaMineralBonus >= 2) && this.random.chance(0.25 + Math.max(0, tier - 4) * 0.1 + petStage * 0.06)) {
-        itemsFound.berlian = 1 + (nagaMineralBonus >= 3 ? 1 : 0);
+      if (
+        (tier >= 4 || nagaMineralBonus >= 2) &&
+        this.random.chance(Math.min(0.75, 0.25 + Math.max(0, tier - 4) * 0.1 + petStage * 0.06))
+      ) {
+        itemsFound.berlian = 1 + (nagaMineralBonus >= 5 ? 2 : nagaMineralBonus >= 3 ? 1 : 0);
       }
-      const ramuanChance = Math.min(0.65, 0.12 + tier * 0.04 + petOldLevel * 0.008 + griffinSupplyBonus * 0.12);
+      const ramuanChance = Math.min(
+        0.75,
+        0.12 + tier * 0.04 + petOldLevel * 0.008 + griffinSupplyBonus * 0.08,
+      );
       if (this.random.chance(ramuanChance)) {
-        itemsFound.ramuanpet = 1 + (griffinSupplyBonus >= 2 ? 1 : 0);
+        itemsFound.ramuanpet = 1 + (griffinSupplyBonus >= 4 ? 2 : griffinSupplyBonus >= 2 ? 1 : 0);
       }
 
       let crateFound: CrateType | null = null;
-      const kucingCrateBonus = exp.pet === "kucing" ? ([0, 0.05, 0.1, 0.16][petStage] ?? 0) : 0;
+      const kucingCrateBonus = exp.pet === "kucing" ? PET_KUCING_CRATE_BONUS[petStage] : 0;
       const crateRollChance = Math.min(
-        0.72,
+        0.8,
         0.14 + tier * 0.04 + Math.min(25, petOldLevel) * 0.008 + petStage * 0.03 + kucingCrateBonus,
       );
       if (this.random.chance(crateRollChance)) {
-        if ((tier >= 5 || petStage >= 3) && this.random.chance(0.22 + petStage * 0.05)) {
+        if ((tier >= 5 || petStage >= 3) && this.random.chance(Math.min(0.55, 0.22 + petStage * 0.05))) {
           crateFound = "mythic";
-        } else if ((tier >= 3 || petStage >= 2) && this.random.chance(0.4)) {
+        } else if ((tier >= 3 || petStage >= 2) && this.random.chance(0.45)) {
           crateFound = "uncommon";
         } else {
           crateFound = "common";
@@ -1019,16 +1161,21 @@ export class RpgInfiniteService {
       }
 
       const basePocket = BigInt(this.random.intBetween(350_000, 700_000));
-      const kyubiMoneyBonusPct = exp.pet === "kyubi" ? ([0, 8, 15, 25][petStage] ?? 0) : 0;
-      const petFactorPct = BigInt(100 + tier * 15 + Math.min(25, petOldLevel) * 3 + petStage * 12 + kyubiMoneyBonusPct);
+      const kyubiMoneyBonusPct = exp.pet === "kyubi" ? PET_KYUBI_EXP_MONEY_PCT[petStage] : 0;
+      const berkahPetActive = isFlashWeatherActive(groupJid, "berkah_pet", nowMs);
+      const petWeatherMultPct = berkahPetActive ? 30 : 0;
+      const petFactorPct = BigInt(
+        100 + tier * 15 + Math.min(25, petOldLevel) * 3 + petStage * 12 + kyubiMoneyBonusPct + petWeatherMultPct,
+      );
       const scaledMoney = (basePocket * petFactorPct) / 100n;
       const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledMoney);
 
-      const phonixXpBoostPct = exp.pet === "phonix" ? ([0, 15, 30, 50][petStage] ?? 0) : 0;
+      const phonixXpBoostPct = exp.pet === "phonix" ? PET_PHONIX_EXP_XP_PCT[petStage] : 0;
       const basePlayerXp = Math.round(((75 + tier * 15 + petStage * 20) * (100 + phonixXpBoostPct)) / 100);
-      const xpGained = applyGroupXpEvent(groupJid, basePlayerXp);
+      const xpGained = applyGroupXpEvent(groupJid, basePlayerXp, nowMs);
 
-      const petExpGained = Math.round(((65 + tier * 12 + petOldLevel * 6 + petStage * 30) * (100 + phonixXpBoostPct)) / 100);
+      const rawPetExp = ((65 + tier * 12 + petOldLevel * 6 + petStage * 30) * (100 + phonixXpBoostPct)) / 100;
+      const petExpGained = Math.round(rawPetExp * (berkahPetActive ? 1.3 : 1));
       const leveled = applyPetExpGain(petOldLevel, petState.exp, petExpGained, MAX_PET_LEVEL);
       const nextPetLevel = leveled.level;
       const nextPetExp = leveled.exp;
@@ -1132,7 +1279,7 @@ export class RpgInfiniteService {
     userJid: string,
     now: Date = new Date(),
   ): Promise<AdventureResult> {
-    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS.adventure ?? 8 * 60 * 1000;
+    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS.adventure ?? 60 * 60 * 1000;
     const nowMs = now.getTime();
     const zone =
       ADVENTURE_ZONES[this.random.intBetween(0, ADVENTURE_ZONES.length - 1)] ?? ADVENTURE_ZONES[0];
@@ -1166,11 +1313,27 @@ export class RpgInfiniteService {
       }
 
       const hpLost = computeBossHpDamage(rawDamage, state, 12);
-      const hpAfter = Math.max(0, state.hp - hpLost);
+      const rawHpAfter = Math.max(0, state.hp - hpLost);
 
       const effectiveSwordLevel =
         state.tools.sword.durability > 0 ? state.tools.sword.level : 0;
-      const swordBonusPct = effectiveSwordLevel * 8;
+      const swordEnchant = effectiveSwordLevel > 0 ? state.tools.sword.enchant : null;
+      const vampiricHealed =
+        rawHpAfter > 0 && swordEnchant?.id === "vampiric"
+          ? ENCHANT_VAMPIRIC_HEAL[swordEnchant.tier]
+          : 0;
+      const hpAfter =
+        vampiricHealed > 0 ? Math.min(MAX_PLAYER_HP, rawHpAfter + vampiricHealed) : rawHpAfter;
+
+      const executionerChance =
+        swordEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
+      const executionerCrit = executionerChance > 0 && this.random.chance(executionerChance);
+      const finalXpGained = executionerCrit ? Math.round(xpGained * 1.2) : xpGained;
+
+      const swordBonusPct =
+        Math.min(10, effectiveSwordLevel) * 8 +
+        Math.max(0, Math.min(10, effectiveSwordLevel - 10)) * 3 +
+        Math.max(0, effectiveSwordLevel - 20) * 2;
       const boostedBase = (baseMoney * BigInt(100 + swordBonusPct)) / 100n;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
@@ -1201,11 +1364,21 @@ export class RpgInfiniteService {
         crateFound = "common";
       }
 
+      const wearDelta =
+        effectiveSwordLevel >= 20 || state.tools.armor.level >= 20 ? -4 : -3;
       let nextState = withUpdatedCooldown(withHp(state, hpAfter), "adventure", nowMs);
-      nextState = withToolsDurabilityDelta(nextState, { sword: -3, armor: -3 });
+      nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
       nextState = withItemsDelta(nextState, itemsFound);
       if (crateFound) {
         nextState = withCrateDelta(nextState, crateFound, 1);
+      }
+
+      const enchantNotes: string[] = [];
+      if (vampiricHealed > 0) {
+        enchantNotes.push(`🩸 Vampiric (+${String(vampiricHealed)} HP)`);
+      }
+      if (executionerCrit) {
+        enchantNotes.push("⚡ Executioner Crit (+20% XP)");
       }
 
       const updated = await tx.groupMemberProfile.update({
@@ -1213,7 +1386,7 @@ export class RpgInfiniteService {
         data: {
           moneyBalance: { increment: moneyGained },
           totalMoneyEarned: { increment: moneyGained },
-          experience: { increment: xpGained },
+          experience: { increment: finalXpGained },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -1237,12 +1410,14 @@ export class RpgInfiniteService {
       return {
         zone,
         moneyGained,
-        xpGained,
+        xpGained: finalXpGained,
         hpLost,
         hpAfter,
         itemsFound,
         crateFound,
         currentMoney: updated.moneyBalance,
+        vampiricHealed,
+        enchantNote: enchantNotes.length > 0 ? enchantNotes.join(" | ") : null,
       };
     });
   }
@@ -1253,7 +1428,7 @@ export class RpgInfiniteService {
     action: "nebang" | "berkebon",
     now: Date = new Date(),
   ): Promise<GatherResult> {
-    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[action] ?? 5 * 60 * 1000;
+    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[action] ?? 60 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
@@ -1270,36 +1445,100 @@ export class RpgInfiniteService {
       const toolKey: ToolType = action === "nebang" ? "pickaxe" : "fishingrod";
       const toolState = state.tools[toolKey];
       const toolLevel = toolState.durability > 0 ? toolState.level : 0;
-      const toolBonusPercent = toolLevel * 15;
+      const toolEnchant = toolLevel > 0 ? toolState.enchant : null;
+
+      // Penyeimbang Anti-Inflasi: Lv.1-10 +15%/lv (150%), Lv.11-20 +5%/lv (200%), Lv.21-30 +3%/lv (cap +230%)
+      const toolBonusPercent =
+        Math.min(10, toolLevel) * 15 +
+        Math.max(0, Math.min(10, toolLevel - 10)) * 5 +
+        Math.max(0, toolLevel - 20) * 3;
       const baseMoney = BigInt(this.random.intBetween(280_000, 680_000));
       const boosted = (baseMoney * BigInt(100 + toolBonusPercent)) / 100n;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
         scaleMoneyByLevel(boosted, profile.level),
       );
-      const xpGained = applyGroupXpEvent(groupJid, 65 + toolLevel * 5, nowMs);
+      const xpGained = applyGroupXpEvent(groupJid, 65 + Math.min(15, toolLevel) * 5, nowMs);
 
       const itemsGained: Record<string, number> = {};
+      const enchantNotes: string[] = [];
+      let crateDropped: CrateType | null = null;
+
       if (action === "nebang") {
         itemsGained.kayu = this.random.intBetween(3, 6) + Math.floor(toolLevel / 2);
-        itemsGained.batu = this.random.intBetween(1, 3);
-        if (this.random.chance(0.35 + toolLevel * 0.03)) {
-          itemsGained.besi = this.random.intBetween(1, 2);
+        itemsGained.batu = this.random.intBetween(1, 3) + (toolLevel >= 15 ? 1 : 0);
+        if (this.random.chance(Math.min(0.85, 0.35 + toolLevel * 0.025))) {
+          itemsGained.besi = this.random.intBetween(1, 2 + (toolLevel >= 20 ? 1 : 0));
+        }
+
+        const veinBonus =
+          toolEnchant?.id === "vein_seeker" ? ENCHANT_VEIN_BONUS[toolEnchant.tier] : 0;
+        const emasChance = Math.min(
+          0.85,
+          Math.max(0, (toolLevel - 10) * 0.03) + veinBonus,
+        );
+        if (emasChance > 0 && this.random.chance(emasChance)) {
+          itemsGained.emas = this.random.intBetween(1, toolLevel >= 22 ? 2 : 1);
+          if (veinBonus > 0) enchantNotes.push("⛏️ Vein Seeker (Emas)");
+        }
+        const berlianChance = Math.min(
+          0.45,
+          (toolLevel >= 20 ? 0.05 + (toolLevel - 20) * 0.015 : 0) + veinBonus * 0.45,
+        );
+        if (berlianChance > 0 && this.random.chance(berlianChance)) {
+          itemsGained.berlian = 1;
+          if (veinBonus > 0) enchantNotes.push("💎 Vein Seeker (Berlian)");
+        }
+
+        if (isFlashWeatherActive(groupJid, "demam_emas", nowMs)) {
+          itemsGained.kayu *= 2;
+          itemsGained.batu *= 2;
+          if (itemsGained.besi) itemsGained.besi *= 2;
+          itemsGained.emas = (itemsGained.emas ?? 0) + 1;
+          enchantNotes.push("⛏️ Cuaca Demam Emas (2x Material +1 Emas)");
         }
       } else {
-        itemsGained.apel = this.random.intBetween(2, 5);
-        itemsGained.mangga = this.random.intBetween(1, 4);
+        const abundantExtra =
+          toolEnchant?.id === "abundant_harvest" ? ENCHANT_ABUNDANT_EXTRA[toolEnchant.tier] : 0;
+        const treasureBonus =
+          toolEnchant?.id === "treasure_catch" ? ENCHANT_TREASURE_BONUS[toolEnchant.tier] : 0;
+
+        itemsGained.apel = this.random.intBetween(2, 5) + abundantExtra;
+        itemsGained.mangga = this.random.intBetween(1, 4) + (abundantExtra >= 2 ? 1 : 0);
         itemsGained.pisang = this.random.intBetween(2, 4);
-        itemsGained.anggur = this.random.intBetween(1, 3);
-        if (this.random.chance(0.4 + toolLevel * 0.03)) {
-          itemsGained.ikan = this.random.intBetween(1, 3);
+        itemsGained.anggur =
+          this.random.intBetween(1, 3) + (toolLevel >= 15 ? 1 : 0) + (abundantExtra >= 3 ? 1 : 0);
+        if (abundantExtra > 0) {
+          enchantNotes.push(`🌾 Abundant Harvest (+${String(abundantExtra)})`);
+        }
+
+        if (this.random.chance(Math.min(0.9, 0.4 + toolLevel * 0.02 + treasureBonus))) {
+          itemsGained.ikan =
+            this.random.intBetween(1, 3 + (toolLevel >= 20 ? 1 : 0)) +
+            Math.floor(abundantExtra / 2);
+        }
+        const supplyChance = Math.min(
+          0.45,
+          (toolLevel >= 20 ? 0.12 + (toolLevel - 20) * 0.012 : 0) + treasureBonus,
+        );
+        if (supplyChance > 0 && this.random.chance(supplyChance)) {
+          itemsGained.makananpet = 1 + (toolLevel >= 25 ? 1 : 0);
+          if (treasureBonus > 0) enchantNotes.push("🎣 Treasure Catch (+Pakan)");
+        }
+        if (treasureBonus > 0 && this.random.chance(treasureBonus * 0.5)) {
+          crateDropped = "common";
+          enchantNotes.push("🎁 Treasure Catch (Common Crate)");
         }
       }
 
-      const nextState = withToolsDurabilityDelta(
+      const wearDelta = toolLevel >= 20 ? -5 : -4;
+      let nextState = withToolsDurabilityDelta(
         withItemsDelta(withUpdatedCooldown(state, action, nowMs), itemsGained),
-        { [toolKey]: -4 },
+        { [toolKey]: wearDelta },
       );
+      if (crateDropped) {
+        nextState = withCrateDelta(nextState, crateDropped, 1);
+      }
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
@@ -1334,6 +1573,7 @@ export class RpgInfiniteService {
         itemsGained,
         toolBonusPercent,
         currentMoney: updated.moneyBalance,
+        enchantNote: enchantNotes.length > 0 ? enchantNotes.join(" | ") : null,
       };
     });
   }
@@ -1395,6 +1635,243 @@ export class RpgInfiniteService {
         xpGained,
         totalOwned: nextState.items[recipe.id] ?? quantity,
         sellValueEach: recipe.sellPrice,
+      };
+    });
+  }
+
+  listAlchemyRecipes() {
+    return ALCHEMY_RECIPES;
+  }
+
+  async craftAlchemyBatch(
+    groupJid: string,
+    userJid: string,
+    rawRecipeId: string,
+    quantity = 1,
+  ): Promise<AlchemyCraftResult> {
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 25) {
+      throw new AppUserError("Jumlah racikan alkemis harus antara 1 sampai 25.");
+    }
+
+    const parsedId = normalizeAlchemyItemId(rawRecipeId);
+    const recipe = parsedId ? ALCHEMY_RECIPE_MAP.get(parsedId) : undefined;
+    if (!recipe) {
+      const list = ALCHEMY_RECIPES.map((r) => r.id).join(", ");
+      throw new AppUserError(`Resep alkemis "${rawRecipeId}" tidak dikenal. Pilihan: ${list}.`);
+    }
+
+    return this.db.$transaction(async (tx) => {
+      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const state = parseRpgState(profile.rpgState);
+
+      const missing: string[] = [];
+      const deltas: Record<string, number> = { [recipe.id]: quantity };
+      const ingredientsUsed: Record<string, number> = {};
+      for (const [ing, reqQty] of Object.entries(recipe.ingredients)) {
+        const totalReq = reqQty * quantity;
+        const owned = state.items[ing] ?? 0;
+        if (owned < totalReq) {
+          const label = SHOP_ITEM_MAP.get(ing)?.label ?? ing;
+          missing.push(`${label} (${String(owned)}/${String(totalReq)})`);
+        }
+        deltas[ing] = -totalReq;
+        ingredientsUsed[ing] = totalReq;
+      }
+
+      if (missing.length > 0) {
+        throw new AppUserError(
+          `Bahan kurang untuk meracik ${String(quantity)}x *${recipe.label}*: ${missing.join(", ")}.`,
+        );
+      }
+
+      const nextState = withItemsDelta(state, deltas);
+      const xpGained = applyGroupXpEvent(groupJid, recipe.xp * quantity);
+
+      await tx.groupMemberProfile.update({
+        where: { id: profile.id },
+        data: {
+          experience: { increment: xpGained },
+          rpgState: serializeRpgState(nextState),
+        },
+      });
+
+      return {
+        recipeId: recipe.id,
+        recipeLabel: recipe.label,
+        quantity,
+        xpGained,
+        totalOwned: nextState.items[recipe.id] ?? quantity,
+        effectDesc: recipe.effectDesc,
+        ingredientsUsed,
+      };
+    });
+  }
+
+  async useAlchemyItem(
+    groupJid: string,
+    userJid: string,
+    rawItemId: string,
+    targetArg?: string,
+    quantity = 1,
+    now: Date = new Date(),
+  ): Promise<AlchemyUseResult> {
+    const itemId = normalizeAlchemyItemId(rawItemId);
+    if (!itemId) {
+      const list = ALCHEMY_RECIPES.map((r) => r.id).join(", ");
+      throw new AppUserError(`Item alkemis tidak dikenal. Pilihan: ${list}.`);
+    }
+
+    if (itemId === "batutempa") {
+      throw new AppUserError(
+        "Batu Tempa Alkemis dipakai langsung saat tempa enchant! Ketik: *.enchant <alat> batu* (contoh: *.enchant sword batu*).",
+      );
+    }
+
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 20) {
+      throw new AppUserError("Jumlah pemakaian item harus antara 1 sampai 20.");
+    }
+
+    const nowMs = now.getTime();
+    return this.db.$transaction(async (tx) => {
+      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const state = parseRpgState(profile.rpgState);
+      const owned = state.items[itemId] ?? 0;
+      const spec = ALCHEMY_RECIPE_MAP.get(itemId);
+      const label = spec?.label ?? itemId;
+
+      if (owned <= 0) {
+        throw new AppUserError(
+          `Stok *${label}* kosong! Racik dulu di Lab Alkemis: *.racik ${itemId}*`,
+        );
+      }
+
+      if (itemId === "elixir") {
+        const ugdRem = getRemainingUgdMs(state, nowMs);
+        if (state.hp >= MAX_PLAYER_HP && ugdRem === 0) {
+          throw new AppUserError(
+            "HP kamu sudah penuh (100/100) dan kamu sedang tidak dirawat di UGD!",
+          );
+        }
+        const nextState = withClearedUgd(withHp(withItemDelta(state, "elixir", -1), MAX_PLAYER_HP));
+        await tx.groupMemberProfile.update({
+          where: { id: profile.id },
+          data: { rpgState: serializeRpgState(nextState) },
+        });
+        return {
+          itemId,
+          itemLabel: label,
+          quantityUsed: 1,
+          remainingOwned: nextState.items.elixir ?? 0,
+          hpAfter: MAX_PLAYER_HP,
+          clearedUgd: ugdRem > 0,
+          summaryText:
+            ugdRem > 0
+              ? `HP pulih penuh (${String(MAX_PLAYER_HP)}/100) & status UGD langsung sembuh total!`
+              : `HP pulih penuh seketika menjadi ${String(MAX_PLAYER_HP)}/100!`,
+        };
+      }
+
+      if (itemId === "kapsulpet") {
+        const pet = normalizePetType(targetArg);
+        if (!pet) {
+          throw new AppUserError(
+            "Sebutkan pet tujuan! Contoh: *.pakai kapsulpet naga* atau *.pakai kapsulpet phonix 3*",
+          );
+        }
+        if (owned < quantity) {
+          throw new AppUserError(
+            `Stok *${label}* kurang (${String(owned)}/${String(quantity)}). Racik lagi lewat *.racik kapsulpet*!`,
+          );
+        }
+        const curPet = state.pets[pet];
+        const stage = clampPetStage(curPet.stage);
+        const petLabel = getPetDisplayName(pet, stage);
+        if (curPet.level <= 0) {
+          throw new AppUserError(
+            `Kamu belum memiliki pet *${PET_LABELS[pet]}* di kandang!`,
+          );
+        }
+        if (curPet.level >= MAX_PET_LEVEL) {
+          throw new AppUserError(
+            `Pet *${petLabel}* sudah mencapai level maksimal (Lv.${String(MAX_PET_LEVEL)})!`,
+          );
+        }
+
+        const weatherActive = isFlashWeatherActive(groupJid, "berkah_pet", nowMs);
+        const expPerCapsule = Math.round(KAPSUL_PET_EXP * (weatherActive ? 1.3 : 1));
+        let newLevel = curPet.level;
+        let newExp = curPet.exp;
+        let usedCount = 0;
+        let petExpGained = 0;
+        for (let i = 0; i < quantity; i += 1) {
+          if (newLevel >= MAX_PET_LEVEL) break;
+          usedCount += 1;
+          petExpGained += expPerCapsule;
+          const res = applyPetExpGain(newLevel, newExp, expPerCapsule, MAX_PET_LEVEL);
+          newLevel = res.level;
+          newExp = res.exp;
+        }
+        const hungerAfter = Math.min(100, curPet.hunger + usedCount * 25);
+        const nextState = withPetState(withItemDelta(state, "kapsulpet", -usedCount), pet, {
+          level: newLevel,
+          exp: newExp,
+          hunger: hungerAfter,
+          stage,
+        });
+        await tx.groupMemberProfile.update({
+          where: { id: profile.id },
+          data: { rpgState: serializeRpgState(nextState) },
+        });
+        return {
+          itemId,
+          itemLabel: label,
+          quantityUsed: usedCount,
+          remainingOwned: nextState.items.kapsulpet ?? 0,
+          petLabel,
+          petOldLevel: curPet.level,
+          petNewLevel: newLevel,
+          petExpGained,
+          summaryText: `${petLabel} menerima +${petExpGained.toLocaleString("id-ID")} EXP (Lv.${String(curPet.level)} -> Lv.${String(newLevel)})${weatherActive ? " [🐾 Berkah Pet +30%!]" : ""}`,
+        };
+      }
+
+      // jampasir: reset cooldown 1 aksi RPG aktif (CD pakai 18 jam)
+      const hgRem = getRemainingCooldownMs(state, "jampasir_use", HOURGLASS_USE_COOLDOWN_MS, nowMs);
+      if (hgRem > 0) {
+        throw new AppUserError(
+          `Jam Pasir Alkemis masih mengisi ulang daya waktunya! Bisa dipakai lagi dalam *${formatRemainingDuration(hgRem)}*.`,
+        );
+      }
+
+      const normTarget = (targetArg ?? "").trim().toLowerCase().replace(/^\./, "");
+      const mapped = ALCHEMY_HOURGLASS_RESETTABLE[normTarget];
+      if (!mapped) {
+        throw new AppUserError(
+          "Pilih aksi RPG yang ingin di-reset cooldown-nya!\nContoh: *.pakai jampasir kerja*, *.pakai jampasir nambang*, *.pakai jampasir nebang*, *.pakai jampasir fightnaga*, *.pakai jampasir dungeon*",
+        );
+      }
+      if (!(mapped.cooldownKey in state.cooldowns)) {
+        throw new AppUserError(
+          `Aksi *${mapped.label}* kamu sedang tidak memiliki cooldown aktif — tidak perlu memakai Jam Pasir!`,
+        );
+      }
+
+      const nextState = withUpdatedCooldown(
+        withClearedCooldown(withItemDelta(state, "jampasir", -1), mapped.cooldownKey),
+        "jampasir_use",
+        nowMs,
+      );
+      await tx.groupMemberProfile.update({
+        where: { id: profile.id },
+        data: { rpgState: serializeRpgState(nextState) },
+      });
+      return {
+        itemId,
+        itemLabel: label,
+        quantityUsed: 1,
+        remainingOwned: nextState.items.jampasir ?? 0,
+        resetActionLabel: mapped.label,
+        summaryText: `Cooldown *${mapped.label}* berhasil di-reset seketika! (Jam Pasir siap lagi dalam 18 jam).`,
       };
     });
   }
@@ -1940,11 +2417,11 @@ export class RpgInfiniteService {
 
       for (let step = 0; step < maxTargetSteps; step += 1) {
         const nextLevel = current.level + levelsGained + 1;
-        const stepMoney = spec.upgradeMoneyPerLevel * BigInt(nextLevel);
+        const stepReq = getToolUpgradeRequirements(tool, nextLevel);
+        const stepMoney = stepReq.moneyCost;
         const stepMissing: string[] = [];
 
-        for (const [mat, reqBase] of Object.entries(spec.upgradeMaterials)) {
-          const reqQty = reqBase * nextLevel;
+        for (const [mat, reqQty] of Object.entries(stepReq.materials)) {
           const owned = runningItems[mat] ?? 0;
           if (owned < reqQty) {
             stepMissing.push(`${mat} (${String(owned)}/${String(reqQty)})`);
@@ -1981,8 +2458,7 @@ export class RpgInfiniteService {
         runningMoney -= stepMoney;
         totalMoneyCost += stepMoney;
         totalXpGained += 150 * nextLevel;
-        for (const [mat, reqBase] of Object.entries(spec.upgradeMaterials)) {
-          const reqQty = reqBase * nextLevel;
+        for (const [mat, reqQty] of Object.entries(stepReq.materials)) {
           runningItems[mat] = (runningItems[mat] ?? 0) - reqQty;
           materialsUsed[mat] = (materialsUsed[mat] ?? 0) + reqQty;
         }
@@ -2002,6 +2478,7 @@ export class RpgInfiniteService {
       const nextState = withToolState(withItemsDelta(state, itemDeltas), tool, {
         level: finalLevel,
         durability: 100,
+        enchant: current.enchant ?? null,
       });
 
       const debitRes = await tx.groupMemberProfile.updateMany({
@@ -2047,6 +2524,170 @@ export class RpgInfiniteService {
         materialsUsed,
         xpGained: totalXpGained,
         stoppedReason,
+        currentMoney: updated.moneyBalance,
+      };
+    });
+  }
+
+  async getEnchantOverview(groupJid: string, userJid: string): Promise<EnchantOverviewResult> {
+    const profile = await this.profileRepo.findOrCreate(groupJid, userJid);
+    const state = parseRpgState(profile.rpgState);
+
+    const tools: EnchantOverviewEntry[] = TOOL_TYPES.map((toolId) => {
+      const toolState = state.tools[toolId];
+      const enchants = getToolEnchantsForTool(toolId);
+      const curSpec = toolState.enchant ? findToolEnchantSpec(toolId, toolState.enchant.id) : null;
+      return {
+        id: toolId,
+        label: TOOL_SPECS[toolId].label,
+        level: toolState.level,
+        durability: toolState.durability,
+        eligible: toolState.level >= ENCHANT_MIN_TOOL_LEVEL,
+        currentEnchantTag: toolState.enchant ? formatToolEnchantTag(toolId, toolState.enchant) : null,
+        currentEnchantEffect:
+          curSpec && toolState.enchant ? curSpec.effectByTier[toolState.enchant.tier] : null,
+        availableEnchants: enchants.map((e) => ({
+          id: e.id,
+          name: e.name,
+          rareEffect: e.effectByTier.rare,
+          epicEffect: e.effectByTier.epic,
+          mythicEffect: e.effectByTier.mythic,
+        })),
+      };
+    });
+
+    return {
+      minToolLevel: ENCHANT_MIN_TOOL_LEVEL,
+      costMoney: TOOL_ENCHANT_MONEY_COST,
+      materials: { ...TOOL_ENCHANT_MATERIALS },
+      forgeStoneCount: state.items.batutempa ?? 0,
+      moneyBalance: profile.moneyBalance,
+      items: { ...state.items },
+      tools,
+    };
+  }
+
+  async enchantTool(
+    groupJid: string,
+    userJid: string,
+    tool: ToolType,
+    useAlchemyStone = false,
+  ): Promise<EnchantToolResult> {
+    const spec = TOOL_SPECS[tool];
+    const pool = getToolEnchantsForTool(tool);
+    const fallbackEnchant = pool[0];
+    if (!fallbackEnchant) {
+      throw new AppUserError(`Alat ${spec.label} belum memiliki daftar enchant.`);
+    }
+
+    const chosen = pool[this.random.intBetween(0, pool.length - 1)] ?? fallbackEnchant;
+    const tierRoll = this.random.intBetween(1, 100);
+    const tier: ToolEnchantTier = useAlchemyStone
+      ? tierRoll <= 27
+        ? "rare"
+        : tierRoll <= 72
+          ? "epic"
+          : "mythic"
+      : tierRoll <= 62
+        ? "rare"
+        : tierRoll <= 90
+          ? "epic"
+          : "mythic";
+    const xpGained = applyGroupXpEvent(groupJid, 350);
+    const correlationId = generateCorrelationId();
+
+    return this.db.$transaction(async (tx) => {
+      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const state = parseRpgState(profile.rpgState);
+      const current = state.tools[tool];
+
+      if (current.level <= 0) {
+        throw new AppUserError(`Kamu belum punya ${spec.label}. Buat dulu lewat *.craft ${tool}*!`);
+      }
+      if (current.level < ENCHANT_MIN_TOOL_LEVEL) {
+        throw new AppUserError(
+          `Syarat tempa *.enchant* minimal ${spec.label} *Lv.${String(ENCHANT_MIN_TOOL_LEVEL)}* (milikmu baru Lv.${String(current.level)}). Upgrade dulu via *.upgrade ${tool}*!`,
+        );
+      }
+
+      const reqMaterials: Record<string, number> = {
+        ...TOOL_ENCHANT_MATERIALS,
+        ...(useAlchemyStone ? { batutempa: 1 } : {}),
+      };
+      const missing: string[] = [];
+      const deltas: Record<string, number> = {};
+      for (const [matId, reqQty] of Object.entries(reqMaterials)) {
+        const have = state.items[matId] ?? 0;
+        if (have < reqQty) {
+          const matLabel = SHOP_ITEM_MAP.get(matId)?.label ?? matId;
+          missing.push(`${matLabel} (${String(have)}/${String(reqQty)})`);
+        }
+        deltas[matId] = -reqQty;
+      }
+      if (missing.length > 0) {
+        throw new AppUserError(
+          `Bahan tempa enchant kurang: ${missing.join(", ")}. Kumpulkan lewat *.nambang*, *.nebang*, *.racik*, atau *.shop*!`,
+        );
+      }
+      if (profile.moneyBalance < TOOL_ENCHANT_MONEY_COST) {
+        throw new AppUserError(
+          `Biaya tempa enchant adalah ${formatRupiah(TOOL_ENCHANT_MONEY_COST)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+        );
+      }
+
+      const previousEnchantTag = current.enchant
+        ? formatToolEnchantTag(tool, current.enchant)
+        : null;
+      const nextState = withToolState(withItemsDelta(state, deltas), tool, {
+        level: current.level,
+        durability: current.durability,
+        enchant: { id: chosen.id, tier },
+      });
+
+      const debitRes = await tx.groupMemberProfile.updateMany({
+        where: { id: profile.id, moneyBalance: { gte: TOOL_ENCHANT_MONEY_COST } },
+        data: {
+          moneyBalance: { decrement: TOOL_ENCHANT_MONEY_COST },
+          experience: { increment: xpGained },
+          rpgState: serializeRpgState(nextState),
+        },
+      });
+      if (debitRes.count === 0) {
+        throw new AppUserError("Saldo dompet tidak cukup saat menempakan enchant alat.");
+      }
+
+      const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });
+      await this.txRepo.create(
+        {
+          profileId: profile.id,
+          groupJid,
+          userJid,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.RPG_LOSS,
+          amount: -TOOL_ENCHANT_MONEY_COST,
+          balanceBefore: profile.moneyBalance,
+          balanceAfter: updated.moneyBalance,
+          correlationId,
+          note: `enchant_${tool}_${chosen.id}_${tier}${useAlchemyStone ? "_batu" : ""}`,
+        },
+        tx,
+      );
+
+      return {
+        toolId: tool,
+        toolLabel: spec.label,
+        toolLevel: current.level,
+        enchantId: chosen.id,
+        enchantName: chosen.name,
+        tier,
+        tierLabel: TOOL_ENCHANT_TIER_LABELS[tier],
+        tag: formatToolEnchantTag(tool, { id: chosen.id, tier }),
+        effect: chosen.effectByTier[tier],
+        previousEnchantTag,
+        usedForgeStone: useAlchemyStone,
+        moneySpent: TOOL_ENCHANT_MONEY_COST,
+        materialsSpent: reqMaterials,
+        xpGained,
         currentMoney: updated.moneyBalance,
       };
     });
@@ -2250,7 +2891,7 @@ export class RpgInfiniteService {
       const nextSpec = getNextPetEvolutionSpec(pet, oldStage);
       if (!nextSpec) {
         throw new AppUserError(
-          `Pet *${oldName}* sudah mencapai tahap evolusi maksimal (*Ancient Stage 3*)!`,
+          `Pet *${oldName}* sudah mencapai tahap evolusi maksimal (*Stage ${String(MAX_PET_STAGE)}*)!`,
         );
       }
 
@@ -2517,6 +3158,9 @@ export class RpgInfiniteService {
       let usedCount = 0;
       let stoppedAtMax = false;
 
+      const berkahPetActive = isFlashWeatherActive(groupJid, "berkah_pet");
+      const petExpMultiplier = berkahPetActive ? 1.3 : 1;
+
       if (mode === "feed") {
         if (useAll && newLevel >= MAX_PET_LEVEL && newHunger >= 100) {
           throw new AppUserError(
@@ -2531,7 +3175,7 @@ export class RpgInfiniteService {
           usedCount += 1;
           newHunger = Math.min(100, newHunger + 40);
           if (newLevel < MAX_PET_LEVEL) {
-            const gain = 60;
+            const gain = Math.round(60 * petExpMultiplier);
             expGained += gain;
             const res = applyPetExpGain(newLevel, newExp, gain, MAX_PET_LEVEL);
             newLevel = res.level;
@@ -2550,10 +3194,11 @@ export class RpgInfiniteService {
           }
           usedCount += 1;
           newHunger = 100;
-          const perBottleExp = getRamuanExpPerBottle(newLevel);
-          if (perBottleExp === null) {
+          const baseBottleExp = getRamuanExpPerBottle(newLevel);
+          if (baseBottleExp === null) {
             newLevel = Math.min(MAX_PET_LEVEL, newLevel + 1);
           } else {
+            const perBottleExp = Math.round(baseBottleExp * petExpMultiplier);
             expGained += perBottleExp;
             const res = applyPetExpGain(newLevel, newExp, perBottleExp, MAX_PET_LEVEL);
             newLevel = res.level;
@@ -2619,7 +3264,7 @@ export class RpgInfiniteService {
   ): Promise<BossFightResult> {
     const spec = BOSS_FIGHT_SPECS[bossId];
     const cooldownKey = getBossCooldownKey(bossId);
-    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[cooldownKey] ?? 45 * 60 * 1000;
+    const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[cooldownKey] ?? 60 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
@@ -2648,7 +3293,16 @@ export class RpgInfiniteService {
       }
 
       const rawPlayerPower = calculatePlayerCombatPower(profile.level, state, bossId, nowMs);
-      const playerPower = rawPlayerPower + this.random.intBetween(5, 25);
+      const swordActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
+      const swordEnchant = swordActive ? state.tools.sword.enchant : null;
+      const bossSlayerPct =
+        swordEnchant?.id === "boss_slayer" ? ENCHANT_BOSS_SLAYER_PCT[swordEnchant.tier] : 0;
+      const executionerChance =
+        swordEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
+      const executionerCrit = executionerChance > 0 && this.random.chance(executionerChance);
+      const enchantPowerMult = (1 + bossSlayerPct / 100) * (executionerCrit ? 1.2 : 1);
+      const boostedPower = Math.round(rawPlayerPower * enchantPowerMult);
+      const playerPower = boostedPower + this.random.intBetween(5, 25);
 
       const autoWin =
         spec.autoWin !== null &&
@@ -2690,13 +3344,13 @@ export class RpgInfiniteService {
       const featured = getFeaturedPet(state);
       const griffinMitPct =
         featured?.id === "griffin" && featured.stage > 0
-          ? ([0, 5, 10, 16][featured.stage] ?? 0)
+          ? PET_GRIFFIN_BOSS_MIT_PCT[featured.stage]
           : 0;
       const phonixMitPct =
         featured?.id === "phonix" && featured.stage > 0
-          ? ([0, 6, 12, 20][featured.stage] ?? 0)
+          ? PET_PHONIX_BOSS_MIT_PCT[featured.stage]
           : 0;
-      const petHpFactor = Math.max(0.7, 1 - (griffinMitPct + phonixMitPct) / 100);
+      const petHpFactor = Math.max(0.55, 1 - (griffinMitPct + phonixMitPct) / 100);
 
       const rawDamage =
         (won ? spec.hpDamageOnWin : spec.hpDamageOnLose + (evolved ? 8 : 0)) +
@@ -2707,10 +3361,18 @@ export class RpgInfiniteService {
         autoWin ? 8 : won ? 12 : 24,
         petHpFactor,
       );
-      const hpAfter = Math.max(0, state.hp - hpLost);
+      const rawHpAfter = Math.max(0, state.hp - hpLost);
+      const vampiricHealed =
+        won && rawHpAfter > 0 && swordEnchant?.id === "vampiric"
+          ? ENCHANT_VAMPIRIC_HEAL[swordEnchant.tier]
+          : 0;
+      const hpAfter =
+        vampiricHealed > 0 ? Math.min(MAX_PLAYER_HP, rawHpAfter + vampiricHealed) : rawHpAfter;
 
+      const wearDelta =
+        state.tools.sword.level >= 20 || state.tools.armor.level >= 20 ? -6 : -4;
       let nextState = withUpdatedCooldown(withHp(state, hpAfter), cooldownKey, nowMs);
-      nextState = withToolsDurabilityDelta(nextState, { sword: -4, armor: -4 });
+      nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
 
       const curBossPet = state.pets[bossId];
       const petDisplayName = getPetDisplayName(bossId, curBossPet.stage);
@@ -2745,20 +3407,22 @@ export class RpgInfiniteService {
           currentMoney: profile.moneyBalance,
           swordDurabilityAfter: nextState.tools.sword.durability,
           armorDurabilityAfter: nextState.tools.armor.durability,
+          vampiricHealed: 0,
+          enchantNote: null,
         };
       }
 
       const kyubiMoneyBonusPct =
         featured?.id === "kyubi" && featured.stage > 0
-          ? ([0, 6, 12, 20][featured.stage] ?? 0)
+          ? PET_KYUBI_BOSS_MONEY_PCT[featured.stage]
           : 0;
       const kucingLuckBonus =
         featured?.id === "kucing" && featured.stage > 0
-          ? ([0, 0.03, 0.06, 0.1][featured.stage] ?? 0)
+          ? PET_KUCING_BOSS_DROP_BONUS[featured.stage]
           : 0;
       const phonixXpBonusPct =
         featured?.id === "phonix" && featured.stage > 0
-          ? ([0, 10, 20, 35][featured.stage] ?? 0)
+          ? PET_PHONIX_BOSS_XP_PCT[featured.stage]
           : 0;
 
       const rawBaseMoney = BigInt(this.random.intBetween(spec.minMoney, spec.maxMoney));
@@ -2772,14 +3436,14 @@ export class RpgInfiniteService {
       );
 
       let crateGained: CrateType | null = null;
-      if (this.random.chance(Math.min(0.65, spec.crateDropChance + kucingLuckBonus))) {
+      if (this.random.chance(Math.min(0.68, spec.crateDropChance + kucingLuckBonus))) {
         crateGained = spec.crateDrop;
         nextState = withCrateDelta(nextState, spec.crateDrop, 1);
       }
 
       let petDropped = false;
       let petNewLevel = curBossPet.level;
-      if (this.random.chance(Math.min(0.6, spec.petDropChance + kucingLuckBonus))) {
+      if (this.random.chance(Math.min(0.65, spec.petDropChance + kucingLuckBonus))) {
         petDropped = true;
         petNewLevel = Math.min(MAX_PET_LEVEL, curBossPet.level + 1);
         nextState = withPetState(nextState, bossId, {
@@ -2790,16 +3454,28 @@ export class RpgInfiniteService {
         });
       }
 
+      const bossFrenzyXpMult = isFlashWeatherActive(groupJid, "boss_frenzy", nowMs) ? 1.35 : 1;
       const boostedXp =
         phonixXpBonusPct > 0
-          ? Math.round((spec.xp * (100 + phonixXpBonusPct)) / 100)
-          : spec.xp;
+          ? Math.round((spec.xp * (100 + phonixXpBonusPct) * bossFrenzyXpMult) / 100)
+          : Math.round(spec.xp * bossFrenzyXpMult);
       const xpGained = applyGroupXpEvent(groupJid, boostedXp, nowMs);
 
       const perkNotes: string[] = [];
       if (featured && featured.stage > 0) {
         const featName = getPetDisplayName(featured.id, featured.stage);
         perkNotes.push(`${featName} (${PET_SPECIES_PERKS[featured.id].title})`);
+      }
+
+      const enchantNotes: string[] = [];
+      if (bossSlayerPct > 0) {
+        enchantNotes.push(`⚔️ Boss Slayer (+${String(bossSlayerPct)}% ATK)`);
+      }
+      if (executionerCrit) {
+        enchantNotes.push("⚡ Executioner Crit (+20% ATK)");
+      }
+      if (vampiricHealed > 0) {
+        enchantNotes.push(`🩸 Vampiric (+${String(vampiricHealed)} HP)`);
       }
 
       const updated = await tx.groupMemberProfile.update({
@@ -2849,6 +3525,8 @@ export class RpgInfiniteService {
         currentMoney: updated.moneyBalance,
         swordDurabilityAfter: nextState.tools.sword.durability,
         armorDurabilityAfter: nextState.tools.armor.durability,
+        vampiricHealed,
+        enchantNote: enchantNotes.length > 0 ? enchantNotes.join(" | ") : null,
       };
     });
   }

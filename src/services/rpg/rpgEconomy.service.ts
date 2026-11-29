@@ -24,11 +24,13 @@ import {
 } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
+import { isFlashWeatherActive } from "../group/groupFlashEvent.cache";
 import { menfessService } from "../fun/menfess.service";
 import { openRouterService } from "../ai/openRouter.service";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import { msUntilNextWibMidnight, toWibDateKey } from "../../utils/wibDate";
+import { rankProfilesByNetWorth, selectNonTop10NetWorthCandidates } from "./netWorth";
 import {
   AI_COOLDOWN_MS,
   ARENA_COOLDOWN_MS,
@@ -52,7 +54,13 @@ import {
   WEEKLY_COOLDOWN_MS,
   WORLD_BOSS_ATTACK_COOLDOWN_MS,
 } from "./cooldownCatalog";
-import { getPetDisplayName, PET_EXPEDITION_ZONE_MAP } from "./rpgCatalog";
+import {
+  ENCHANT_ABUNDANT_EXTRA,
+  ENCHANT_TREASURE_BONUS,
+  ENCHANT_VEIN_BONUS,
+  getPetDisplayName,
+  PET_EXPEDITION_ZONE_MAP,
+} from "./rpgCatalog";
 import {
   getPrimaryNpcPartner,
   getRemainingCooldownMs,
@@ -61,6 +69,9 @@ import {
   isInsuranceActive,
   parseRpgState,
   serializeRpgState,
+  withCrateDelta,
+  withDeposito,
+  withItemsDelta,
   withJailUntil,
   withUpdatedCooldown,
 } from "./rpgState";
@@ -326,6 +337,7 @@ export interface TopWealthTaxMemberEntry {
   wealthBefore: bigint;
   walletTax: bigint;
   bankTax: bigint;
+  depositoTax: bigint;
   totalTax: bigint;
   wealthAfter: bigint;
 }
@@ -346,6 +358,7 @@ interface RpgProfileStore {
     tx?: unknown,
   ): Promise<GroupMemberProfile | null>;
   listTopByWealth?(groupJid: string, limit?: number): Promise<GroupMemberProfile[]>;
+  listAllByGroup?(groupJid: string): Promise<GroupMemberProfile[]>;
 }
 
 interface RpgTenantStore {
@@ -435,18 +448,29 @@ export class RpgEconomyService {
     }
 
     const normActor = normalizeUserJid(actorJid);
-    const listTopFn = this.profileRepo.listTopByWealth?.bind(this.profileRepo);
-    const rawCandidates = listTopFn
-      ? await listTopFn(groupJid, TOP_WEALTH_TAX_MAX_TARGETS + 15)
-      : [];
+    const now = new Date();
+    let targets: GroupMemberProfile[];
 
-    const targets = rawCandidates
-      .filter((p) => !roleGuard.isSuperOwner(p.userJid) && p.moneyBalance + p.bankBalance > 0n)
-      .slice(0, TOP_WEALTH_TAX_MAX_TARGETS);
+    if (this.profileRepo.listAllByGroup) {
+      const allProfiles = await this.profileRepo.listAllByGroup(groupJid);
+      const ranked = rankProfilesByNetWorth(allProfiles, now);
+      targets = ranked
+        .filter((entry) => entry.breakdown.netWorth > 0n)
+        .slice(0, TOP_WEALTH_TAX_MAX_TARGETS)
+        .map((entry) => entry.profile);
+    } else {
+      const listTopFn = this.profileRepo.listTopByWealth?.bind(this.profileRepo);
+      const rawCandidates = listTopFn
+        ? await listTopFn(groupJid, TOP_WEALTH_TAX_MAX_TARGETS + 15)
+        : [];
+      targets = rawCandidates
+        .filter((p) => !roleGuard.isSuperOwner(p.userJid) && p.moneyBalance + p.bankBalance > 0n)
+        .slice(0, TOP_WEALTH_TAX_MAX_TARGETS);
+    }
 
     if (targets.length === 0) {
       throw new AppUserError(
-        "Belum ada member di Top 10 kekayaan grup ini yang memiliki saldo Dompet/ATM untuk dipajaki.",
+        "Belum ada member di Top 10 Net Worth grup ini yang memiliki saldo Dompet/ATM/Deposito untuk dipajaki.",
       );
     }
 
@@ -462,11 +486,27 @@ export class RpgEconomyService {
         const fresh = await tx.groupMemberProfile.findUniqueOrThrow({
           where: { id: candidate.id },
         });
+        const freshState = parseRpgState(fresh.rpgState);
+        const depPrincipal = freshState.deposito ? BigInt(freshState.deposito.principal) : 0n;
         const walletTax = minBigInt(fresh.moneyBalance, percentOfBigInt(fresh.moneyBalance, percent));
         const bankTax = minBigInt(fresh.bankBalance, percentOfBigInt(fresh.bankBalance, percent));
-        const totalTax = walletTax + bankTax;
+        const depositoTax =
+          depPrincipal > 0n ? minBigInt(depPrincipal, percentOfBigInt(depPrincipal, percent)) : 0n;
+        const totalTax = walletTax + bankTax + depositoTax;
         if (totalTax <= 0n) {
           continue;
+        }
+
+        let nextState = freshState;
+        if (depositoTax > 0n && freshState.deposito) {
+          const nextDepPrincipal = depPrincipal - depositoTax;
+          nextState =
+            nextDepPrincipal > 0n
+              ? withDeposito(freshState, {
+                  ...freshState.deposito,
+                  principal: nextDepPrincipal.toString(),
+                })
+              : withDeposito(freshState, null);
         }
 
         const debitRes = await tx.groupMemberProfile.updateMany({
@@ -478,13 +518,14 @@ export class RpgEconomyService {
           data: {
             ...(walletTax > 0n ? { moneyBalance: { decrement: walletTax } } : {}),
             ...(bankTax > 0n ? { bankBalance: { decrement: bankTax } } : {}),
+            ...(depositoTax > 0n ? { rpgState: serializeRpgState(nextState) } : {}),
           },
         });
         if (debitRes.count === 0) {
           continue;
         }
 
-        const wealthBefore = fresh.moneyBalance + fresh.bankBalance;
+        const wealthBefore = fresh.moneyBalance + fresh.bankBalance + depPrincipal;
         const wealthAfter = wealthBefore - totalTax;
 
         await this.txRepo.create(
@@ -499,7 +540,7 @@ export class RpgEconomyService {
             balanceBefore: wealthBefore,
             balanceAfter: wealthAfter,
             correlationId,
-            note: `top10_wealth_tax_${String(percent)}pct`,
+            note: `top10_networth_tax_${String(percent)}pct`,
           },
           tx,
         );
@@ -511,6 +552,7 @@ export class RpgEconomyService {
           wealthBefore,
           walletTax,
           bankTax,
+          depositoTax,
           totalTax,
           wealthAfter,
         });
@@ -545,7 +587,7 @@ export class RpgEconomyService {
     now: Date = new Date(),
   ): Promise<JobRunResult> {
     const def = JOB_DEFINITIONS[jobType];
-    const cooldownMs = RPG_COOLDOWNS_MS[jobType] ?? 5 * 60 * 1000;
+    const cooldownMs = RPG_COOLDOWNS_MS[jobType] ?? 60 * 60 * 1000;
     const nowMs = now.getTime();
     const isRare = this.random.chance(def.rareChance);
     const baseMoney = BigInt(
@@ -570,7 +612,48 @@ export class RpgEconomyService {
 
       const scaledMoney = scaleMoneyByLevel(baseMoney, profile.level);
       const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledMoney);
-      const nextState = withUpdatedCooldown(state, jobType, nowMs);
+      let nextState = withUpdatedCooldown(state, jobType, nowMs);
+      let finalStory = story;
+
+      if (jobType === "nambang") {
+        if (state.tools.pickaxe.durability > 0 && state.tools.pickaxe.level > 0) {
+          const pickEnchant = state.tools.pickaxe.enchant;
+          if (pickEnchant?.id === "vein_seeker") {
+            const chance = ENCHANT_VEIN_BONUS[pickEnchant.tier];
+            if (chance > 0 && this.random.chance(chance)) {
+              const getDiamond = this.random.chance(chance * 0.4);
+              const dropKey = getDiamond ? "berlian" : "emas";
+              nextState = withItemsDelta(nextState, { [dropKey]: 1 });
+              finalStory += ` (⛏️ Vein Seeker: +1 ${dropKey}!)`;
+            }
+          }
+        }
+        if (isFlashWeatherActive(groupJid, "demam_emas", nowMs)) {
+          const extraDiamond = this.random.chance(0.45) ? 1 : 0;
+          nextState = withItemsDelta(nextState, {
+            emas: 2,
+            ...(extraDiamond > 0 ? { berlian: extraDiamond } : {}),
+          });
+          finalStory += ` (⛏️ Demam Emas: +2 emas${extraDiamond > 0 ? " +1 berlian" : ""}!)`;
+        }
+      } else if (
+        jobType === "mancing" &&
+        state.tools.fishingrod.durability > 0 &&
+        state.tools.fishingrod.level > 0
+      ) {
+        const rodEnchant = state.tools.fishingrod.enchant;
+        if (rodEnchant?.id === "abundant_harvest") {
+          const extraFish = ENCHANT_ABUNDANT_EXTRA[rodEnchant.tier];
+          nextState = withItemsDelta(nextState, { ikan: extraFish });
+          finalStory += ` (🌾 Abundant Harvest: +${String(extraFish)} ikan!)`;
+        } else if (rodEnchant?.id === "treasure_catch") {
+          const chance = ENCHANT_TREASURE_BONUS[rodEnchant.tier];
+          if (chance > 0 && this.random.chance(chance)) {
+            nextState = withCrateDelta(nextState, "common", 1);
+            finalStory += " (🎁 Treasure Catch: +1 Common Crate!)";
+          }
+        }
+      }
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
@@ -601,7 +684,7 @@ export class RpgEconomyService {
       return {
         jobType,
         title: def.title,
-        story,
+        story: finalStory,
         isRare,
         moneyGained,
         xpGained,
@@ -1150,17 +1233,41 @@ export class RpgEconomyService {
     userJid: string,
     now: Date = new Date(),
   ): Promise<BansosResult> {
-    const cooldownMs = RPG_COOLDOWNS_MS.bansos ?? 6 * 60 * 60 * 1000;
+    const cooldownMs = RPG_COOLDOWNS_MS.bansos ?? 18 * 60 * 60 * 1000;
     const nowMs = now.getTime();
-    const baseAid = BigInt(this.random.intBetween(600_000, 1_400_000));
+    const todayWibInt = Number.parseInt(toWibDateKey(now).replace(/-/g, ""), 10);
+    const normUser = normalizeUserJid(userJid);
+    const baseAid = BigInt(this.random.intBetween(600_000, 2_400_000));
     const wasSkimmed = this.random.chance(0.15);
     const correlationId = generateCorrelationId();
 
+    if (this.profileRepo.listAllByGroup) {
+      const allProfiles = await this.profileRepo.listAllByGroup(groupJid);
+      if (allProfiles.length > 0) {
+        const { candidates, top10Jids } = selectNonTop10NetWorthCandidates(allProfiles, [], now);
+        const callerEligible = candidates.some(
+          (entry) => normalizeUserJid(entry.profile.userJid) === normUser,
+        );
+        if (!callerEligible && top10Jids.has(normUser) && candidates.length > 0) {
+          throw new AppUserError(
+            "Kamu masuk jajaran Top 10 Sultan Net Worth grup ini! Bansos harian Kas Negara diprioritaskan untuk warga di luar Top 10.",
+          );
+        }
+      }
+    }
+
     return this.db.$transaction(async (tx) => {
-      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const profile = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
       const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
       const currentTreasury = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
       const state = parseRpgState(profile.rpgState);
+
+      if ((state.cooldowns.bansos_day ?? 0) === todayWibInt) {
+        const waitMs = msUntilNextWibMidnight(now);
+        throw new AppUserError(
+          `Kamu sudah ambil bansos hari ini! Reset berikutnya pukul 00:00 WIB (*${formatRemainingDuration(waitMs)}* lagi).`,
+        );
+      }
 
       const remaining = getRemainingCooldownMs(state, "bansos", cooldownMs, nowMs);
       if (remaining > 0) {
@@ -1173,10 +1280,19 @@ export class RpgEconomyService {
       const povertyBonus = totalWealth < BANSOS_POVERTY_THRESHOLD;
       const grossAid = baseAid + (povertyBonus ? BANSOS_POVERTY_BONUS : 0n);
       const netAid = wasSkimmed ? grossAid / 2n : grossAid;
+      if (currentTreasury < netAid) {
+        throw new AppUserError(
+          `Saldo Kas Negara sedang tidak mencukupi (${formatRupiah(currentTreasury)}). Tunggu pemasukan pajak grup!`,
+        );
+      }
       const moneyGained = clampMoneyCredit(profile.moneyBalance, netAid);
-      const treasuryUsed = minBigInt(currentTreasury, moneyGained / 2n);
+      const treasuryUsed = minBigInt(currentTreasury, moneyGained);
       const nextTreasury = maxBigInt(0n, currentTreasury - treasuryUsed);
-      const nextState = withUpdatedCooldown(state, "bansos", nowMs);
+      const baseNext = withUpdatedCooldown(state, "bansos", nowMs);
+      const nextState = {
+        ...baseNext,
+        cooldowns: { ...baseNext.cooldowns, bansos_day: todayWibInt },
+      };
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
@@ -1199,13 +1315,14 @@ export class RpgEconomyService {
         {
           profileId: profile.id,
           groupJid,
-          userJid,
+          userJid: normUser,
           asset: MemberTransactionAsset.MONEY,
           type: MemberTransactionType.BANSOS_REWARD,
           amount: moneyGained,
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
+          note: "bansos_harian_kas_negara",
         },
         tx,
       );
@@ -1363,9 +1480,9 @@ export class RpgEconomyService {
 
     const timestampCooldownDefs: [string, string, CooldownCategory, number][] = [
       // 1. Kerja, Profesi & Bisnis
-      ["mulung", ".mulung", "kerja", RPG_COOLDOWNS_MS.mulung ?? 18 * 60 * 1000],
-      ["kerja", ".kerja", "kerja", RPG_COOLDOWNS_MS.kerja ?? 30 * 60 * 1000],
-      ["ojek", ".ojek", "kerja", RPG_COOLDOWNS_MS.ojek ?? 30 * 60 * 1000],
+      ["mulung", ".mulung", "kerja", RPG_COOLDOWNS_MS.mulung ?? 60 * 60 * 1000],
+      ["kerja", ".kerja", "kerja", RPG_COOLDOWNS_MS.kerja ?? 60 * 60 * 1000],
+      ["ojek", ".ojek", "kerja", RPG_COOLDOWNS_MS.ojek ?? 60 * 60 * 1000],
       ["nambang", ".nambang", "kerja", RPG_COOLDOWNS_MS.nambang ?? 60 * 60 * 1000],
       ["berburu", ".berburu", "kerja", RPG_COOLDOWNS_MS.berburu ?? 60 * 60 * 1000],
       ["mancing", ".mancing", "kerja", RPG_COOLDOWNS_MS.mancing ?? 60 * 60 * 1000],
@@ -1373,15 +1490,15 @@ export class RpgEconomyService {
       ["career_shift", ".shift", "kerja", CAREER_SHIFT_COOLDOWN_MS],
       ["berbisnis", ".berbisnis", "kerja", BUSINESS_COOLDOWN_MS],
       // 3. Petualangan, Boss & Geng
-      ["adventure", ".adventure", "petualangan", INFINITE_RPG_COOLDOWNS_MS.adventure ?? 48 * 60 * 1000],
-      ["fight_kucing", ".fightkucing", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_kucing ?? 45 * 60 * 1000],
-      ["fight_kyubi", ".fightkyubi", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_kyubi ?? 45 * 60 * 1000],
-      ["fight_centaur", ".fightcentaur", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_centaur ?? 45 * 60 * 1000],
-      ["fight_griffin", ".fightgriffin", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_griffin ?? 45 * 60 * 1000],
-      ["fight_naga", ".fightnaga", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_naga ?? 45 * 60 * 1000],
-      ["fight_phonix", ".fightphonix", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_phonix ?? 45 * 60 * 1000],
-      ["nebang", ".nebang", "petualangan", INFINITE_RPG_COOLDOWNS_MS.nebang ?? 30 * 60 * 1000],
-      ["berkebon", ".berkebon", "petualangan", INFINITE_RPG_COOLDOWNS_MS.berkebon ?? 30 * 60 * 1000],
+      ["adventure", ".adventure", "petualangan", INFINITE_RPG_COOLDOWNS_MS.adventure ?? 60 * 60 * 1000],
+      ["fight_kucing", ".fightkucing", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_kucing ?? 60 * 60 * 1000],
+      ["fight_kyubi", ".fightkyubi", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_kyubi ?? 60 * 60 * 1000],
+      ["fight_centaur", ".fightcentaur", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_centaur ?? 60 * 60 * 1000],
+      ["fight_griffin", ".fightgriffin", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_griffin ?? 60 * 60 * 1000],
+      ["fight_naga", ".fightnaga", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_naga ?? 60 * 60 * 1000],
+      ["fight_phonix", ".fightphonix", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_phonix ?? 60 * 60 * 1000],
+      ["nebang", ".nebang", "petualangan", INFINITE_RPG_COOLDOWNS_MS.nebang ?? 60 * 60 * 1000],
+      ["berkebon", ".berkebon", "petualangan", INFINITE_RPG_COOLDOWNS_MS.berkebon ?? 60 * 60 * 1000],
       ["dungeon", ".dungeon", "petualangan", DUNGEON_COOLDOWN_MS],
       ["worldboss_hit", ".serangboss", "petualangan", WORLD_BOSS_ATTACK_COOLDOWN_MS],
       ["sabungpet", ".sabungpet", "petualangan", PET_ARENA_COOLDOWN_MS],
@@ -1405,12 +1522,16 @@ export class RpgEconomyService {
 
     const entriesByKey = new Map<string, CooldownEntry>();
     for (const [key, label, category, durationMs] of timestampCooldownDefs) {
+      let rem = getRemainingCooldownMs(state, key, durationMs, nowMs);
+      if (key === "bansos" && (state.cooldowns.bansos_day ?? 0) === todayWibInt) {
+        rem = Math.max(rem, msUntilWibReset);
+      }
       entriesByKey.set(key, {
         key,
         label,
         category,
         durationMs,
-        remainingMs: getRemainingCooldownMs(state, key, durationMs, nowMs),
+        remainingMs: rem,
       });
     }
 

@@ -347,6 +347,20 @@ void test("Tahap 14: World Boss Raid spawn, multi-player attack, kill distributi
         moneyBalance: 10_000_000n,
         rpgState: serializeRpgState(strongState) as never,
       },
+      {
+        groupJid: "120@g.us",
+        userJid: "6283@s.whatsapp.net",
+        level: 50,
+        moneyBalance: 10_000_000n,
+        rpgState: serializeRpgState(strongState) as never,
+      },
+      {
+        groupJid: "120@g.us",
+        userJid: "6284@s.whatsapp.net",
+        level: 50,
+        moneyBalance: 10_000_000n,
+        rpgState: serializeRpgState(strongState) as never,
+      },
     ],
     { fixedInt: (_min, max) => max, fixedChance: true },
   );
@@ -358,12 +372,18 @@ void test("Tahap 14: World Boss Raid spawn, multi-player attack, kill distributi
   const spawned = await service.inspectOrSpawnWorldBoss("120@g.us", t0);
   assert.equal(spawned.spawned, true);
 
-  // Attack until defeated (alternating players advancing time past 8m cooldown, healing when HP gets low)
+  // Attack until defeated (4 raiders alternating every ~6.25m -> >24m cooldown per player inside 12h boss TTL)
+  const attackers = [
+    "6281@s.whatsapp.net",
+    "6282@s.whatsapp.net",
+    "6283@s.whatsapp.net",
+    "6284@s.whatsapp.net",
+  ];
   let t = t0;
   let defeated = false;
   let lastResult = null;
-  for (let turn = 0; turn < 50 && !defeated; turn += 1) {
-    const attacker = turn % 2 === 0 ? "6281@s.whatsapp.net" : "6282@s.whatsapp.net";
+  for (let turn = 0; turn < 95 && !defeated; turn += 1) {
+    const attacker = attackers[turn % attackers.length] ?? "6281@s.whatsapp.net";
     for (const prof of profiles.values()) {
       if (prof.userJid === attacker) {
         const st = parseRpgState(prof.rpgState);
@@ -378,7 +398,7 @@ void test("Tahap 14: World Boss Raid spawn, multi-player attack, kill distributi
     assert.ok(res.hpLost >= 14, "Boss counterattack must deal real HP damage");
     lastResult = res;
     defeated = res.defeated;
-    t += 750_000;
+    t += 375_000;
   }
 
   assert.equal(defeated, true);

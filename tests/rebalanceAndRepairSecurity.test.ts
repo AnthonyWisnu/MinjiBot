@@ -414,10 +414,14 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   assert.equal(nextDayTf.amount, 10_000_000n);
 });
 
-void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2M 1.5%/day auto-wealth tax", async () => {
+void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2M 0.40%-0.60%/day Net Worth auto-wealth tax", async () => {
   assert.equal(computeAutoWealthTax(AUTO_WEALTH_TAX_THRESHOLD), 0n);
-  // Rp 4 Miliar total -> excess Rp 2 Miliar -> 1.5% = Rp 30 Juta
-  assert.equal(computeAutoWealthTax(4_000_000_000n), 30_000_000n);
+  // Rp 4 Miliar total -> excess Rp 2 Miliar -> Tier 1 (0,40%) = Rp 8 Juta
+  assert.equal(computeAutoWealthTax(4_000_000_000n), 8_000_000n);
+  // Rp 20 Miliar total -> excess Rp 18 Miliar -> Tier 2 (0,50%) = Rp 90 Juta
+  assert.equal(computeAutoWealthTax(20_000_000_000n), 90_000_000n);
+  // Rp 60 Miliar total -> excess Rp 58 Miliar -> Tier 3 (0,60%) = Rp 348 Juta
+  assert.equal(computeAutoWealthTax(60_000_000_000n), 348_000_000n);
 
   const warung = PROPERTY_MAP.get("warung");
   assert.ok(warung);
@@ -464,10 +468,10 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
   const regDaily = await dailySvc.claimDaily(GROUP_JID, USER_B, day1);
   assert.equal(regDaily.autoWealthTaxPaid, 0n);
 
-  // Sultan (100M + daily + 3.9B bank) pays 1.5% on excess over 2B, debited from Bank first!
+  // Sultan (100M + daily + 3.9B bank + 2 warung) pays 0.40% Net Worth tax on excess over 2B, debited from Bank first!
   const treasuryBefore = h.getTenant().treasuryBalance;
   const sultanDaily = await dailySvc.claimDaily(GROUP_JID, USER_A, day1);
-  assert.ok(sultanDaily.autoWealthTaxPaid > 30_000_000n);
+  assert.ok(sultanDaily.autoWealthTaxPaid > 8_000_000n);
   const expectedAfterDailyTotal =
     100_000_000n + sultanDaily.moneyGained + 3_900_000_000n - sultanDaily.autoWealthTaxPaid;
   const profSultan1 = h.profiles.get(`${GROUP_JID}:${USER_A}`);
@@ -491,5 +495,5 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
 
   // Next WIB day (.daily) triggers Sultan auto-tax once more
   const sultanDailyDay2 = await dailySvc.claimDaily(GROUP_JID, USER_A, day2);
-  assert.ok(sultanDailyDay2.autoWealthTaxPaid > 29_000_000n);
+  assert.ok(sultanDailyDay2.autoWealthTaxPaid > 7_900_000n);
 });

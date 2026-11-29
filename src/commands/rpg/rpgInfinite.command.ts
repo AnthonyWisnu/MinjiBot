@@ -15,8 +15,11 @@ import {
   rpgGroupInteractionService,
 } from "../../services/rpg/rpgGroupInteraction.service";
 import {
+  ENCHANT_MIN_TOOL_LEVEL,
   MAX_DAILY_SHOP_CRATE_BUY,
   MAX_PET_LEVEL,
+  MAX_PET_STAGE,
+  MAX_TOOL_LEVEL,
   rpgInfiniteService,
 } from "../../services/rpg/rpgInfinite.service";
 import type { PetType, ToolType } from "../../services/rpg/rpgState";
@@ -75,8 +78,9 @@ async function handleInventory(context: CommandContext): Promise<void> {
 
     const toolLines = inv.tools.map((t, idx) => {
       const branch = idx === inv.tools.length - 1 ? "└" : "├";
+      const enchantSuffix = t.enchantTag ? ` ${t.enchantTag}` : "";
       return t.level > 0
-        ? `  ${branch} *${t.label}* (\`${t.id}\`) : Lv.${String(t.level)} (Dur ${String(t.durability)}%)`
+        ? `  ${branch} *${t.label}* (\`${t.id}\`) : Lv.${String(t.level)} (Dur ${String(t.durability)}%)${enchantSuffix}`
         : `  ${branch} ${t.label} (\`${t.id}\`) : _Belum punya_`;
     });
 
@@ -114,7 +118,7 @@ async function handleInventory(context: CommandContext): Promise<void> {
           : ["  _Tas masih kosong. Coba `.adventure` atau `.nebang`!_"]),
         "",
         "*Perintah Cepat:*",
-        "• `.craft <alat>` | `.upgrade <alat>`",
+        "• `.craft <alat>` | `.upgrade <alat>` | `.enchant <alat>`",
         "• `.open <peti>` | `.shop sell <kode> all`",
       ].join("\n"),
       { mentions: [sender] },
@@ -141,14 +145,14 @@ async function handleKandang(context: CommandContext): Promise<void> {
                 ? "*SIAP KLAIM!* (`.ekspedisipet klaim`)"
                 : `${pen.expedition.zoneName} (${formatRemainingDuration(pen.expedition.remainingMs)})`
               : null;
-            const evoTag = p.stage > 0 ? `Stage ${String(p.stage)}/3` : "Base";
+            const evoTag = p.stage > 0 ? `Stage ${String(p.stage)}/${String(MAX_PET_STAGE)}` : "Base";
             const expProgress =
               p.level >= MAX_PET_LEVEL ? "MAX" : `${String(p.exp)}/${String(p.neededExp)}`;
             const evoLine = p.readyToEvolve
               ? `✨ SIAP EVOLUSI -> *${p.nextEvoName ?? ""}* (\`.evolusi ${p.id}\`)`
               : p.nextEvoName && p.nextEvoMinLevel
                 ? `Evo berikut: *${p.nextEvoName}* (Lv.${String(p.nextEvoMinLevel)})`
-                : "Evolusi Maksimal (Ancient)";
+                : `Evolusi Maksimal (Stage ${String(MAX_PET_STAGE)})`;
 
             const subLines = [
               `  ├ Power : *${String(p.power)}* | ${evoTag} | EXP ${expProgress} | Kenyang ${String(p.hunger)}%`,
@@ -500,6 +504,7 @@ async function handleAdventure(context: CommandContext): Promise<void> {
         `• Item     : ${formatItemList(res.itemsFound)}`,
         `• Peti     : ${res.crateFound ? `1x ${res.crateFound} crate` : "-"}`,
         `• HP       : -${String(res.hpLost)} (Sisa ${String(res.hpAfter)}/100)`,
+        ...(res.enchantNote ? [`• Enchant  : ${res.enchantNote}`] : []),
         `• Dompetmu : ${formatRupiah(res.currentMoney)}`,
       ].join("\n"),
       { mentions: [sender] },
@@ -526,6 +531,7 @@ async function handleGather(context: CommandContext, action: "nebang" | "berkebo
         `• Uang     : +${formatRupiah(res.moneyGained)}${bonusText}`,
         `• XP       : +${String(res.xpGained)} XP`,
         `• Hasil    : ${formatItemList(res.itemsGained)}`,
+        ...(res.enchantNote ? [`• Enchant  : ${res.enchantNote}`] : []),
         `• Dompetmu : ${formatRupiah(res.currentMoney)}`,
       ].join("\n"),
       { mentions: [sender] },
@@ -653,7 +659,7 @@ async function handleShop(context: CommandContext): Promise<void> {
     const supplies = catalog.filter((i) => i.category === "supply");
     const crates = catalog.filter((i) => i.category === "crate");
     const materials = catalog.filter((i) => i.category === "material");
-    const sellOnly = catalog.filter((i) => i.buyPrice === null);
+    const sellOnly = catalog.filter((i) => i.buyPrice === null && i.category === "food");
 
     const fmtBuyable = (i: (typeof catalog)[number]) =>
       `• *${i.label}* (\`${i.id}\`)\n  └ Beli *${formatCompactRupiah(i.buyPrice ?? 0n)}* | Jual ${formatCompactRupiah(i.sellPrice)}`;
@@ -881,7 +887,7 @@ async function handleForge(context: CommandContext, mode: "craft" | "upgrade"): 
         mode === "craft" ? "╭─〔 BENGKEL CRAFT ALAT 〕─╮" : "╭─〔 UPGRADE ALAT RPG 〕─╮",
         mode === "craft"
           ? "│ Buat alat baru dari material tas"
-          : "│ Naikkan level alat (maks Lv.10)",
+          : `│ Naikkan level alat (maks Lv.${String(MAX_TOOL_LEVEL)})`,
         mode === "craft" ? "╰─────────────────────────╯" : "╰───────────────────────╯",
         "",
         ...toolCards,
@@ -889,7 +895,7 @@ async function handleForge(context: CommandContext, mode: "craft" | "upgrade"): 
         "*Perintah Cepat:*",
         mode === "craft"
           ? "• `.craft <kode|all>` (contoh: `.craft sword` atau `.craft all`)"
-          : "• `.upgrade <kode> [jml|max]` (contoh: `.upgrade sword 3` | `.upgrade sword max`)",
+          : `• \`.upgrade <kode> [jml|max]\` (Lv.${String(ENCHANT_MIN_TOOL_LEVEL)}+ bisa \`.enchant <alat>\`)`,
         "• `.tas` (cek bahan & level alat)",
       ].join("\n"),
     );
@@ -966,7 +972,7 @@ async function handleForge(context: CommandContext, mode: "craft" | "upgrade"): 
 
     const stopNote =
       res.stoppedReason === "max_level"
-        ? " *(MAX Lv.10!)*"
+        ? ` *(MAX Lv.${String(MAX_TOOL_LEVEL)}!)*`
         : res.stoppedReason === "insufficient_resources"
           ? " *(berhenti di batas uang/bahan)*"
           : "";
@@ -1021,6 +1027,205 @@ async function handleRepair(context: CommandContext): Promise<void> {
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memperbaiki alat."));
+  }
+}
+
+async function handleEnchant(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  const rawArg = (context.args[0] ?? "").trim().toLowerCase();
+
+  try {
+    const sender = await resolveSender(context);
+    if (!rawArg || rawArg === "list" || rawArg === "info" || rawArg === "daftar") {
+      const ov = await rpgInfiniteService.getEnchantOverview(context.chatJid, sender);
+      const toolBlocks = ov.tools.map((t, idx) => {
+        const statusLine =
+          t.level <= 0
+            ? "_Belum dimiliki_"
+            : t.eligible
+              ? `✅ Siap Tempa (Lv.${String(t.level)})`
+              : `⚠️ Kurang Lv. (Lv.${String(t.level)}/${String(ov.minToolLevel)})`;
+        const curLine = t.currentEnchantTag
+          ? `  ├ Enchant : *${t.currentEnchantTag}* (${t.currentEnchantEffect ?? "-"})`
+          : "  ├ Enchant : _Belum ada_";
+        const poolText = t.availableEnchants.map((e) => e.name).join(" / ");
+        return [
+          `*${String(idx + 1)}. ${t.label}* (\`${t.id}\`) — ${statusLine}`,
+          curLine,
+          `  └ Pool    : ${poolText}`,
+        ].join("\n");
+      });
+
+      await context.reply(
+        [
+          "╭─〔 TEMPA ENCHANT ALAT 〕─╮",
+          `│ Syarat : Alat min *Lv.${String(ov.minToolLevel)}*`,
+          `│ Biaya  : *${formatCompactRupiah(ov.costMoney)}* + ${formatItemList(ov.materials)}`,
+          `│ Dompet : ${formatCompactRupiah(ov.moneyBalance)}`,
+          `│ Batu Tempa Alkemis : ${String(ov.forgeStoneCount)} pcs`,
+          "╰─────────────────────────╯",
+          "",
+          ...toolBlocks,
+          "",
+          "*Tier Peluang Normal:* Rare (62%) | Epic (28%) | Mythic (10%)",
+          "*Dengan Batu Tempa (`.enchant <alat> batu`):* Rare (27%) | Epic (45%) | Mythic (28%)",
+          "*Cara Tempa:* Ketik `.enchant <sword|armor|pickaxe|fishingrod> [batu]`",
+          "_Re-roll menggantikan efek enchant sebelumnya di alat tersebut._",
+        ].join("\n"),
+      );
+      return;
+    }
+
+    const arg1 = (context.args[1] ?? "").trim().toLowerCase();
+    const useAlchemyStone =
+      arg1 === "batu" || arg1 === "batutempa" || arg1 === "stone" || arg1 === "alkemis";
+    const tool = normalizeToolType(rawArg);
+    if (!tool) {
+      await context.reply(
+        "Alat tidak dikenal! Pilih salah satu: `sword`, `armor`, `pickaxe`, atau `fishingrod`.\nContoh: *.enchant sword* atau *.enchant sword batu*",
+      );
+      return;
+    }
+
+    const res = await rpgInfiniteService.enchantTool(context.chatJid, sender, tool, useAlchemyStone);
+    await context.reply(
+      [
+        "*── [ TEMPA ENCHANT BERHASIL! ] ──*",
+        `${tagOf(sender)} menempakan aura sihir ke alatnya!`,
+        `• Alat       : *${res.toolLabel}* (Lv.${String(res.toolLevel)})`,
+        ...(res.usedForgeStone ? ["• Katalis    : ✨ *Batu Tempa Alkemis* (Boost Peluang Tinggi!)"] : []),
+        ...(res.previousEnchantTag ? [`• Sebelumnya : ~${res.previousEnchantTag}~`] : []),
+        `• Enchant    : *${res.tag}* (${res.tierLabel})`,
+        `• Efek Aktif : ${res.effect}`,
+        `• Biaya      : -${formatRupiah(res.moneySpent)} | ${formatItemList(res.materialsSpent)}`,
+        `• Bonus XP   : +${String(res.xpGained)} XP`,
+        `• Sisa Dompet: ${formatRupiah(res.currentMoney)}`,
+      ].join("\n"),
+      { mentions: [sender] },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal menempakan enchant alat."));
+  }
+}
+
+async function handlePakaiAlkemis(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  const rawItem = (context.args[0] ?? "").trim().toLowerCase();
+  if (!rawItem || rawItem === "list" || rawItem === "info") {
+    await context.reply(
+      [
+        "*── [ GUNAKAN ITEM LAB ALKEMIS ] ──*",
+        "• `.pakai elixir` — Pulihkan HP 100/100 & sembuh UGD seketika",
+        "• `.pakai kapsulpet <pet> [jml]` — +1.200 EXP langsung ke Pet",
+        "• `.pakai jampasir <aksi>` — Reset 1 cooldown aksi RPG (CD pakai 18 jam)",
+        "• `.enchant <alat> batu` — Gunakan Batu Tempa untuk naikkan peluang Epic/Mythic",
+        "",
+        "_Racik item baru di Lab Alkemis lewat *.racik*_!",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const arg1 = context.args[1];
+  const arg2 = context.args[2];
+  let quantity = 1;
+  let targetArg = arg1;
+  if (arg2 && /^\d+$/.test(arg2)) {
+    quantity = Number.parseInt(arg2, 10);
+  } else if (arg1 && /^\d+$/.test(arg1) && arg2) {
+    quantity = Number.parseInt(arg1, 10);
+    targetArg = arg2;
+  }
+
+  try {
+    const sender = await resolveSender(context);
+    const res = await rpgInfiniteService.useAlchemyItem(
+      context.chatJid,
+      sender,
+      rawItem,
+      targetArg,
+      quantity,
+    );
+    await context.reply(
+      [
+        "*── [ ITEM ALKEMIS DIGUNAKAN ] ──*",
+        `${tagOf(sender)} memakai ${String(res.quantityUsed)}x *${res.itemLabel}*!`,
+        `• Efek       : ${res.summaryText}`,
+        `• Sisa Stok  : ${String(res.remainingOwned)} pcs`,
+      ].join("\n"),
+      { mentions: [sender] },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal menggunakan item alkemis."));
+  }
+}
+
+async function handleRacik(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  const sub = (context.args[0] ?? "").trim().toLowerCase();
+
+  if (sub === "pakai" || sub === "use" || sub === "minum") {
+    await handlePakaiAlkemis({
+      ...context,
+      args: context.args.slice(1),
+    });
+    return;
+  }
+
+  if (!sub || sub === "list" || sub === "daftar" || sub === "menu") {
+    const recipes = rpgInfiniteService.listAlchemyRecipes();
+    const blocks = recipes.map((r, idx) => {
+      const ings = Object.entries(r.ingredients)
+        .map(([k, v]) => `${String(v)} ${k}`)
+        .join(" + ");
+      return [
+        `*${String(idx + 1)}. ${r.label}* (\`${r.id}\`)`,
+        `  ├ Bahan : ${ings}`,
+        `  └ Efek  : ${r.effectDesc}`,
+      ].join("\n");
+    });
+
+    await context.reply(
+      [
+        "╭─〔 LAB ALKEMIS (.RACIK) 〕─╮",
+        "│ Olah hasil kebun, tambang & buruan",
+        "│ menjadi item langka anti-toko!",
+        "╰──────────────────────────╯",
+        "",
+        ...blocks,
+        "",
+        "*Perintah Cepat:*",
+        "• `.racik <elixir|kapsulpet|batutempa|jampasir> [jml]`",
+        "• `.pakai <elixir|kapsulpet|jampasir> [target]`",
+      ].join("\n"),
+    );
+    return;
+  }
+
+  const qtyArg = context.args[1];
+  const qty = qtyArg ? Number.parseInt(qtyArg, 10) : 1;
+  if (!Number.isInteger(qty) || qty <= 0) {
+    await context.reply("Jumlah racikan harus bilangan bulat positif (contoh: *.racik elixir 2*).");
+    return;
+  }
+
+  try {
+    const sender = await resolveSender(context);
+    const res = await rpgInfiniteService.craftAlchemyBatch(context.chatJid, sender, sub, qty);
+    await context.reply(
+      [
+        "*── [ RACIKAN ALKEMIS BERHASIL! ] ──*",
+        `${tagOf(sender)} selesai meracik di Lab Alkemis!`,
+        `• Hasil      : ${String(res.quantity)}x *${res.recipeLabel}* (\`${res.recipeId}\`)`,
+        `• Bahan Pakai: ${formatItemList(res.ingredientsUsed)}`,
+        `• Kegunaan   : ${res.effectDesc}`,
+        `• XP Racik   : +${String(res.xpGained)} XP`,
+        `• Total Stok : ${String(res.totalOwned)} pcs`,
+      ].join("\n"),
+      { mentions: [sender] },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal meracik bahan alkemis."));
   }
 }
 
@@ -1159,13 +1364,13 @@ async function handleEvolusi(context: CommandContext): Promise<void> {
       const ov = await rpgInfiniteService.getPetEvolutionOverview(context.chatJid, sender);
       const petBlocks = ov.entries.map((e, idx) => {
         const header = e.owned
-          ? `*${String(idx + 1)}. ${e.currentName}* (\`${e.id}\`) — Lv.${String(e.level)} | Stage ${String(e.stage)}/3 | Power ${String(e.currentPower)}`
+          ? `*${String(idx + 1)}. ${e.currentName}* (\`${e.id}\`) — Lv.${String(e.level)} | Stage ${String(e.stage)}/${String(MAX_PET_STAGE)} | Power ${String(e.currentPower)}`
           : `*${String(idx + 1)}. ${e.currentName}* (\`${e.id}\`) — _Belum dimiliki_`;
         const pathLine = `  ├ Jalur : ${e.stages.map((s) => `${s.name} (Lv.${String(s.minPetLevel)})`).join(" -> ")}`;
         const perkLine = `  ├ Perk  : ${e.perkTitle} (${e.currentPerk})`;
         const nextLine = e.nextStage
           ? `  └ Next  : *${e.nextStage.name}* | Syarat Lv.${String(e.nextStage.minPetLevel)} | ${formatCompactRupiah(e.nextStage.costMoney)} + ${formatItemList(e.nextStage.materials)} ${e.nextStage.readyAllRequirements ? "✅ *SIAP*" : e.nextStage.readyByLevel ? "⚠️ Bahan/Uang kurang" : ""}`
-          : "  └ Next  : *Maksimal (Ancient Stage 3)* ✨";
+          : `  └ Next  : *Maksimal (Stage ${String(MAX_PET_STAGE)} Celestial)* ✨`;
         return [header, pathLine, perkLine, nextLine].join("\n");
       });
 
@@ -1174,7 +1379,7 @@ async function handleEvolusi(context: CommandContext): Promise<void> {
           "╭─〔 EVOLUSI PET (MANUAL) 〕─╮",
           `│ Pemilik : ${tagOf(sender)}`,
           `│ Dompet  : ${formatCompactRupiah(ov.moneyBalance)}`,
-          `│ Maks Lv : Lv.${String(MAX_PET_LEVEL)} (3 Tahap Evo)`,
+          `│ Maks Lv : Lv.${String(MAX_PET_LEVEL)} (${String(MAX_PET_STAGE)} Tahap Evo)`,
           "╰──────────────────────────╯",
           "",
           ...petBlocks,
@@ -1200,7 +1405,7 @@ async function handleEvolusi(context: CommandContext): Promise<void> {
         "*── [ EVOLUSI PET BERHASIL! ] ──*",
         `${tagOf(sender)} mengevolusikan pet andalannya!`,
         `• Transformasi : *${res.oldName}* ➔ *${res.newName}*`,
-        `• Stage        : Stage ${String(res.oldStage)} ➔ *Stage ${String(res.newStage)}/3* (Lv.${String(res.petLevel)})`,
+        `• Stage        : Stage ${String(res.oldStage)} ➔ *Stage ${String(res.newStage)}/${String(MAX_PET_STAGE)}* (Lv.${String(res.petLevel)})`,
         `• Power Pet    : ${String(res.oldPower)} ➔ *${String(res.newPower)}*`,
         `• Perk Aktif   : *${res.perkTitle}* (${res.perkSummary})`,
         `• Biaya Ritual : -${formatRupiah(res.moneySpent)} | ${formatItemList(res.materialsSpent)}`,
@@ -1255,6 +1460,7 @@ async function handleBossFight(context: CommandContext, bossId: PetType): Promis
         `${tagOf(sender)} menumbangkan *${res.bossName}*!`,
         `• Power Kamu : ${String(res.playerPower)} vs Boss ${String(res.bossPower)}`,
         ...(res.perkNote ? [`• Perk Pet   : ${res.perkNote}`] : []),
+        ...(res.enchantNote ? [`• Enchant    : ${res.enchantNote}`] : []),
         "",
         `• Hadiah Uang : +${formatRupiah(res.moneyGained)}`,
         `• XP Didapat  : +${String(res.xpGained)} XP`,
@@ -1515,9 +1721,12 @@ export const rpgInfiniteCommands: CommandDefinition[] = [
   { name: "nebang", execute: (ctx) => handleGather(ctx, "nebang") },
   { name: "berkebon", aliases: ["berkebun"], execute: (ctx) => handleGather(ctx, "berkebon") },
   { name: "masak", aliases: ["cook"], execute: handleCook },
+  { name: "racik", aliases: ["alkemis", "alchemy", "racikbahan"], execute: handleRacik },
+  { name: "pakai", aliases: ["usealkemis", "pakairacik"], execute: handlePakaiAlkemis },
   { name: "shop", aliases: ["toko"], execute: handleShop },
   { name: "craft", execute: (ctx) => handleForge(ctx, "craft") },
   { name: "upgrade", execute: (ctx) => handleForge(ctx, "upgrade") },
+  { name: "enchant", aliases: ["tempa", "tempaalat"], execute: handleEnchant },
   { name: "repair", aliases: ["perbaikialat"], execute: handleRepair },
   { name: "open", aliases: ["gacha", "bukapeti"], execute: handleOpenCrate },
   { name: "feed", execute: (ctx) => handlePetCare(ctx, "feed") },

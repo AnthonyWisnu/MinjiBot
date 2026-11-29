@@ -29,9 +29,11 @@ import {
   percentOfBigInt,
 } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { msUntilNextWibMidnight, toWibDateKey } from "../../utils/wibDate";
 import { calculateReachableLevel, xpRequiredForLevel } from "../member/level.service";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
+import { selectNonTop10NetWorthCandidates } from "./netWorth";
 import {
   nextRankThreshold,
   rankProgress,
@@ -83,9 +85,15 @@ export const PRESIDENCY_TERM_MS = 7 * 24 * 60 * 60 * 1000;
 export const PRESIDENCY_INAUGURATION_XP = 250;
 
 export const BUDGET_MIN_AMOUNT = 2_000_000n;
-export const BUDGET_DEFAULT_AMOUNT = 8_000_000n;
-export const BUDGET_MAX_AMOUNT = 30_000_000n;
+export const BUDGET_DEFAULT_AMOUNT = 50_000_000n;
+export const BUDGET_MAX_AMOUNT = 500_000_000n;
+export const BUDGET_MAX_PER_RECIPIENT = 25_000_000n;
 export const BUDGET_MAX_RECIPIENTS = 15;
+
+export const DANARAKYAT_MIN_AMOUNT = 10_000_000n;
+export const DANARAKYAT_DEFAULT_AMOUNT = 150_000_000n;
+export const DANARAKYAT_MAX_AMOUNT = 500_000_000n;
+export const DANARAKYAT_MAX_PER_RECIPIENT = 25_000_000n;
 
 export const COUP_MIN_LEVEL = 10;
 export const COUP_COST = 15_000_000n;
@@ -127,6 +135,7 @@ export interface GroupPresidency {
   termEndsAt: number;
   totalDistributed: bigint;
   lastBudgetAt: number;
+  lastPeopleSubsidyDay?: string;
   coupsRepelled: number;
   viaCoup: boolean;
 }
@@ -376,6 +385,7 @@ interface PoliticsProfileStore {
   findOrCreate(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile>;
   findByGroupAndUser(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile | null>;
   listRecentActiveProfiles(groupJid: string, excludeUserJid: string, limit?: number): Promise<GroupMemberProfile[]>;
+  listAllByGroup?(groupJid: string): Promise<GroupMemberProfile[]>;
   listByGroupAndUsers(groupJid: string, userJids: string[], tx?: unknown): Promise<GroupMemberProfile[]>;
   listTopByWealth(groupJid: string, limit?: number): Promise<GroupMemberProfile[]>;
   listTopByExperience(groupJid: string, limit?: number): Promise<GroupMemberProfile[]>;
@@ -679,6 +689,8 @@ function parsePersistedPoliticsSection(
           typeof p.lastBudgetAt === "number" && Number.isFinite(p.lastBudgetAt)
             ? Math.floor(p.lastBudgetAt)
             : 0,
+        lastPeopleSubsidyDay:
+          typeof p.lastPeopleSubsidyDay === "string" ? p.lastPeopleSubsidyDay.slice(0, 16) : "",
         coupsRepelled:
           typeof p.coupsRepelled === "number" && Number.isInteger(p.coupsRepelled) && p.coupsRepelled >= 0
             ? p.coupsRepelled
@@ -756,6 +768,9 @@ function serializePersistedPoliticsSection(
           termEndsAt: presidency.termEndsAt,
           totalDistributed: presidency.totalDistributed.toString(),
           lastBudgetAt: presidency.lastBudgetAt,
+          ...(presidency.lastPeopleSubsidyDay
+            ? { lastPeopleSubsidyDay: presidency.lastPeopleSubsidyDay }
+            : {}),
           coupsRepelled: presidency.coupsRepelled,
           viaCoup: presidency.viaCoup,
         }
@@ -1278,14 +1293,122 @@ export class PoliticsClanAnalyticsService {
       throw new AppUserError("Belum ada warga aktif lain di grup ini yang bisa menerima pembagian anggaran.");
     }
 
-    const perMember = amount / BigInt(activeProfiles.length);
+    const perMemberRaw = amount / BigInt(activeProfiles.length);
+    const perMember = minBigInt(BUDGET_MAX_PER_RECIPIENT, perMemberRaw);
     if (perMember <= 0n) {
       throw new AppUserError("Nominal anggaran terlalu kecil untuk dibagikan ke warga aktif.");
     }
-    const totalToDistribute = perMember * BigInt(activeProfiles.length);
+
+    const txRes = await this.executeTreasuryDistributionInTx(
+      groupJid,
+      normActor,
+      activeProfiles,
+      perMember,
+      "presiden_bagianggaran",
+    );
+
+    president.lastBudgetAt = nowMs;
+    president.totalDistributed += txRes.distributedActual;
+    await this.persistPoliticsState(groupJid);
+
+    return {
+      presidentJid: normActor,
+      requestedAmount: amount,
+      distributedTotal: txRes.distributedActual,
+      perMember,
+      recipients: txRes.recipients,
+      remainingTreasury: txRes.remainingTreasury,
+      totalPresidentDistributed: president.totalDistributed,
+    };
+  }
+
+  async distributePeopleSubsidy(
+    groupJid: string,
+    actorJid: string,
+    amount: bigint = DANARAKYAT_DEFAULT_AMOUNT,
+    now: Date = new Date(),
+  ): Promise<DistributeBudgetResult> {
+    await this.hydratePoliticsState(groupJid);
+    const normActor = normalizeUserJid(actorJid);
+    const todayKey = toWibDateKey(now);
+    const president = this.getActivePresident(groupJid, now);
+
+    if (!president) {
+      throw new AppUserError("Belum ada Presiden Grup aktif. Gelar pemilihan dulu lewat *.pemilu*!");
+    }
+    if (president.presidentJid !== normActor) {
+      throw new AppUserError(
+        "Hanya Presiden Grup yang sedang menjabat yang boleh mencairkan *.danarakyat* dari Kas Negara.",
+      );
+    }
+    if (president.lastPeopleSubsidyDay === todayKey) {
+      const waitMs = msUntilNextWibMidnight(now);
+      throw new AppUserError(
+        `Dana Rakyat hari ini sudah dicairkan! Reset pukul 00:00 WIB (*${formatRemainingDuration(waitMs)}* lagi).`,
+      );
+    }
+    if (amount < DANARAKYAT_MIN_AMOUNT || amount > DANARAKYAT_MAX_AMOUNT) {
+      throw new AppUserError(
+        `Nominal Dana Rakyat harus antara ${formatRupiah(DANARAKYAT_MIN_AMOUNT)} sampai ${formatRupiah(DANARAKYAT_MAX_AMOUNT)}.`,
+      );
+    }
+
+    const allProfiles = this.profileRepo.listAllByGroup
+      ? await this.profileRepo.listAllByGroup(groupJid)
+      : await this.profileRepo.listRecentActiveProfiles(groupJid, normActor, 50);
+
+    const selection = selectNonTop10NetWorthCandidates(allProfiles, [normActor], now);
+    const activeNonTop = selection.candidates.filter((entry) => entry.profile.messageCount > 0);
+    const pool = (activeNonTop.length > 0 ? activeNonTop : selection.candidates)
+      .sort((a, b) => b.profile.lastActiveAt.getTime() - a.profile.lastActiveAt.getTime())
+      .slice(0, BUDGET_MAX_RECIPIENTS)
+      .map((entry) => entry.profile);
+
+    if (pool.length === 0) {
+      throw new AppUserError(
+        "Belum ada warga di luar Top 10 Net Worth yang bisa menerima Dana Rakyat.",
+      );
+    }
+
+    const perMember = minBigInt(DANARAKYAT_MAX_PER_RECIPIENT, amount / BigInt(pool.length));
+    if (perMember <= 0n) {
+      throw new AppUserError("Nominal Dana Rakyat terlalu kecil untuk dibagikan.");
+    }
+
+    const txRes = await this.executeTreasuryDistributionInTx(
+      groupJid,
+      normActor,
+      pool,
+      perMember,
+      "presiden_danarakyat_non_top10",
+    );
+
+    president.lastPeopleSubsidyDay = todayKey;
+    president.totalDistributed += txRes.distributedActual;
+    await this.persistPoliticsState(groupJid);
+
+    return {
+      presidentJid: normActor,
+      requestedAmount: amount,
+      distributedTotal: txRes.distributedActual,
+      perMember,
+      recipients: txRes.recipients,
+      remainingTreasury: txRes.remainingTreasury,
+      totalPresidentDistributed: president.totalDistributed,
+    };
+  }
+
+  private async executeTreasuryDistributionInTx(
+    groupJid: string,
+    normActor: string,
+    recipientsProfiles: GroupMemberProfile[],
+    perMember: bigint,
+    note: string,
+  ): Promise<{ recipients: string[]; distributedActual: bigint; remainingTreasury: bigint }> {
+    const totalToDistribute = perMember * BigInt(recipientsProfiles.length);
     const correlationId = generateCorrelationId();
 
-    const txRes = await this.db.$transaction(async (tx) => {
+    return this.db.$transaction(async (tx) => {
       let remainingTreasury = DEFAULT_GROUP_TREASURY;
       if (tx.tenantGroup) {
         const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
@@ -1302,7 +1425,7 @@ export class PoliticsClanAnalyticsService {
               data: { treasuryBalance: { decrement: totalToDistribute } },
             });
             if (deb.count === 0) {
-              throw new AppUserError("Kas Negara tidak mencukupi untuk mencairkan anggaran.");
+              throw new AppUserError("Kas Negara tidak mencukupi untuk mencairkan dana.");
             }
             const refreshed = await tx.tenantGroup.findUnique({ where: { groupJid } });
             remainingTreasury = refreshed?.treasuryBalance ?? treasuryBefore - totalToDistribute;
@@ -1319,7 +1442,7 @@ export class PoliticsClanAnalyticsService {
       const recipients: string[] = [];
       let distributedActual = 0n;
 
-      for (const candidate of activeProfiles) {
+      for (const candidate of recipientsProfiles) {
         const fresh = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: candidate.id } });
         const credit = clampMoneyCredit(fresh.moneyBalance, perMember);
         if (credit <= 0n) continue;
@@ -1343,7 +1466,7 @@ export class PoliticsClanAnalyticsService {
             balanceBefore: fresh.moneyBalance,
             balanceAfter: updated.moneyBalance,
             correlationId,
-            note: "presiden_bagianggaran",
+            note,
           },
           tx,
         );
@@ -1353,20 +1476,6 @@ export class PoliticsClanAnalyticsService {
 
       return { recipients, distributedActual, remainingTreasury };
     });
-
-    president.lastBudgetAt = nowMs;
-    president.totalDistributed += txRes.distributedActual;
-    await this.persistPoliticsState(groupJid);
-
-    return {
-      presidentJid: normActor,
-      requestedAmount: amount,
-      distributedTotal: txRes.distributedActual,
-      perMember,
-      recipients: txRes.recipients,
-      remainingTreasury: txRes.remainingTreasury,
-      totalPresidentDistributed: president.totalDistributed,
-    };
   }
 
   async attemptCoup(

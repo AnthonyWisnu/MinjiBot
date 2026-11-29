@@ -52,6 +52,8 @@ import {
   type InsuranceSpec,
   type InsuranceType,
 } from "./careerPrestigeCatalog";
+import { settlePendingWealthTaxFromInflowInTx } from "./autoWealthTax";
+import { getLoanTotalDue } from "./netWorth";
 import { getPetDisplayName } from "./rpgCatalog";
 import { RpgExpansionService } from "./rpgExpansion.service";
 import {
@@ -258,11 +260,6 @@ interface CareerDb {
   groupMemberProfile: {
     findMany(args: { where: Record<string, unknown> }): Promise<GroupMemberProfile[]>;
   };
-}
-
-function getLoanTotalDue(state: MemberRpgState): bigint {
-  if (!state.loan) return 0n;
-  return BigInt(state.loan.principal) + BigInt(state.loan.interest);
 }
 
 function applyDebtCollectorSeizure(
@@ -862,10 +859,22 @@ export class CareerPrestigeService {
       const grossPayout = applyPrestigeMoneyBoost(basePayout, state.prestige);
       const xpEarned = applyPrestigeXpBoost(80 + state.startup.level * 20, state.prestige);
       const seized = applyDebtCollectorSeizure(state, grossPayout, nowMs);
-      const credit = clampMoneyCredit(profile.moneyBalance, seized.netIncome);
-
       let nextState = withStartup(seized.nextState, { ...state.startup, lastDividendAt: nowMs });
       nextState = withUpdatedCooldown(nextState, "startup_dividend", nowMs);
+
+      const pendingSettle = await settlePendingWealthTaxFromInflowInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        grossInflow: seized.netIncome,
+        walletBefore: profile.moneyBalance,
+        state: nextState,
+        correlationId,
+        txRepo: this.txRepo,
+      });
+      nextState = pendingSettle.nextState;
+      const credit = clampMoneyCredit(profile.moneyBalance, pendingSettle.netInflow);
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },

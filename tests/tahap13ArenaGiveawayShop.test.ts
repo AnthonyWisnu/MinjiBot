@@ -348,10 +348,15 @@ void test("Tahap 13: Race, Cockfight, Color Wheel, Point Duel, Pet Arena, Point 
   assert.equal(crateBuy.pointsSpent, POINT_SHOP_CRATE_PRICES.common * 2);
   assert.equal(crateBuy.ownedCrates, 2);
 
-  // 7. Sedekah adds to treasury & totalDonated
+  // 7. Sedekah distributes directly to random non-Top-10 member(s) instead of Treasury, & records totalDonated
   const sedekah = await service.donateToTreasury("120@g.us", "6281@s.whatsapp.net", 5_000_000n, 7_000);
   assert.equal(sedekah.amountDonated, 5_000_000n);
-  assert.equal(h.getTenant().treasuryBalance, 55_000_000n);
+  assert.equal(sedekah.distributedTotal, 5_000_000n);
+  assert.equal(sedekah.recipients.length, 1);
+  assert.ok(sedekah.recipients[0]);
+  assert.equal(sedekah.recipients[0].userJid, "6282@s.whatsapp.net");
+  assert.equal(sedekah.recipients[0].amount, 5_000_000n);
+  assert.equal(h.getTenant().treasuryBalance, 50_000_000n);
 });
 
 void test("Tahap 13: LeaderboardService supports top level, top streak, top games won, and top dermawan", async () => {

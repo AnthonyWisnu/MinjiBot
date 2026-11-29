@@ -18,6 +18,7 @@ import {
   scaleMoneyByLevel,
 } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { isFlashWeatherActive } from "../group/groupFlashEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import {
@@ -27,16 +28,27 @@ import {
 } from "./cooldownCatalog";
 import { calculatePlayerCombatPower } from "./rpgInfinite.service";
 import {
+  ENCHANT_BOSS_SLAYER_PCT,
+  ENCHANT_EXECUTIONER_CRIT,
+  ENCHANT_THORNS_PCT,
+  ENCHANT_VAMPIRIC_HEAL,
+  PET_GRIFFIN_BOSS_MIT_PCT,
+  PET_KUCING_BOSS_DROP_BONUS,
+  PET_KYUBI_BOSS_MONEY_PCT,
+  PET_PHONIX_BOSS_MIT_PCT,
+  PET_PHONIX_BOSS_XP_PCT,
+} from "./rpgCatalog";
+import {
   computeBossHpDamage,
   getFeaturedPet,
   getRemainingCooldownMs,
   getRemainingUgdMs,
+  MAX_PLAYER_HP,
   parseRpgState,
   serializeRpgState,
   withCrateDelta,
   withHp,
   withToolsDurabilityDelta,
-  withToolState,
   withUgdUntil,
   withUpdatedCooldown,
   type CrateType,
@@ -435,19 +447,28 @@ export class RpgGroupInteractionService {
       for (const jid of lobby.players) {
         const profile = await this.profileRepo.findOrCreate(groupJid, jid, tx);
         const state = parseRpgState(profile.rpgState);
-        teamPower += calculatePlayerCombatPower(profile.level, state) + this.random.intBetween(8, 28);
+        const basePower = calculatePlayerCombatPower(profile.level, state);
+        const swActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
+        const swEnchant = swActive ? state.tools.sword.enchant : null;
+        const slayerPct =
+          swEnchant?.id === "boss_slayer" ? ENCHANT_BOSS_SLAYER_PCT[swEnchant.tier] : 0;
+        const execCritChance =
+          swEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swEnchant.tier] : 0;
+        const execCrit = execCritChance > 0 && this.random.chance(execCritChance);
+        const memberPower = Math.round(basePower * (1 + slayerPct / 100) * (execCrit ? 1.2 : 1));
+        teamPower += memberPower + this.random.intBetween(8, 28);
         loaded.push({ profile, state });
       }
 
       // Skala boss dungeon wajib setara total teamPower (bukan rata-rata per orang)
-      // Mode normal: 68%-99% teamPower (tim solid menang wajar). Peluang 20% Boss BERSERK (103%-128% teamPower)
+      // Mode normal: 70%-99% teamPower (tim solid menang wajar). Peluang 20% Boss BERSERK (104%-130% teamPower)
       const berserk = this.random.chance(0.2);
       const bossName = berserk ? `${baseBossName} [BERSERK]` : baseBossName;
       const bossMinPower = berserk
-        ? Math.max(140, Math.round(teamPower * 1.03))
-        : Math.max(90, Math.round(teamPower * 0.68));
+        ? Math.max(145, Math.round(teamPower * 1.04))
+        : Math.max(90, Math.round(teamPower * 0.7));
       const bossMaxPower = berserk
-        ? Math.max(185, Math.round(teamPower * 1.28))
+        ? Math.max(195, Math.round(teamPower * 1.3))
         : Math.max(130, Math.round(teamPower * 0.99));
       const bossPower = this.random.intBetween(bossMinPower, bossMaxPower);
       const won = teamPower >= bossPower;
@@ -457,22 +478,32 @@ export class RpgGroupInteractionService {
         const featured = getFeaturedPet(state);
         const griffinMitPct =
           featured?.id === "griffin" && featured.stage > 0
-            ? ([0, 5, 10, 16][featured.stage] ?? 0)
+            ? PET_GRIFFIN_BOSS_MIT_PCT[featured.stage]
             : 0;
         const phonixMitPct =
           featured?.id === "phonix" && featured.stage > 0
-            ? ([0, 6, 12, 20][featured.stage] ?? 0)
+            ? PET_PHONIX_BOSS_MIT_PCT[featured.stage]
             : 0;
-        const petMitFactor = Math.max(0.7, 1 - (griffinMitPct + phonixMitPct) / 100);
+        const petMitFactor = Math.max(0.55, 1 - (griffinMitPct + phonixMitPct) / 100);
         const hpLost = computeBossHpDamage(
-          won ? 28 : berserk ? 56 : 48,
+          won ? 28 : berserk ? 60 : 50,
           state,
           won ? 12 : 24,
           petMitFactor,
         );
-        const hpAfter = Math.max(0, state.hp - hpLost);
+        const rawHpAfter = Math.max(0, state.hp - hpLost);
+        const swActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
+        const vampiricHeal =
+          won && rawHpAfter > 0 && swActive && state.tools.sword.enchant?.id === "vampiric"
+            ? ENCHANT_VAMPIRIC_HEAL[state.tools.sword.enchant.tier]
+            : 0;
+        const hpAfter =
+          vampiricHeal > 0 ? Math.min(MAX_PLAYER_HP, rawHpAfter + vampiricHeal) : rawHpAfter;
+
+        const wearDelta =
+          state.tools.sword.level >= 20 || state.tools.armor.level >= 20 ? -6 : -5;
         let nextState = withUpdatedCooldown(withHp(state, hpAfter), "dungeon", nowMs);
-        nextState = withToolsDurabilityDelta(nextState, { sword: -5, armor: -5 });
+        nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
 
         let moneyGained = 0n;
         let xpGained = 60;
@@ -481,15 +512,15 @@ export class RpgGroupInteractionService {
         if (won) {
           const kyubiBonusPct =
             featured?.id === "kyubi" && featured.stage > 0
-              ? ([0, 6, 12, 20][featured.stage] ?? 0)
+              ? PET_KYUBI_BOSS_MONEY_PCT[featured.stage]
               : 0;
           const kucingLuck =
             featured?.id === "kucing" && featured.stage > 0
-              ? ([0, 0.03, 0.06, 0.1][featured.stage] ?? 0)
+              ? PET_KUCING_BOSS_DROP_BONUS[featured.stage]
               : 0;
           const phonixXpPct =
             featured?.id === "phonix" && featured.stage > 0
-              ? ([0, 10, 20, 35][featured.stage] ?? 0)
+              ? PET_PHONIX_BOSS_XP_PCT[featured.stage]
               : 0;
 
           const boosted = (baseLootEach * teamBonusBasis * BigInt(100 + kyubiBonusPct)) / 10_000n;
@@ -497,8 +528,11 @@ export class RpgGroupInteractionService {
             profile.moneyBalance,
             scaleMoneyByLevel(boosted, profile.level),
           );
-          xpGained = Math.round(((250 + teamSize * 40) * (100 + phonixXpPct)) / 100);
-          if (this.random.chance(Math.min(0.65, 0.35 + kucingLuck))) {
+          const baseDungeonXp = Math.round(((250 + teamSize * 40) * (100 + phonixXpPct)) / 100);
+          xpGained = isFlashWeatherActive(groupJid, "boss_frenzy", nowMs)
+            ? Math.round(baseDungeonXp * 1.35)
+            : baseDungeonXp;
+          if (this.random.chance(Math.min(0.68, 0.35 + kucingLuck))) {
             crateGained = teamSize >= 3 ? "mythic" : "uncommon";
             nextState = withCrateDelta(nextState, crateGained, 1);
           }
@@ -624,26 +658,37 @@ export class RpgGroupInteractionService {
         attackerState.tools.sword.durability > 0 ? attackerState.tools.sword.level : 0;
       const effectiveTargetArmor =
         targetState.tools.armor.durability > 0 ? targetState.tools.armor.level : 0;
+      const swordPowerBonus =
+        Math.min(10, effectiveAttackerSword) * 18 +
+        Math.max(0, Math.min(10, effectiveAttackerSword - 10)) * 14 +
+        Math.max(0, effectiveAttackerSword - 20) * 10;
+      const armorPowerBonus =
+        Math.min(10, effectiveTargetArmor) * 20 +
+        Math.max(0, Math.min(10, effectiveTargetArmor - 10)) * 15 +
+        Math.max(0, effectiveTargetArmor - 20) * 10;
       const attackerPower =
         Math.min(40, Math.max(1, attacker.level)) * 4 +
-        effectiveAttackerSword * 18 +
+        swordPowerBonus +
         attackerState.skills.str +
         attackerRoll;
       const defenderPower =
-        Math.min(40, Math.max(1, target.level)) * 4 + effectiveTargetArmor * 20 + defenderRoll;
+        Math.min(40, Math.max(1, target.level)) * 4 + armorPowerBonus + defenderRoll;
 
       let nextAttackerState = withUpdatedCooldown(attackerState, "serang", nowMs);
       if (nextAttackerState.tools.sword.level > 0) {
-        nextAttackerState = withToolState(nextAttackerState, "sword", {
-          level: nextAttackerState.tools.sword.level,
-          durability: Math.max(0, nextAttackerState.tools.sword.durability - 5),
-        });
+        nextAttackerState = withToolsDurabilityDelta(nextAttackerState, { sword: -5 });
       }
 
+      const targetArmorEnchant =
+        effectiveTargetArmor > 0 ? targetState.tools.armor.enchant : null;
+      const thornsReflectPct =
+        targetArmorEnchant?.id === "thorns" ? ENCHANT_THORNS_PCT[targetArmorEnchant.tier] : 0;
+
       if (attackerPower < defenderPower) {
-        // Serangan gagal, kena counter damage
-        const counterDamage = 20;
-        const attackerHpAfter = Math.max(0, attackerState.hp - counterDamage);
+        // Serangan gagal, kena counter damage (+ pantulan Thorns jika armor target bertuah Thorns)
+        const baseCounter = 20;
+        const thornsExtraHp = thornsReflectPct > 0 ? Math.round((baseCounter * thornsReflectPct) / 100) : 0;
+        const attackerHpAfter = Math.max(0, attackerState.hp - (baseCounter + thornsExtraHp));
         nextAttackerState = withHp(nextAttackerState, attackerHpAfter);
 
         await tx.groupMemberProfile.update({
@@ -676,6 +721,13 @@ export class RpgGroupInteractionService {
         15,
         35 + attackerState.tools.sword.level * 5 - targetState.tools.armor.level * 4,
       );
+      if (thornsReflectPct > 0) {
+        const reflectedHp = Math.max(3, Math.round((damageDealt * thornsReflectPct) / 100));
+        nextAttackerState = withHp(
+          nextAttackerState,
+          Math.max(1, nextAttackerState.hp - reflectedHp),
+        );
+      }
       const rawTargetHp = Math.max(0, targetState.hp - damageDealt);
       const sentToUgd = rawTargetHp === 0;
       const finalTargetHp = sentToUgd ? UGD_STABILIZED_HP : rawTargetHp;

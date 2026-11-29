@@ -122,6 +122,15 @@ export function computeCoinPriceAtEpoch(spec: CryptoCoinSpec, epoch: number): bi
   return rounded < 100_000n ? 100_000n : rounded;
 }
 
+export function computeCryptoPriceMapAt(now: Date = new Date()): Map<string, bigint> {
+  const epoch = Math.floor(now.getTime() / PRICE_EPOCH_MS);
+  const prices = new Map<string, bigint>();
+  for (const spec of CRYPTO_COINS) {
+    prices.set(spec.symbol, computeCoinPriceAtEpoch(spec, epoch));
+  }
+  return prices;
+}
+
 export class CryptoMarketService {
   constructor(
     private readonly profileRepo: CryptoProfileStore = new GroupMemberProfileRepository(),

@@ -12,7 +12,10 @@ import {
 } from "../services/group/customStickerCommand.service";
 import { classifyCommandUx } from "../services/group/baileysNative.service";
 import { openRouterService } from "../services/ai/openRouter.service";
+import { flashWeatherService } from "../services/group/flashWeather.service";
+import { syncFlashWeatherFromTenantState } from "../services/group/groupFlashEvent.cache";
 import { syncGroupXpEventFromTenantState } from "../services/group/groupXpEvent.cache";
+import { formatRemainingDuration } from "../utils/currency";
 import { isGroupJid } from "../utils/jid";
 import { extractSoundStickerMetadata } from "../utils/mediaTarget";
 import { formatUserSafeError } from "../utils/userSafeError";
@@ -159,6 +162,10 @@ async function handleIncomingMessage(
         tenantAccess.tenantGroup.groupJid,
         tenantAccess.tenantGroup.groupEventState,
       );
+      syncFlashWeatherFromTenantState(
+        tenantAccess.tenantGroup.groupJid,
+        tenantAccess.tenantGroup.groupEventState,
+      );
       openRouterService.syncDailyUsageFromTenantState(
         tenantAccess.tenantGroup.groupJid,
         tenantAccess.tenantGroup.groupEventState,
@@ -171,8 +178,40 @@ async function handleIncomingMessage(
       return;
     }
 
-    const ux = classifyCommandUx(context.commandName);
     const hasSocketSend = typeof (socket as { sendMessage?: unknown }).sendMessage === "function";
+    if (
+      tenantAccess.tenantGroup &&
+      !message.key.fromMe &&
+      context.commandName !== "flashevent" &&
+      context.commandName !== "cuacagrup" &&
+      context.commandName !== "cuacarpg" &&
+      context.commandName !== "eventcuaca"
+    ) {
+      const targetTenant = tenantAccess.tenantGroup;
+      void flashWeatherService
+        .maybeAutoTrigger(targetTenant.groupJid, targetTenant.groupEventState)
+        .then(async (triggered) => {
+          if (triggered && hasSocketSend) {
+            const durText = formatRemainingDuration(
+              Math.max(60_000, triggered.endsAt - triggered.startedAt),
+            );
+            await socket.sendMessage(context.chatJid, {
+              text: [
+                `*── [ CUACA GRUP ACAK: ${triggered.emoji} ${triggered.label.toUpperCase()}! ] ──*`,
+                `Efek   : *${triggered.effectDesc}*`,
+                `Durasi : *${durText}* (Aktif otomatis untuk seluruh grup!)`,
+                "",
+                "Ketik *.cuaca* kapan saja untuk mengecek status bonus aktif.",
+              ].join("\n"),
+            });
+          }
+        })
+        .catch((err: unknown) => {
+          logger.warn({ err, chatJid: context.chatJid }, "Gagal memicu auto Flash Weather");
+        });
+    }
+
+    const ux = classifyCommandUx(context.commandName);
     const hasPresence = typeof (socket as { sendPresenceUpdate?: unknown }).sendPresenceUpdate === "function";
     if (ux.autoReact && hasSocketSend && context.message.key.id) {
       void socket

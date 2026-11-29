@@ -877,7 +877,7 @@ async function handleSedekah(context: CommandContext): Promise<void> {
   const amount = parsePositiveBigIntMoneyInput(context.args[0]);
   if (!amount) {
     await context.reply(
-      `Format: .sedekah <uang>\nContoh: .sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})\nMasuk Kas Negara Grup & naikkan peringkat di *.topdermawan*!`,
+      `Format: .sedekah <uang>\nContoh: .sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})\nDibagikan acak ke warga di luar Top 10 Net Worth & naikkan peringkatmu di *.topdermawan*!`,
     );
     return;
   }
@@ -885,17 +885,23 @@ async function handleSedekah(context: CommandContext): Promise<void> {
   try {
     const sender = await resolveSender(context);
     const res = await arenaGiveawayShopService.donateToTreasury(context.chatJid, sender, amount);
+    const recipientLines = res.recipients.map(
+      (r) => `• ${tagOf(r.userJid)} : *+${formatRupiah(r.amount)}*`,
+    );
+    const mentions = Array.from(new Set([sender, ...res.recipients.map((r) => r.userJid)]));
     await context.reply(
       [
-        "*── [ SEDEKAH KAS GRUP ] ──*",
+        "*── [ SEDEKAH ACAK NON-TOP-10 ] ──*",
         `Dermawan     : ${tagOf(sender)}`,
         `Disumbangkan : *${formatRupiah(res.amountDonated)}*`,
         `Berkah XP    : *+${String(res.xpGained)} XP*`,
         `Total Amalmu : ${formatCompactRupiah(res.totalDonatedAllTime)} (Cek *.topdermawan*)`,
-        `Kas Negara   : ${formatRupiah(res.treasuryBalance)}`,
         `Sisa Dompet  : ${formatRupiah(res.currentMoney)}`,
+        "",
+        `Penerima Beruntung (${String(res.recipients.length)} warga):`,
+        ...recipientLines,
       ].join("\n"),
-      { mentions: [sender] },
+      { mentions },
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memproses sedekah."));

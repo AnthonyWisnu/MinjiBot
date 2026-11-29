@@ -24,12 +24,12 @@ import { toWibDateKey } from "../../utils/wibDate";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { resolveRank, type MemberRank } from "../member/rank.service";
 import { CryptoMarketService } from "./cryptoMarket.service";
+import { resolveDepositoBreakdown } from "./netWorth";
 import { SHOP_ITEM_MAP } from "./rpgCatalog";
 import {
   ACHIEVEMENT_SPECS,
   DAILY_QUEST_SPECS,
   DEPOSITO_DAILY_INTEREST_PERCENT,
-  DEPOSITO_MAX_INTEREST_DAYS,
   DEPOSITO_MAX_PRINCIPAL,
   DEPOSITO_MIN_AMOUNT,
   GACHA_CARD_MAP,
@@ -51,7 +51,11 @@ import {
   type PropertySpec,
   type StockQuote,
 } from "./rpgExpansionCatalog";
-import { applyDailyAutoWealthTaxInTx, creditTreasuryInTx } from "./autoWealthTax";
+import {
+  applyDailyAutoWealthTaxInTx,
+  creditTreasuryInTx,
+  settlePendingWealthTaxFromInflowInTx,
+} from "./autoWealthTax";
 import {
   CRATE_TYPES,
   parseRpgState,
@@ -78,7 +82,6 @@ const MAX_REDEEM_MONEY = 10_000_000_000n;
 const MAX_REDEEM_CLAIMS = 200;
 export const MAX_GACHA_CARD_BATCH = 10;
 const MS_PER_HOUR = 60 * 60 * 1000;
-const MS_PER_DAY = 24 * MS_PER_HOUR;
 
 export interface DailyQuestItemStatus {
   spec: DailyQuestSpec;
@@ -444,46 +447,6 @@ function evaluateQualifiedAchievements(
   if (profile.messageCount >= 100) qualified.add("aktif_grup");
 
   return qualified;
-}
-
-function resolveDepositoBreakdown(
-  state: MemberRpgState,
-  nowMs: number,
-): {
-  active: boolean;
-  principal: bigint;
-  depositedAt: number;
-  daysHeld: number;
-  ratePercent: number;
-  accruedInterest: bigint;
-  totalWithdrawValue: bigint;
-} {
-  if (!state.deposito) {
-    return {
-      active: false,
-      principal: 0n,
-      depositedAt: 0,
-      daysHeld: 0,
-      ratePercent: DEPOSITO_DAILY_INTEREST_PERCENT,
-      accruedInterest: 0n,
-      totalWithdrawValue: 0n,
-    };
-  }
-  const principal = BigInt(state.deposito.principal);
-  const elapsedMs = Math.max(0, nowMs - state.deposito.depositedAt);
-  const daysHeld = Math.min(DEPOSITO_MAX_INTEREST_DAYS, Math.floor(elapsedMs / MS_PER_DAY));
-  const effectiveRate = Math.min(DEPOSITO_DAILY_INTEREST_PERCENT, state.deposito.ratePercent);
-  const totalPercent = daysHeld * effectiveRate;
-  const accruedInterest = percentOfBigInt(principal, totalPercent);
-  return {
-    active: true,
-    principal,
-    depositedAt: state.deposito.depositedAt,
-    daysHeld,
-    ratePercent: effectiveRate,
-    accruedInterest,
-    totalWithdrawValue: principal + accruedInterest,
-  };
 }
 
 export class RpgExpansionService {
@@ -939,9 +902,23 @@ export class RpgExpansionService {
       const grossMoney = pending.pendingMoney;
       const operationalTax = percentOfBigInt(grossMoney, PROPERTY_HARVEST_TAX_PERCENT);
       const netMoney = grossMoney > operationalTax ? grossMoney - operationalTax : 0n;
-      const credit = clampMoneyCredit(profile.moneyBalance, netMoney);
       let nextState = withPropertyHarvestAt(state, nowMs);
       nextState = withUpdatedCooldown(nextState, "panen", nowMs);
+
+      const pendingSettle = await settlePendingWealthTaxFromInflowInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        grossInflow: netMoney,
+        walletBefore: profile.moneyBalance,
+        state: nextState,
+        correlationId,
+        txRepo: this.txRepo,
+      });
+      nextState = pendingSettle.nextState;
+
+      const credit = clampMoneyCredit(profile.moneyBalance, pendingSettle.netInflow);
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
@@ -983,13 +960,14 @@ export class RpgExpansionService {
         todayKey: toWibDateKey(now),
         correlationId,
         txRepo: this.txRepo,
+        now,
       });
 
       return {
         grossMoney,
         operationalTax,
         harvestedMoney: credit,
-        autoWealthTaxPaid: wealthTax.taxPaid,
+        autoWealthTaxPaid: wealthTax.taxPaid + pendingSettle.settledTax,
         elapsedMs: pending.elapsedMs,
         totalOwned: pending.totalOwned,
         currentMoney: wealthTax.walletAfter,
@@ -1058,6 +1036,7 @@ export class RpgExpansionService {
         todayKey,
         correlationId,
         txRepo: this.txRepo,
+        now,
       });
 
       return {
@@ -1190,8 +1169,21 @@ export class RpgExpansionService {
         );
       }
 
-      const credit = clampMoneyCredit(profile.moneyBalance, breakdown.totalWithdrawValue);
-      const nextState = withDeposito(state, null);
+      const baseNextState = withDeposito(state, null);
+      const pendingSettle = await settlePendingWealthTaxFromInflowInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        grossInflow: breakdown.totalWithdrawValue,
+        walletBefore: profile.moneyBalance,
+        state: baseNextState,
+        correlationId,
+        txRepo: this.txRepo,
+      });
+
+      const credit = clampMoneyCredit(profile.moneyBalance, pendingSettle.netInflow);
+      const nextState = pendingSettle.nextState;
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },

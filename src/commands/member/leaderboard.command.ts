@@ -133,7 +133,84 @@ async function executeTopDonated(context: CommandContext): Promise<void> {
   await context.reply(text, { mentions });
 }
 
+async function executeTopNetWorth(context: CommandContext): Promise<void> {
+  if (!context.isGroup || !context.tenantGroup) {
+    await context.reply("Perintah ini hanya bisa digunakan di grup aktif.");
+    return;
+  }
+
+  const result = await leaderboardService.getTopNetWorth(context.chatJid, context.senderUserJid);
+  const { text, mentions } = formatLeaderboard(
+    result,
+    "*─── [ TOP NET WORTH GRUP ] ───*",
+    "Net Worth",
+    true,
+  );
+  await context.reply(text, { mentions });
+}
+
+async function executeTopDispatch(context: CommandContext): Promise<void> {
+  const sub = context.args.join("").trim().toLowerCase();
+  if (sub === "networth" || sub === "aset" || sub === "kekayaan") {
+    await executeTopNetWorth(context);
+    return;
+  }
+  if (sub === "rich" || sub === "sultan" || sub === "uang") {
+    await executeTopWealth(context);
+    return;
+  }
+  if (sub === "rank" || sub === "xp") {
+    await executeTopRank(context);
+    return;
+  }
+  if (sub === "level" || sub === "lvl") {
+    await executeTopLevel(context);
+    return;
+  }
+  if (sub === "point" || sub === "poin") {
+    await executeTopPoint(context);
+    return;
+  }
+  if (sub === "streak" || sub === "daily") {
+    await executeTopStreak(context);
+    return;
+  }
+  if (sub === "menang" || sub === "win" || sub === "gamer") {
+    await executeTopGamesWon(context);
+    return;
+  }
+  if (sub === "dermawan" || sub === "donatur" || sub === "sedekah") {
+    await executeTopDonated(context);
+    return;
+  }
+
+  await context.reply(
+    [
+      "╭─〔 DAFTAR PERINGKAT GRUP 〕─╮",
+      "│ Pilih salah satu papan peringkat:",
+      "╰─────────────────────────────╯",
+      "• *.topnetworth* / *.top networth* — Total Net Worth (aset penuh)",
+      "• *.toprich* — Saldo cair Dompet + Bank",
+      "• *.toprank* — Rank XP tertinggi",
+      "• *.toplevel* — Level tertinggi",
+      "• *.toppoint* — Poin terbanyak",
+      "• *.topdermawan* — Total sedekah & donasi",
+      "• *.topstreak* — Streak klaim harian",
+      "• *.topmenang* — Total kemenangan game",
+    ].join("\n"),
+  );
+}
+
 export const leaderboardCommands: CommandDefinition[] = [
+  {
+    name: "top",
+    execute: executeTopDispatch,
+  },
+  {
+    name: "topnetworth",
+    aliases: ["topaset", "topkekayaan"],
+    execute: executeTopNetWorth,
+  },
   {
     name: "toprank",
     aliases: ["topxp"],

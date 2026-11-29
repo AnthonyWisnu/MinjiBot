@@ -9,6 +9,9 @@ import {
   CANDIDATE_REGISTRATION_FEE,
   COUP_COST,
   COUP_MIN_LEVEL,
+  DANARAKYAT_DEFAULT_AMOUNT,
+  DANARAKYAT_MAX_AMOUNT,
+  DANARAKYAT_MIN_AMOUNT,
   HISTORY_DEFAULT_LIMIT,
   HISTORY_MAX_LIMIT,
   politicsClanAnalyticsService,
@@ -354,7 +357,7 @@ async function handlePresiden(context: CommandContext): Promise<void> {
         `  ├ Anggaran CD : ${snap.budgetCooldownMs > 0 ? formatRemainingDuration(snap.budgetCooldownMs) : "*SIAP* (`.bagianggaran`)"}`,
         `  └ Kudeta CD   : ${snap.coupCooldownMs > 0 ? formatRemainingDuration(snap.coupCooldownMs) : `*TERBUKA* (Lv.${String(COUP_MIN_LEVEL)}, ${formatCompactRupiah(COUP_COST)})`}`,
         "",
-        "*Perintah Cepat:* `.bagianggaran` | `.kudeta`",
+        "*Perintah Cepat:* `.bagianggaran` | `.danarakyat` | `.kudeta`",
       ].join("\n"),
       { mentions: [p.presidentJid] },
     );
@@ -403,6 +406,53 @@ async function handleBagiAnggaran(context: CommandContext): Promise<void> {
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mencairkan anggaran Presiden."));
+  }
+}
+
+async function handleDanaRakyat(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  const senderJid = await resolveSender(context);
+
+  let amount = DANARAKYAT_DEFAULT_AMOUNT;
+  if (context.args[0]) {
+    const parsed = parsePositiveBigIntMoneyInput(context.args[0]);
+    if (parsed === null) {
+      await context.reply(
+        `Nominal tidak valid (${formatCompactRupiah(DANARAKYAT_MIN_AMOUNT)} - ${formatCompactRupiah(DANARAKYAT_MAX_AMOUNT)}).\nContoh: *.danarakyat 150jt* (harian WIB, khusus Non-Top-10 Net Worth)`,
+      );
+      return;
+    }
+    amount = parsed;
+  }
+
+  try {
+    const res = await politicsClanAnalyticsService.distributePeopleSubsidy(
+      context.chatJid,
+      senderJid,
+      amount,
+    );
+    const previewTags = res.recipients.slice(0, 10).map((jid) => tagOf(jid)).join(", ");
+    const extraCount = Math.max(0, res.recipients.length - 10);
+
+    await context.socket.sendMessage(
+      context.chatJid,
+      {
+        text: [
+          "*── [ DANA RAKYAT KAS NEGARA (NON-TOP-10) ] ──*",
+          `Presiden     : ${tagOf(res.presidentJid)}`,
+          `Total Cair   : *${formatRupiah(res.distributedTotal)}*`,
+          `Penerima     : ${String(res.recipients.length)} warga di luar Top 10 Net Worth`,
+          `Per Warga    : *+${formatRupiah(res.perMember)}*`,
+          `Sisa Kas     : ${formatRupiah(res.remainingTreasury)}`,
+          "",
+          `Warga Penerima: ${previewTags}${extraCount > 0 ? ` (+${String(extraCount)} lainnya)` : ""}`,
+        ].join("\n"),
+        mentions: Array.from(new Set([res.presidentJid, ...res.recipients])),
+      },
+      { quoted: context.message },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal mencairkan Dana Rakyat."));
   }
 }
 
@@ -836,6 +886,11 @@ export const politicsClanAnalyticsCommands: CommandDefinition[] = [
     name: "bagianggaran",
     aliases: ["subsidi", "anggaran"],
     execute: handleBagiAnggaran,
+  },
+  {
+    name: "danarakyat",
+    aliases: ["subsidirakyat", "subsidikas", "bansospresiden"],
+    execute: handleDanaRakyat,
   },
   {
     name: "kudeta",

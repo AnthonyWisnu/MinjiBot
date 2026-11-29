@@ -34,9 +34,9 @@ import { createDefaultRpgState, serializeRpgState } from "../src/services/rpg/rp
 import { buildCommandContext } from "./helpers/factories";
 
 void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durations", () => {
-  assert.equal(RPG_COOLDOWNS_MS.mulung, 18 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.kerja, 30 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.ojek, 30 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.mulung, 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.kerja, 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.ojek, 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.nambang, 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.berburu, 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.mancing, 60 * 60 * 1000);
@@ -47,15 +47,15 @@ void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durati
   assert.equal(RPG_COOLDOWNS_MS.bansos, 18 * 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.casino, 30 * 1000);
 
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 48 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 30 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 30 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 45 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 45 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 45 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_griffin, 45 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 45 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 45 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_griffin, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 60 * 60 * 1000);
 
   assert.equal(PET_EXPEDITION_DURATION_MS, 90 * 60 * 1000);
   assert.equal(CAREER_SHIFT_COOLDOWN_MS, 3 * 60 * 60 * 1000);
@@ -85,7 +85,7 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
   const now = new Date("2026-11-28T05:00:00.000Z"); // 12:00 WIB (12h left to midnight WIB)
   const nowMs = now.getTime();
   const state = createDefaultRpgState();
-  state.cooldowns.kerja = nowMs - 5 * 60 * 1000; // 25m remaining
+  state.cooldowns.kerja = nowMs - 5 * 60 * 1000; // 55m remaining on 60m CD
   state.cooldowns.casino = nowMs - 10 * 1000; // 20s remaining
   state.cooldowns.spin_day = 20261128; // claimed today WIB
   state.lastSalaryDateKey = "2026-11-28"; // claimed today WIB
@@ -153,7 +153,7 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
   assert.equal(summary.entries.length, 47);
   const byKey = new Map(summary.entries.map((e) => [e.key, e]));
 
-  assert.equal(byKey.get("kerja")?.remainingMs, 25 * 60 * 1000);
+  assert.equal(byKey.get("kerja")?.remainingMs, 55 * 60 * 1000);
   assert.equal(byKey.get("casino")?.remainingMs, 20 * 1000);
   assert.equal(byKey.get("daily")?.remainingMs, 12 * 60 * 60 * 1000);
   assert.equal(byKey.get("gaji")?.remainingMs, 12 * 60 * 60 * 1000);

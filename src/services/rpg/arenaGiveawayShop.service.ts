@@ -27,11 +27,8 @@ import { normalizeUserJid } from "../../utils/jid";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import { applyPetExpGain, getPetDisplayName, PET_TIER_WEIGHT } from "./rpgCatalog";
-import {
-  ARENA_COOLDOWN_MS,
-  PET_ARENA_COOLDOWN_MS,
-  SEDEKAH_COOLDOWN_MS,
-} from "./cooldownCatalog";
+import { SEDEKAH_COOLDOWN_MS, ARENA_COOLDOWN_MS, PET_ARENA_COOLDOWN_MS } from "./cooldownCatalog";
+import { selectNonTop10NetWorthCandidates } from "./netWorth";
 import { DEFAULT_GROUP_TREASURY } from "./rpgEconomy.service";
 
 export { ARENA_COOLDOWN_MS, PET_ARENA_COOLDOWN_MS, SEDEKAH_COOLDOWN_MS };
@@ -288,8 +285,16 @@ export interface BuyCratePointResult {
   ownedCrates: number;
 }
 
+export interface SedekahRecipientEntry {
+  userJid: string;
+  amount: bigint;
+}
+
 export interface SedekahResult {
   amountDonated: bigint;
+  distributedTotal: bigint;
+  recipients: SedekahRecipientEntry[];
+  usedSmallGroupFallback: boolean;
   xpGained: number;
   totalDonatedAllTime: bigint;
   currentMoney: bigint;
@@ -303,6 +308,7 @@ interface ArenaProfileStore {
     excludeUserJid: string,
     limit?: number,
   ): Promise<GroupMemberProfile[]>;
+  listAllByGroup?(groupJid: string): Promise<GroupMemberProfile[]>;
 }
 
 interface ArenaTxStore {
@@ -2191,6 +2197,55 @@ export class ArenaGiveawayShopService {
     // Anti-inflation balanced XP: 15..90 XP
     const units = Number(minBigInt(15n, amount / 500_000n));
     const xpGained = Math.max(15, Math.min(90, units * 6));
+    const nowDate = new Date(nowMs);
+
+    const allProfiles = this.profileRepo.listAllByGroup
+      ? await this.profileRepo.listAllByGroup(groupJid)
+      : await this.profileRepo.listRecentActiveProfiles(groupJid, normUser, 50);
+
+    const selection = selectNonTop10NetWorthCandidates(allProfiles, [normUser], nowDate);
+    const activePool = selection.candidates.filter((c) => c.profile.messageCount > 0);
+    const candidatePool = (activePool.length > 0 ? activePool : selection.candidates).map(
+      (c) => c.profile,
+    );
+
+    if (candidatePool.length === 0) {
+      throw new AppUserError(
+        "Belum ada warga lain di luar Top 10 Net Worth yang bisa menerima sedekahmu saat ini.",
+      );
+    }
+
+    const maxTargets = Math.min(5, candidatePool.length);
+    const targetCount =
+      maxTargets <= 1 ? 1 : Math.min(maxTargets, Math.max(1, this.random.intBetween(1, maxTargets)));
+
+    const shuffled = [...candidatePool];
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = this.random.intBetween(0, i);
+      const tmp = shuffled[i];
+      const swap = shuffled[j];
+      if (tmp && swap) {
+        shuffled[i] = swap;
+        shuffled[j] = tmp;
+      }
+    }
+    const chosenRecipients = shuffled.slice(0, targetCount);
+
+    const payouts: SedekahRecipientEntry[] = [];
+    let remainingAmount = amount;
+    for (let idx = 0; idx < chosenRecipients.length; idx += 1) {
+      const targetProf = chosenRecipients[idx];
+      if (!targetProf) continue;
+      const quotaLeft = chosenRecipients.length - idx;
+      const slice =
+        quotaLeft <= 1
+          ? remainingAmount
+          : this.computeRandomBigIntSlice(remainingAmount, quotaLeft, 1_000n);
+      remainingAmount -= slice;
+      if (slice > 0n) {
+        payouts.push({ userJid: targetProf.userJid, amount: slice });
+      }
+    }
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
@@ -2222,18 +2277,8 @@ export class ArenaGiveawayShopService {
       }
 
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });
-      let nextTreasury = DEFAULT_GROUP_TREASURY + amount;
-      if (tx.tenantGroup) {
-        const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
-        const curTreasury = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
-        nextTreasury = minBigInt(MAX_SAFE_MONEY_BIGINT, curTreasury + amount);
-        if (tenant) {
-          await tx.tenantGroup.update({
-            where: { groupJid },
-            data: { treasuryBalance: nextTreasury },
-          });
-        }
-      }
+      const tenant = tx.tenantGroup ? await tx.tenantGroup.findUnique({ where: { groupJid } }) : null;
+      const treasuryBalance = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
 
       await this.txRepo.create(
         {
@@ -2246,17 +2291,54 @@ export class ArenaGiveawayShopService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: "sedekah_kas_grup",
+          note: `sedekah_acak_${String(payouts.length)}org`,
         },
         tx,
       );
 
+      let distributedTotal = 0n;
+      const settledRecipients: SedekahRecipientEntry[] = [];
+      for (const payout of payouts) {
+        const recProfile = await this.profileRepo.findOrCreate(groupJid, payout.userJid, tx);
+        const credit = clampMoneyCredit(recProfile.moneyBalance, payout.amount);
+        if (credit <= 0n) continue;
+
+        const updatedRec = await tx.groupMemberProfile.update({
+          where: { id: recProfile.id },
+          data: {
+            moneyBalance: { increment: credit },
+            totalMoneyEarned: { increment: credit },
+          },
+        });
+        await this.txRepo.create(
+          {
+            profileId: recProfile.id,
+            groupJid,
+            userJid: recProfile.userJid,
+            actorJid: normUser,
+            asset: MemberTransactionAsset.MONEY,
+            type: MemberTransactionType.GIFT_RECEIVED,
+            amount: credit,
+            balanceBefore: recProfile.moneyBalance,
+            balanceAfter: updatedRec.moneyBalance,
+            correlationId,
+            note: "sedekah_non_top10",
+          },
+          tx,
+        );
+        distributedTotal += credit;
+        settledRecipients.push({ userJid: recProfile.userJid, amount: credit });
+      }
+
       return {
         amountDonated: amount,
+        distributedTotal,
+        recipients: settledRecipients,
+        usedSmallGroupFallback: selection.usedSmallGroupFallback,
         xpGained,
         totalDonatedAllTime: BigInt(nextState.totalDonated),
         currentMoney: updated.moneyBalance,
-        treasuryBalance: nextTreasury,
+        treasuryBalance,
       };
     });
   }

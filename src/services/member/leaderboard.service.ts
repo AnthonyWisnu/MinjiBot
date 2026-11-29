@@ -4,6 +4,7 @@ import { GroupMemberProfileRepository } from "../../repositories/groupMemberProf
 import { resolveRank } from "./rank.service";
 import { roleGuard } from "../../guards/roleGuard";
 import { normalizeUserJid } from "../../utils/jid";
+import { rankProfilesByNetWorth } from "../rpg/netWorth";
 
 const TOP_N = 10;
 
@@ -40,6 +41,7 @@ interface LeaderboardStore {
     limit: number,
   ): Promise<{ profile: GroupMemberProfile; totalDonated: bigint }[]>;
   getPositionByDonated?(groupJid: string, userJid: string): Promise<number>;
+  listAllByGroup?(groupJid: string): Promise<GroupMemberProfile[]>;
 }
 
 export class LeaderboardService {
@@ -178,6 +180,34 @@ export class LeaderboardService {
     if (!callerInTop && !isCallerSuperOwner && posFn) {
       const pos = await posFn(groupJid, callerJid);
       callerPosition = pos > 0 ? pos : null;
+    }
+    return { entries, callerPosition };
+  }
+
+  async getTopNetWorth(
+    groupJid: string,
+    callerJid: string,
+    now: Date = new Date(),
+  ): Promise<LeaderboardResult> {
+    const listAllFn = this.profileRepo.listAllByGroup?.bind(this.profileRepo);
+    const allProfiles = listAllFn ? await listAllFn(groupJid) : [];
+    const ranked = rankProfilesByNetWorth(allProfiles, now);
+    const top = ranked.slice(0, TOP_N);
+    const entries = top.map((entry) =>
+      this.toEntry(entry.rank, entry.profile, entry.breakdown.netWorth),
+    );
+
+    const isCallerSuperOwner = roleGuard.isSuperOwner(callerJid);
+    const normCaller = normalizeUserJid(callerJid);
+    const callerInTop = top.some(
+      (entry) => normalizeUserJid(entry.profile.userJid) === normCaller,
+    );
+    let callerPosition: number | null = null;
+    if (!callerInTop && !isCallerSuperOwner) {
+      const found = ranked.find(
+        (entry) => normalizeUserJid(entry.profile.userJid) === normCaller,
+      );
+      callerPosition = found ? found.rank : null;
     }
     return { entries, callerPosition };
   }

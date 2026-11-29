@@ -322,15 +322,16 @@ export async function handleTopWealthTax(context: CommandContext): Promise<void>
       const breakdownParts: string[] = [];
       if (m.walletTax > 0n) breakdownParts.push(`Dompet ${formatCompactRupiah(m.walletTax)}`);
       if (m.bankTax > 0n) breakdownParts.push(`ATM ${formatCompactRupiah(m.bankTax)}`);
+      if (m.depositoTax > 0n) breakdownParts.push(`Deposito ${formatCompactRupiah(m.depositoTax)}`);
       const detail = breakdownParts.length > 0 ? ` (${breakdownParts.join(" + ")})` : "";
       return `${String(m.rank)}. ${phoneTag(m.userJid)} : *-${formatCompactRupiah(m.totalTax)}*${detail}`;
     });
 
     const groupName = targetTenant.name ?? targetTenant.tenantCode;
     const broadcastCaption = [
-      "*── [ PAJAK SULTAN TOP 10 ] ──*",
+      "*── [ PAJAK SULTAN TOP 10 NET WORTH ] ──*",
       `Grup  : ${groupName}`,
-      `Tarif : *${String(res.percent)}%* (Dompet + Bank/ATM, tembus asuransi)`,
+      `Tarif : *${String(res.percent)}%* (Dompet + Bank + Deposito, tembus asuransi)`,
       "",
       "*Daftar Sultan Terkena Pajak:*",
       ...memberLines,
@@ -1006,7 +1007,7 @@ export const rpgCommands: CommandDefinition[] = [
   { name: "pajak", aliases: ["kas"], execute: handleTax },
   { name: "pajaktop", aliases: ["pajaksultan", "taxtop"], execute: handleTopWealthTax },
   { name: "maling", aliases: ["rob", "merampok"], execute: handleRob },
-  { name: "bansos", execute: handleBansos },
+  { name: "bansos", aliases: ["bansosharian"], execute: handleBansos },
   { name: "casino", aliases: ["judi"], execute: handleCasino },
   { name: "duel", execute: handleDuel },
   { name: "terimaduel", execute: handleAcceptDuel },

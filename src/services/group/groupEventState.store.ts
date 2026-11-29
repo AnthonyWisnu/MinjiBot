@@ -5,6 +5,7 @@ export type GroupEventSectionKey =
   | "lottery"
   | "bounties"
   | "xpEvent"
+  | "flashWeather"
   | "drops"
   | "groupTools"
   | "auction"
