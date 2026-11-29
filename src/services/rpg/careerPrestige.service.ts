@@ -14,6 +14,7 @@ import {
   formatRupiah,
   percentOfBigInt,
 } from "../../utils/currency";
+import { toWibDateKey } from "../../utils/wibDate";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import type { ProfileThemeId } from "../member/profileThemes";
@@ -52,7 +53,10 @@ import {
   type InsuranceSpec,
   type InsuranceType,
 } from "./careerPrestigeCatalog";
-import { settlePendingWealthTaxFromInflowInTx } from "./autoWealthTax";
+import {
+  applyDailyAutoWealthTaxInTx,
+  settlePendingWealthTaxFromInflowInTx,
+} from "./autoWealthTax";
 import { getLoanTotalDue } from "./netWorth";
 import { getPetDisplayName } from "./rpgCatalog";
 import { RpgExpansionService } from "./rpgExpansion.service";
@@ -262,7 +266,7 @@ interface CareerDb {
   };
 }
 
-function applyDebtCollectorSeizure(
+export function applyDebtCollectorSeizure(
   state: MemberRpgState,
   grossIncome: bigint,
   nowMs: number,
@@ -857,7 +861,11 @@ export class CareerPrestigeService {
 
       const basePayout = getStartupDividendPayout(state.startup.level, state.startup.employees);
       const grossPayout = applyPrestigeMoneyBoost(basePayout, state.prestige);
-      const xpEarned = applyPrestigeXpBoost(80 + state.startup.level * 20, state.prestige);
+      const xpEarned = applyGroupXpEvent(
+        groupJid,
+        applyPrestigeXpBoost(80 + state.startup.level * 20, state.prestige),
+        nowMs,
+      );
       const seized = applyDebtCollectorSeizure(state, grossPayout, nowMs);
       let nextState = withStartup(seized.nextState, { ...state.startup, lastDividendAt: nowMs });
       nextState = withUpdatedCooldown(nextState, "startup_dividend", nowMs);
@@ -904,6 +912,20 @@ export class CareerPrestigeService {
         );
       }
 
+      const wealthTax = await applyDailyAutoWealthTaxInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        currentWallet: updated.moneyBalance,
+        currentBank: updated.bankBalance,
+        state: nextState,
+        todayKey: toWibDateKey(now),
+        correlationId,
+        txRepo: this.txRepo,
+        now,
+      });
+
       return {
         startupName: state.startup.name,
         level: state.startup.level,
@@ -912,7 +934,7 @@ export class CareerPrestigeService {
         xpEarned,
         debtSeized: seized.debtSeized,
         remainingDebt: seized.remainingDebt,
-        currentMoney: updated.moneyBalance,
+        currentMoney: wealthTax.walletAfter,
       };
     });
   }

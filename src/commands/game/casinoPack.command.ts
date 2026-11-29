@@ -107,6 +107,12 @@ async function handleHiLow(context: CommandContext): Promise<void> {
       return;
     }
 
+    if (arg0 === "batal" || arg0 === "cancel") {
+      const text = await casinoPackService.cancelHiLow(context.chatJid, sender);
+      await context.reply(text);
+      return;
+    }
+
     const bet = await resolveBetArg(context.chatJid, sender, context.args[0]);
     if (bet === null) {
       await context.reply("Format salah.\nGunakan: *.hilow <taruhan|all>*");

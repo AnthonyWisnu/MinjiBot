@@ -15,6 +15,7 @@ import {
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
+import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import {
   absBigInt,
   clampMoneyCredit,
@@ -75,6 +76,7 @@ export const POINT_DUEL_TTL_MS = 3 * 60 * 1000;
 
 export const PET_ARENA_MIN_BET = 500_000n;
 export const PET_ARENA_MAX_BET = 15_000_000n;
+export const PET_ARENA_CHALLENGE_TTL_MS = 3 * 60 * 1000;
 
 export const POINT_SHOP_XP_PER_POINT = 3;
 export const POINT_SHOP_MIN_XP_POINTS = 10;
@@ -198,6 +200,7 @@ export interface LotteryDrawResult {
   winners: { userJid: string; ticketNumber: number; payout: bigint }[];
   totalPaid: bigint;
   nextJackpotPool: bigint;
+  xpGained?: number;
 }
 
 export interface RaceResult {
@@ -256,14 +259,36 @@ export interface PointDuelResolution {
   loserXp: number;
 }
 
+export interface PetArenaFighterSummary {
+  id: PetType;
+  label: string;
+  level: number;
+  stage?: PetEvolutionStage;
+  basePower?: number;
+  tierBonus?: number;
+  roll?: number;
+  power: number;
+}
+
+export interface PendingPetArenaChallenge {
+  groupJid: string;
+  challengerJid: string;
+  opponentJid: string;
+  challengerPet: PetArenaFighterSummary;
+  opponentPet: PetArenaFighterSummary;
+  bet: bigint;
+  expiresAt: number;
+}
+
 export interface PetArenaResult {
   challengerJid: string;
   opponentJid: string;
-  challengerPet: { id: PetType; label: string; level: number; power: number };
-  opponentPet: { id: PetType; label: string; level: number; power: number };
+  challengerPet: PetArenaFighterSummary;
+  opponentPet: PetArenaFighterSummary;
   winnerJid: string;
   loserJid: string;
   bet: bigint;
+  winnerXpGained?: number;
   winnerPetExpGained: number;
   winnerPetLeveledUp: boolean;
   winnerPetNewLevel: number;
@@ -620,6 +645,7 @@ export class ArenaGiveawayShopService {
   private readonly lotteries = new Map<string, GroupLotteryState>();
   private readonly hydratedLotteryGroups = new Set<string>();
   private readonly pendingPointDuels = new Map<string, PendingPointDuel>();
+  private readonly pendingPetChallenges = new Map<string, PendingPetArenaChallenge>();
 
   constructor(
     private readonly profileRepo: ArenaProfileStore = new GroupMemberProfileRepository(),
@@ -942,7 +968,7 @@ export class ArenaGiveawayShopService {
     drop.remainingQuota -= 1;
 
     const correlationId = generateCorrelationId();
-    const xpGained = 12;
+    const xpGained = applyGroupXpEvent(groupJid, 12, nowMs);
 
     try {
       const updated = await this.db.$transaction(async (tx) => {
@@ -1119,7 +1145,7 @@ export class ArenaGiveawayShopService {
     drop.remainingQuota -= 1;
 
     const correlationId = generateCorrelationId();
-    const xpGained = 9;
+    const xpGained = applyGroupXpEvent(groupJid, 9, nowMs);
 
     try {
       const updated = await this.db.$transaction(async (tx) => {
@@ -1208,7 +1234,7 @@ export class ArenaGiveawayShopService {
       throw new AppUserError("Nominal traktir terlalu kecil untuk dibagi rata.");
     }
     const totalSpent = shareEach * BigInt(recipients.length);
-    const xpGained = 30;
+    const xpGained = applyGroupXpEvent(groupJid, 30);
     const correlationId = generateCorrelationId();
 
     const senderAfter = await this.db.$transaction(async (tx) => {
@@ -1425,7 +1451,7 @@ export class ArenaGiveawayShopService {
       matchedEntries = exactMatches;
       payoutPool = pool;
       nextPool = LOTTERY_BASE_SEED_POOL;
-      xpReward = 60;
+      xpReward = applyGroupXpEvent(groupJid, 60);
     } else {
       // Cari tiket terdekat dalam jarak <= 5
       let minDist = 100;
@@ -1440,7 +1466,7 @@ export class ArenaGiveawayShopService {
         );
         payoutPool = pool / 4n; // 25% hadiah hiburan
         nextPool = pool - payoutPool; // 75% rollover ke ronde berikut!
-        xpReward = 24;
+        xpReward = applyGroupXpEvent(groupJid, 24);
       }
     }
 
@@ -1501,6 +1527,7 @@ export class ArenaGiveawayShopService {
       winners,
       totalPaid,
       nextJackpotPool: nextPool,
+      xpGained: xpReward,
     };
   }
 
@@ -1550,7 +1577,7 @@ export class ArenaGiveawayShopService {
       won,
       bet,
       netDelta: settled.deltaApplied,
-      xpGained,
+      xpGained: settled.xpApplied,
       lanes,
       currentMoney: settled.currentMoney,
     };
@@ -1601,7 +1628,7 @@ export class ArenaGiveawayShopService {
       won,
       bet,
       netDelta: settled.deltaApplied,
-      xpGained,
+      xpGained: settled.xpApplied,
       story,
       currentMoney: settled.currentMoney,
     };
@@ -1651,7 +1678,7 @@ export class ArenaGiveawayShopService {
       isJackpotGold,
       bet,
       netDelta: settled.deltaApplied,
-      xpGained,
+      xpGained: settled.xpApplied,
       currentMoney: settled.currentMoney,
     };
   }
@@ -1753,8 +1780,8 @@ export class ArenaGiveawayShopService {
     const winnerJid = challengerWon ? pending.challengerJid : pending.opponentJid;
     const loserJid = challengerWon ? pending.opponentJid : pending.challengerJid;
     const bet = pending.betPoints;
-    const winnerXp = 24;
-    const loserXp = 9;
+    const winnerXp = applyGroupXpEvent(groupJid, 24, nowMs);
+    const loserXp = applyGroupXpEvent(groupJid, 9, nowMs);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -1845,6 +1872,138 @@ export class ArenaGiveawayShopService {
     });
   }
 
+  async createPetArenaChallenge(
+    groupJid: string,
+    challengerJid: string,
+    opponentJid: string,
+    bet: bigint,
+    nowMs = Date.now(),
+  ): Promise<PendingPetArenaChallenge> {
+    this.sweepPetChallenges(nowMs);
+    const normA = normalizeUserJid(challengerJid);
+    const normB = normalizeUserJid(opponentJid);
+    if (!normA || !normB || normA === normB) {
+      throw new AppUserError("Tidak bisa sabung pet melawan diri sendiri!");
+    }
+    if (bet < PET_ARENA_MIN_BET || bet > PET_ARENA_MAX_BET) {
+      throw new AppUserError(
+        `Taruhan sabung pet antara ${formatRupiah(PET_ARENA_MIN_BET)} sampai ${formatRupiah(PET_ARENA_MAX_BET)}.`,
+      );
+    }
+
+    const existing = this.pendingPetChallenges.get(groupJid);
+    if (existing && existing.expiresAt > nowMs) {
+      throw new AppUserError(
+        "Masih ada tantangan sabung pet aktif di grup ini! Ketik *.sabungpet terima* atau *.sabungpet tolak* dulu.",
+      );
+    }
+
+    const [profA, profB] = await Promise.all([
+      this.profileRepo.findOrCreate(groupJid, normA),
+      this.profileRepo.findOrCreate(groupJid, normB),
+    ]);
+    const stateA = parseRpgState(profA.rpgState);
+    const stateB = parseRpgState(profB.rpgState);
+
+    const cdRem = getRemainingCooldownMs(stateA, "sabungpet", PET_ARENA_COOLDOWN_MS, nowMs);
+    if (cdRem > 0) {
+      throw new AppUserError(
+        `Pet kamu sedang istirahat! Bisa *.sabungpet* lagi dalam *${formatRemainingDuration(cdRem)}*.`,
+      );
+    }
+
+    const petA = getStrongestPet(stateA);
+    if (!petA) {
+      throw new AppUserError(
+        "Kamu belum punya Pet! Dapatkan dulu lewat *.open* peti atau kalahkan *.fightkucing*.",
+      );
+    }
+    const petB = getStrongestPet(stateB);
+    if (!petB) {
+      throw new AppUserError("Lawan belum memiliki Pet di kandangnya (.kandang). Cari penantang lain!");
+    }
+    if (profA.moneyBalance < bet) {
+      throw new AppUserError(
+        `Dompetmu kurang untuk taruhan ${formatRupiah(bet)} (dompet: ${formatRupiah(profA.moneyBalance)}).`,
+      );
+    }
+    if (profB.moneyBalance < bet) {
+      throw new AppUserError("Dompet lawan belum cukup untuk taruhan sabung pet ini.");
+    }
+
+    const baseA = calculateFeaturedPetPower(petA.level, petA.stage);
+    const tierA = PET_TIER_WEIGHT[petA.id] * 25;
+    const baseB = calculateFeaturedPetPower(petB.level, petB.stage);
+    const tierB = PET_TIER_WEIGHT[petB.id] * 25;
+
+    evictOldestIfNeeded(this.pendingPetChallenges, MAX_ACTIVE_GROUPS);
+    const pending: PendingPetArenaChallenge = {
+      groupJid,
+      challengerJid: normA,
+      opponentJid: normB,
+      challengerPet: {
+        id: petA.id,
+        label: getPetDisplayName(petA.id, petA.stage),
+        level: petA.level,
+        stage: petA.stage,
+        basePower: baseA,
+        tierBonus: tierA,
+        power: baseA + tierA,
+      },
+      opponentPet: {
+        id: petB.id,
+        label: getPetDisplayName(petB.id, petB.stage),
+        level: petB.level,
+        stage: petB.stage,
+        basePower: baseB,
+        tierBonus: tierB,
+        power: baseB + tierB,
+      },
+      bet,
+      expiresAt: nowMs + PET_ARENA_CHALLENGE_TTL_MS,
+    };
+    this.pendingPetChallenges.set(groupJid, pending);
+    return pending;
+  }
+
+  rejectPetArenaChallenge(
+    groupJid: string,
+    actorJid: string,
+    nowMs = Date.now(),
+  ): PendingPetArenaChallenge {
+    this.sweepPetChallenges(nowMs);
+    const pending = this.pendingPetChallenges.get(groupJid);
+    if (!pending || pending.expiresAt <= nowMs) {
+      this.pendingPetChallenges.delete(groupJid);
+      throw new AppUserError("Tidak ada tantangan sabung pet yang sedang menunggu.");
+    }
+    const normActor = normalizeUserJid(actorJid);
+    if (normActor !== pending.challengerJid && normActor !== pending.opponentJid) {
+      throw new AppUserError("Hanya penantang atau lawan yang bisa membatalkan tantangan sabung pet.");
+    }
+    this.pendingPetChallenges.delete(groupJid);
+    return pending;
+  }
+
+  async acceptPetArenaChallenge(
+    groupJid: string,
+    acceptorJid: string,
+    nowMs = Date.now(),
+  ): Promise<PetArenaResult> {
+    this.sweepPetChallenges(nowMs);
+    const pending = this.pendingPetChallenges.get(groupJid);
+    if (!pending || pending.expiresAt <= nowMs) {
+      this.pendingPetChallenges.delete(groupJid);
+      throw new AppUserError("Tidak ada tantangan sabung pet aktif atau waktunya sudah habis.");
+    }
+    const normAcceptor = normalizeUserJid(acceptorJid);
+    if (normAcceptor !== pending.opponentJid) {
+      throw new AppUserError("Hanya member yang ditantang yang bisa menerima sabung pet ini.");
+    }
+    this.pendingPetChallenges.delete(groupJid);
+    return this.fightPetArena(groupJid, pending.challengerJid, pending.opponentJid, pending.bet, nowMs);
+  }
+
   async fightPetArena(
     groupJid: string,
     challengerJid: string,
@@ -1901,17 +2060,19 @@ export class ArenaGiveawayShopService {
         throw new AppUserError("Dompet lawan belum cukup untuk taruhan sabung pet ini.");
       }
 
-      const powerA =
-        calculateFeaturedPetPower(petA.level, petA.stage) +
-        PET_TIER_WEIGHT[petA.id] * 25 +
-        Math.floor(petA.exp / 20) +
-        rollA;
-      let powerB =
-        calculateFeaturedPetPower(petB.level, petB.stage) +
-        PET_TIER_WEIGHT[petB.id] * 25 +
-        Math.floor(petB.exp / 20) +
-        rollB;
+      // Total Power Sabung Pet yang adil & transparan:
+      // Base Power (Level + Stage Evolusi) + Bonus Tier Species + Roll Arena (10..45)
+      // (EXP pet yang sedang berjalan tidak lagi memberi power tersembunyi agar Lv lebih tinggi tidak kalah aneh)
+      const basePowerA = calculateFeaturedPetPower(petA.level, petA.stage);
+      const tierBonusA = PET_TIER_WEIGHT[petA.id] * 25;
+      const basePowerB = calculateFeaturedPetPower(petB.level, petB.stage);
+      const tierBonusB = PET_TIER_WEIGHT[petB.id] * 25;
+
+      const powerA = basePowerA + tierBonusA + rollA;
+      let effectiveRollB = rollB;
+      let powerB = basePowerB + tierBonusB + effectiveRollB;
       if (powerA === powerB) {
+        effectiveRollB += 1;
         powerB += 1;
       }
 
@@ -1952,11 +2113,14 @@ export class ArenaGiveawayShopService {
         nextLoserState = withUpdatedCooldown(nextLoserState, "sabungpet", nowMs);
       }
 
+      const winnerPlayerXp = applyGroupXpEvent(groupJid, 30, nowMs);
+      const loserPlayerXp = applyGroupXpEvent(groupJid, 12, nowMs);
+
       const debitLoser = await tx.groupMemberProfile.updateMany({
         where: { id: loserProf.id, moneyBalance: { gte: bet } },
         data: {
           moneyBalance: { decrement: bet },
-          experience: { increment: 12 },
+          experience: { increment: loserPlayerXp },
           rpgState: serializeRpgState(nextLoserState),
         },
       });
@@ -1970,7 +2134,7 @@ export class ArenaGiveawayShopService {
         data: {
           moneyBalance: { increment: credit },
           totalMoneyEarned: { increment: credit },
-          experience: { increment: 30 },
+          experience: { increment: winnerPlayerXp },
           rpgState: serializeRpgState(nextWinnerState),
         },
       });
@@ -2018,17 +2182,26 @@ export class ArenaGiveawayShopService {
           id: petA.id,
           label: getPetDisplayName(petA.id, petA.stage),
           level: petA.level,
+          stage: petA.stage,
+          basePower: basePowerA,
+          tierBonus: tierBonusA,
+          roll: rollA,
           power: powerA,
         },
         opponentPet: {
           id: petB.id,
           label: getPetDisplayName(petB.id, petB.stage),
           level: petB.level,
+          stage: petB.stage,
+          basePower: basePowerB,
+          tierBonus: tierBonusB,
+          roll: effectiveRollB,
           power: powerB,
         },
         winnerJid: winnerProf.userJid,
         loserJid: loserProf.userJid,
         bet,
+        winnerXpGained: winnerPlayerXp,
         winnerPetExpGained: winPetExpGain,
         winnerPetLeveledUp,
         winnerPetNewLevel: newWinLevel,
@@ -2195,9 +2368,9 @@ export class ArenaGiveawayShopService {
 
     const normUser = normalizeUserJid(userJid);
     const correlationId = generateCorrelationId();
-    // Anti-inflation balanced XP: 15..90 XP
+    // Anti-inflation balanced XP: 15..90 XP (termasuk booster .eventxp jika aktif)
     const units = Number(minBigInt(15n, amount / 500_000n));
-    const xpGained = Math.max(15, Math.min(90, units * 6));
+    const xpGained = applyGroupXpEvent(groupJid, Math.max(15, Math.min(90, units * 6)), nowMs);
     const nowDate = new Date(nowMs);
 
     const allProfiles = this.profileRepo.listAllByGroup
@@ -2355,8 +2528,9 @@ export class ArenaGiveawayShopService {
     xpGained: number;
     note: string;
     nowMs: number;
-  }): Promise<{ currentMoney: bigint; deltaApplied: bigint }> {
+  }): Promise<{ currentMoney: bigint; deltaApplied: bigint; xpApplied: number }> {
     const normUser = normalizeUserJid(input.userJid);
+    const xpApplied = applyGroupXpEvent(input.groupJid, input.xpGained, input.nowMs);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -2381,7 +2555,7 @@ export class ArenaGiveawayShopService {
       const nextState = withUpdatedCooldown(state, input.cooldownKey, input.nowMs);
 
       const updateData: Record<string, unknown> = {
-        experience: { increment: input.xpGained },
+        experience: { increment: xpApplied },
         rpgState: serializeRpgState(nextState),
       };
       if (deltaApplied > 0n) {
@@ -2418,7 +2592,7 @@ export class ArenaGiveawayShopService {
         );
       }
 
-      return { currentMoney: updated.moneyBalance, deltaApplied };
+      return { currentMoney: updated.moneyBalance, deltaApplied, xpApplied };
     });
   }
 
@@ -2493,6 +2667,14 @@ export class ArenaGiveawayShopService {
     for (const [k, d] of this.pendingPointDuels.entries()) {
       if (d.expiresAt <= nowMs) {
         this.pendingPointDuels.delete(k);
+      }
+    }
+  }
+
+  private sweepPetChallenges(nowMs: number): void {
+    for (const [k, c] of this.pendingPetChallenges.entries()) {
+      if (c.expiresAt <= nowMs) {
+        this.pendingPetChallenges.delete(k);
       }
     }
   }

@@ -216,7 +216,9 @@ async function handleTerimaNikah(context: CommandContext): Promise<void> {
           "*── [ SAH! RESMI MENIKAH ] ──*",
           `Selamat menempuh hidup baru ${tagOf(rec.userJid)} & ${tagOf(rec.spouseJid)}!`,
           `Mahar : ${formatRupiah(rec.dowryAmount)}`,
-          `Bonus : +${String(MARRIAGE_XP_BONUS)} XP untuk kedua mempelai!`,
+          (rec.xpBonus ?? MARRIAGE_XP_BONUS) > 0
+            ? `Bonus : +${String(rec.xpBonus ?? MARRIAGE_XP_BONUS)} XP untuk kedua mempelai!`
+            : "Bonus : _(Cooldown bonus nikah 7 hari belum selesai)_",
         ].join("\n"),
         mentions: [rec.userJid, rec.spouseJid],
       },

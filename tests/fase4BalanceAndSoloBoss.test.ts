@@ -25,12 +25,14 @@ import {
 } from "../src/services/rpg/raidFarmBuffBounty.service";
 import {
   BOSS_FIGHT_SPECS,
+  computeDungeonPowerBonusPct,
   getNextPetEvolutionSpec,
   getPetExpToNextLevel,
   getRamuanExpPerBottle,
   getToolUpgradeRequirements,
   KAPSUL_PET_EXP,
   resolveCorruptionPetSynergy,
+  resolveDungeonPetSynergy,
   SHOP_ITEM_MAP,
   SOLO_ENDGAME_BOSS_SPECS,
   TOOL_ENCHANT_MATERIALS,
@@ -847,4 +849,111 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   assert.equal(nightCryptoBuy.units, 1);
   const nightPortfolio = await expSvc.getFullPortfolio(GROUP_JID, USER_A, wibNext0200);
   assert.ok(nightPortfolio.totalCryptoValue > 0n);
+});
+
+void test("Dungeon rebalance: power-scaled rewards, Solo [BERSERK] mythic crate + multi-pet synergy & materials", async () => {
+  const nowMs = 1_786_900_000_000;
+
+  // 1. Power scaling & anti-inflation cap
+  assert.equal(computeDungeonPowerBonusPct(150), 15);
+  assert.equal(computeDungeonPowerBonusPct(1_000), 100);
+  assert.equal(computeDungeonPowerBonusPct(3_000), 200);
+  assert.equal(computeDungeonPowerBonusPct(10_000), 280);
+
+  // 2. Multi-pet synergy works across all owned evolved pets (Phonix featured does not hide Kyubi/Kucing/Griffin)
+  let endgameSolo = createDefaultRpgState();
+  endgameSolo = withToolState(endgameSolo, "sword", {
+    level: 30,
+    durability: 100,
+    enchant: { id: "boss_slayer", tier: "mythic" },
+  });
+  endgameSolo = withToolState(endgameSolo, "armor", {
+    level: 30,
+    durability: 100,
+    enchant: { id: "thorns", tier: "mythic" },
+  });
+  endgameSolo = withPetState(endgameSolo, "phonix", { level: 50, exp: 0, hunger: 100, stage: 5 });
+  endgameSolo = withPetState(endgameSolo, "kyubi", { level: 50, exp: 0, hunger: 100, stage: 5 });
+  endgameSolo = withPetState(endgameSolo, "kucing", { level: 50, exp: 0, hunger: 100, stage: 5 });
+  endgameSolo = withPetState(endgameSolo, "griffin", { level: 50, exp: 0, hunger: 100, stage: 5 });
+  endgameSolo = withPetState(endgameSolo, "naga", { level: 50, exp: 0, hunger: 100, stage: 5 });
+  endgameSolo.skills.str = 50;
+  endgameSolo.skills.agi = 50;
+
+  const synergy = resolveDungeonPetSynergy(endgameSolo);
+  assert.equal(synergy.phonixXpPct, 70);
+  assert.equal(synergy.kyubiMoneyPct, 38);
+  assert.equal(synergy.kucingDropBonus, 0.2);
+  assert.equal(synergy.griffinMitPct, 28);
+  assert.ok(synergy.nagaMaterialBonusChance > 0.2);
+
+  // 3. Endgame Solo [BERSERK] earns sensible 60M+ reward, guaranteed mythic crate, and rare materials
+  const capturedTxLogs: { note?: string; amount?: bigint }[] = [];
+  const hSoloBerserk = createFase4Harness(
+    [{ userJid: USER_A, level: 1000, rpgState: serializeRpgState(endgameSolo) }],
+    { intValue: (_min, max) => max, chanceValue: true },
+  );
+  const soloSvc = new RpgGroupInteractionService(
+    hSoloBerserk.profileRepo,
+    {
+      create: async (entry: { note?: string; amount?: bigint }) => {
+        capturedTxLogs.push(entry);
+        return {};
+      },
+    } as never,
+    hSoloBerserk.random,
+    hSoloBerserk.db,
+  );
+  await soloSvc.createOrInspectDungeonLobby(GROUP_JID, USER_A, nowMs);
+  const soloBerserk = await soloSvc.startDungeonRaid(GROUP_JID, USER_A, new Date(nowMs + 1_000));
+  assert.equal(soloBerserk.berserk, true);
+  assert.equal(soloBerserk.won, true);
+  assert.equal(soloBerserk.members.length, 1);
+  const soloMember = soloBerserk.members[0];
+  assert.ok(soloMember);
+  assert.ok(soloMember.moneyGained >= 60_000_000n && soloMember.moneyGained <= 200_000_000n);
+  assert.equal(soloMember.crateGained, "mythic");
+  assert.ok((soloMember.itemsGained.emas ?? 0) >= 4);
+  assert.ok((soloMember.itemsGained.berlian ?? 0) >= 2);
+  assert.ok((soloMember.itemsGained.ramuanpet ?? 0) >= 1);
+  assert.equal(soloMember.itemsGained.batutempa, 1);
+  assert.equal(capturedTxLogs.at(-1)?.note, "dungeon_berserk_clear");
+
+  const savedSoloProfile = await hSoloBerserk.profileRepo.findOrCreate(GROUP_JID, USER_A);
+  const savedSoloState = parseRpgState(savedSoloProfile.rpgState);
+  assert.equal(savedSoloState.crates.mythic, 1);
+  assert.ok((savedSoloState.items.emas ?? 0) >= 4);
+  assert.ok((savedSoloState.items.berlian ?? 0) >= 2);
+
+  // 4. Mid-Game Trio Normal (~Gear Lv.8, Boss Power ~400/member) remains well-proportioned below Solo Berserk endgame
+  let midGame = createDefaultRpgState();
+  midGame = withToolState(midGame, "sword", { level: 8, durability: 100 });
+  midGame = withToolState(midGame, "armor", { level: 8, durability: 100 });
+  const hMidTrio = createFase4Harness(
+    [
+      { userJid: USER_A, level: 25, rpgState: serializeRpgState(midGame) },
+      { userJid: USER_B, level: 25, rpgState: serializeRpgState(midGame) },
+      { userJid: "628333@s.whatsapp.net", level: 25, rpgState: serializeRpgState(midGame) },
+    ],
+    {
+      intValue: (min, max) => Math.floor((min + max) / 2),
+      chanceValue: false,
+    },
+  );
+  const trioSvc = new RpgGroupInteractionService(
+    hMidTrio.profileRepo,
+    hMidTrio.txRepo,
+    hMidTrio.random,
+    hMidTrio.db,
+  );
+  await trioSvc.createOrInspectDungeonLobby(GROUP_JID, USER_A, nowMs);
+  await trioSvc.joinDungeonLobby(GROUP_JID, USER_B, nowMs + 500);
+  await trioSvc.joinDungeonLobby(GROUP_JID, "628333@s.whatsapp.net", nowMs + 800);
+  const midTrioRes = await trioSvc.startDungeonRaid(GROUP_JID, USER_A, new Date(nowMs + 1_500));
+  assert.equal(midTrioRes.berserk, false);
+  assert.equal(midTrioRes.won, true);
+  assert.equal(midTrioRes.members.length, 3);
+  const trioGain = midTrioRes.members[0]?.moneyGained ?? 0n;
+  assert.ok(trioGain >= 10_000_000n && trioGain <= 25_000_000n);
+  assert.ok(soloMember.moneyGained > trioGain * 3n);
 });

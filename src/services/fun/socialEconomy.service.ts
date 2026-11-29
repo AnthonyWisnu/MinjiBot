@@ -23,11 +23,13 @@ import {
 } from "../group/groupEventState.store";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import {
+  getRemainingCooldownMs,
   hasActiveNpcPartner,
   parseRpgState,
   serializeRpgState,
   withCustomTitle,
   withMarriage,
+  withUpdatedCooldown,
 } from "../rpg/rpgState";
 
 export const CUSTOM_TITLE_PRICE = 50_000_000n;
@@ -36,6 +38,7 @@ export const MARRIAGE_MIN_DOWRY = 5_000_000n;
 export const MARRIAGE_MAX_DOWRY = 500_000_000n;
 export const MARRIAGE_PROPOSAL_TTL_MS = 10 * 60 * 1000;
 export const MARRIAGE_XP_BONUS = 300;
+export const MARRIAGE_XP_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const CLAN_CREATE_PRICE = 40_000_000n;
 export const CLAN_MAX_PER_GROUP = 15;
@@ -82,6 +85,7 @@ export interface MarriageRecordInfo {
   spouseJid: string;
   marriedAt: number;
   dowryAmount: bigint;
+  xpBonus?: number;
 }
 
 interface SocialProfileStore {
@@ -413,13 +417,17 @@ export class SocialEconomyService {
       }
 
       const dowryStr = proposal.dowry.toString();
-      const nextPState = withMarriage(parseRpgState(pProf.rpgState), normTarget, nowMs, dowryStr);
-      const nextTState = withMarriage(
-        parseRpgState(tProf.rpgState),
-        proposal.proposerJid,
-        nowMs,
-        dowryStr,
-      );
+      const xpEligible =
+        getRemainingCooldownMs(pState, "marriage_xp", MARRIAGE_XP_COOLDOWN_MS, nowMs) === 0 &&
+        getRemainingCooldownMs(tState, "marriage_xp", MARRIAGE_XP_COOLDOWN_MS, nowMs) === 0;
+      const awardedXp = xpEligible ? MARRIAGE_XP_BONUS : 0;
+
+      let nextPState = withMarriage(pState, normTarget, nowMs, dowryStr);
+      let nextTState = withMarriage(tState, proposal.proposerJid, nowMs, dowryStr);
+      if (xpEligible) {
+        nextPState = withUpdatedCooldown(nextPState, "marriage_xp", nowMs);
+        nextTState = withUpdatedCooldown(nextTState, "marriage_xp", nowMs);
+      }
 
       const creditDowry = clampMoneyCredit(tProf.moneyBalance, proposal.dowry);
 
@@ -427,7 +435,7 @@ export class SocialEconomyService {
         where: { id: pProf.id },
         data: {
           moneyBalance: { decrement: proposal.dowry },
-          experience: { increment: MARRIAGE_XP_BONUS },
+          ...(awardedXp > 0 ? { experience: { increment: awardedXp } } : {}),
           partnerJid: normTarget,
           partnerSince: new Date(nowMs),
           rpgState: serializeRpgState(nextPState),
@@ -439,7 +447,7 @@ export class SocialEconomyService {
         data: {
           moneyBalance: { increment: creditDowry },
           totalMoneyEarned: { increment: creditDowry },
-          experience: { increment: MARRIAGE_XP_BONUS },
+          ...(awardedXp > 0 ? { experience: { increment: awardedXp } } : {}),
           partnerJid: proposal.proposerJid,
           partnerSince: new Date(nowMs),
           rpgState: serializeRpgState(nextTState),
@@ -484,6 +492,7 @@ export class SocialEconomyService {
         spouseJid: normTarget,
         marriedAt: nowMs,
         dowryAmount: proposal.dowry,
+        xpBonus: awardedXp,
       };
     });
 

@@ -20,6 +20,7 @@ import { isFlashWeatherActive } from "../group/groupFlashEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import { HOURGLASS_USE_COOLDOWN_MS, INFINITE_RPG_COOLDOWNS_MS } from "./cooldownCatalog";
+import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "./careerPrestigeCatalog";
 import {
   ALCHEMY_HOURGLASS_RESETTABLE,
   ALCHEMY_RECIPE_MAP,
@@ -106,6 +107,7 @@ import {
   getFeaturedPet,
   getPetPowerMultiplier,
   getRemainingCooldownMs,
+  getRemainingJailMs,
   getRemainingUgdMs,
   MAX_PET_LEVEL,
   MAX_PLAYER_HP,
@@ -340,6 +342,8 @@ export interface GatherResult {
   xpGained: number;
   itemsGained: Record<string, number>;
   toolBonusPercent: number;
+  toolLabel?: string;
+  toolLevel?: number;
   currentMoney: bigint;
   enchantNote?: string | null;
 }
@@ -1338,6 +1342,13 @@ export class RpgInfiniteService {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
 
+      const jailRem = getRemainingJailMs(state, nowMs);
+      if (jailRem > 0) {
+        throw new AppUserError(
+          `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRem)}* lagi)! Tidak bisa berpetualang sebelum bebas atau ketik *.tebuspenjara*.`,
+        );
+      }
+
       const ugdRem = getRemainingUgdMs(state, nowMs);
       if (ugdRem > 0) {
         throw new AppUserError(
@@ -1389,9 +1400,12 @@ export class RpgInfiniteService {
       const executionerChance =
         swordEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
       const executionerCrit = executionerChance > 0 && this.random.chance(executionerChance);
-      const finalXpGained = applyPhonixActiveXpBonus(
-        executionerCrit ? Math.round(xpGained * 1.2) : xpGained,
-        state,
+      const finalXpGained = applyPrestigeXpBoost(
+        applyPhonixActiveXpBonus(
+          executionerCrit ? Math.round(xpGained * 1.2) : xpGained,
+          state,
+        ),
+        state.prestige,
       );
 
       const swordBonusPct =
@@ -1407,7 +1421,7 @@ export class RpgInfiniteService {
         (baseMoney * BigInt(100 + swordBonusPct + kyubiAdvBonusPct + execMoneyPct)) / 100n;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
-        scaleMoneyByLevel(boostedBase, profile.level),
+        applyPrestigeMoneyBoost(scaleMoneyByLevel(boostedBase, profile.level), state.prestige),
       );
 
       const dropMult = executionerCrit ? 2 : 1;
@@ -1521,6 +1535,12 @@ export class RpgInfiniteService {
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      const jailRem = getRemainingJailMs(state, nowMs);
+      if (jailRem > 0) {
+        throw new AppUserError(
+          `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRem)}* lagi)! Tidak bisa .${action} sebelum bebas atau ketik *.tebuspenjara*.`,
+        );
+      }
       const cdRem = getRemainingCooldownMs(state, action, cooldownMs, nowMs);
       if (cdRem > 0) {
         throw new AppUserError(
@@ -1550,11 +1570,14 @@ export class RpgInfiniteService {
         (baseMoney * BigInt(100 + toolBonusPercent + kyubiGatherMoneyPct + abundantMoneyPct)) / 100n;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
-        scaleMoneyByLevel(boosted, profile.level),
+        applyPrestigeMoneyBoost(scaleMoneyByLevel(boosted, profile.level), state.prestige),
       );
-      const xpGained = applyPhonixActiveXpBonus(
-        applyGroupXpEvent(groupJid, 65 + toolLevel * 5, nowMs),
-        state,
+      const xpGained = applyPrestigeXpBoost(
+        applyPhonixActiveXpBonus(
+          applyGroupXpEvent(groupJid, 65 + toolLevel * 5, nowMs),
+          state,
+        ),
+        state.prestige,
       );
 
       const itemsGained: Record<string, number> = {};
@@ -1710,6 +1733,8 @@ export class RpgInfiniteService {
         xpGained,
         itemsGained,
         toolBonusPercent,
+        toolLabel: toolKey === "pickaxe" ? "Pickaxe" : "Pancingan",
+        toolLevel,
         currentMoney: updated.moneyBalance,
         enchantNote: enchantNotes.length > 0 ? enchantNotes.join(" | ") : null,
       };
@@ -3478,6 +3503,13 @@ export class RpgInfiniteService {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
 
+      const jailRem = getRemainingJailMs(state, nowMs);
+      if (jailRem > 0) {
+        throw new AppUserError(
+          `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRem)}* lagi)! Tidak bisa menantang boss sebelum bebas atau ketik *.tebuspenjara*.`,
+        );
+      }
+
       const ugdRem = getRemainingUgdMs(state, nowMs);
       if (ugdRem > 0) {
         throw new AppUserError(
@@ -3669,7 +3701,7 @@ export class RpgInfiniteService {
           : rawBaseMoney;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
-        scaleMoneyByLevel(moneyWithPerk, profile.level),
+        applyPrestigeMoneyBoost(scaleMoneyByLevel(moneyWithPerk, profile.level), state.prestige),
       );
 
       const dropMult = (executionerCrit ? 2 : 1) * (evolved ? 1.5 : 1);
@@ -3745,7 +3777,10 @@ export class RpgInfiniteService {
         phonixXpBonusPct > 0
           ? Math.round((baseSpec.xp * (100 + phonixXpBonusPct) * bossFrenzyXpMult * evolvedXpMult) / 100)
           : Math.round(baseSpec.xp * bossFrenzyXpMult * evolvedXpMult);
-      const xpGained = applyGroupXpEvent(groupJid, boostedXp, nowMs);
+      const xpGained = applyPrestigeXpBoost(
+        applyGroupXpEvent(groupJid, boostedXp, nowMs),
+        state.prestige,
+      );
 
       const perkNotes: string[] = [];
       if (featured && featured.stage > 0) {

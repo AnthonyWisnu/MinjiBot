@@ -1,5 +1,6 @@
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { sendLiveEditedText } from "../../services/group/baileysNative.service";
+import { LIMIT_PRICE_POINTS } from "../../services/member/limitPurchase.service";
 import {
   ARENA_MAX_BET,
   ARENA_MIN_BET,
@@ -350,7 +351,8 @@ async function handleUndiLotere(context: CommandContext): Promise<void> {
 
     if (res.outcome === "jackpot" && res.winners.length > 0) {
       const winnerLines = res.winners.map(
-        (w) => `- ${tagOf(w.userJid)} [No. ${String(w.ticketNumber).padStart(2, "0")}]: *+${formatRupiah(w.payout)}* (+60 XP)`,
+        (w) =>
+          `- ${tagOf(w.userJid)} [No. ${String(w.ticketNumber).padStart(2, "0")}]: *+${formatRupiah(w.payout)}* (+${String(res.xpGained ?? 60)} XP)`,
       );
       const caption = [
         `*── [ JACKPOT LOTERE #${String(res.roundNumber)}!! ] ──*`,
@@ -381,7 +383,8 @@ async function handleUndiLotere(context: CommandContext): Promise<void> {
 
     if (res.outcome === "consolation" && res.winners.length > 0) {
       const winnerLines = res.winners.map(
-        (w) => `- ${tagOf(w.userJid)} [No. ${String(w.ticketNumber).padStart(2, "0")}]: *+${formatRupiah(w.payout)}* (+24 XP)`,
+        (w) =>
+          `- ${tagOf(w.userJid)} [No. ${String(w.ticketNumber).padStart(2, "0")}]: *+${formatRupiah(w.payout)}* (+${String(res.xpGained ?? 24)} XP)`,
       );
       await context.reply(
         [
@@ -692,8 +695,74 @@ async function handleTolakDuelPoin(context: CommandContext): Promise<void> {
   }
 }
 
+function formatPetPowerBreakdown(pet: {
+  label: string;
+  level: number;
+  stage?: number;
+  basePower?: number;
+  tierBonus?: number;
+  roll?: number;
+  power: number;
+}): string {
+  const stageText = pet.stage !== undefined ? ` | Stage ${String(pet.stage)}` : "";
+  const header = `*${pet.label}* (Lv.${String(pet.level)}${stageText})`;
+  if (
+    pet.basePower !== undefined &&
+    pet.tierBonus !== undefined &&
+    pet.roll !== undefined
+  ) {
+    return `${header}\n   └ Power Total *${String(pet.power)}* = Base Lv/Stage *${String(pet.basePower)}* + Tier *${String(pet.tierBonus)}* + Roll *${String(pet.roll)}*`;
+  }
+  if (pet.basePower !== undefined && pet.tierBonus !== undefined) {
+    return `${header}\n   └ Static Power *${String(pet.power)}* (Base Lv/Stage *${String(pet.basePower)}* + Tier *${String(pet.tierBonus)}* + Roll Arena 10..45 saat bertarung)`;
+  }
+  return `${header} (Power ${String(pet.power)})`;
+}
+
 async function handleSabungPet(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
+  const sub = context.args[0]?.toLowerCase() ?? "";
+
+  if (sub === "terima" || sub === "accept" || sub === "gas" || sub === "ok") {
+    try {
+      const sender = await resolveSender(context);
+      const res = await arenaGiveawayShopService.acceptPetArenaChallenge(context.chatJid, sender);
+      const lvlUpNote = res.winnerPetLeveledUp
+        ? ` (*NAIK KE LV.${String(res.winnerPetNewLevel)}!*)`
+        : "";
+
+      await context.reply(
+        [
+          "*── [ ARENA SABUNG PET ] ──*",
+          `${tagOf(res.challengerJid)} : ${formatPetPowerBreakdown(res.challengerPet)}`,
+          `${tagOf(res.opponentJid)} : ${formatPetPowerBreakdown(res.opponentPet)}`,
+          "",
+          `JUARA : ${tagOf(res.winnerJid)} (+${formatRupiah(res.bet)} & +${String(res.winnerXpGained ?? 30)} XP)`,
+          `Pet Menang: +${String(res.winnerPetExpGained)} Pet EXP${lvlUpNote}`,
+          `Dompet Juara: ${formatRupiah(res.winnerMoney)}`,
+        ].join("\n"),
+        { mentions: [res.challengerJid, res.opponentJid] },
+      );
+    } catch (error: unknown) {
+      await context.reply(formatUserSafeError(error, "Gagal menerima tantangan sabung pet."));
+    }
+    return;
+  }
+
+  if (sub === "tolak" || sub === "decline" || sub === "batal" || sub === "cancel") {
+    try {
+      const sender = await resolveSender(context);
+      const cancelled = arenaGiveawayShopService.rejectPetArenaChallenge(context.chatJid, sender);
+      await context.reply(
+        `Tantangan sabung pet antara ${tagOf(cancelled.challengerJid)} dan ${tagOf(cancelled.opponentJid)} dibatalkan.`,
+        { mentions: [cancelled.challengerJid, cancelled.opponentJid] },
+      );
+    } catch (error: unknown) {
+      await context.reply(formatUserSafeError(error, "Gagal membatalkan sabung pet."));
+    }
+    return;
+  }
+
   const targetJid = await resolveTargetMember(context);
   const rawBetArg =
     context.mentionedJids.length > 0
@@ -705,7 +774,12 @@ async function handleSabungPet(context: CommandContext): Promise<void> {
 
   if (!targetJid || !bet) {
     await context.reply(
-      `Format: .sabungpet @user <taruhan>\nContoh: .sabungpet @teman 2jt (min ${formatCompactRupiah(PET_ARENA_MIN_BET)})\nKedua pemain wajib punya Pet di *.kandang*!`,
+      [
+        `Format: .sabungpet @user <taruhan>`,
+        `Contoh: .sabungpet @teman 2jt (min ${formatCompactRupiah(PET_ARENA_MIN_BET)})`,
+        "Lawan harus mengonfirmasi dengan *.sabungpet terima* atau *.sabungpet tolak*.",
+        "Kedua pemain wajib punya Pet di *.kandang*!",
+      ].join("\n"),
     );
     return;
   }
@@ -724,30 +798,29 @@ async function handleSabungPet(context: CommandContext): Promise<void> {
       return;
     }
 
-    const res = await arenaGiveawayShopService.fightPetArena(
+    const pending = await arenaGiveawayShopService.createPetArenaChallenge(
       context.chatJid,
       sender,
       targetJid,
       bet,
     );
-    const lvlUpNote = res.winnerPetLeveledUp
-      ? ` (*NAIK KE LV.${String(res.winnerPetNewLevel)}!*)`
-      : "";
 
     await context.reply(
       [
-        "*── [ ARENA SABUNG PET ] ──*",
-        `${tagOf(res.challengerJid)} : *${res.challengerPet.label}* Lv.${String(res.challengerPet.level)} (Power ${String(res.challengerPet.power)})`,
-        `${tagOf(res.opponentJid)} : *${res.opponentPet.label}* Lv.${String(res.opponentPet.level)} (Power ${String(res.opponentPet.power)})`,
+        "*── [ TANTANGAN SABUNG PET ] ──*",
+        `${tagOf(pending.challengerJid)} menantang ${tagOf(pending.opponentJid)} bertarung di Arena Pet!`,
+        `Taruhan : *${formatRupiah(pending.bet)}*`,
+        `Waktu   : 3 menit`,
         "",
-        `JUARA : ${tagOf(res.winnerJid)} (+${formatRupiah(res.bet)} & +30 XP)`,
-        `Pet Menang: +${String(res.winnerPetExpGained)} Pet EXP${lvlUpNote}`,
-        `Dompet Juara: ${formatRupiah(res.winnerMoney)}`,
+        `• Penantang ${tagOf(pending.challengerJid)} : ${formatPetPowerBreakdown(pending.challengerPet)}`,
+        `• Lawan ${tagOf(pending.opponentJid)} : ${formatPetPowerBreakdown(pending.opponentPet)}`,
+        "",
+        `${tagOf(pending.opponentJid)} ketik *.sabungpet terima* atau *.sabungpet tolak*!`,
       ].join("\n"),
-      { mentions: [res.challengerJid, res.opponentJid] },
+      { mentions: [pending.challengerJid, pending.opponentJid] },
     );
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal menjalankan sabung pet."));
+    await context.reply(formatUserSafeError(error, "Gagal membuat tantangan sabung pet."));
   }
 }
 
@@ -762,8 +835,8 @@ async function handleTokoPoin(context: CommandContext): Promise<void> {
       "│ XP Instan, atau Peti Gacha!",
       "╰──────────────────────╯",
       "",
-      "*1. Beli Limit Bot* (`.buy <jml>`)",
-      "  └ Harga : *1.000 Poin* / Limit",
+      "*1. Beli Limit Bot* (`.belilimit <jml>`)",
+      `  └ Harga : *${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} Poin* / Limit`,
       "*2. Beli XP Instan* (`.belixp <poin>`)",
       `  └ Rate  : 1 Poin = *${String(POINT_SHOP_XP_PER_POINT)} XP*`,
       "*3. Beli Peti Gacha* (`.belikotak <tier>`)",

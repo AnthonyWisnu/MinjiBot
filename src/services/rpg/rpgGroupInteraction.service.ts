@@ -19,6 +19,7 @@ import {
 } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
 import { isFlashWeatherActive } from "../group/groupFlashEvent.cache";
+import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import {
@@ -26,9 +27,11 @@ import {
   BUSINESS_COOLDOWN_MS,
   DUNGEON_COOLDOWN_MS,
 } from "./cooldownCatalog";
+import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "./careerPrestigeCatalog";
 import { calculatePlayerCombatPower } from "./rpgInfinite.service";
 import {
   applyPhonixActiveXpBonus,
+  computeDungeonPowerBonusPct,
   computeGearDurabilityWear,
   ENCHANT_BOSS_SLAYER_PCT,
   ENCHANT_EXECUTIONER_CRIT,
@@ -36,11 +39,7 @@ import {
   ENCHANT_THORNS_BOSS_DMG_PCT,
   ENCHANT_THORNS_PCT,
   ENCHANT_VAMPIRIC_HEAL,
-  PET_GRIFFIN_BOSS_MIT_PCT,
-  PET_KUCING_BOSS_DROP_BONUS,
-  PET_KYUBI_BOSS_MONEY_PCT,
-  PET_PHONIX_BOSS_MIT_PCT,
-  PET_PHONIX_BOSS_XP_PCT,
+  resolveDungeonPetSynergy,
   resolveFatalHpSurvival,
 } from "./rpgCatalog";
 import {
@@ -49,11 +48,13 @@ import {
   getFeaturedPet,
   getRemainingCooldownMs,
   getRemainingUgdMs,
+  isInsuranceActive,
   MAX_PLAYER_HP,
   parseRpgState,
   serializeRpgState,
   withCrateDelta,
   withHp,
+  withItemsDelta,
   withToolsDurabilityDelta,
   withUgdUntil,
   withUpdatedCooldown,
@@ -116,6 +117,7 @@ export interface DungeonRunResult {
     hpLost: number;
     hpAfter: number;
     crateGained: CrateType | null;
+    itemsGained: Record<string, number>;
   }[];
 }
 
@@ -221,11 +223,15 @@ export class RpgGroupInteractionService {
     const ventureName =
       BUSINESS_VENTURES[this.random.intBetween(0, BUSINESS_VENTURES.length - 1)] ??
       BUSINESS_VENTURES[0];
-    const baseProfit = BigInt(this.random.intBetween(1_200_000, 2_800_000));
+    const baseGross = BigInt(this.random.intBetween(2_000_000, 3_200_000));
     const synergyBasis = BigInt(100 + uniquePartners.length * 20); // +20% per rekan bisnis!
-    const profitEach = (baseProfit * synergyBasis) / 100n;
-    const lossEach = percentOfBigInt(BUSINESS_CAPITAL_PER_PERSON, 30); // Rp 300.000 jika rugi
-    const xpGained = profitable ? 120 + uniquePartners.length * 25 : 45;
+    const grossReturn = (baseGross * synergyBasis) / 100n;
+    const profitEach =
+      grossReturn > BUSINESS_CAPITAL_PER_PERSON
+        ? grossReturn - BUSINESS_CAPITAL_PER_PERSON
+        : 0n;
+    const lossEach = percentOfBigInt(BUSINESS_CAPITAL_PER_PERSON, 60); // Rp 600.000 modal hangus jika rugi
+    const xpGained = applyGroupXpEvent(groupJid, profitable ? 120 + uniquePartners.length * 25 : 45, nowMs);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -235,20 +241,22 @@ export class RpgGroupInteractionService {
         profiles.push(p);
       }
 
-      const initProfile = profiles[0];
-      if (!initProfile) {
+      if (!profiles[0]) {
         throw new AppUserError("Profil inisiator bisnis tidak ditemukan.");
       }
 
-      const initState = parseRpgState(initProfile.rpgState);
-      const cdRem = getRemainingCooldownMs(initState, "berbisnis", BUSINESS_COOLDOWN_MS, nowMs);
-      if (cdRem > 0) {
-        throw new AppUserError(
-          `Tim bisnismu sedang evaluasi laporan! Bisa .berbisnis lagi dalam *${formatRemainingDuration(cdRem)}*.`,
-        );
-      }
-
-      for (const p of profiles) {
+      for (let i = 0; i < profiles.length; i += 1) {
+        const p = profiles[i];
+        if (!p) continue;
+        const pState = parseRpgState(p.rpgState);
+        const cdRem = getRemainingCooldownMs(pState, "berbisnis", BUSINESS_COOLDOWN_MS, nowMs);
+        if (cdRem > 0) {
+          const phone = p.userJid.split("@")[0] ?? p.userJid;
+          const label = i === 0 ? "Tim bisnismu" : `@${phone}`;
+          throw new AppUserError(
+            `${label} masih dalam cooldown .berbisnis! Bisa patungan lagi dalam *${formatRemainingDuration(cdRem)}*.`,
+          );
+        }
         if (p.moneyBalance < BUSINESS_CAPITAL_PER_PERSON) {
           const phone = p.userJid.split("@")[0] ?? p.userJid;
           throw new AppUserError(
@@ -257,24 +265,32 @@ export class RpgGroupInteractionService {
         }
       }
 
-      const nextInitState = withUpdatedCooldown(initState, "berbisnis", nowMs);
-
-      for (let i = 0; i < profiles.length; i += 1) {
-        const p = profiles[i];
-        if (!p) continue;
-        const isInit = i === 0;
+      for (const p of profiles) {
+        const nextParticipantState = withUpdatedCooldown(
+          parseRpgState(p.rpgState),
+          "berbisnis",
+          nowMs,
+        );
 
         if (profitable) {
           const gained = clampMoneyCredit(p.moneyBalance, profitEach);
-          const updated = await tx.groupMemberProfile.update({
-            where: { id: p.id },
+          const winRes = await tx.groupMemberProfile.updateMany({
+            where: { id: p.id, moneyBalance: { gte: BUSINESS_CAPITAL_PER_PERSON } },
             data: {
-              moneyBalance: { increment: gained },
-              totalMoneyEarned: { increment: gained },
+              ...(gained > 0n
+                ? {
+                    moneyBalance: { increment: gained },
+                    totalMoneyEarned: { increment: gained },
+                  }
+                : {}),
               experience: { increment: xpGained },
-              ...(isInit ? { rpgState: serializeRpgState(nextInitState) } : {}),
+              rpgState: serializeRpgState(nextParticipantState),
             },
           });
+          if (winRes.count === 0) {
+            throw new AppUserError("Saldo modal salah satu partner berubah saat memproses bisnis.");
+          }
+          const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: p.id } });
 
           await this.txRepo.create(
             {
@@ -294,11 +310,11 @@ export class RpgGroupInteractionService {
           );
         } else {
           const debitRes = await tx.groupMemberProfile.updateMany({
-            where: { id: p.id, moneyBalance: { gte: lossEach } },
+            where: { id: p.id, moneyBalance: { gte: BUSINESS_CAPITAL_PER_PERSON } },
             data: {
               moneyBalance: { decrement: lossEach },
               experience: { increment: xpGained },
-              ...(isInit ? { rpgState: serializeRpgState(nextInitState) } : {}),
+              rpgState: serializeRpgState(nextParticipantState),
             },
           });
           if (debitRes.count === 0) {
@@ -442,8 +458,8 @@ export class RpgGroupInteractionService {
     const baseBossName =
       DUNGEON_BOSSES[this.random.intBetween(0, DUNGEON_BOSSES.length - 1)] ?? DUNGEON_BOSSES[0];
     const teamSize = lobby.players.length;
-    const baseLootEach = BigInt(this.random.intBetween(1_800_000, 4_200_000));
-    const teamBonusBasis = BigInt(100 + (teamSize - 1) * 18);
+    const baseLootEach = BigInt(this.random.intBetween(5_000_000, 8_500_000));
+    const teamBonusBasis = BigInt(100 + (teamSize - 1) * 16);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -480,7 +496,7 @@ export class RpgGroupInteractionService {
       }
 
       // Skala boss dungeon wajib setara total teamPower; Berserk memakai power dasar (92%-112%)
-      // sehingga Enchant & Pet Stage 4-5 mampu menembus Berserk untuk +40% loot & Guaranteed Crate!
+      // sehingga Enchant & Pet Stage 4-5 mampu menembus Berserk untuk 2x loot, Guaranteed Mythic Crate & Material!
       const berserk = this.random.chance(0.2);
       const bossName = berserk ? `${baseBossName} [BERSERK]` : baseBossName;
       const bossMinPower = berserk
@@ -490,20 +506,18 @@ export class RpgGroupInteractionService {
         ? Math.max(195, Math.round(baseTeamPower * 1.12))
         : Math.max(130, Math.round(teamPower * 0.99));
       const bossPower = this.random.intBetween(bossMinPower, bossMaxPower);
+      const effectiveBossPower = Math.max(100, Math.round(bossPower / Math.max(1, teamSize)));
+      const powerBonusPct = computeDungeonPowerBonusPct(effectiveBossPower);
       const won = teamPower >= bossPower;
       const members: DungeonRunResult["members"] = [];
 
       for (const { profile, state, execCrit } of loaded) {
         const featured = getFeaturedPet(state);
-        const griffinMitPct =
-          featured?.id === "griffin" && featured.stage > 0
-            ? PET_GRIFFIN_BOSS_MIT_PCT[featured.stage]
-            : 0;
-        const phonixMitPct =
-          featured?.id === "phonix" && featured.stage > 0
-            ? PET_PHONIX_BOSS_MIT_PCT[featured.stage]
-            : 0;
-        const petMitFactor = Math.max(0.55, 1 - (griffinMitPct + phonixMitPct) / 100);
+        const dungeonPets = resolveDungeonPetSynergy(state);
+        const petMitFactor = Math.max(
+          0.55,
+          1 - (dungeonPets.griffinMitPct + dungeonPets.phonixMitPct) / 100,
+        );
         const hpLost = computeBossHpDamage(
           won ? 28 : berserk ? 60 : 50,
           state,
@@ -538,45 +552,90 @@ export class RpgGroupInteractionService {
         nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
 
         let moneyGained = 0n;
-        let xpGained = applyPhonixActiveXpBonus(60, state);
+        let xpGained = applyGroupXpEvent(groupJid, applyPhonixActiveXpBonus(60, state), nowMs);
         let crateGained: CrateType | null = null;
+        const itemsGained: Record<string, number> = {};
 
         if (won) {
-          const kyubiBonusPct =
-            featured?.id === "kyubi" && featured.stage > 0
-              ? PET_KYUBI_BOSS_MONEY_PCT[featured.stage]
-              : 0;
-          const kucingLuck =
-            featured?.id === "kucing" && featured.stage > 0
-              ? PET_KUCING_BOSS_DROP_BONUS[featured.stage]
-              : 0;
-          const phonixXpPct =
-            featured?.id === "phonix" && featured.stage > 0
-              ? PET_PHONIX_BOSS_XP_PCT[featured.stage]
-              : 0;
-          const berserkMoneyPct = berserk ? 40 : 0;
+          const berserkMultBasis = berserk ? 200n : 100n;
           const execMoneyPct = execCrit ? ENCHANT_EXECUTIONER_MONEY_PCT : 0;
 
           const boosted =
             (baseLootEach *
               teamBonusBasis *
-              BigInt(100 + kyubiBonusPct + berserkMoneyPct + execMoneyPct)) /
-            10_000n;
+              berserkMultBasis *
+              BigInt(100 + powerBonusPct) *
+              BigInt(100 + dungeonPets.kyubiMoneyPct + execMoneyPct)) /
+            100_000_000n;
           moneyGained = clampMoneyCredit(
             profile.moneyBalance,
-            scaleMoneyByLevel(boosted, profile.level),
+            applyPrestigeMoneyBoost(scaleMoneyByLevel(boosted, profile.level), state.prestige),
           );
-          const baseDungeonXp = Math.round(((250 + teamSize * 40) * (100 + phonixXpPct)) / 100);
-          xpGained = isFlashWeatherActive(groupJid, "boss_frenzy", nowMs)
-            ? Math.round(baseDungeonXp * 1.35)
-            : baseDungeonXp;
+
+          const rawBaseXp = 450 + teamSize * 80 + Math.min(1_200, Math.round(effectiveBossPower * 0.25));
+          const berserkXpMult = berserk ? 1.75 : 1;
+          const baseDungeonXp = Math.round(
+            (rawBaseXp * berserkXpMult * (100 + dungeonPets.phonixXpPct)) / 100,
+          );
+          xpGained = applyGroupXpEvent(
+            groupJid,
+            applyPrestigeXpBoost(
+              isFlashWeatherActive(groupJid, "boss_frenzy", nowMs)
+                ? Math.round(baseDungeonXp * 1.35)
+                : baseDungeonXp,
+              state.prestige,
+            ),
+            nowMs,
+          );
+
           const crateChance = berserk
             ? 1
-            : Math.min(0.85, (0.35 + kucingLuck) * (execCrit ? 2 : 1));
+            : Math.min(0.92, (0.45 + dungeonPets.kucingDropBonus) * (execCrit ? 1.65 : 1));
           if (this.random.chance(crateChance)) {
-            crateGained = berserk && teamSize >= 2 ? "mythic" : teamSize >= 3 ? "mythic" : "uncommon";
+            crateGained =
+              berserk || teamSize >= 3 || effectiveBossPower >= 2_000 ? "mythic" : "uncommon";
             nextState = withCrateDelta(nextState, crateGained, 1);
           }
+
+          itemsGained.emas =
+            (berserk ? this.random.intBetween(3, 5) : this.random.intBetween(1, 2)) +
+            (effectiveBossPower >= 1_500 ? 1 : 0) +
+            (effectiveBossPower >= 3_200 ? 1 : 0);
+
+          if (berserk) {
+            itemsGained.berlian =
+              effectiveBossPower >= 1_500
+                ? this.random.intBetween(2, 3)
+                : this.random.intBetween(1, 2);
+          } else if (effectiveBossPower >= 3_000) {
+            itemsGained.berlian = this.random.intBetween(1, 2);
+          } else if (
+            effectiveBossPower >= 1_500 ||
+            this.random.chance(
+              Math.min(0.75, 0.3 + dungeonPets.kucingDropBonus + dungeonPets.nagaMaterialBonusChance),
+            )
+          ) {
+            itemsGained.berlian = 1;
+          }
+
+          const ramuanChance = Math.min(
+            0.85,
+            (berserk ? 0.45 : 0.2) + dungeonPets.kucingDropBonus,
+          );
+          if (this.random.chance(ramuanChance)) {
+            itemsGained.ramuanpet = berserk && effectiveBossPower >= 2_500 ? 2 : 1;
+          }
+
+          const batuChance = Math.min(
+            0.7,
+            (berserk ? 0.3 : effectiveBossPower >= 1_500 ? 0.14 : 0.05) +
+              dungeonPets.nagaMaterialBonusChance * 0.5,
+          );
+          if (this.random.chance(batuChance)) {
+            itemsGained.batutempa = 1;
+          }
+
+          nextState = withItemsDelta(nextState, itemsGained);
         }
 
         const updated = await tx.groupMemberProfile.update({
@@ -605,7 +664,7 @@ export class RpgGroupInteractionService {
               balanceBefore: profile.moneyBalance,
               balanceAfter: updated.moneyBalance,
               correlationId,
-              note: "dungeon_clear",
+              note: berserk ? "dungeon_berserk_clear" : "dungeon_clear",
             },
             tx,
           );
@@ -618,6 +677,7 @@ export class RpgGroupInteractionService {
           hpLost,
           hpAfter,
           crateGained,
+          itemsGained,
         });
       }
 
@@ -695,6 +755,12 @@ export class RpgGroupInteractionService {
         );
       }
 
+      if (isInsuranceActive(targetState, "brankas", nowMs)) {
+        throw new AppUserError(
+          "Target sedang dilindungi *Asuransi Brankas Anti-Maling*! Serangan dibatalkan.",
+        );
+      }
+
       const effectiveAttackerSword =
         attackerState.tools.sword.durability > 0 ? attackerState.tools.sword.level : 0;
       const effectiveTargetArmor =
@@ -738,7 +804,7 @@ export class RpgGroupInteractionService {
         await tx.groupMemberProfile.update({
           where: { id: attacker.id },
           data: {
-            experience: { increment: 20 },
+            experience: { increment: applyGroupXpEvent(groupJid, 20, nowMs) },
             rpgState: serializeRpgState(nextAttackerState),
           },
         });
@@ -807,7 +873,7 @@ export class RpgGroupInteractionService {
         data: {
           moneyBalance: { increment: creditAttacker },
           totalMoneyEarned: { increment: creditAttacker },
-          experience: { increment: 80 },
+          experience: { increment: applyGroupXpEvent(groupJid, 80, nowMs) },
           rpgState: serializeRpgState(nextAttackerState),
         },
       });

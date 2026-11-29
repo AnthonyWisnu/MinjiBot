@@ -715,7 +715,7 @@ export const SOLO_ENDGAME_BOSS_SPECS: Record<SoloEndgameBossId, SoloEndgameBossS
     hpDamageOnLose: 80,
     minMoney: 14_000_000,
     maxMoney: 22_000_000,
-    xp: 1_600,
+    xp: 2_600,
     crateDrop: "mythic",
     crateDropChance: 0.6,
     guaranteedCrate: false,
@@ -742,7 +742,7 @@ export const SOLO_ENDGAME_BOSS_SPECS: Record<SoloEndgameBossId, SoloEndgameBossS
     hpDamageOnLose: 88,
     minMoney: 25_000_000,
     maxMoney: 38_000_000,
-    xp: 2_400,
+    xp: 4_500,
     crateDrop: "legendary",
     crateDropChance: 0.4,
     fallbackCrate: "mythic",
@@ -771,7 +771,7 @@ export const SOLO_ENDGAME_BOSS_SPECS: Record<SoloEndgameBossId, SoloEndgameBossS
     hpDamageOnLose: 95,
     minMoney: 45_000_000,
     maxMoney: 65_000_000,
-    xp: 3_600,
+    xp: 7_200,
     crateDrop: "legendary",
     crateDropChance: 0.85,
     fallbackCrate: "mythic",
@@ -1061,6 +1061,53 @@ export function resolveCorruptionPetSynergy(state: MemberRpgState): CorruptionPe
     nagaEmasMax,
     nagaBerlianChance,
   };
+}
+
+export interface DungeonPetSynergy {
+  griffinMitPct: number;
+  phonixMitPct: number;
+  phonixXpPct: number;
+  kyubiMoneyPct: number;
+  kucingDropBonus: number;
+  nagaMaterialBonusChance: number;
+}
+
+function getOwnedPetStage(state: MemberRpgState, petId: PetType): PetEvolutionStage | 0 {
+  const pet = state.pets[petId];
+  return pet.level > 0 ? clampPetStage(pet.stage) : 0;
+}
+
+/**
+ * Sinergi seluruh pet yang dimiliki untuk .dungeon tanpa terkunci 1 featured pet saja:
+ * Griffin & Phonix menahan damage, Kyubi menambah uang, Kucing & Naga mendongkrak drop peti/material.
+ */
+export function resolveDungeonPetSynergy(state: MemberRpgState): DungeonPetSynergy {
+  const kucingStage = getOwnedPetStage(state, "kucing");
+  const kyubiStage = getOwnedPetStage(state, "kyubi");
+  const griffinStage = getOwnedPetStage(state, "griffin");
+  const nagaStage = getOwnedPetStage(state, "naga");
+  const phonixStage = getOwnedPetStage(state, "phonix");
+
+  return {
+    griffinMitPct: griffinStage > 0 ? PET_GRIFFIN_BOSS_MIT_PCT[griffinStage] : 0,
+    phonixMitPct: phonixStage > 0 ? PET_PHONIX_BOSS_MIT_PCT[phonixStage] : 0,
+    phonixXpPct: phonixStage > 0 ? PET_PHONIX_BOSS_XP_PCT[phonixStage] : 0,
+    kyubiMoneyPct: kyubiStage > 0 ? PET_KYUBI_BOSS_MONEY_PCT[kyubiStage] : 0,
+    kucingDropBonus: kucingStage > 0 ? PET_KUCING_BOSS_DROP_BONUS[kucingStage] : 0,
+    nagaMaterialBonusChance: nagaStage > 0 ? Math.min(0.35, 0.05 + nagaStage * 0.06) : 0,
+  };
+}
+
+/**
+ * Pengali bonus hadiah uang Dungeon berbasis beban Power boss per anggota (effectiveBossPower)
+ * dengan kurva diminishing return anti-inflasi hingga cap +280% pada Power >= 5.286.
+ */
+export function computeDungeonPowerBonusPct(effectiveBossPower: number): number {
+  const safePower = Math.max(0, Math.floor(effectiveBossPower));
+  const tier1 = Math.min(1_000, safePower) * 0.1;
+  const tier2 = Math.max(0, Math.min(2_000, safePower - 1_000)) * 0.05;
+  const tier3 = Math.max(0, safePower - 3_000) * 0.035;
+  return Math.min(280, Math.round(tier1 + tier2 + tier3));
 }
 
 /**

@@ -8,10 +8,12 @@ import { AppUserError } from "../../errors/appUserError";
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
-import { clampMoneyCredit, formatRupiah, minBigInt } from "../../utils/currency";
+import { clampMoneyCredit, formatRemainingDuration, formatRupiah, minBigInt } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
+import { WAR_SESSION_COOLDOWN_MS } from "../rpg/cooldownCatalog";
 import { parseRpgState } from "../rpg/rpgState";
 
 export type WarTeam = "a" | "b";
@@ -44,6 +46,7 @@ export interface WarAttackOutcome {
   targetEliminated: boolean;
   winningTeam: WarTeam | null;
   rewardPerWinner: bigint;
+  winnerXpGained?: number;
   winnerJids: string[];
   loserJids: string[];
   session: TeamWarSession;
@@ -52,13 +55,14 @@ export interface WarAttackOutcome {
 export const WAR_MIN_BET = 250_000n;
 export const WAR_MAX_BET = 15_000_000n;
 export const WAR_DEFAULT_BET = 500_000n;
-export const WAR_VICTORY_BONUS_PER_WINNER = 2_500_000n;
+export const WAR_VICTORY_BONUS_PER_WINNER = 500_000n;
 export const WAR_WIN_XP = 180;
 export const WAR_LOSE_XP = 40;
 export const WAR_TTL_MS = 15 * 60 * 1000;
 const WAR_ATTACK_COOLDOWN_MS = 5_000;
 const WAR_MAX_PER_TEAM = 5;
 const MAX_WAR_ROOMS = 50;
+const MAX_WAR_COOLDOWNS = 500;
 
 interface WarProfileStore {
   findOrCreate(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile>;
@@ -97,6 +101,7 @@ interface WarDb {
 
 export class TeamWarService {
   private readonly sessions = new Map<string, TeamWarSession>();
+  private readonly lastWarEndedAt = new Map<string, number>();
 
   constructor(
     private readonly profileRepo: WarProfileStore = new GroupMemberProfileRepository(),
@@ -104,6 +109,17 @@ export class TeamWarService {
     private readonly random: RandomProvider = defaultRandom,
     private readonly db: WarDb = prisma,
   ) {}
+
+  private assertWarSessionCooldown(groupJid: string, userJid: string, nowMs: number): void {
+    const key = `${groupJid}::${userJid}`;
+    const endedAt = this.lastWarEndedAt.get(key) ?? 0;
+    const elapsed = nowMs - endedAt;
+    if (endedAt > 0 && elapsed < WAR_SESSION_COOLDOWN_MS) {
+      throw new AppUserError(
+        `Pasukanmu masih pemulihan pasca perang! Tunggu *${formatRemainingDuration(WAR_SESSION_COOLDOWN_MS - elapsed)}* lagi.`,
+      );
+    }
+  }
 
   getSession(groupJid: string, nowMs = Date.now()): TeamWarSession | null {
     this.sweepExpired(nowMs);
@@ -127,6 +143,7 @@ export class TeamWarService {
     }
 
     const normHost = normalizeUserJid(hostJid);
+    this.assertWarSessionCooldown(groupJid, normHost, nowMs);
     const hostProfile = await this.profileRepo.findOrCreate(groupJid, normHost);
     if (hostProfile.moneyBalance < betPerPlayer) {
       throw new AppUserError(
@@ -179,6 +196,7 @@ export class TeamWarService {
     }
 
     const normUser = normalizeUserJid(userJid);
+    this.assertWarSessionCooldown(groupJid, normUser, nowMs);
     if (session.fighters.some((f) => f.userJid === normUser)) {
       throw new AppUserError("Kamu sudah terdaftar di perang ini.");
     }
@@ -313,24 +331,29 @@ export class TeamWarService {
     const winners = session.fighters.filter((f) => f.team === winningTeam);
     const losers = session.fighters.filter((f) => f.team !== winningTeam);
     const correlationId = generateCorrelationId();
+    const winnerXpGained = applyGroupXpEvent(groupJid, WAR_WIN_XP, nowMs);
+    const loserXpGained = applyGroupXpEvent(groupJid, WAR_LOSE_XP, nowMs);
 
     const rewardPerWinner = await this.db.$transaction(async (tx) => {
       let totalPotCollected = 0n;
 
       for (const loser of losers) {
         const prof = await this.profileRepo.findOrCreate(groupJid, loser.userJid, tx);
-        const deduction = minBigInt(prof.moneyBalance, session.betPerPlayer);
+        const walletDebit = minBigInt(prof.moneyBalance, session.betPerPlayer);
+        const bankDebit = minBigInt(prof.bankBalance, session.betPerPlayer - walletDebit);
+        const deduction = walletDebit + bankDebit;
         totalPotCollected += deduction;
 
         const updated = await tx.groupMemberProfile.update({
           where: { id: prof.id },
           data: {
-            ...(deduction > 0n ? { moneyBalance: { decrement: deduction } } : {}),
-            experience: { increment: WAR_LOSE_XP },
+            ...(walletDebit > 0n ? { moneyBalance: { decrement: walletDebit } } : {}),
+            ...(bankDebit > 0n ? { bankBalance: { decrement: bankDebit } } : {}),
+            experience: { increment: loserXpGained },
           },
         });
 
-        if (deduction > 0n) {
+        if (walletDebit > 0n) {
           await this.txRepo.create(
             {
               profileId: prof.id,
@@ -338,7 +361,7 @@ export class TeamWarService {
               userJid: loser.userJid,
               asset: MemberTransactionAsset.MONEY,
               type: MemberTransactionType.DUEL_STAKE,
-              amount: -deduction,
+              amount: -walletDebit,
               balanceBefore: prof.moneyBalance,
               balanceAfter: updated.moneyBalance,
               correlationId,
@@ -347,10 +370,28 @@ export class TeamWarService {
             tx,
           );
         }
+        if (bankDebit > 0n) {
+          await this.txRepo.create(
+            {
+              profileId: prof.id,
+              groupJid,
+              userJid: loser.userJid,
+              asset: MemberTransactionAsset.BANK,
+              type: MemberTransactionType.DUEL_STAKE,
+              amount: -bankDebit,
+              balanceBefore: prof.bankBalance,
+              balanceAfter: updated.bankBalance,
+              correlationId,
+              note: "team_war_loss_bank",
+            },
+            tx,
+          );
+        }
       }
 
       const potShare = winners.length > 0 ? totalPotCollected / BigInt(winners.length) : 0n;
-      const prizeEach = potShare + WAR_VICTORY_BONUS_PER_WINNER;
+      const victoryBonus = minBigInt(WAR_VICTORY_BONUS_PER_WINNER, session.betPerPlayer);
+      const prizeEach = potShare + victoryBonus;
 
       for (const winner of winners) {
         const prof = await this.profileRepo.findOrCreate(groupJid, winner.userJid, tx);
@@ -360,7 +401,7 @@ export class TeamWarService {
           data: {
             moneyBalance: { increment: credit },
             totalMoneyEarned: { increment: credit },
-            experience: { increment: WAR_WIN_XP },
+            experience: { increment: winnerXpGained },
           },
         });
 
@@ -384,6 +425,14 @@ export class TeamWarService {
       return prizeEach;
     });
 
+    for (const f of session.fighters) {
+      if (this.lastWarEndedAt.size >= MAX_WAR_COOLDOWNS) {
+        const oldestKey = this.lastWarEndedAt.keys().next().value;
+        if (oldestKey) this.lastWarEndedAt.delete(oldestKey);
+      }
+      this.lastWarEndedAt.set(`${groupJid}::${f.userJid}`, nowMs);
+    }
+
     return {
       attackerJid: normAttacker,
       targetJid: normTarget,
@@ -392,6 +441,7 @@ export class TeamWarService {
       targetEliminated,
       winningTeam,
       rewardPerWinner,
+      winnerXpGained,
       winnerJids: winners.map((w) => w.userJid),
       loserJids: losers.map((l) => l.userJid),
       session,

@@ -7,29 +7,49 @@ import {
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { prisma } from "../../repositories/prismaClient";
 import { clampMoneyCredit } from "../../utils/currency";
+import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { MONTHLY_COOLDOWN_MS, WEEKLY_COOLDOWN_MS } from "../rpg/cooldownCatalog";
+import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../rpg/careerPrestigeCatalog";
+import { parseRpgState } from "../rpg/rpgState";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
+import { resolveRank, type MemberRank } from "./rank.service";
 import { defaultRandom, type RandomProvider } from "./randomProvider";
 
 export { MONTHLY_COOLDOWN_MS, WEEKLY_COOLDOWN_MS };
 
 export const WEEKLY_REWARD_CONFIG = {
-  MONEY_MIN: 1_500_000,
-  MONEY_MAX: 3_000_000,
-  POINTS_MIN: 250,
-  POINTS_MAX: 500,
-  XP: 350,
-  LIMIT: 5,
+  MONEY_MIN: 5_000_000,
+  MONEY_MAX: 8_000_000,
+  POINTS_MIN: 350,
+  POINTS_MAX: 650,
+  XP: 800,
+  LIMIT: 8,
 } as const;
 
 export const MONTHLY_REWARD_CONFIG = {
-  MONEY_MIN: 6_000_000,
-  MONEY_MAX: 12_000_000,
-  POINTS_MIN: 1_000,
-  POINTS_MAX: 2_000,
-  XP: 1_200,
-  LIMIT: 20,
+  MONEY_MIN: 20_000_000,
+  MONEY_MAX: 32_000_000,
+  POINTS_MIN: 1_200,
+  POINTS_MAX: 2_400,
+  XP: 3_000,
+  LIMIT: 25,
 } as const;
+
+export const PERIODIC_RANK_MULTIPLIERS: Record<
+  MemberRank,
+  { moneyMultPct: number; xpMultPct: number; extraLimit: number }
+> = {
+  Warrior: { moneyMultPct: 100, xpMultPct: 100, extraLimit: 0 },
+  Elite: { moneyMultPct: 150, xpMultPct: 150, extraLimit: 2 },
+  Master: { moneyMultPct: 220, xpMultPct: 200, extraLimit: 4 },
+  Grandmaster: { moneyMultPct: 320, xpMultPct: 280, extraLimit: 6 },
+  Epic: { moneyMultPct: 450, xpMultPct: 380, extraLimit: 10 },
+  Legend: { moneyMultPct: 650, xpMultPct: 550, extraLimit: 15 },
+  Mythic: { moneyMultPct: 900, xpMultPct: 800, extraLimit: 22 },
+  "Mythical Honor": { moneyMultPct: 1_400, xpMultPct: 1_200, extraLimit: 30 },
+  "Mythical Glory": { moneyMultPct: 2_000, xpMultPct: 1_800, extraLimit: 40 },
+  "Immortal [MAX]": { moneyMultPct: 3_000, xpMultPct: 2_800, extraLimit: 55 },
+};
 
 export class PeriodicCooldownError extends Error {
   constructor(
@@ -43,6 +63,7 @@ export class PeriodicCooldownError extends Error {
 
 export interface PeriodicClaimResult {
   period: "weekly" | "monthly";
+  rank: MemberRank;
   moneyGained: bigint;
   pointsGained: number;
   xpGained: number;
@@ -123,10 +144,8 @@ export class PeriodicRewardService {
       ? MemberTransactionType.WEEKLY_REWARD
       : MemberTransactionType.MONTHLY_REWARD;
 
-    const moneyRaw = BigInt(this.random.intBetween(config.MONEY_MIN, config.MONEY_MAX));
-    const pointsRaw = this.random.intBetween(config.POINTS_MIN, config.POINTS_MAX);
-    const xpGained = config.XP;
-    const limitGained = config.LIMIT;
+    const baseMoneyRaw = BigInt(this.random.intBetween(config.MONEY_MIN, config.MONEY_MAX));
+    const basePointsRaw = this.random.intBetween(config.POINTS_MIN, config.POINTS_MAX);
     const correlationId = generateCorrelationId();
     const cutoff = new Date(now.getTime() - cooldownMs);
 
@@ -141,11 +160,28 @@ export class PeriodicRewardService {
         }
       }
 
-      const moneyGained = clampMoneyCredit(profile.moneyBalance, moneyRaw);
+      const rank = resolveRank(profile.experience);
+      const mult = PERIODIC_RANK_MULTIPLIERS[rank];
+      const state = parseRpgState(profile.rpgState);
+
+      const rankScaledMoney = (baseMoneyRaw * BigInt(mult.moneyMultPct)) / 100n;
+      const prestigeMoney = applyPrestigeMoneyBoost(rankScaledMoney, state.prestige);
+      const moneyGained = clampMoneyCredit(profile.moneyBalance, prestigeMoney);
+
+      const scaledPoints = Math.round((basePointsRaw * Math.min(400, mult.moneyMultPct)) / 100);
       const pointsGained = Math.min(
-        pointsRaw,
+        scaledPoints,
         Math.max(0, MAX_SAFE_ECONOMY_INT - profile.pointsBalance),
       );
+
+      const rankScaledXp = Math.round((config.XP * mult.xpMultPct) / 100);
+      const xpGained = applyGroupXpEvent(
+        groupJid,
+        applyPrestigeXpBoost(rankScaledXp, state.prestige),
+        now.getTime(),
+      );
+
+      const limitGained = config.LIMIT + mult.extraLimit * (isWeekly ? 1 : 3);
 
       const updateResult = await tx.groupMemberProfile.updateMany({
         where: {
@@ -225,6 +261,7 @@ export class PeriodicRewardService {
 
       return {
         period,
+        rank,
         moneyGained,
         pointsGained,
         xpGained,

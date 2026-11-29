@@ -21,6 +21,7 @@ export const SLOT_SYMBOLS = [...SLOT_FRUIT_SYMBOLS, "7️⃣"] as const;
 export type SlotSymbol = (typeof SLOT_SYMBOLS)[number];
 
 export const MAX_SLOT_BET = 100_000;
+const SLOT_COOLDOWN_MS = 5_000;
 
 export interface SlotPlayResult {
   reels: [SlotSymbol, SlotSymbol, SlotSymbol];
@@ -36,6 +37,8 @@ export interface SlotPlayResult {
 }
 
 export class SlotGameService {
+  private readonly recentSpinAt = new Map<string, number>();
+
   constructor(
     private readonly profileRepo: GroupMemberProfileRepository = new GroupMemberProfileRepository(),
     private readonly prismaClient: typeof prisma = prisma,
@@ -49,6 +52,13 @@ export class SlotGameService {
     const groupJid = context.chatJid;
     const userJid = context.senderUserJid;
     const minBet = SLOT_CONFIG.BET_POINTS;
+    const nowMs = Date.now();
+    const spinKey = `${groupJid}::${userJid}`;
+    const lastSpinAt = this.recentSpinAt.get(spinKey) ?? 0;
+    if (nowMs - lastSpinAt < SLOT_COOLDOWN_MS) {
+      const waitSec = Math.max(1, Math.ceil((SLOT_COOLDOWN_MS - (nowMs - lastSpinAt)) / 1000));
+      return `Mesin slot sedang mendingin! Tunggu *${String(waitSec)} detik* sebelum memutar lagi.`;
+    }
 
     const isSuperOwner = context.role === "SUPER_OWNER" || roleGuard.isSuperOwner(userJid);
 
@@ -112,13 +122,19 @@ export class SlotGameService {
     let winRate: number;
     if (isAllIn) {
       winRate = 0.06;
-    } else if (profile.totalGamesPlayed <= 3) {
+    } else if (bet <= 10 && profile.totalGamesPlayed <= 3) {
       winRate = 0.65;
-    } else if (profile.totalGamesPlayed <= 10) {
+    } else if (bet <= 10 && profile.totalGamesPlayed <= 10) {
       winRate = 0.35;
     } else {
       winRate = 0.2;
     }
+
+    if (this.recentSpinAt.size >= 1000) {
+      const oldestKey = this.recentSpinAt.keys().next().value;
+      if (oldestKey) this.recentSpinAt.delete(oldestKey);
+    }
+    this.recentSpinAt.set(spinKey, nowMs);
 
     const roll = Math.random();
     const isWin = roll < winRate;
@@ -130,7 +146,7 @@ export class SlotGameService {
     let baseRewardMoney = 0n;
     let rewardXp: number = SLOT_CONFIG.LOSS_XP;
 
-    const betTierScale = BigInt(Math.min(5, Math.max(1, Math.floor(bet / minBet))));
+    const betTierScale = BigInt(Math.min(4, Math.max(1, Math.floor(bet / 25))));
 
     if (isWin) {
       won = true;

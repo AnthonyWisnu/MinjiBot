@@ -13,6 +13,7 @@ import {
   parseClaimedJids,
 } from "../../repositories/groupRedeemCode.repository";
 import { prisma } from "../../repositories/prismaClient";
+import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import {
   clampMoneyCredit,
   formatRemainingDuration,
@@ -29,6 +30,8 @@ import {
   EXCHANGE_BUY_FEE_BPS,
   EXCHANGE_SELL_TAX_BPS,
 } from "./dynamicMarket.engine";
+import { applyDebtCollectorSeizure } from "./careerPrestige.service";
+import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "./careerPrestigeCatalog";
 import { resolveDepositoBreakdown } from "./netWorth";
 import { SHOP_ITEM_MAP } from "./rpgCatalog";
 import {
@@ -436,12 +439,13 @@ function evaluateQualifiedAchievements(
   state: MemberRpgState,
 ): Set<string> {
   const qualified = new Set<string>();
-  const totalWealth = profile.moneyBalance + profile.bankBalance;
+  const depositoPrincipal = state.deposito ? BigInt(state.deposito.principal) : 0n;
+  const totalWealth = profile.moneyBalance + profile.bankBalance + depositoPrincipal;
   const totalProps = Object.values(state.properties).reduce((acc, qty) => acc + qty, 0);
   const uniqueCards = Object.keys(state.cards).length;
   const hasUrCard = Object.keys(state.cards).some((id) => GACHA_CARD_MAP.get(id)?.rarity === "UR");
 
-  if (totalWealth >= 100_000_000n) qualified.add("jutawan");
+  if (totalWealth >= 25_000_000n) qualified.add("jutawan");
   if (totalWealth >= 1_000_000_000n) qualified.add("miliarder");
   if (totalWealth >= 1_000_000_000_000n) qualified.add("triliuner");
   if (profile.level >= 5) qualified.add("petualang");
@@ -525,7 +529,11 @@ export class RpgExpansionService {
       const rawMoney = claimable.reduce((acc, q) => acc + q.rewardMoney, 0n);
       const moneyCredit = clampMoneyCredit(profile.moneyBalance, rawMoney);
       const totalLimit = claimable.reduce((acc, q) => acc + q.rewardLimit, 0);
-      const totalXp = claimable.reduce((acc, q) => acc + q.rewardXp, 0);
+      const totalXp = applyGroupXpEvent(
+        groupJid,
+        claimable.reduce((acc, q) => acc + q.rewardXp, 0),
+        now.getTime(),
+      );
       const nextState = withDailyQuestClaimed(
         state,
         todayKey,
@@ -613,7 +621,10 @@ export class RpgExpansionService {
         const rawMoney = newlyUnlocked.reduce((acc, a) => acc + a.rewardMoney, 0n);
         bonusMoney = clampMoneyCredit(profile.moneyBalance, rawMoney);
         bonusLimit = newlyUnlocked.reduce((acc, a) => acc + a.rewardLimit, 0);
-        bonusXp = newlyUnlocked.reduce((acc, a) => acc + a.rewardXp, 0);
+        bonusXp = applyGroupXpEvent(
+          groupJid,
+          newlyUnlocked.reduce((acc, a) => acc + a.rewardXp, 0),
+        );
 
         const nextState = withAchievementsAdded(
           state,
@@ -697,6 +708,47 @@ export class RpgExpansionService {
     };
   }
 
+  private async settlePendingPropertyOnTradeInTx(input: {
+    tx: ExpansionTx;
+    profile: GroupMemberProfile;
+    state: MemberRpgState;
+    groupJid: string;
+    userJid: string;
+    correlationId: string;
+    nowMs: number;
+  }): Promise<{ autoHarvested: bigint; operationalTax: bigint; nextState: MemberRpgState }> {
+    const pending = computePendingPropertyIncome(input.state, input.nowMs);
+    if (pending.totalOwned <= 0 || pending.pendingMoney <= 0n) {
+      return { autoHarvested: 0n, operationalTax: 0n, nextState: input.state };
+    }
+
+    const operationalTax = percentOfBigInt(pending.pendingMoney, PROPERTY_HARVEST_TAX_PERCENT);
+    const netAfterTax =
+      pending.pendingMoney > operationalTax ? pending.pendingMoney - operationalTax : 0n;
+    const seized = applyDebtCollectorSeizure(input.state, netAfterTax, input.nowMs);
+    const pendingSettle = await settlePendingWealthTaxFromInflowInTx({
+      tx: input.tx,
+      profileId: input.profile.id,
+      groupJid: input.groupJid,
+      userJid: input.userJid,
+      grossInflow: seized.netIncome,
+      walletBefore: input.profile.moneyBalance,
+      state: seized.nextState,
+      correlationId: input.correlationId,
+      txRepo: this.txRepo,
+    });
+    const autoHarvested = clampMoneyCredit(input.profile.moneyBalance, pendingSettle.netInflow);
+    if (operationalTax > 0n) {
+      await creditTreasuryInTx(input.tx, input.groupJid, operationalTax);
+    }
+
+    return {
+      autoHarvested,
+      operationalTax,
+      nextState: pendingSettle.nextState,
+    };
+  }
+
   async buyProperty(
     groupJid: string,
     userJid: string,
@@ -734,12 +786,17 @@ export class RpgExpansionService {
         );
       }
 
-      // Auto-panen pendapatan tertunda sebelum menambah properti baru agar timer adil
-      const pending = computePendingPropertyIncome(state, nowMs);
-      const autoHarvested =
-        pending.totalOwned > 0 && pending.pendingMoney > 0n
-          ? clampMoneyCredit(profile.moneyBalance, pending.pendingMoney)
-          : 0n;
+      // Auto-panen pendapatan tertunda dengan pajak operasional 10% + potong tunggakan wealth tax
+      const tradeHarvest = await this.settlePendingPropertyOnTradeInTx({
+        tx,
+        profile,
+        state,
+        groupJid,
+        userJid,
+        correlationId,
+        nowMs,
+      });
+      const autoHarvested = tradeHarvest.autoHarvested;
 
       const effectiveBalance = profile.moneyBalance + autoHarvested;
       if (effectiveBalance < totalCost) {
@@ -748,7 +805,7 @@ export class RpgExpansionService {
         );
       }
 
-      let nextState = withPropertyDelta(state, spec.id, quantity);
+      let nextState = withPropertyDelta(tradeHarvest.nextState, spec.id, quantity);
       nextState = withPropertyHarvestAt(nextState, nowMs);
 
       const netDelta = autoHarvested - totalCost;
@@ -796,6 +853,20 @@ export class RpgExpansionService {
         tx,
       );
 
+      const wealthTax = await applyDailyAutoWealthTaxInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        currentWallet: updated.moneyBalance,
+        currentBank: updated.bankBalance,
+        state: nextState,
+        todayKey: toWibDateKey(now),
+        correlationId,
+        txRepo: this.txRepo,
+        now,
+      });
+
       return {
         action: "buy",
         spec,
@@ -803,7 +874,7 @@ export class RpgExpansionService {
         totalMoney: totalCost,
         autoHarvested,
         ownedAfter: currentOwned + quantity,
-        currentMoney: updated.moneyBalance,
+        currentMoney: wealthTax.walletAfter,
       };
     });
   }
@@ -838,19 +909,31 @@ export class RpgExpansionService {
         );
       }
 
+      const tradeHarvest = await this.settlePendingPropertyOnTradeInTx({
+        tx,
+        profile,
+        state,
+        groupJid,
+        userJid,
+        correlationId,
+        nowMs,
+      });
+      const autoHarvested = tradeHarvest.autoHarvested;
+
       const refundPerUnit = percentOfBigInt(spec.price, PROPERTY_SELL_REFUND_PERCENT);
       const refundTotal = refundPerUnit * BigInt(quantity);
-      const credit = clampMoneyCredit(profile.moneyBalance, refundTotal);
+      const refundCredit = clampMoneyCredit(profile.moneyBalance + autoHarvested, refundTotal);
+      const totalCredit = autoHarvested + refundCredit;
 
-      let nextState = withPropertyDelta(state, spec.id, -quantity);
+      let nextState = withPropertyDelta(tradeHarvest.nextState, spec.id, -quantity);
       const remainingTotal = Object.values(nextState.properties).reduce((acc, q) => acc + q, 0);
       nextState = withPropertyHarvestAt(nextState, remainingTotal > 0 ? nowMs : 0);
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: {
-          moneyBalance: { increment: credit },
-          totalMoneyEarned: { increment: credit },
+          moneyBalance: { increment: totalCredit },
+          totalMoneyEarned: { increment: totalCredit },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -862,7 +945,7 @@ export class RpgExpansionService {
           userJid,
           asset: MemberTransactionAsset.MONEY,
           type: MemberTransactionType.RPG_EARN,
-          amount: credit,
+          amount: totalCredit,
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
@@ -871,14 +954,28 @@ export class RpgExpansionService {
         tx,
       );
 
+      const wealthTax = await applyDailyAutoWealthTaxInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        currentWallet: updated.moneyBalance,
+        currentBank: updated.bankBalance,
+        state: nextState,
+        todayKey: toWibDateKey(now),
+        correlationId,
+        txRepo: this.txRepo,
+        now,
+      });
+
       return {
         action: "sell",
         spec,
         quantity,
-        totalMoney: credit,
-        autoHarvested: 0n,
+        totalMoney: refundCredit,
+        autoHarvested,
         ownedAfter: currentOwned - quantity,
-        currentMoney: updated.moneyBalance,
+        currentMoney: wealthTax.walletAfter,
       };
     });
   }
@@ -912,7 +1009,8 @@ export class RpgExpansionService {
       const grossMoney = pending.pendingMoney;
       const operationalTax = percentOfBigInt(grossMoney, PROPERTY_HARVEST_TAX_PERCENT);
       const netMoney = grossMoney > operationalTax ? grossMoney - operationalTax : 0n;
-      let nextState = withPropertyHarvestAt(state, nowMs);
+      const seized = applyDebtCollectorSeizure(state, netMoney, nowMs);
+      let nextState = withPropertyHarvestAt(seized.nextState, nowMs);
       nextState = withUpdatedCooldown(nextState, "panen", nowMs);
 
       const pendingSettle = await settlePendingWealthTaxFromInflowInTx({
@@ -920,7 +1018,7 @@ export class RpgExpansionService {
         profileId: profile.id,
         groupJid,
         userJid,
-        grossInflow: netMoney,
+        grossInflow: seized.netIncome,
         walletBefore: profile.moneyBalance,
         state: nextState,
         correlationId,
@@ -1004,8 +1102,15 @@ export class RpgExpansionService {
 
       const rank = resolveRank(profile.experience);
       const spec = RANK_SALARY_TABLE[rank];
-      const moneyCredit = clampMoneyCredit(profile.moneyBalance, spec.money);
-      const nextState = withSalaryDateKey(state, todayKey);
+      const boostedSalary = applyPrestigeMoneyBoost(spec.money, state.prestige);
+      const boostedXp = applyGroupXpEvent(
+        groupJid,
+        applyPrestigeXpBoost(spec.xp, state.prestige),
+        now.getTime(),
+      );
+      const seized = applyDebtCollectorSeizure(state, boostedSalary, now.getTime());
+      const moneyCredit = clampMoneyCredit(profile.moneyBalance, seized.netIncome);
+      const nextState = withSalaryDateKey(seized.nextState, todayKey);
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
@@ -1014,7 +1119,7 @@ export class RpgExpansionService {
           totalMoneyEarned: { increment: moneyCredit },
           limitBalance: { increment: spec.limit },
           totalLimitsEarned: { increment: spec.limit },
-          experience: { increment: spec.xp },
+          experience: { increment: boostedXp },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -1055,7 +1160,7 @@ export class RpgExpansionService {
         money: moneyCredit,
         autoWealthTaxPaid: wealthTax.taxPaid,
         limit: spec.limit,
-        xp: spec.xp,
+        xp: boostedXp,
         currentMoney: wealthTax.walletAfter,
         currentLimit: updated.limitBalance,
       };
@@ -1220,12 +1325,26 @@ export class RpgExpansionService {
         tx,
       );
 
+      const wealthTax = await applyDailyAutoWealthTaxInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        currentWallet: updated.moneyBalance,
+        currentBank: updated.bankBalance,
+        state: nextState,
+        todayKey: toWibDateKey(now),
+        correlationId,
+        txRepo: this.txRepo,
+        now,
+      });
+
       return {
         principal: breakdown.principal,
         daysHeld: breakdown.daysHeld,
         interest: breakdown.accruedInterest,
         totalReceived: credit,
-        currentMoney: updated.moneyBalance,
+        currentMoney: wealthTax.walletAfter,
       };
     });
   }
@@ -1427,6 +1546,20 @@ export class RpgExpansionService {
         tx,
       );
 
+      const wealthTax = await applyDailyAutoWealthTaxInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        currentWallet: updated.moneyBalance,
+        currentBank: updated.bankBalance,
+        state: nextState,
+        todayKey: toWibDateKey(now),
+        correlationId,
+        txRepo: this.txRepo,
+        now,
+      });
+
       return {
         action: "sell",
         quote,
@@ -1437,7 +1570,7 @@ export class RpgExpansionService {
         remainingLots,
         avgPrice,
         realizedPnl,
-        currentMoney: updated.moneyBalance,
+        currentMoney: wealthTax.walletAfter,
       };
     });
   }

@@ -3,6 +3,7 @@ import {
   WAR_DEFAULT_BET,
   WAR_MAX_BET,
   WAR_MIN_BET,
+  WAR_VICTORY_BONUS_PER_WINNER,
   WAR_WIN_XP,
   type TeamWarSession,
 } from "../../services/game/teamWar.service";
@@ -66,10 +67,10 @@ function buildWarGuide(): string {
   return [
     "*── [ PERANG TIM (.war) ] ──*",
     `Taruhan : ${formatRupiah(WAR_MIN_BET)} - ${formatRupiah(WAR_MAX_BET)}`,
-    "Bonus   : Pot lawan + Bonus Kemenangan Rp 15.000.000/pemain!",
+    `Bonus   : Pot lawan + Bonus Kemenangan ${formatRupiah(WAR_VICTORY_BONUS_PER_WINNER)}/pemain!`,
     "",
     "*Perintah:*",
-    "• *.war buat [taruhan]* : Buat lobby (default Rp 1.000.000)",
+    `• *.war buat [taruhan]* : Buat lobby (default ${formatRupiah(WAR_DEFAULT_BET)})`,
     "• *.war join a*         : Gabung Tim A",
     "• *.war join b*         : Gabung Tim B",
     "• *.war mulai*          : Mulai perang (Host)",
@@ -233,7 +234,7 @@ async function handleAttack(context: CommandContext): Promise<void> {
           `${tagOf(outcome.attackerJid)} melancarkan serangan penghabisan (-${String(outcome.damage)} HP) ke ${tagOf(outcome.targetJid)}!`,
           "",
           `Pemenang : ${winnerMentions}`,
-          `Hadiah   : ${formatRupiah(outcome.rewardPerWinner)} + ${String(WAR_WIN_XP)} XP / pemain`,
+          `Hadiah   : ${formatRupiah(outcome.rewardPerWinner)} + ${String(outcome.winnerXpGained ?? WAR_WIN_XP)} XP / pemain`,
         ].join("\n"),
         { mentions: allMentions },
       );

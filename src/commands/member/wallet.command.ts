@@ -245,6 +245,7 @@ async function handlePeriodicReward(
       [
         `*─── [ BONUS ${label} ] ───*`,
         "",
+        `• Rank   : *${result.rank}*`,
         `• Uang   : +${formatRupiah(result.moneyGained)}`,
         `• Poin   : +${result.pointsGained.toLocaleString("id-ID")} Poin`,
         `• XP     : +${result.xpGained.toLocaleString("id-ID")} XP`,

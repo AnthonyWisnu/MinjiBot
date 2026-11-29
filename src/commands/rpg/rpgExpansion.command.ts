@@ -274,6 +274,10 @@ async function handleJualProperti(context: CommandContext): Promise<void> {
   try {
     const sender = await resolveSender(context);
     const res = await rpgExpansionService.sellProperty(context.chatJid, sender, rawId, qty);
+    const extra =
+      res.autoHarvested > 0n
+        ? `\nAuto-Panen tertagih: +${formatRupiah(res.autoHarvested)} (setelah pajak properti)`
+        : "";
     await context.reply(
       [
         "*── [ PENJUALAN PROPERTI ] ──*",
@@ -281,7 +285,7 @@ async function handleJualProperti(context: CommandContext): Promise<void> {
         `Aset    : ${res.spec.name} x${String(res.quantity)}`,
         `Hasil   : +${formatRupiah(res.totalMoney)} (${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
         `Sisa    : ${String(res.ownedAfter)} unit`,
-        `Dompet  : ${formatRupiah(res.currentMoney)}`,
+        `Dompet  : ${formatRupiah(res.currentMoney)}${extra}`,
       ].join("\n"),
       { mentions: [sender] },
     );

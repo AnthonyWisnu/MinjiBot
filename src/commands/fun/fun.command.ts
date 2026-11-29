@@ -181,12 +181,17 @@ async function handleTerima(context: CommandContext): Promise<void> {
     const expectedProposer = (await resolveTaggedOnlyTarget(context)) ?? undefined;
     const res = await coupleService.acceptProposal(context.chatJid, senderJid, expectedProposer);
 
+    const bonusLine =
+      res.bonusMoney > 0n
+        ? `• Hadiah Jadian : +${formatRupiah(res.bonusMoney)} & +${String(res.bonusXp)} XP masing-masing!`
+        : "• Hadiah Jadian : _(Cooldown bonus 7 hari masih aktif — jadian resmi tanpa bonus ganda)_";
+
     await context.reply(
       [
         "*─── [ RESMI JADIAN! ] ───*",
         "",
         `Selamat! ${tag(res.proposerJid)} & ${tag(res.targetJid)} sekarang resmi berpasangan di grup ini!`,
-        `• Hadiah Jadian : +${formatRupiah(res.bonusMoney)} & +${String(res.bonusXp)} XP masing-masing!`,
+        bonusLine,
         "",
         "_Ketik .cekpacar untuk melihat status pasangan kalian._",
       ].join("\n"),

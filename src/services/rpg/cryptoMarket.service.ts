@@ -18,11 +18,19 @@ import {
   getDynamicMarketSnapshot,
   type DynamicMarketConfig,
 } from "./dynamicMarket.engine";
-import { parseRpgState, serializeRpgState, withUpdatedCryptoHolding } from "./rpgState";
+import {
+  getRemainingCooldownMs,
+  parseRpgState,
+  serializeRpgState,
+  withUpdatedCooldown,
+  withUpdatedCryptoHolding,
+} from "./rpgState";
 
 const CRYPTO_MIN_REFRESH_MS = 4 * 60 * 1000;
 const CRYPTO_MAX_REFRESH_MS = 8 * 60 * 1000;
 const MAX_CRYPTO_UNITS_PER_TX = 10_000;
+const CRYPTO_SELL_XP_COOLDOWN_MS = 10 * 60 * 1000;
+const CRYPTO_XP_MIN_GROSS = 5_000_000n;
 
 export interface CryptoCoinSpec {
   symbol: string;
@@ -336,14 +344,20 @@ export class CryptoMarketService {
       const netProceeds = grossProceeds > feeAmount ? grossProceeds - feeAmount : 0n;
       const proceeds = clampMoneyCredit(profile.moneyBalance, netProceeds);
       const newHolding = currentHolding - unitsToSell;
-      const nextState = withUpdatedCryptoHolding(state, quote.symbol, newHolding);
+      const nowMs = now.getTime();
+      const xpEligible =
+        grossProceeds >= CRYPTO_XP_MIN_GROSS &&
+        getRemainingCooldownMs(state, "crypto_xp", CRYPTO_SELL_XP_COOLDOWN_MS, nowMs) === 0;
+      let nextState = withUpdatedCryptoHolding(state, quote.symbol, newHolding);
+      if (xpEligible) {
+        nextState = withUpdatedCooldown(nextState, "crypto_xp", nowMs);
+      }
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: {
           moneyBalance: { increment: proceeds },
-          totalMoneyEarned: { increment: proceeds },
-          experience: { increment: 20 },
+          ...(xpEligible ? { experience: { increment: 20 } } : {}),
           rpgState: serializeRpgState(nextState),
         },
       });

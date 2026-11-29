@@ -15,6 +15,7 @@ import {
 import { formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
 import { toWibDateKey } from "../../utils/wibDate";
+import { getLoanTotalDue } from "../rpg/netWorth";
 import { parseRpgState, serializeRpgState, withDailyTransferOut } from "../rpg/rpgState";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
 
@@ -282,6 +283,11 @@ export class WalletBankService {
       const targetProfile = await this.profileRepo.findOrCreate(groupJid, normalizedTarget, tx);
 
       const senderState = parseRpgState(senderProfile.rpgState);
+      if (senderState.loan && now.getTime() > senderState.loan.dueAt) {
+        throw new InvalidAmountError(
+          `Kamu masih punya tunggakan pinjol jatuh tempo sebesar ${formatRupiah(getLoanTotalDue(senderState))}! Lunasi lewat *.bayarutang* dulu sebelum *.transfer*.`,
+        );
+      }
       const sentToday =
         senderState.dailyTransferOut.dateKey === todayKey
           ? BigInt(senderState.dailyTransferOut.amount)

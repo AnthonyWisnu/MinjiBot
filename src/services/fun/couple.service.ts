@@ -5,11 +5,18 @@ import { GroupMemberProfileRepository } from "../../repositories/groupMemberProf
 import { prisma } from "../../repositories/prismaClient";
 import { clampMoneyCredit, formatRemainingDuration } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
-import { hasActiveNpcPartner, parseRpgState } from "../rpg/rpgState";
+import {
+  getRemainingCooldownMs,
+  hasActiveNpcPartner,
+  parseRpgState,
+  serializeRpgState,
+  withUpdatedCooldown,
+} from "../rpg/rpgState";
 
 const PROPOSAL_TTL_MS = 10 * 60 * 1000;
 const COUPLE_BONUS_MONEY = 1_500_000n;
 const COUPLE_BONUS_XP = 50;
+export const COUPLE_BONUS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface PendingProposal {
   groupJid: string;
@@ -135,29 +142,40 @@ export class CoupleService {
       const proposer = await this.profileRepo.findOrCreate(groupJid, pending.proposerJid, tx);
       const acceptor = await this.profileRepo.findOrCreate(groupJid, pending.targetJid, tx);
 
+      const pState = parseRpgState(proposer.rpgState);
+      const aState = parseRpgState(acceptor.rpgState);
+
       if (proposer.partnerJid || acceptor.partnerJid) {
         throw new AppUserError("Salah satu pihak sudah berpasangan.");
       }
-      if (
-        hasActiveNpcPartner(parseRpgState(proposer.rpgState)) ||
-        hasActiveNpcPartner(parseRpgState(acceptor.rpgState))
-      ) {
+      if (hasActiveNpcPartner(pState) || hasActiveNpcPartner(aState)) {
         throw new AppUserError(
           "Salah satu pihak masih punya pasangan karakter anime/game (.putusnpc dulu agar saling setia).",
         );
       }
 
-      const bonusP = clampMoneyCredit(proposer.moneyBalance, COUPLE_BONUS_MONEY);
-      const bonusA = clampMoneyCredit(acceptor.moneyBalance, COUPLE_BONUS_MONEY);
+      const nowMs = now.getTime();
+      const bonusEligible =
+        getRemainingCooldownMs(pState, "couple_bonus", COUPLE_BONUS_COOLDOWN_MS, nowMs) === 0 &&
+        getRemainingCooldownMs(aState, "couple_bonus", COUPLE_BONUS_COOLDOWN_MS, nowMs) === 0;
+
+      const awardMoney = bonusEligible ? COUPLE_BONUS_MONEY : 0n;
+      const awardXp = bonusEligible ? COUPLE_BONUS_XP : 0;
+      const bonusP = awardMoney > 0n ? clampMoneyCredit(proposer.moneyBalance, awardMoney) : 0n;
+      const bonusA = awardMoney > 0n ? clampMoneyCredit(acceptor.moneyBalance, awardMoney) : 0n;
+      const nextPState = bonusEligible ? withUpdatedCooldown(pState, "couple_bonus", nowMs) : pState;
+      const nextAState = bonusEligible ? withUpdatedCooldown(aState, "couple_bonus", nowMs) : aState;
 
       await tx.groupMemberProfile.update({
         where: { id: proposer.id },
         data: {
           partnerJid: pending.targetJid,
           partnerSince: now,
-          moneyBalance: { increment: bonusP },
-          totalMoneyEarned: { increment: bonusP },
-          experience: { increment: COUPLE_BONUS_XP },
+          ...(bonusP > 0n
+            ? { moneyBalance: { increment: bonusP }, totalMoneyEarned: { increment: bonusP } }
+            : {}),
+          ...(awardXp > 0 ? { experience: { increment: awardXp } } : {}),
+          ...(bonusEligible ? { rpgState: serializeRpgState(nextPState) } : {}),
         },
       });
 
@@ -166,17 +184,19 @@ export class CoupleService {
         data: {
           partnerJid: pending.proposerJid,
           partnerSince: now,
-          moneyBalance: { increment: bonusA },
-          totalMoneyEarned: { increment: bonusA },
-          experience: { increment: COUPLE_BONUS_XP },
+          ...(bonusA > 0n
+            ? { moneyBalance: { increment: bonusA }, totalMoneyEarned: { increment: bonusA } }
+            : {}),
+          ...(awardXp > 0 ? { experience: { increment: awardXp } } : {}),
+          ...(bonusEligible ? { rpgState: serializeRpgState(nextAState) } : {}),
         },
       });
 
       return {
         proposerJid: pending.proposerJid,
         targetJid: pending.targetJid,
-        bonusMoney: COUPLE_BONUS_MONEY,
-        bonusXp: COUPLE_BONUS_XP,
+        bonusMoney: awardMoney,
+        bonusXp: awardXp,
       };
     });
   }

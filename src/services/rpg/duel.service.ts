@@ -10,6 +10,7 @@ import { GroupMemberTransactionRepository } from "../../repositories/groupMember
 import { prisma } from "../../repositories/prismaClient";
 import { clampMoneyCredit, formatRupiah } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 
@@ -35,6 +36,8 @@ export interface DuelResolution {
   betAmount: bigint;
   winnerMoney: bigint;
   loserMoney: bigint;
+  winnerXpGained?: number;
+  loserXpGained?: number;
 }
 
 interface DuelProfileStore {
@@ -179,6 +182,8 @@ export class DuelService {
     const winnerJid = challengerWon ? pending.challengerJid : pending.opponentJid;
     const loserJid = challengerWon ? pending.opponentJid : pending.challengerJid;
     const bet = pending.betAmount;
+    const winnerXp = applyGroupXpEvent(groupJid, 60, nowMs);
+    const loserXp = applyGroupXpEvent(groupJid, 20, nowMs);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -193,7 +198,7 @@ export class DuelService {
         where: { id: loserProfile.id, moneyBalance: { gte: bet } },
         data: {
           moneyBalance: { decrement: bet },
-          experience: { increment: 20 },
+          experience: { increment: loserXp },
         },
       });
       if (debitLoser.count === 0) {
@@ -206,7 +211,7 @@ export class DuelService {
         data: {
           moneyBalance: { increment: creditAmount },
           totalMoneyEarned: { increment: creditAmount },
-          experience: { increment: 60 },
+          experience: { increment: winnerXp },
         },
       });
       if (creditWinner.count === 0) {
@@ -262,6 +267,8 @@ export class DuelService {
         betAmount: bet,
         winnerMoney: updatedWinner.moneyBalance,
         loserMoney: updatedLoser.moneyBalance,
+        winnerXpGained: winnerXp,
+        loserXpGained: loserXp,
       };
     });
   }

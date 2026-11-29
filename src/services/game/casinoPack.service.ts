@@ -8,11 +8,19 @@ import { AppUserError } from "../../errors/appUserError";
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
-import { clampMoneyCredit, formatRupiah, minBigInt } from "../../utils/currency";
+import {
+  clampMoneyCredit,
+  formatRemainingDuration,
+  formatRupiah,
+  minBigInt,
+} from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
+import { RUSSIAN_ROULETTE_COOLDOWN_MS } from "../rpg/cooldownCatalog";
 import {
+  getRemainingCooldownMs,
   parseRpgState,
   serializeRpgState,
   withCrateDelta,
@@ -23,8 +31,8 @@ import {
 export const CASINO_MIN_BET = 100_000n;
 export const CASINO_MAX_BET = 15_000_000n;
 export const CASINO_DEFAULT_BET = 500_000n;
-export const RUSSIAN_SURVIVE_REWARD = 2_000_000n;
-export const RUSSIAN_HIT_PENALTY = 3_000_000n;
+export const RUSSIAN_SURVIVE_REWARD = 1_200_000n;
+export const RUSSIAN_HIT_PENALTY = 6_500_000n;
 export const RUSSIAN_UGD_MS = 5 * 60 * 1000;
 const SESSION_TTL_MS = 5 * 60 * 1000;
 const MAX_ACTIVE_TABLES = 200;
@@ -93,6 +101,11 @@ interface CasinoTx {
       where: Record<string, unknown>;
       data: Record<string, unknown>;
     }): Promise<GroupMemberProfile>;
+    updateMany?(args: {
+      where: Record<string, unknown>;
+      data: Record<string, unknown>;
+    }): Promise<{ count: number }>;
+    findUniqueOrThrow?(args: { where: Record<string, unknown> }): Promise<GroupMemberProfile>;
   };
 }
 
@@ -150,6 +163,22 @@ export function evaluateSuitWinner(a: SuitChoice, b: SuitChoice): "a" | "b" | "d
   return "b";
 }
 
+export function computeHiLowProfitPercent(
+  firstValue: number,
+  guess: "tinggi" | "rendah",
+): { winCount: number; profitPercent: number } {
+  const winCount = RANKS.filter((r) =>
+    guess === "tinggi" ? r.value > firstValue : r.value < firstValue,
+  ).length;
+  if (winCount <= 0) {
+    return { winCount: 0, profitPercent: 0 };
+  }
+  const loseCount = RANKS.length - winCount;
+  // Bandar menang saat kartu sama; profit diskalakan ke peluang nyata (~1-4% house edge)
+  const profitPercent = Math.max(5, Math.floor((loseCount / winCount) * 95));
+  return { winCount, profitPercent };
+}
+
 function getJakartaDayInt(nowMs: number): number {
   const s = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
@@ -193,8 +222,9 @@ export class CasinoPackService {
     netDelta: bigint; // positive = win net, negative = loss, 0 = draw
     xp: number;
     note: string;
-  }): Promise<{ newBalance: bigint; deltaApplied: bigint }> {
+  }): Promise<{ newBalance: bigint; deltaApplied: bigint; xpCredited: number }> {
     const normUser = normalizeUserJid(input.userJid);
+    const xpCredited = applyGroupXpEvent(input.groupJid, input.xp);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -224,7 +254,7 @@ export class CasinoPackService {
             : deltaApplied < 0n
               ? { moneyBalance: { decrement: -deltaApplied } }
               : {}),
-          experience: { increment: input.xp },
+          experience: { increment: xpCredited },
         },
       });
 
@@ -246,7 +276,7 @@ export class CasinoPackService {
         );
       }
 
-      return { newBalance: updated.moneyBalance, deltaApplied };
+      return { newBalance: updated.moneyBalance, deltaApplied, xpCredited };
     });
   }
 
@@ -300,7 +330,7 @@ export class CasinoPackService {
     const pTotal = computeBlackjackTotal(session.playerHand);
     if (pTotal === 21) {
       const bonusWin = (bet * 3n) / 2n; // Natural Blackjack +1.5x
-      const { newBalance } = await this.settleMoneyDelta({
+      const { newBalance, xpCredited } = await this.settleMoneyDelta({
         groupJid,
         userJid: normUser,
         bet,
@@ -315,7 +345,7 @@ export class CasinoPackService {
           "*── [ BLACKJACK NATURAL 21! ] ──*",
           `Kartumu : ${formatHand(session.playerHand)} (21)`,
           `Bandar  : ${formatHand(session.dealerHand)} (${String(computeBlackjackTotal(session.dealerHand))})`,
-          `Menang  : *+${formatRupiah(bonusWin)}* (+90 XP)`,
+          `Menang  : *+${formatRupiah(bonusWin)}* (+${String(xpCredited)} XP)`,
           `Dompet  : ${formatRupiah(newBalance)}`,
         ].join("\n"),
       };
@@ -418,7 +448,7 @@ export class CasinoPackService {
 
     const netDelta = outcome === "win" ? session.bet : outcome === "lose" ? -session.bet : 0n;
     const xp = outcome === "win" ? 65 : 20;
-    const { newBalance } = await this.settleMoneyDelta({
+    const { newBalance, xpCredited } = await this.settleMoneyDelta({
       groupJid,
       userJid: normUser,
       bet: session.bet,
@@ -435,7 +465,7 @@ export class CasinoPackService {
           : "*── [ BLACKJACK: SERI (PUSH) ] ──*";
     const resultLine =
       outcome === "win"
-        ? `Menang  : *+${formatRupiah(session.bet)}* (+65 XP)`
+        ? `Menang  : *+${formatRupiah(session.bet)}* (+${String(xpCredited)} XP)`
         : outcome === "lose"
           ? `Kalah   : *-${formatRupiah(session.bet)}*`
           : "Hasil   : Taruhan dikembalikan utuh.";
@@ -473,9 +503,55 @@ export class CasinoPackService {
     this.sweep(nowMs);
     this.validateBet(bet);
     const normUser = normalizeUserJid(userJid);
-    const prof = await this.profileRepo.findOrCreate(groupJid, normUser);
-    if (prof.moneyBalance < bet) {
-      throw new AppUserError(`Dompetmu kurang untuk taruhan ${formatRupiah(bet)}.`);
+    const key = `${groupJid}::${normUser}`;
+    if (this.hilowSessions.has(key)) {
+      throw new AppUserError(
+        "Kamu masih punya meja Hi-Low aktif! Reply *tinggi*/*rendah*, atau ketik *.hilow batal* (kembali 50% taruhan).",
+      );
+    }
+
+    const correlationId = generateCorrelationId();
+    await this.db.$transaction(async (tx) => {
+      const prof = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
+      if (prof.moneyBalance < bet) {
+        throw new AppUserError(`Dompetmu kurang untuk taruhan ${formatRupiah(bet)}.`);
+      }
+
+      if (tx.groupMemberProfile.updateMany) {
+        const res = await tx.groupMemberProfile.updateMany({
+          where: { id: prof.id, moneyBalance: { gte: bet } },
+          data: { moneyBalance: { decrement: bet } },
+        });
+        if (res.count === 0) {
+          throw new AppUserError(`Dompetmu kurang untuk taruhan ${formatRupiah(bet)}.`);
+        }
+      } else {
+        await tx.groupMemberProfile.update({
+          where: { id: prof.id },
+          data: { moneyBalance: { decrement: bet } },
+        });
+      }
+
+      await this.txRepo.create(
+        {
+          profileId: prof.id,
+          groupJid,
+          userJid: normUser,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.RPG_LOSS,
+          amount: -bet,
+          balanceBefore: prof.moneyBalance,
+          balanceAfter: prof.moneyBalance - bet,
+          correlationId,
+          note: "hilow_bet_lock",
+        },
+        tx,
+      );
+    });
+
+    if (this.hilowSessions.size >= MAX_ACTIVE_TABLES) {
+      const oldest = this.hilowSessions.keys().next().value;
+      if (oldest) this.hilowSessions.delete(oldest);
     }
 
     const firstCard = this.drawCard();
@@ -486,17 +562,23 @@ export class CasinoPackService {
       firstCard,
       expiresAt: nowMs + SESSION_TTL_MS,
     };
-    this.hilowSessions.set(`${groupJid}::${normUser}`, session);
+    this.hilowSessions.set(key, session);
+
+    const highOdds = computeHiLowProfitPercent(firstCard.value, "tinggi");
+    const lowOdds = computeHiLowProfitPercent(firstCard.value, "rendah");
+    const highLabel = highOdds.winCount > 0 ? `+${String(highOdds.profitPercent)}%` : "Tidak tersedia";
+    const lowLabel = lowOdds.winCount > 0 ? `+${String(lowOdds.profitPercent)}%` : "Tidak tersedia";
 
     return {
       session,
       text: [
         "*── [ TEBAK KARTU HI-LOW ] ──*",
-        `Taruhan       : ${formatRupiah(bet)}`,
+        `Taruhan       : ${formatRupiah(bet)} (dikunci)`,
         `Kartu Pertama : *[${firstCard.rank}${firstCard.suit}]* (Nilai ${String(firstCard.value)})`,
+        `Payout Menang : Tinggi *${highLabel}* | Rendah *${lowLabel}* _(seri = bandar menang)_`,
         "",
         "Kartu berikutnya lebih *tinggi* atau *rendah*?",
-        "_Reply pesan ini: *tinggi* atau *rendah*!_",
+        "_Reply *tinggi* / *rendah* dalam 5 menit (atau *.hilow batal* = kembali 50%)._",
       ].join("\n"),
     };
   }
@@ -514,35 +596,122 @@ export class CasinoPackService {
     if (!session) {
       throw new AppUserError("Tidak ada sesi Hi-Low aktif. Mulai dengan *.hilow <taruhan>*.");
     }
+
+    const odds = computeHiLowProfitPercent(session.firstCard.value, guess);
+    if (odds.winCount <= 0) {
+      throw new AppUserError(
+        `Nilai kartu [${session.firstCard.rank}${session.firstCard.suit}] sudah di ujung batas! Pilih *${guess === "tinggi" ? "rendah" : "tinggi"}*.`,
+      );
+    }
+
     this.hilowSessions.delete(key);
 
     const nextCard = this.drawCard();
-    const isPush = nextCard.value === session.firstCard.value;
+    const isSameRank = nextCard.value === session.firstCard.value;
     const isWin =
-      !isPush &&
-      ((guess === "tinggi" && nextCard.value > session.firstCard.value) ||
-        (guess === "rendah" && nextCard.value < session.firstCard.value));
+      guess === "tinggi"
+        ? nextCard.value > session.firstCard.value
+        : nextCard.value < session.firstCard.value;
 
-    const netDelta = isPush ? 0n : isWin ? (session.bet * 9n) / 10n : -session.bet;
-    const { newBalance } = await this.settleMoneyDelta({
-      groupJid,
-      userJid: normUser,
-      bet: session.bet,
-      netDelta,
-      xp: isWin ? 50 : 15,
-      note: `hilow_${isPush ? "push" : isWin ? "win" : "lose"}`,
+    const netProfit = isWin ? (session.bet * BigInt(odds.profitPercent)) / 100n : 0n;
+    const payout = isWin ? session.bet + netProfit : 0n;
+    const hilowXp = applyGroupXpEvent(groupJid, isWin ? 50 : 15, nowMs);
+    const correlationId = generateCorrelationId();
+
+    const newBalance = await this.db.$transaction(async (tx) => {
+      const prof = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
+      const credit = payout > 0n ? clampMoneyCredit(prof.moneyBalance, payout) : 0n;
+      const earnedProfit = minBigInt(netProfit, credit);
+      const updated = await tx.groupMemberProfile.update({
+        where: { id: prof.id },
+        data: {
+          ...(credit > 0n
+            ? {
+                moneyBalance: { increment: credit },
+                totalMoneyEarned: { increment: earnedProfit },
+              }
+            : {}),
+          experience: { increment: hilowXp },
+        },
+      });
+      if (credit > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: prof.id,
+            groupJid,
+            userJid: normUser,
+            asset: MemberTransactionAsset.MONEY,
+            type: MemberTransactionType.GAME_REWARD,
+            amount: credit,
+            balanceBefore: prof.moneyBalance,
+            balanceAfter: updated.moneyBalance,
+            correlationId,
+            note: "hilow_win",
+          },
+          tx,
+        );
+      }
+      return updated.moneyBalance;
     });
 
     return [
-      isPush ? "*── [ HI-LOW: SERI! ] ──*" : isWin ? "*── [ HI-LOW: MENANG! ] ──*" : "*── [ HI-LOW: KALAH ] ──*",
+      isWin ? "*── [ HI-LOW: MENANG! ] ──*" : "*── [ HI-LOW: KALAH ] ──*",
       `Kartu 1 : [${session.firstCard.rank}${session.firstCard.suit}] -> Kartu 2: *[${nextCard.rank}${nextCard.suit}]*`,
-      `Tebakan : ${guess.toUpperCase()}`,
-      isPush
-        ? "Hasil   : Nilai sama, taruhan kembali."
-        : isWin
-          ? `Hadiah  : *+${formatRupiah(netDelta)}* (+50 XP)`
-          : `Kalah   : *-${formatRupiah(session.bet)}*`,
+      `Tebakan : ${guess.toUpperCase()} (${isSameRank ? "Nilai sama = Bandar Menang" : `Profit +${String(odds.profitPercent)}%`})`,
+      isWin
+        ? `Hadiah  : *+${formatRupiah(netProfit)}* bersih (Total cair ${formatRupiah(payout)}, +${String(hilowXp)} XP)`
+        : `Kalah   : *-${formatRupiah(session.bet)}* (+${String(hilowXp)} XP)`,
       `Dompet  : ${formatRupiah(newBalance)}`,
+    ].join("\n");
+  }
+
+  async cancelHiLow(groupJid: string, userJid: string, nowMs = Date.now()): Promise<string> {
+    this.sweep(nowMs);
+    const normUser = normalizeUserJid(userJid);
+    const key = `${groupJid}::${normUser}`;
+    const session = this.hilowSessions.get(key);
+    if (!session) {
+      throw new AppUserError("Tidak ada meja Hi-Low aktif untuk dibatalkan.");
+    }
+    this.hilowSessions.delete(key);
+
+    const refund = session.bet / 2n;
+    const forfeit = session.bet - refund;
+    const correlationId = generateCorrelationId();
+
+    const newBalance = await this.db.$transaction(async (tx) => {
+      const prof = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
+      const credit = refund > 0n ? clampMoneyCredit(prof.moneyBalance, refund) : 0n;
+      const updated = await tx.groupMemberProfile.update({
+        where: { id: prof.id },
+        data: {
+          ...(credit > 0n ? { moneyBalance: { increment: credit } } : {}),
+        },
+      });
+      if (credit > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: prof.id,
+            groupJid,
+            userJid: normUser,
+            asset: MemberTransactionAsset.MONEY,
+            type: MemberTransactionType.GAME_REWARD,
+            amount: credit,
+            balanceBefore: prof.moneyBalance,
+            balanceAfter: updated.moneyBalance,
+            correlationId,
+            note: "hilow_cancel_refund",
+          },
+          tx,
+        );
+      }
+      return updated.moneyBalance;
+    });
+
+    return [
+      "*── [ HI-LOW DIBATALKAN ] ──*",
+      `Dikembalikan : +${formatRupiah(refund)} (Hangus 50%: -${formatRupiah(forfeit)})`,
+      `Dompet       : ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
 
@@ -556,9 +725,10 @@ export class CasinoPackService {
     const d2 = this.random.intBetween(1, 6);
     const pSum = p1 + p2;
     const dSum = d1 + d2;
-    const isDoubleSix = p1 === 6 && p2 === 6;
+    const isDoubleSix = p1 === 6 && p2 === 6 && pSum > dSum;
+    const isHighTieLoss = pSum === dSum && dSum >= 8;
 
-    const netDelta = isDoubleSix ? bet * 2n : pSum > dSum ? bet : pSum < dSum ? -bet : 0n;
+    const netDelta = isDoubleSix ? bet * 2n : pSum > dSum ? bet : pSum < dSum || isHighTieLoss ? -bet : 0n;
     const { newBalance } = await this.settleMoneyDelta({
       groupJid,
       userJid,
@@ -575,7 +745,7 @@ export class CasinoPackService {
       netDelta > 0n
         ? `Menang : *+${formatRupiah(netDelta)}*${isDoubleSix ? " (DOUBLE 6 JACKPOT!)" : ""}`
         : netDelta < 0n
-          ? `Kalah  : *-${formatRupiah(bet)}*`
+          ? `Kalah  : *-${formatRupiah(bet)}*${isHighTieLoss ? " (Seri Tinggi >=8 = Bandar Menang)" : ""}`
           : "Hasil  : Seri! Taruhan kembali.",
       `Dompet : ${formatRupiah(newBalance)}`,
     ].join("\n");
@@ -592,7 +762,7 @@ export class CasinoPackService {
     const win = rolled === pick;
     const netDelta = win ? bet : -bet;
 
-    const { newBalance } = await this.settleMoneyDelta({
+    const { newBalance, xpCredited } = await this.settleMoneyDelta({
       groupJid,
       userJid,
       bet,
@@ -605,7 +775,7 @@ export class CasinoPackService {
       "*── [ LEMPAR KOIN ] ──*",
       `Pilihanmu : *${pick.toUpperCase()}*`,
       `Hasil     : *${rolled.toUpperCase()}*`,
-      win ? `Menang    : *+${formatRupiah(bet)}* (+45 XP)` : `Kalah     : *-${formatRupiah(bet)}*`,
+      win ? `Menang    : *+${formatRupiah(bet)}* (+${String(xpCredited)} XP)` : `Kalah     : *-${formatRupiah(bet)}*`,
       `Dompet    : ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
@@ -624,7 +794,7 @@ export class CasinoPackService {
     const win = rolled === guess;
     const netDelta = win ? bet * 4n : -bet;
 
-    const { newBalance } = await this.settleMoneyDelta({
+    const { newBalance, xpCredited } = await this.settleMoneyDelta({
       groupJid,
       userJid,
       bet,
@@ -636,7 +806,7 @@ export class CasinoPackService {
     return [
       "*── [ TEBAK DADU (5X) ] ──*",
       `Tebakan : *${String(guess)}* | Hasil Dadu: *${String(rolled)}*`,
-      win ? `JACKPOT : *+${formatRupiah(netDelta)}* (+80 XP)` : `Kalah   : *-${formatRupiah(bet)}*`,
+      win ? `JACKPOT : *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)` : `Kalah   : *-${formatRupiah(bet)}*`,
       `Dompet  : ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
@@ -675,7 +845,7 @@ export class CasinoPackService {
     }
 
     const netDelta = multiplier > 0n ? bet * multiplier : -bet;
-    const { newBalance } = await this.settleMoneyDelta({
+    const { newBalance, xpCredited } = await this.settleMoneyDelta({
       groupJid,
       userJid,
       bet,
@@ -689,7 +859,7 @@ export class CasinoPackService {
       `Bola Berhenti : *${String(rolled)} (${color.toUpperCase()})*`,
       `Taruhanmu     : ${choice.toUpperCase()}`,
       multiplier > 0n
-        ? `MENANG!       : *+${formatRupiah(netDelta)}* (+70 XP)`
+        ? `MENANG!       : *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
         : `Kalah         : *-${formatRupiah(bet)}*`,
       `Dompet        : ${formatRupiah(newBalance)}`,
     ].join("\n");
@@ -709,7 +879,7 @@ export class CasinoPackService {
     const verdict = evaluateSuitWinner(choice, botChoice);
     const netDelta = verdict === "a" ? bet : verdict === "b" ? -bet : 0n;
 
-    const { newBalance } = await this.settleMoneyDelta({
+    const { newBalance, xpCredited } = await this.settleMoneyDelta({
       groupJid,
       userJid,
       bet,
@@ -723,7 +893,7 @@ export class CasinoPackService {
       `Kamu  : *${choice.toUpperCase()}*`,
       `Minji : *${botChoice.toUpperCase()}*`,
       verdict === "a"
-        ? `Menang: *+${formatRupiah(bet)}* (+45 XP)`
+        ? `Menang: *+${formatRupiah(bet)}* (+${String(xpCredited)} XP)`
         : verdict === "b"
           ? `Kalah : *-${formatRupiah(bet)}*`
           : "Hasil : Seri! Taruhan kembali.",
@@ -828,6 +998,8 @@ export class CasinoPackService {
 
     const winnerJid = verdict === "a" ? challenge.challengerJid : challenge.opponentJid;
     const loserJid = verdict === "a" ? challenge.opponentJid : challenge.challengerJid;
+    const winnerXp = applyGroupXpEvent(challenge.groupJid, 75, nowMs);
+    const loserXp = applyGroupXpEvent(challenge.groupJid, 20, nowMs);
     const correlationId = generateCorrelationId();
 
     const transferred = await this.db.$transaction(async (tx) => {
@@ -840,7 +1012,7 @@ export class CasinoPackService {
         where: { id: loser.id },
         data: {
           ...(actualBet > 0n ? { moneyBalance: { decrement: actualBet } } : {}),
-          experience: { increment: 20 },
+          experience: { increment: loserXp },
         },
       });
       const updW = await tx.groupMemberProfile.update({
@@ -849,7 +1021,7 @@ export class CasinoPackService {
           ...(credit > 0n
             ? { moneyBalance: { increment: credit }, totalMoneyEarned: { increment: credit } }
             : {}),
-          experience: { increment: 75 },
+          experience: { increment: winnerXp },
         },
       });
 
@@ -897,7 +1069,7 @@ export class CasinoPackService {
         text: [
           "*── [ HASIL SUIT PVP ] ──*",
           `${tagA} (${choiceA.toUpperCase()}) vs ${tagB} (${choiceB.toUpperCase()})`,
-          `Pemenang : ${tagWinner} (+${formatRupiah(transferred)} & +75 XP!)`,
+          `Pemenang : ${tagWinner} (+${formatRupiah(transferred)} & +${String(winnerXp)} XP!)`,
         ].join("\n"),
       },
     };
@@ -923,17 +1095,36 @@ export class CasinoPackService {
         throw new AppUserError(`Kamu masih dirawat di UGD (${String(remMin)} menit lagi)! Istirahat dulu.`);
       }
 
+      const cdRem = getRemainingCooldownMs(state, "russian", RUSSIAN_ROULETTE_COOLDOWN_MS, nowMs);
+      if (cdRem > 0) {
+        throw new AppUserError(
+          `Revolver masih panas! Bisa .russian lagi dalam *${formatRemainingDuration(cdRem)}*.`,
+        );
+      }
+
+      const totalLiquid = prof.moneyBalance + prof.bankBalance;
+      if (totalLiquid < RUSSIAN_HIT_PENALTY) {
+        throw new AppUserError(
+          `Total saldo dompet + bank minimal ${formatRupiah(RUSSIAN_HIT_PENALTY)} untuk biaya jaminan UGD .russian!`,
+        );
+      }
+
+      const stateWithCd = withUpdatedCooldown(state, "russian", nowMs);
+
       if (hitBullet) {
-        const penalty = minBigInt(prof.moneyBalance, RUSSIAN_HIT_PENALTY);
-        const nextState = withUgdUntil(state, nowMs + RUSSIAN_UGD_MS);
+        const walletDebit = minBigInt(prof.moneyBalance, RUSSIAN_HIT_PENALTY);
+        const bankDebit = minBigInt(prof.bankBalance, RUSSIAN_HIT_PENALTY - walletDebit);
+        const totalPenalty = walletDebit + bankDebit;
+        const nextState = withUgdUntil(stateWithCd, nowMs + RUSSIAN_UGD_MS);
         const updated = await tx.groupMemberProfile.update({
           where: { id: prof.id },
           data: {
-            ...(penalty > 0n ? { moneyBalance: { decrement: penalty } } : {}),
+            ...(walletDebit > 0n ? { moneyBalance: { decrement: walletDebit } } : {}),
+            ...(bankDebit > 0n ? { bankBalance: { decrement: bankDebit } } : {}),
             rpgState: serializeRpgState(nextState),
           },
         });
-        if (penalty > 0n) {
+        if (walletDebit > 0n) {
           await this.txRepo.create(
             {
               profileId: prof.id,
@@ -941,7 +1132,7 @@ export class CasinoPackService {
               userJid: normUser,
               asset: MemberTransactionAsset.MONEY,
               type: MemberTransactionType.RPG_LOSS,
-              amount: -penalty,
+              amount: -walletDebit,
               balanceBefore: prof.moneyBalance,
               balanceAfter: updated.moneyBalance,
               correlationId,
@@ -950,22 +1141,41 @@ export class CasinoPackService {
             tx,
           );
         }
+        if (bankDebit > 0n) {
+          await this.txRepo.create(
+            {
+              profileId: prof.id,
+              groupJid,
+              userJid: normUser,
+              asset: MemberTransactionAsset.BANK,
+              type: MemberTransactionType.RPG_LOSS,
+              amount: -bankDebit,
+              balanceBefore: prof.bankBalance,
+              balanceAfter: updated.bankBalance,
+              correlationId,
+              note: "russian_roulette_hit_bank",
+            },
+            tx,
+          );
+        }
 
         return [
           "*── [ RUSSIAN ROULETTE: DOR!! ] ──*",
           "Peluru tepat di kamar #1! Kamu langsung dilarikan ke *UGD selama 5 menit*.",
-          `Biaya UGD : -${formatRupiah(penalty)}`,
-          `Dompet    : ${formatRupiah(updated.moneyBalance)}`,
+          `Biaya UGD : -${formatRupiah(totalPenalty)}${bankDebit > 0n ? ` (Dompet ${formatRupiah(walletDebit)} + Bank ${formatRupiah(bankDebit)})` : ""}`,
+          `Dompet    : ${formatRupiah(updated.moneyBalance)} | Bank: ${formatRupiah(updated.bankBalance)}`,
         ].join("\n");
       }
 
       const credit = clampMoneyCredit(prof.moneyBalance, RUSSIAN_SURVIVE_REWARD);
+      const surviveXp = applyGroupXpEvent(groupJid, 80, nowMs);
       const updated = await tx.groupMemberProfile.update({
         where: { id: prof.id },
         data: {
           moneyBalance: { increment: credit },
           totalMoneyEarned: { increment: credit },
-          experience: { increment: 80 },
+          experience: { increment: surviveXp },
+          rpgState: serializeRpgState(stateWithCd),
         },
       });
       await this.txRepo.create(
@@ -987,7 +1197,7 @@ export class CasinoPackService {
       return [
         "*── [ RUSSIAN ROULETTE: KLIK... SELAMAT! ] ──*",
         `Kamar #${String(chamber)} kosong! Nyalimu berbuah manis!`,
-        `Hadiah : *+${formatRupiah(credit)}* (+80 XP)`,
+        `Hadiah : *+${formatRupiah(credit)}* (+${String(surviveXp)} XP)`,
         `Dompet : ${formatRupiah(updated.moneyBalance)}`,
       ].join("\n");
     });
@@ -1037,6 +1247,7 @@ export class CasinoPackService {
         label = `Hiburan ${formatRupiah(moneyPrize)} (nyaris zonk!)`;
       }
 
+      const spinXp = applyGroupXpEvent(groupJid, 60, nowMs);
       const credit = moneyPrize > 0n ? clampMoneyCredit(prof.moneyBalance, moneyPrize) : 0n;
       const updated = await tx.groupMemberProfile.update({
         where: { id: prof.id },
@@ -1050,7 +1261,7 @@ export class CasinoPackService {
           ...(pointsPrize > 0
             ? { pointsBalance: { increment: pointsPrize }, totalPointsEarned: { increment: pointsPrize } }
             : {}),
-          experience: { increment: 60 },
+          experience: { increment: spinXp },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -1076,7 +1287,7 @@ export class CasinoPackService {
       return [
         "*── [ RODA KEBERUNTUNGAN ] ──*",
         `Hadiah : *${label}*`,
-        "Bonus  : +60 XP",
+        `Bonus  : +${String(spinXp)} XP`,
         `Dompet : ${formatRupiah(updated.moneyBalance)} | Limit: ${String(updated.limitBalance)}`,
       ].join("\n");
     });

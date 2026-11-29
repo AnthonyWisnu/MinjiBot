@@ -336,9 +336,10 @@ void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with
 
   const now = new Date("2026-11-28T05:00:00Z");
   const weekly = await service.claimWeekly("g@g.us", "u@s.net", now);
-  assert.equal(weekly.moneyGained, 1_500_000n);
-  assert.equal(weekly.pointsGained, 250);
-  assert.equal(weekly.limitGained, 5);
+  assert.equal(weekly.rank, "Warrior");
+  assert.equal(weekly.moneyGained, 5_000_000n);
+  assert.equal(weekly.pointsGained, 350);
+  assert.equal(weekly.limitGained, 8);
 
   await assert.rejects(
     () => service.claimWeekly("g@g.us", "u@s.net", new Date(now.getTime() + 60_000)),
@@ -346,9 +347,10 @@ void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with
   );
 
   const monthly = await service.claimMonthly("g@g.us", "u@s.net", now);
-  assert.equal(monthly.moneyGained, 6_000_000n);
-  assert.equal(monthly.pointsGained, 1_000);
-  assert.equal(monthly.limitGained, 20);
+  assert.equal(monthly.rank, "Warrior");
+  assert.equal(monthly.moneyGained, 20_000_000n);
+  assert.equal(monthly.pointsGained, 1_200);
+  assert.equal(monthly.limitGained, 25);
 });
 
 void test("LimitPurchaseService.buyAllLimits buys maximum affordable limits", async () => {

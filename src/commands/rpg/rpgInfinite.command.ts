@@ -529,8 +529,11 @@ async function handleGather(context: CommandContext, action: "nebang" | "berkebo
     const sender = await resolveSender(context);
     const res = await rpgInfiniteService.runGathering(context.chatJid, sender, action);
     const title = action === "nebang" ? "NEBANG KAYU" : "BERKEBON BUAH";
+    const toolName = res.toolLabel ?? (action === "nebang" ? "Pickaxe" : "Pancingan");
     const bonusText =
-      res.toolBonusPercent > 0 ? ` (Bonus Alat +${String(res.toolBonusPercent)}%)` : "";
+      res.toolBonusPercent > 0
+        ? ` (Bonus ${toolName} Lv.${String(res.toolLevel ?? 0)} +${String(res.toolBonusPercent)}%)`
+        : "";
 
     await context.reply(
       [
@@ -1638,17 +1641,20 @@ async function handleDungeon(context: CommandContext): Promise<void> {
     if (sub === "mulai" || sub === "start") {
       const res = await rpgGroupInteractionService.startDungeonRaid(context.chatJid, sender);
       const mentions = res.members.map((m) => m.userJid);
-      const memberLines = res.members.map((m) =>
-        res.won
-          ? `• ${tagOf(m.userJid)}: +${formatRupiah(m.moneyGained)} | +${String(m.xpGained)} XP | ${m.crateGained ? `1x ${m.crateGained}` : "-"} | HP ${String(m.hpAfter)}/100`
-          : `• ${tagOf(m.userJid)}: +${String(m.xpGained)} XP | HP -${String(m.hpLost)} (${String(m.hpAfter)}/100)`,
-      );
+      const memberLines = res.members.map((m) => {
+        if (!res.won) {
+          return `• ${tagOf(m.userJid)}: +${String(m.xpGained)} XP | HP -${String(m.hpLost)} (${String(m.hpAfter)}/100)`;
+        }
+        const lootItems = Object.keys(m.itemsGained).length > 0 ? formatItemList(m.itemsGained) : null;
+        const baseLine = `• ${tagOf(m.userJid)}: +${formatRupiah(m.moneyGained)} | +${String(m.xpGained)} XP | ${m.crateGained ? `1x ${m.crateGained}` : "-"} | HP ${String(m.hpAfter)}/100`;
+        return lootItems ? `${baseLine}\n  └ Drop: ${lootItems}` : baseLine;
+      });
 
       await context.reply(
         [
           res.won ? "*── [ DUNGEON CLEARED! ] ──*" : "*── [ RAID DUNGEON GAGAL ] ──*",
           ...(res.berserk
-            ? ["🔥 *MODE BERSERK!* Boss murka dan kekuatannya melampaui batas normal!"]
+            ? ["🔥 *MODE BERSERK!* Boss murka (+Loot 2x, Peti Mythic & Drop Langka!)"]
             : []),
           `Boss  : *${res.bossName}*`,
           `Power : Tim ${String(res.teamPower)} vs Boss ${String(res.bossPower)}`,

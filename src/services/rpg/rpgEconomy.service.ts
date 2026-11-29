@@ -31,6 +31,7 @@ import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import { msUntilNextWibMidnight, toWibDateKey } from "../../utils/wibDate";
 import { rankProfilesByNetWorth, selectNonTop10NetWorthCandidates } from "./netWorth";
+import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "./careerPrestigeCatalog";
 import {
   AI_COOLDOWN_MS,
   ARENA_COOLDOWN_MS,
@@ -619,6 +620,12 @@ export class RpgEconomyService {
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      const jailRemaining = getRemainingJailMs(state, nowMs);
+      if (jailRemaining > 0) {
+        throw new AppUserError(
+          `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRemaining)}* lagi)! Tunggu bebas atau ketik *.tebuspenjara*.`,
+        );
+      }
       const remaining = getRemainingCooldownMs(state, jobType, cooldownMs, nowMs);
       if (remaining > 0) {
         throw new AppUserError(
@@ -649,9 +656,15 @@ export class RpgEconomyService {
       }
 
       const totalMoneyMultPct = BigInt(100 + gearMoneyPct + kyubiActivePct);
-      const scaledMoney = scaleMoneyByLevel((baseMoney * totalMoneyMultPct) / 100n, profile.level);
+      const scaledMoney = applyPrestigeMoneyBoost(
+        scaleMoneyByLevel((baseMoney * totalMoneyMultPct) / 100n, profile.level),
+        state.prestige,
+      );
       const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledMoney);
-      const xpGained = applyPhonixActiveXpBonus(applyGroupXpEvent(groupJid, baseXp, nowMs), state);
+      const xpGained = applyPrestigeXpBoost(
+        applyPhonixActiveXpBonus(applyGroupXpEvent(groupJid, baseXp, nowMs), state),
+        state.prestige,
+      );
       let nextState = withUpdatedCooldown(state, jobType, nowMs);
       let finalStory = story;
       if (kyubiActivePct > 0) {
@@ -754,6 +767,11 @@ export class RpgEconomyService {
         }
         const rodWear = computeGearDurabilityWear(rodLv, 3, featured, this.random.chance(0.35));
         nextState = withToolsDurabilityDelta(nextState, { fishingrod: rodWear });
+      } else if (jobType === "berburu") {
+        const swordActive = state.tools.sword.durability > 0 && state.tools.sword.level > 0;
+        const meatQty = this.random.intBetween(1, 2) + (isRare || (swordActive && state.tools.sword.level >= 10) ? 1 : 0);
+        nextState = withItemsDelta(nextState, { daging: meatQty });
+        finalStory += ` (🥩 Hasil Buruan: +${String(meatQty)} daging)`;
       }
 
       const updated = await tx.groupMemberProfile.update({
@@ -867,14 +885,19 @@ export class RpgEconomyService {
           totalMoneyBonusPct > 0
             ? (baseGain * BigInt(100 + totalMoneyBonusPct)) / 100n
             : baseGain;
-        const scaledGain = scaleMoneyByLevel(gainWithPet, profile.level);
+        const scaledGain = applyPrestigeMoneyBoost(
+          scaleMoneyByLevel(gainWithPet, profile.level),
+          state.prestige,
+        );
         const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledGain);
 
         const baseXp = applyGroupXpEvent(groupJid, mega ? 480 : 180, nowMs);
-        const xpGained =
+        const xpGained = applyPrestigeXpBoost(
           synergy.phonixXpPct > 0
             ? Math.round((baseXp * (100 + synergy.phonixXpPct)) / 100)
-            : baseXp;
+            : baseXp,
+          state.prestige,
+        );
         const treasuryDeduction = minBigInt(currentTreasury, moneyGained / 2n);
         const nextTreasury = maxBigInt(0n, currentTreasury - treasuryDeduction);
         let nextState = withUpdatedCooldown(state, actionKey, nowMs);
@@ -1383,13 +1406,16 @@ export class RpgEconomyService {
         };
       }
 
-      // Gagal & ketangkap ronda warga
+      // Gagal & ketangkap ronda warga (denda potong dompet, fallback ke ATM agar tak kebal via .atmall)
       const jailMinutes = 15;
+      const thiefLiquid = thief.moneyBalance + thief.bankBalance;
       const fine = minBigInt(
-        thief.moneyBalance,
+        thiefLiquid,
         MAX_ROB_FINE,
-        percentOfBigInt(thief.moneyBalance, 15),
+        percentOfBigInt(thiefLiquid, 15),
       );
+      const walletDebit = minBigInt(thief.moneyBalance, fine);
+      const bankDebit = minBigInt(thief.bankBalance, fine - walletDebit);
       const victimCompensation = clampMoneyCredit(victim.moneyBalance, fine / 2n);
       const treasuryShare = fine - victimCompensation;
       const nextThiefState = withJailUntil(
@@ -1400,7 +1426,8 @@ export class RpgEconomyService {
       const updatedThief = await tx.groupMemberProfile.update({
         where: { id: thief.id },
         data: {
-          moneyBalance: { decrement: fine },
+          ...(walletDebit > 0n ? { moneyBalance: { decrement: walletDebit } } : {}),
+          ...(bankDebit > 0n ? { bankBalance: { decrement: bankDebit } } : {}),
           rpgState: serializeRpgState(nextThiefState),
         },
       });
@@ -1620,7 +1647,7 @@ export class RpgEconomyService {
         const profit = isJackpot ? (betAmount * 3n) / 2n : betAmount;
         netDelta = clampMoneyCredit(profile.moneyBalance, profit);
         xpGained = isJackpot ? 75 : 35;
-      } else if (pTotal === dTotal) {
+      } else if (pTotal === dTotal && dTotal < 8) {
         outcome = "draw";
         netDelta = 0n;
         xpGained = 10;
@@ -1630,8 +1657,9 @@ export class RpgEconomyService {
         xpGained = 10;
       }
 
+      const xpGainedFinal = applyGroupXpEvent(groupJid, xpGained, nowMs);
       const updateData: Record<string, unknown> = {
-        experience: { increment: xpGained },
+        experience: { increment: xpGainedFinal },
         rpgState: serializeRpgState(nextState),
       };
       if (netDelta > 0n) {
@@ -1687,7 +1715,7 @@ export class RpgEconomyService {
         netDelta,
         playerDice: [p1, p2],
         dealerDice: [d1, d2],
-        xpGained,
+        xpGained: xpGainedFinal,
         currentMoney: updated.moneyBalance,
       };
     });

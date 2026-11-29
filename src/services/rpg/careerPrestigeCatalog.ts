@@ -102,7 +102,7 @@ export const STARTUP_RECRUIT_COST = 20_000_000n;
 export const STARTUP_MAX_LEVEL = 10;
 
 export function getStartupUpgradeCost(currentLevel: number): bigint {
-  return 80_000_000n * BigInt(currentLevel) * BigInt(currentLevel);
+  return STARTUP_CREATE_COST * BigInt(currentLevel + 1);
 }
 
 export function getStartupMaxEmployees(level: number): number {
@@ -110,11 +110,14 @@ export function getStartupMaxEmployees(level: number): number {
 }
 
 export function getStartupValuation(level: number, employees: number): bigint {
-  return STARTUP_CREATE_COST * BigInt(level) + STARTUP_RECRUIT_COST * BigInt(employees);
+  return (
+    (STARTUP_CREATE_COST * BigInt(level) * BigInt(level + 1)) / 2n +
+    STARTUP_RECRUIT_COST * BigInt(employees)
+  );
 }
 
 export function getStartupDividendPayout(level: number, employees: number): bigint {
-  return 3_500_000n * BigInt(level) + 1_200_000n * BigInt(employees);
+  return 8_000_000n * BigInt(level) + 3_500_000n * BigInt(employees);
 }
 
 export const PINJOL_MAX_BY_RANK: Record<MemberRank, bigint> = {

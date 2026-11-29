@@ -21,12 +21,14 @@ import {
   formatRemainingDuration,
   formatRupiah,
   MAX_SAFE_MONEY_BIGINT,
+  maxBigInt,
   minBigInt,
   percentOfBigInt,
 } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
+import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "./careerPrestigeCatalog";
 import { creditTreasuryInTx } from "./autoWealthTax";
 import {
   COMMODITY_MARKET_TAX_BPS,
@@ -117,6 +119,9 @@ export const BOUNTY_MIN_AMOUNT = 1_000_000n;
 export const BOUNTY_MAX_AMOUNT = 100_000_000n;
 export const BOUNTY_TTL_MS = 24 * 60 * 60 * 1000;
 export const BOUNTY_FAIL_PENALTY = 500_000n;
+export const BOUNTY_FAIL_MAX_PENALTY = 5_000_000n;
+export const BOUNTY_FAIL_PENALTY_PERCENT = 8;
+export const BOUNTY_EXPIRE_REFUND_PERCENT = 85;
 export const BOUNTY_UGD_MS = 5 * 60 * 1000;
 export const BOUNTY_TAX_PERCENT = 5;
 
@@ -564,6 +569,7 @@ export interface BountyEntry {
   amount: bigint;
   postersCount: number;
   lastPosterJid: string;
+  contributors?: Record<string, string>;
   createdAt: number;
   expiresAt: number;
 }
@@ -897,6 +903,18 @@ function parsePersistedBountiesSection(
     ) {
       const amount = BigInt(b.amount);
       if (amount <= 0n) continue;
+      const lastPosterJid = typeof b.lastPosterJid === "string" ? b.lastPosterJid : "";
+      const parsedContributors: Record<string, string> = {};
+      if (b.contributors && typeof b.contributors === "object" && !Array.isArray(b.contributors)) {
+        for (const [k, v] of Object.entries(b.contributors as Record<string, unknown>)) {
+          if (k.length > 0 && typeof v === "string" && /^\d+$/.test(v) && BigInt(v) > 0n) {
+            parsedContributors[k] = v;
+          }
+        }
+      }
+      if (Object.keys(parsedContributors).length === 0 && lastPosterJid.length > 0) {
+        parsedContributors[lastPosterJid] = amount.toString();
+      }
       board.set(b.targetJid, {
         groupJid,
         targetJid: b.targetJid,
@@ -905,7 +923,8 @@ function parsePersistedBountiesSection(
           typeof b.postersCount === "number" && Number.isInteger(b.postersCount) && b.postersCount > 0
             ? b.postersCount
             : 1,
-        lastPosterJid: typeof b.lastPosterJid === "string" ? b.lastPosterJid : "",
+        lastPosterJid,
+        ...(Object.keys(parsedContributors).length > 0 ? { contributors: parsedContributors } : {}),
         createdAt:
           typeof b.createdAt === "number" && Number.isFinite(b.createdAt)
             ? Math.floor(b.createdAt)
@@ -928,6 +947,7 @@ function serializePersistedBountiesSection(
       amount: entry.amount.toString(),
       postersCount: entry.postersCount,
       lastPosterJid: entry.lastPosterJid,
+      ...(entry.contributors ? { contributors: entry.contributors } : {}),
       createdAt: entry.createdAt,
       expiresAt: entry.expiresAt,
     }));
@@ -1328,15 +1348,18 @@ export class RaidFarmBuffBountyService {
         vampiricHealed > 0 ? Math.min(MAX_PLAYER_HP, safeHpBase + vampiricHealed) : safeHpBase;
 
       const basePartXp = bossFrenzyActive ? Math.round(45 * 1.35) : 45;
-      const participationXp = applyPhonixActiveXpBonus(
-        applyXpMultipliers(
-          basePartXp,
-          state.skills.int,
-          isBuffActive(state, "ramuanxp", nowMs),
-          groupJid,
-          nowMs,
+      const participationXp = applyPrestigeXpBoost(
+        applyPhonixActiveXpBonus(
+          applyXpMultipliers(
+            basePartXp,
+            state.skills.int,
+            isBuffActive(state, "ramuanxp", nowMs),
+            groupJid,
+            nowMs,
+          ),
+          state,
         ),
-        state,
+        state.prestige,
       );
 
       // Direct reward per hit agar setiap anggota antusias berkontribusi menyerang World Boss
@@ -1346,10 +1369,12 @@ export class RaidFarmBuffBountyService {
         featured?.id === "kyubi" && featured.stage > 0
           ? PET_KYUBI_ACTIVE_MONEY_PCT[featured.stage]
           : 0;
-      const rawHitMoney =
+      const rawHitMoney = applyPrestigeMoneyBoost(
         (BigInt(Math.max(150_000, damageDealt * 350)) *
           BigInt(100 + execMoneyBonusPct + kyubiHitMoneyPct)) /
-        100n;
+          100n,
+        state.prestige,
+      );
       const hitMoneyGained = clampMoneyCredit(profile.moneyBalance, rawHitMoney);
 
       const maxCombatLv = Math.max(
@@ -1428,6 +1453,7 @@ export class RaidFarmBuffBountyService {
       let totalPoolPaid = 0n;
       const maxSharePercent = rankings.length <= 1 ? 55 : 45;
       const maxPoolPerUser = percentOfBigInt(activeBoss.spec.rewardPool, maxSharePercent);
+      const isMultiAttacker = rankings.length > 1;
 
       for (let i = 0; i < rankings.length; i += 1) {
         const entry = rankings[i];
@@ -1436,6 +1462,11 @@ export class RaidFarmBuffBountyService {
         const memberState = parseRpgState(memberProf.rpgState);
         const isMvp = i === 0;
         const isFinisher = entry.userJid === normUser;
+        const damageRatio = totalDamage > 0 ? entry.damage / totalDamage : 1;
+        const qualifiesForBossCrate = !isMultiAttacker || damageRatio >= 0.05;
+        const qualifiesForAnyCrate = !isMultiAttacker || damageRatio >= 0.03;
+        const leechXpScale =
+          isMultiAttacker && damageRatio < 0.03 ? Math.max(0.15, damageRatio / 0.03) : 1;
 
         const rawShare =
           totalDamage > 0
@@ -1451,20 +1482,33 @@ export class RaidFarmBuffBountyService {
           ? percentOfBigInt(baseShare + mvpBonus + lukBonus, 25)
           : 0n;
 
-        const grossMoney = baseShare + mvpBonus + lukBonus + buffBonus;
+        const grossMoney = applyPrestigeMoneyBoost(
+          baseShare + mvpBonus + lukBonus + buffBonus,
+          memberState.prestige,
+        );
         const moneyGained = clampMoneyCredit(memberProf.moneyBalance, grossMoney);
 
-        const rawXp = activeBoss.spec.baseXp + (isMvp ? 120 : 0) + (isFinisher ? 150 : 0);
-        const xpGained = applyXpMultipliers(
-          rawXp,
-          memberState.skills.int,
-          isBuffActive(memberState, "ramuanxp", nowMs),
-          groupJid,
-          nowMs,
+        const baseKillXp = activeBoss.spec.baseXp + (isMvp ? 120 : 0) + (isFinisher ? 150 : 0);
+        const rawXp = Math.max(10, Math.round(baseKillXp * leechXpScale));
+        const xpGained = applyPrestigeXpBoost(
+          applyXpMultipliers(
+            rawXp,
+            memberState.skills.int,
+            isBuffActive(memberState, "ramuanxp", nowMs),
+            groupJid,
+            nowMs,
+          ),
+          memberState.prestige,
         );
 
-        const crateGained: CrateType = i < 2 ? activeBoss.spec.crateDrop : "common";
-        let nextMemberState = withCrateDelta(memberState, crateGained, 1);
+        const crateGained: CrateType | null = !qualifiesForAnyCrate
+          ? null
+          : i < 2 && qualifiesForBossCrate
+            ? activeBoss.spec.crateDrop
+            : "common";
+        let nextMemberState = crateGained
+          ? withCrateDelta(memberState, crateGained, 1)
+          : memberState;
         nextMemberState = withBossRaidStatsDelta(nextMemberState, {
           killsDelta: 1,
           mvpDelta: isMvp ? 1 : 0,
@@ -1974,8 +2018,10 @@ export class RaidFarmBuffBountyService {
 
       const chaBonusPercent = Math.min(30, Math.round(state.skills.cha * 1.5));
       const buffBonusPercent = isBuffActive(state, "jimatcuan", nowMs) ? 25 : 0;
-      const grossBeforeTax =
-        (baseTotal * BigInt(100 + chaBonusPercent + buffBonusPercent)) / 100n;
+      const grossBeforeTax = applyPrestigeMoneyBoost(
+        (baseTotal * BigInt(100 + chaBonusPercent + buffBonusPercent)) / 100n,
+        state.prestige,
+      );
       const marketTaxAmount = computeMarketFee(grossBeforeTax, COMMODITY_MARKET_TAX_BPS);
       const netProceeds =
         grossBeforeTax > marketTaxAmount ? grossBeforeTax - marketTaxAmount : 0n;
@@ -2297,6 +2343,7 @@ export class RaidFarmBuffBountyService {
     nowMs: number = Date.now(),
   ): Promise<PostBountyResult> {
     await this.hydrateGroupBountyState(groupJid);
+    await this.sweepAndRefundExpiredBounties(groupJid, nowMs);
     this.sweepBounties(nowMs);
     const normPoster = normalizeUserJid(posterJid);
     const normTarget = normalizeUserJid(targetJid);
@@ -2355,12 +2402,23 @@ export class RaidFarmBuffBountyService {
       );
 
       const existing = groupBoard.get(normTarget);
+      const nextContributors: Record<string, string> = existing?.contributors
+        ? { ...existing.contributors }
+        : existing?.lastPosterJid
+          ? { [existing.lastPosterJid]: existing.amount.toString() }
+          : {};
+      const prevPosterContrib = nextContributors[normPoster]
+        ? BigInt(nextContributors[normPoster])
+        : 0n;
+      nextContributors[normPoster] = (prevPosterContrib + amount).toString();
+
       const nextEntry: BountyEntry = existing
         ? {
             ...existing,
             amount: minBigInt(MAX_SAFE_MONEY_BIGINT, existing.amount + amount),
             postersCount: existing.postersCount + 1,
             lastPosterJid: normPoster,
+            contributors: nextContributors,
             expiresAt: nowMs + BOUNTY_TTL_MS,
           }
         : {
@@ -2369,6 +2427,7 @@ export class RaidFarmBuffBountyService {
             amount,
             postersCount: 1,
             lastPosterJid: normPoster,
+            contributors: nextContributors,
             createdAt: nowMs,
             expiresAt: nowMs + BOUNTY_TTL_MS,
           };
@@ -2401,6 +2460,7 @@ export class RaidFarmBuffBountyService {
 
   async loadBounties(groupJid: string, nowMs: number = Date.now()): Promise<BountyEntry[]> {
     await this.hydrateGroupBountyState(groupJid);
+    await this.sweepAndRefundExpiredBounties(groupJid, nowMs);
     const changed = this.sweepBounties(nowMs);
     if (changed) {
       await this.persistGroupBountyState(groupJid);
@@ -2415,6 +2475,7 @@ export class RaidFarmBuffBountyService {
     nowMs: number = Date.now(),
   ): Promise<HuntBountyResult> {
     await this.hydrateGroupBountyState(groupJid);
+    await this.sweepAndRefundExpiredBounties(groupJid, nowMs);
     const expiredChanged = this.sweepBounties(nowMs);
     if (expiredChanged) {
       await this.persistGroupBountyState(groupJid);
@@ -2568,8 +2629,14 @@ export class RaidFarmBuffBountyService {
         };
       }
 
-      // Target escaped!
-      const failPenaltyPaid = minBigInt(hunter.moneyBalance, BOUNTY_FAIL_PENALTY);
+      // Target escaped! Denda proporsional (8% nilai bounty, range 500rb - 5jt) + ATM fallback
+      const rawPenalty = maxBigInt(
+        BOUNTY_FAIL_PENALTY,
+        minBigInt(BOUNTY_FAIL_MAX_PENALTY, percentOfBigInt(entry.amount, BOUNTY_FAIL_PENALTY_PERCENT)),
+      );
+      const walletPenalty = minBigInt(hunter.moneyBalance, rawPenalty);
+      const bankPenalty = minBigInt(hunter.bankBalance, rawPenalty - walletPenalty);
+      const failPenaltyPaid = walletPenalty + bankPenalty;
       const hunterHpAfter = Math.max(5, hunterState.hp - 15);
       const nextHunterState = withUpdatedCooldown(
         withHp(hunterState, hunterHpAfter),
@@ -2580,13 +2647,14 @@ export class RaidFarmBuffBountyService {
       const updatedHunter = await tx.groupMemberProfile.update({
         where: { id: hunter.id },
         data: {
-          ...(failPenaltyPaid > 0n ? { moneyBalance: { decrement: failPenaltyPaid } } : {}),
+          ...(walletPenalty > 0n ? { moneyBalance: { decrement: walletPenalty } } : {}),
+          ...(bankPenalty > 0n ? { bankBalance: { decrement: bankPenalty } } : {}),
           experience: { increment: 25 },
           rpgState: serializeRpgState(nextHunterState),
         },
       });
 
-      if (failPenaltyPaid > 0n) {
+      if (walletPenalty > 0n) {
         await this.txRepo.create(
           {
             profileId: hunter.id,
@@ -2595,11 +2663,29 @@ export class RaidFarmBuffBountyService {
             targetUserJid: normTarget,
             asset: MemberTransactionAsset.MONEY,
             type: MemberTransactionType.RPG_LOSS,
-            amount: -failPenaltyPaid,
+            amount: -walletPenalty,
             balanceBefore: hunter.moneyBalance,
             balanceAfter: updatedHunter.moneyBalance,
             correlationId,
             note: "bounty_hunt_fail",
+          },
+          tx,
+        );
+      }
+      if (bankPenalty > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: hunter.id,
+            groupJid,
+            userJid: normHunter,
+            targetUserJid: normTarget,
+            asset: MemberTransactionAsset.MONEY,
+            type: MemberTransactionType.RPG_LOSS,
+            amount: -bankPenalty,
+            balanceBefore: hunter.bankBalance,
+            balanceAfter: updatedHunter.bankBalance,
+            correlationId,
+            note: "bounty_hunt_fail_atm",
           },
           tx,
         );
@@ -2660,6 +2746,73 @@ export class RaidFarmBuffBountyService {
       }
     }
     return changed;
+  }
+
+  private async sweepAndRefundExpiredBounties(groupJid: string, nowMs: number): Promise<void> {
+    const board = this.bountiesByGroup.get(groupJid);
+    if (!board || board.size === 0) return;
+
+    const expiredEntries: BountyEntry[] = [];
+    for (const [target, entry] of board.entries()) {
+      if (entry.expiresAt <= nowMs) {
+        expiredEntries.push(entry);
+        board.delete(target);
+      }
+    }
+    if (expiredEntries.length === 0) return;
+
+    if (board.size === 0) {
+      this.bountiesByGroup.delete(groupJid);
+    }
+
+    const refundsByUser = new Map<string, bigint>();
+    for (const entry of expiredEntries) {
+      const contributors =
+        entry.contributors && Object.keys(entry.contributors).length > 0
+          ? entry.contributors
+          : entry.lastPosterJid
+            ? { [entry.lastPosterJid]: entry.amount.toString() }
+            : {};
+      for (const [posterJid, rawAmount] of Object.entries(contributors)) {
+        const contrib = /^\d+$/.test(rawAmount) ? BigInt(rawAmount) : 0n;
+        const refund = percentOfBigInt(contrib, BOUNTY_EXPIRE_REFUND_PERCENT);
+        if (posterJid.length > 0 && refund > 0n) {
+          refundsByUser.set(posterJid, (refundsByUser.get(posterJid) ?? 0n) + refund);
+        }
+      }
+    }
+
+    if (refundsByUser.size > 0) {
+      const correlationId = generateCorrelationId();
+      await this.db.$transaction(async (tx) => {
+        for (const [posterJid, refundAmount] of refundsByUser.entries()) {
+          const profile = await this.profileRepo.findOrCreate(groupJid, posterJid, tx);
+          const credit = clampMoneyCredit(profile.moneyBalance, refundAmount);
+          if (credit <= 0n) continue;
+          const updated = await tx.groupMemberProfile.update({
+            where: { id: profile.id },
+            data: { moneyBalance: { increment: credit } },
+          });
+          await this.txRepo.create(
+            {
+              profileId: profile.id,
+              groupJid,
+              userJid: posterJid,
+              asset: MemberTransactionAsset.MONEY,
+              type: MemberTransactionType.RPG_EARN,
+              amount: credit,
+              balanceBefore: profile.moneyBalance,
+              balanceAfter: updated.moneyBalance,
+              correlationId,
+              note: "bounty_expired_refund",
+            },
+            tx,
+          );
+        }
+      });
+    }
+
+    await this.persistGroupBountyState(groupJid);
   }
 
   private sweepBounties(nowMs: number): boolean {

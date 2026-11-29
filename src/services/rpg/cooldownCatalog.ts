@@ -62,6 +62,8 @@ export const BOUNTY_HUNT_COOLDOWN_MS = 60 * MIN; // sebelumnya 20m
 export const ARENA_COOLDOWN_MS = 30 * SEC; // sebelumnya 10d
 export const PET_ARENA_COOLDOWN_MS = 12 * MIN; // sebelumnya 4m
 export const SEDEKAH_COOLDOWN_MS = 60 * MIN; // sebelumnya 20m
+export const RUSSIAN_ROULETTE_COOLDOWN_MS = 3 * MIN;
+export const WAR_SESSION_COOLDOWN_MS = 10 * MIN;
 
 // 8. Politik & Geng (3x)
 export const BUDGET_COOLDOWN_MS = 36 * HOUR; // sebelumnya 12j
