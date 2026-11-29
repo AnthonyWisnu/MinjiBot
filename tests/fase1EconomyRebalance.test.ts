@@ -430,6 +430,33 @@ void test("Fase 1: Reworked .sedekah distributes randomly to Non-Top-10 Net Wort
   assert.equal(sel.usedSmallGroupFallback, true);
   assert.ok(sel.candidates.length > 0);
   assert.ok(sel.candidates.every((c) => c.rank > 4 && c.profile.userJid !== donorJid));
+
+  // Sedekah 200 juta dengan >10 kandidat non-Top-10 (walau cuma 1 yang pernah chat messageCount>0)
+  // wajib membagikan penuh ke 10 penerima acak (bukan 1 orang saja).
+  const bigList: GroupMemberProfile[] = [];
+  for (let i = 1; i <= 22; i += 1) {
+    const jid = `6285550${String(i).padStart(3, "0")}@s.whatsapp.net`;
+    const isTop10 = i <= 10;
+    bigList.push(
+      buildProfile({
+        userJid: jid,
+        moneyBalance: isTop10 ? BigInt(30 - i) * 1_000_000_000n : 500_000n,
+        messageCount: i === 11 ? 50 : isTop10 ? 100 : 0, // hanya 1 non-Top-10 yang aktif chat
+      }),
+    );
+  }
+  const hBig = createUnifiedEconomyHarness(bigList, 20_000_000_000_000n);
+  const arenaBig = new ArenaGiveawayShopService(
+    hBig.profileRepo,
+    hBig.txRepo,
+    { intBetween: (min) => min, chance: () => false },
+    hBig.db,
+  );
+  const donorBig = must(bigList[0]).userJid;
+  const bigSedekah = await arenaBig.donateToTreasury(GROUP_JID, donorBig, 200_000_000n, 2_000_000);
+  assert.equal(bigSedekah.amountDonated, 200_000_000n);
+  assert.equal(bigSedekah.distributedTotal, 200_000_000n);
+  assert.equal(bigSedekah.recipients.length, 10);
 });
 
 void test("Fase 1: .bansos & .danarakyat drain Treasury daily WIB only for Non-Top-10 Net Worth (anti-spam)", async () => {

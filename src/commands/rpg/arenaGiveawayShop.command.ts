@@ -877,7 +877,7 @@ async function handleSedekah(context: CommandContext): Promise<void> {
   const amount = parsePositiveBigIntMoneyInput(context.args[0]);
   if (!amount) {
     await context.reply(
-      `Format: .sedekah <uang>\nContoh: .sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})\nDibagikan acak ke warga di luar Top 10 Net Worth & naikkan peringkatmu di *.topdermawan*!`,
+      `Format: .sedekah <uang>\nContoh: .sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})\nDibagikan acak hingga 10 warga di luar Top 10 Net Worth & naikkan peringkatmu di *.topdermawan*!`,
     );
     return;
   }
@@ -900,6 +900,12 @@ async function handleSedekah(context: CommandContext): Promise<void> {
         "",
         `Penerima Beruntung (${String(res.recipients.length)} warga):`,
         ...recipientLines,
+        ...(res.recipients.length < 2 && res.amountDonated >= 10_000_000n
+          ? [
+              "",
+              "_Catatan: Saat ini baru tersedia 1 warga non-Top-10 Net Worth yang tercatat di grup ini._",
+            ]
+          : []),
       ].join("\n"),
       { mentions },
     );

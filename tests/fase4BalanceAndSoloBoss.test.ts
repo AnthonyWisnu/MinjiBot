@@ -742,7 +742,7 @@ void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers &
   assert.ok(loseRes.perkNote?.includes("Phonix +25 XP"));
 });
 
-void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered, stock hours 06-18 WIB & exchange taxes", async () => {
+void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered, stock hours 06-23 WIB & exchange taxes", async () => {
   resetDynamicMarketsForTests();
   const baseTimeMs = Date.UTC(2026, 10, 29, 4, 0, 0); // 11:00 WIB (bursa saham buka)
 
@@ -774,17 +774,18 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   const commodityOv = getCommodityMarketQuotesAt(baseTimeMs);
   assert.ok(commodityOv.nextRefreshMs >= 12 * 60_000 && commodityOv.nextRefreshMs <= 20 * 60_000);
 
-  // Validasi batas jam operasional Bursa Saham (06:00 - 18:00 WIB)
+  // Validasi batas jam operasional Bursa Saham (06:00 - 23:00 WIB; 23:00 - 06:00 WIB tutup)
   const wib0559 = new Date("2026-11-29T05:59:59+07:00");
   const wib0600 = new Date("2026-11-29T06:00:00+07:00");
-  const wib1759 = new Date("2026-11-29T17:59:59+07:00");
-  const wib1800 = new Date("2026-11-29T18:00:00+07:00");
-  const wib2200 = new Date("2026-11-29T22:00:00+07:00");
+  const wib2259 = new Date("2026-11-29T22:59:59+07:00");
+  const wib2300 = new Date("2026-11-29T23:00:00+07:00");
+  const wibNext0200 = new Date("2026-11-30T02:00:00+07:00");
   assert.equal(resolveStockMarketSession(wib0559).isOpen, false);
   assert.equal(resolveStockMarketSession(wib0600).isOpen, true);
-  assert.equal(resolveStockMarketSession(wib1759).isOpen, true);
-  assert.equal(resolveStockMarketSession(wib1800).isOpen, false);
-  assert.equal(resolveStockMarketSession(wib2200).isOpen, false);
+  assert.equal(resolveStockMarketSession(wib2259).isOpen, true);
+  assert.equal(resolveStockMarketSession(wib2300).isOpen, false);
+  assert.equal(resolveStockMarketSession(wibNext0200).isOpen, false);
+  assert.equal(resolveStockMarketSession(wibNext0200).nextTransitionMs, 4 * 60 * 60 * 1_000);
 
   // Verifikasi fee bursa Saham saat buka + penolakan saat tutup + harga saham beku saat tutup (Crypto tetap 24 jam)
   const hEx = createFase4Harness(
@@ -820,26 +821,30 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
     10_000_000n + stockBuy.feeAmount + stockSell.feeAmount,
   );
 
-  // Di luar jam bursa (18:00 & 22:00 WIB): .belisaham & .jualsaham ditolak, harga saham beku
+  // Jam 22:59 WIB masih bisa beli saham
+  const lateBuy = await expSvc.buyStock(GROUP_JID, USER_A, "BBCA", 1, wib2259);
+  assert.equal(lateBuy.remainingLots, 1);
+
+  // Di luar jam bursa (23:00 & 02:00 WIB): .belisaham & .jualsaham ditolak, harga saham beku
   await assert.rejects(
-    () => expSvc.buyStock(GROUP_JID, USER_A, "BBCA", 1, wib1800),
-    /TUTUP.*06:00/,
+    () => expSvc.buyStock(GROUP_JID, USER_A, "BBCA", 1, wib2300),
+    /TUTUP.*06:00 – 23:00/,
   );
   await assert.rejects(
-    () => expSvc.sellStock(GROUP_JID, USER_A, "BBCA", 1, wib2200),
-    /TUTUP.*06:00/,
+    () => expSvc.sellStock(GROUP_JID, USER_A, "BBCA", 1, wibNext0200),
+    /TUTUP.*06:00 – 23:00/,
   );
-  const closeSnap = getStockMarketOverviewAt(wib1800);
-  const nightSnap = getStockMarketOverviewAt(wib2200);
+  const closeSnap = getStockMarketOverviewAt(wib2300);
+  const nightSnap = getStockMarketOverviewAt(wibNext0200);
   assert.deepEqual(
     closeSnap.quotes.map((q) => q.lotPrice),
     nightSnap.quotes.map((q) => q.lotPrice),
     "Harga saham harus beku di harga penutupan saat bursa tutup",
   );
 
-  // Crypto tetap buka 24 jam (jam 22:00 WIB tetap bisa transaksi & bergerak)
-  const nightCryptoBuy = await cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", 1, wib2200);
+  // Crypto tetap buka 24 jam (jam 02:00 WIB dini hari tetap bisa transaksi)
+  const nightCryptoBuy = await cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", 1, wibNext0200);
   assert.equal(nightCryptoBuy.units, 1);
-  const nightPortfolio = await expSvc.getFullPortfolio(GROUP_JID, USER_A, wib2200);
+  const nightPortfolio = await expSvc.getFullPortfolio(GROUP_JID, USER_A, wibNext0200);
   assert.ok(nightPortfolio.totalCryptoValue > 0n);
 });

@@ -364,8 +364,8 @@ export const STOCK_MAP = new Map<string, StockSpec>(
 const STOCK_MIN_REFRESH_MS = 8 * 60 * 1000;
 const STOCK_MAX_REFRESH_MS = 14 * 60 * 1000;
 export const STOCK_MARKET_OPEN_HOUR_WIB = 6;
-export const STOCK_MARKET_CLOSE_HOUR_WIB = 18;
-export const STOCK_MARKET_HOURS_LABEL = "06:00 – 18:00 WIB";
+export const STOCK_MARKET_CLOSE_HOUR_WIB = 23;
+export const STOCK_MARKET_HOURS_LABEL = "06:00 – 23:00 WIB";
 
 export interface StockMarketSessionStatus {
   isOpen: boolean;
@@ -374,8 +374,8 @@ export interface StockMarketSessionStatus {
 }
 
 /**
- * Mengecek jam operasional Bursa Saham lokal (buka 06:00 – 18:00 WIB setiap hari).
- * Di luar jam tersebut, perdagangan saham libur dan harga bertahan di harga penutupan terakhir.
+ * Mengecek jam operasional Bursa Saham lokal (buka 06:00 – 23:00 WIB setiap hari).
+ * Di luar jam tersebut (23:00 – 06:00 WIB), perdagangan saham libur dan harga bertahan di harga penutupan terakhir.
  */
 export function resolveStockMarketSession(now: Date = new Date()): StockMarketSessionStatus {
   const nowMs = now.getTime();

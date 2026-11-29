@@ -87,6 +87,7 @@ export const POINT_SHOP_CRATE_PRICES: Record<"common" | "uncommon" | "mythic", n
 
 export const SEDEKAH_MIN_AMOUNT = 500_000n;
 export const SEDEKAH_MAX_AMOUNT = 200_000_000n;
+export const SEDEKAH_MAX_RECIPIENTS = 10;
 
 const MAX_ACTIVE_GROUPS = 100;
 
@@ -2204,32 +2205,24 @@ export class ArenaGiveawayShopService {
       : await this.profileRepo.listRecentActiveProfiles(groupJid, normUser, 50);
 
     const selection = selectNonTop10NetWorthCandidates(allProfiles, [normUser], nowDate);
-    const activePool = selection.candidates.filter((c) => c.profile.messageCount > 0);
-    const candidatePool = (activePool.length > 0 ? activePool : selection.candidates).map(
-      (c) => c.profile,
-    );
-
-    if (candidatePool.length === 0) {
+    if (selection.candidates.length === 0) {
       throw new AppUserError(
         "Belum ada warga lain di luar Top 10 Net Worth yang bisa menerima sedekahmu saat ini.",
       );
     }
 
-    const maxTargets = Math.min(5, candidatePool.length);
-    const targetCount =
-      maxTargets <= 1 ? 1 : Math.min(maxTargets, Math.max(1, this.random.intBetween(1, maxTargets)));
-
-    const shuffled = [...candidatePool];
-    for (let i = shuffled.length - 1; i > 0; i -= 1) {
-      const j = this.random.intBetween(0, i);
-      const tmp = shuffled[i];
-      const swap = shuffled[j];
-      if (tmp && swap) {
-        shuffled[i] = swap;
-        shuffled[j] = tmp;
-      }
-    }
-    const chosenRecipients = shuffled.slice(0, targetCount);
+    // Skala jumlah penerima sesuai nominal sedekah (500rb..2jt: maks 3, 2jt..10jt: maks 5, >=10jt: maks 10)
+    // Prioritaskan kandidat non-Top-10 yang aktif chat lebih dulu, lalu penuhi sisa slot agar tidak terkunci ke 1 orang saja.
+    const desiredCap =
+      amount >= 10_000_000n ? SEDEKAH_MAX_RECIPIENTS : amount >= 2_000_000n ? 5 : 3;
+    const targetCount = Math.min(desiredCap, selection.candidates.length);
+    const activePool = this.shuffleList(
+      selection.candidates.filter((c) => c.profile.messageCount > 0).map((c) => c.profile),
+    );
+    const dormantPool = this.shuffleList(
+      selection.candidates.filter((c) => c.profile.messageCount <= 0).map((c) => c.profile),
+    );
+    const chosenRecipients = [...activePool, ...dormantPool].slice(0, targetCount);
 
     const payouts: SedekahRecipientEntry[] = [];
     let remainingAmount = amount;
@@ -2470,6 +2463,20 @@ export class ArenaGiveawayShopService {
     // Round to nearest 1.000 Rp for clean display
     const rounded = (raw / 1_000n) * 1_000n;
     return rounded < minUnit ? minUnit : rounded > maxAllowed ? maxAllowed : rounded;
+  }
+
+  private shuffleList<T>(items: readonly T[]): T[] {
+    const shuffled = [...items];
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = this.random.intBetween(0, i);
+      const tmp = shuffled[i];
+      const swap = shuffled[j];
+      if (tmp !== undefined && swap !== undefined) {
+        shuffled[i] = swap;
+        shuffled[j] = tmp;
+      }
+    }
+    return shuffled;
   }
 
   private computeRandomIntSlice(remaining: number, remainingQuota: number): number {
