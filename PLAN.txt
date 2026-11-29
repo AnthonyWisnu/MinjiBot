@@ -3,7 +3,7 @@ MINJIBOT V2 — RPG EXPANSION & ECONOMY REBALANCE PLAN
 ================================================================================
 Tanggal Pembaruan : 29 November 2026
 Target Kodebase   : MinjiBot V2 (TypeScript / Prisma / Baileys / Layered Arch)
-Status Dokumen    : APPROVED (SIAP EKSEKUSI BERTAHAP PER FASE)
+Status Dokumen    : FASE 1-4 SELESAI & TERVERIFIKASI (602 TESTS PASS)
 
 --------------------------------------------------------------------------------
 1. KEPUTUSAN FITUR & STATUS SCOPE
@@ -234,9 +234,138 @@ I. PAJAK NET WORTH UNTUK TOP 10 NET WORTH
     Evo Pet Stage 4 (Lv. 40) & Stage 5 (Lv. 50) + Rebalance Cooldown Minimal 1 Jam
 - [SELESAI] Fase 3 (Craft & Event Loop):
     Lab Alkemis (.racik / .pakai + Batu Tempa .enchant) + Flash Event Cuaca Grup Acak (1-2 hari sekali, manual Kas Negara Rp 100 Jt)
+- [SELESAI] Fase 4 (Rebalance ROI, Benefit Progres, Boss Rework & Endgame Solo Boss):
+    Auto-Tax Opsi 1 (0,15%-0,25% + Cap Rp 250 Jt/hari) + Penurunan Biaya Alat/Pet/Enchant +
+    Benefit Lintas-Aktivitas Pet/Gear/Enchant + Rework Boss Evolved/Dungeon Berserk/World Boss +
+    3 Solo Boss Endgame Baru (.fighttitan, .fightmonarch, .fightoverlord)
 
 Quality Gates Wajib Setiap Fase:
   1. npm run build  -> 0 error TypeScript
   2. npm run lint   -> 0 lint error
   3. npm test       -> 100% seluruh unit & integration tests lulus
+
+--------------------------------------------------------------------------------
+5. FASE 4 — REBALANCE BIAYA/REWARD, BENEFIT PROGRES & ENDGAME SOLO BOSS
+--------------------------------------------------------------------------------
+
+J. AUTO-WEALTH TAX OPSI 1 (TARIF RINGAN + DAILY TAX CAP)
+   File Terkait:
+   - src/services/rpg/autoWealthTax.ts
+   - src/commands/member/daily.command.ts
+   - src/commands/rpg/rpgExpansion.command.ts
+   - README.md, tests/fase1EconomyRebalance.test.ts, tests/rebalanceAndRepairSecurity.test.ts
+   - Perubahan Tarif Progresif Top 10 Net Worth > Rp 2 Miliar (1x/hari WIB):
+       * Tier 1 (Net Worth Rp 2 M - Rp 10 M)   : 0,40% -> **0,15%** / hari WIB
+       * Tier 2 (Net Worth > Rp 10 M - Rp 50 M): 0,50% -> **0,20%** / hari WIB
+       * Tier 3 (Net Worth > Rp 50 M)          : 0,60% -> **0,25%** / hari WIB
+   - Daily Cap Aman: Total potongan Auto-Tax Net Worth dibatasi maksimal
+     **Rp 250.000.000 (Rp 250 Jt) per hari WIB** per member agar akun sultan tetap
+     berkontribusi ke Kas Grup tanpa menghabiskan hasil panen properti atau menguras
+     deposito akibat nilai saham/crypto diam.
+   - Label UI (.daily, .panen, .gaji): Diperbarui mencerminkan tarif 0,15%-0,25% +
+     cap Rp 250 Jt/hari WIB.
+
+K. REBALANCE BIAYA ALAT LV. 11-30, ENCHANT, PET LEVELING & EVO STAGE 1-5
+   File Terkait:
+   - src/services/rpg/rpgCatalog.ts
+   - src/services/rpg/rpgState.ts
+   - src/services/rpg/rpgInfinite.service.ts
+   1) Biaya Upgrade Alat (Sword, Armor, Pickaxe, FishingRod):
+      - Lv. 1-10   : Tetap 1.0x (~Rp 162 Jt - Rp 216 Jt) agar ramah pemula.
+      - Lv. 11-20  : Pengali uang diturunkan dari 2.2x-4.0x menjadi **1.35x-1.80x**
+                     (~Rp 744,8 Jt - Rp 993,0 Jt total fase).
+      - Lv. 21-30  : Pengali uang diturunkan dari 4.4x-8.0x menjadi **2.00x-2.90x**
+                     (~Rp 1,90 M - Rp 2,53 M total fase).
+      - Total tunai Lv.1->30 turun ~57%: Pickaxe/FishingRod ~Rp 2,81 M, Sword ~Rp 3,27 M,
+        Armor ~Rp 3,74 M; kebutuhan total Emas turun ~49% (347-421) & Berlian -60% (47).
+   2) Roll Enchant (.enchant <alat>):
+      - Biaya diturunkan dari Rp 120 Jt + 10 Emas + 4 Berlian menjadi
+        **Rp 50 Jt + 6 Emas + 2 Berlian** (dengan +batutempa tetap untuk peluang
+        Epic 45% & Mythic 28%).
+   3) Pet Leveling (Lv.1->50) & Evolusi (Stage 1->5):
+      - Harga `ramuanpet` di .shop turun dari Rp 6.000.000 -> **Rp 3.500.000**
+        (sellPrice Rp 1.250.000).
+      - Kurva EXP Pet & EXP per botol `ramuanpet` (1.250 / 1.500 / 1.900 / 2.400)
+        diatur ulang agar total Lv.1->50 turun dari **861 botol (Rp 5,17 M)** menjadi
+        **320 botol (Rp 1,12 M)** sebelum potongan gratis ekspedisi/kapsul.
+      - EXP `kapsulpet` Lab Alkemis dinaikkan dari 1.200 -> **3.000 EXP** (+25% kenyang).
+      - Biaya uang Evolusi Stage 1-5 diturunkan menjadi **4 / 10 / 25 / 55 / 110 Jt x Tier**
+        (contoh: Phonix total Rp 2,88 M -> **Rp 1,224 M**, Kucing Rp 480 Jt -> **Rp 204 Jt**)
+        dengan kebutuhan Emas/Berlian/Ramuanpet berkurang ~35%-48%.
+
+L. BENEFIT NYATA LINTAS-AKTIVITAS (PET EVO, GEAR LV.30, ENCHANT)
+   File Terkait:
+   - src/services/rpg/rpgCatalog.ts, src/services/rpg/rpgState.ts
+   - src/services/rpg/rpgInfinite.service.ts, src/services/rpg/rpgEconomy.service.ts
+   - src/services/rpg/rpgGroupInteraction.service.ts, src/services/rpg/raidFarmBuffBounty.service.ts
+   1) Upgrade & Evo Pet (Lv. 1-50 · Stage 1-5):
+      - Lepas cap Lv. 25 di .ekspedisipet menjadi penuh **Lv. 50** untuk bonus cuan & crate.
+      - Ekspedisi Stage 3-5 berpeluang drop bahan Alkemis (`batutempa`, `kapsulpet`,
+        `elixir`, hingga `jampasir` di Stage 5).
+      - Aura Spesies Pet diperluas ke aktivitas harian (terukur per Stage 1-5):
+        * Kucing  : +peluang Crate/loot ekstra di .adventure & .nambang.
+        * Kyubi   : +4% s/d +20% cuan aktif di .nambang, .nebang, .mancing, .berkebon, .berburu.
+        * Centaur : +damage flat di World Boss & hemat keausan durability tempur (-1 poin aus).
+        * Griffin : kurangi damage HP di .adventure & peluang blok masuk UGD (tertahan di 5 HP).
+        * Naga    : +peluang Emas/Berlian ekstra di .nambang/.nebang & Power di semua combat.
+        * Phonix  : +10% s/d +50% XP di aktivitas RPG + *Rebirth Flare* (Stage 4-5 peluang
+                    pulih +25 HP & selamat dari HP 0 / UGD).
+      - Team Pet Synergy: Bonus terukur per pet koleksi yang mencapai Stage 3+ / Stage 5
+        (+2% Power & -2% biaya repair per pet Stage 5, cap aman agar anti-inflasi).
+   2) Gear Mastery & Set Resonance (Sword, Armor, Pickaxe, FishingRod Lv.1-30):
+      - Pickaxe Lv. 1-30 aktif memberi bonus uang & peluang Emas/Berlian di **.nambang**;
+        FishingRod Lv. 1-30 aktif memberi bonus uang & ikan/pakan/crate di **.mancing**;
+        cap bonus XP gathering dibuka dari Lv. 15 -> **Lv. 30 penuh**.
+      - Durability Mastery: Perbaiki bug gear Lv.20+ lebih cepat rusak -> makin tinggi level,
+        makin tahan banting (Lv.11-20 `-3` aus, Lv.21-30 `-2` aus + 35% peluang 0 aus).
+      - Set Resonance (Sword + Armor dipakai bersama):
+        * **Master Set (Lv. 20+)**: +12% Combat Power ekstra, **diskon 20% .repair**,
+          bebas UGD saat menang tipis.
+        * **Mythic Set (Lv. 30)**: +25% Combat Power ekstra, **diskon 35% .repair**,
+          serta bonus per-hit damage cap World Boss.
+   3) Enchant Gear Lebih Terasa (Rare / Epic / Mythic):
+      - Sword `Boss Slayer` menaikkan per-hit cap World Boss (**+15% / +28% / +45%**);
+        `Executioner` crit juga memberi **+25% bonus cuan & 2x peluang drop**;
+        `Vampiric` (+6 / +12 / +20 HP) bekerja konsisten di Fight Boss, World Boss,
+        Dungeon, & Adventure.
+      - Armor `Fortress` memperkuat pertahanan Boss & Bounty/PvP; `Thorns` memantulkan
+        +8% / +14% / +22% bonus damage ke Boss saat terkena counter; `Sturdy Plate`
+        hemat keausan hingga 65% + diskon 25% biaya material & uang repair.
+      - Pickaxe/FishingRod: `Vein Seeker` berpeluang drop `batutempa` di tier Epic/Mythic;
+        `Unbreaking` berpeluang double mineral roll; `Treasure Catch` peluang crate,
+        `ramuanpet`, & `kapsulpet`; `Abundant Harvest` +10% / +18% / +28% cuan panen/mancing.
+
+M. REWORK BOSS LAMA, WORLD BOSS POOL & 3 SOLO FIGHT BOSS ENDGAME BARU (TIER 7-9)
+   File Terkait:
+   - src/services/rpg/rpgState.ts, src/services/rpg/rpgCatalog.ts, src/services/rpg/cooldownCatalog.ts
+   - src/services/rpg/rpgInfinite.service.ts, src/commands/rpg/rpgInfinite.command.ts
+   - src/services/rpg/raidFarmBuffBounty.service.ts, src/services/rpg/rpgGroupInteraction.service.ts
+   - src/services/menu/menu.service.ts, src/services/menu/featureSearch.service.ts
+   1) Perbaikan Bug Kekalahan Tak Adil Boss Lama:
+      - `.fightnaga` & `.fightphonix` Evolved Phase: ubah dari `% playerPower` ke
+        **Power tetap terukur** (`Naga Evolved: 1.350-1.750`, `Phonix Evolved: 1.950-2.550`)
+        + **+50% bonus cuan & peluang drop** bila menumbangkan versi Evolved.
+      - `.dungeon [BERSERK]`: ubah dari `104%-130% teamPower` menjadi **`92%-112% power dasar`**
+        sehingga Enchant & Pet Stage 4-5 mampu menembus Berserk + dapat bonus +40% loot
+        & guaranteed Crate.
+      - World Boss: naikkan `rewardPool` menjadi **Rp 45 Jt - Rp 180 Jt** (sesuai 75k-250k HP)
+        + reward uang langsung per hit agar grup antusias berpartisipasi.
+   2) 3 Solo Fight Boss Endgame Baru (Di Atas Immortal Phoenix):
+      - Dipisahkan sebagai `SOLO_BOSS_IDS` (mendukung `.fight` list, `.fight <nama>`, dan
+        alias `.fight<nama>`) dengan syarat minimal Gear Lv. dan cooldown berjenjang
+        untuk menjaga stabilitas ekonomi:
+        * **Tier 7 — Abyssal Titan** (`.fighttitan` / `.fight titan`):
+          Min Sword & Armor **Lv. 15** | Cooldown **2 jam** | Power **1.550 - 1.950** |
+          Reward: **Rp 14-22 Jt**, `1.600 XP`, 60% `Mythic Crate`, 2-4 Emas, 1-2 Berlian,
+          peluang `ramuanpet` / `batutempa`.
+        * **Tier 8 — Celestial Void Monarch** (`.fightmonarch` / `.fight monarch`):
+          Min Sword & Armor **Lv. 22** | Cooldown **3 jam** | Power **2.350 - 2.950** |
+          Reward: **Rp 25-38 Jt**, `2.400 XP`, 75% `Mythic/Legendary Crate`, pasti 1-3 Berlian
+          & 3-5 Emas, peluang besar `batutempa` / `kapsulpet` / `elixir`.
+        * **Tier 9 — Chronos Overlord** (`.fightoverlord` / `.fightchronos` / `.fight chronos`):
+          Min Sword & Armor **Lv. 27** | Cooldown **4 jam** | Power **3.350 - 4.100** |
+          Reward: **Rp 45-65 Jt**, `3.600 XP`, Guaranteed `Legendary Crate` (85%+), pasti
+          2-4 Berlian + 4-6 Emas + 1x `batutempa`, serta peluang `jampasir` / `elixir` / `ramuanpet`.
+      - Daftarkan `fighttitan`, `fightmonarch`, `fightoverlord` ke `ALCHEMY_HOURGLASS_RESETTABLE`
+        dan `.cooldown`, serta update `.menu rpg` & `.carifitur`.
 ================================================================================

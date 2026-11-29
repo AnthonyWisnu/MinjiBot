@@ -204,9 +204,9 @@ void test("Fase 2 Tool Lv.30: progressive biaya Lv.11-30, upgrade sampai Lv.30, 
   const lv15Req = getToolUpgradeRequirements("sword", 15);
   const lv30Req = getToolUpgradeRequirements("sword", 30);
   assert.equal(lv10Req.materials.berlian ?? 0, 0);
-  assert.ok(lv15Req.materials.berlian && lv15Req.materials.berlian >= 2);
-  assert.ok(lv30Req.materials.berlian && lv30Req.materials.berlian >= 10);
-  assert.ok(lv30Req.moneyCost > lv15Req.moneyCost * 4n);
+  assert.ok(lv15Req.materials.berlian && lv15Req.materials.berlian >= 1);
+  assert.ok(lv30Req.materials.berlian && lv30Req.materials.berlian >= 5);
+  assert.ok(lv30Req.moneyCost > lv15Req.moneyCost * 3n);
 
   let st = createDefaultRpgState();
   st = withToolState(st, "sword", { level: 1, durability: 100 });
@@ -218,7 +218,7 @@ void test("Fase 2 Tool Lv.30: progressive biaya Lv.11-30, upgrade sampai Lv.30, 
   assert.equal(upTo30.oldLevel, 1);
   assert.equal(upTo30.newLevel, 30);
   assert.equal(upTo30.stoppedReason, "max_level");
-  assert.ok(upTo30.totalMoneySpent > 5_000_000_000n);
+  assert.ok(upTo30.totalMoneySpent > 3_000_000_000n);
 
   await assert.rejects(() => rpg.upgradeToolBatch(GROUP_JID, USER_A, "sword", 1), /level maksimal/i);
 
@@ -284,9 +284,9 @@ void test("Fase 2 Enchantment (.enchant): min Lv.20 gate, atomicity, preservatio
   const stAfterUp = parseRpgState(profAfterUp.rpgState);
   assert.equal(stAfterUp.tools.armor.enchant?.id, armorEnchantRes.enchantId);
 
-  // Sturdy durability protection cuts wear by 50% on mythic
+  // Sturdy durability protection cuts wear by 65% on mythic
   const wornWithSturdy = withToolsDurabilityDelta(stAfterUp, { armor: -10 });
-  assert.equal(wornWithSturdy.tools.armor.durability, 95);
+  assert.equal(wornWithSturdy.tools.armor.durability, 96);
 
   // Fortress armor enchant stays bounded <= 62%
   const fortressState = withToolState(createDefaultRpgState(), "armor", {
@@ -325,7 +325,7 @@ void test("Fase 2 Enchantment (.enchant): min Lv.20 gate, atomicity, preservatio
   const plainFight = await rpgBoss.fightBoss(GROUP_JID, USER_B, "kucing");
   assert.ok(slayerFight.playerPower > plainFight.playerPower);
   assert.match(slayerFight.enchantNote ?? "", /Boss Slayer/);
-  assert.equal(slayerFight.swordDurabilityAfter, 94); // -6 durability wear at Lv.20+
+  assert.equal(slayerFight.swordDurabilityAfter, 98); // Durability Mastery Lv.21-30: -2 wear (bukan -6!)
 
   // World Boss Boss Slayer scaling pushes hit past plain cap while unenchanted obeys base cap
   const wbService = new RaidFarmBuffBountyService(

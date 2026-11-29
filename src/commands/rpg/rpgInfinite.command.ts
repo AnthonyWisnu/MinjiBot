@@ -1,5 +1,6 @@
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import {
+  normalizeBossFightId,
   normalizeCrateType,
   normalizePetEggTier,
   normalizePetType,
@@ -22,7 +23,7 @@ import {
   MAX_TOOL_LEVEL,
   rpgInfiniteService,
 } from "../../services/rpg/rpgInfinite.service";
-import type { PetType, ToolType } from "../../services/rpg/rpgState";
+import type { BossFightId, PetType, ToolType } from "../../services/rpg/rpgState";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import {
   absBigInt,
@@ -1116,7 +1117,7 @@ async function handlePakaiAlkemis(context: CommandContext): Promise<void> {
       [
         "*── [ GUNAKAN ITEM LAB ALKEMIS ] ──*",
         "• `.pakai elixir` — Pulihkan HP 100/100 & sembuh UGD seketika",
-        "• `.pakai kapsulpet <pet> [jml]` — +1.200 EXP langsung ke Pet",
+        "• `.pakai kapsulpet <pet> [jml]` — +3.000 EXP langsung ke Pet",
         "• `.pakai jampasir <aksi>` — Reset 1 cooldown aksi RPG (CD pakai 18 jam)",
         "• `.enchant <alat> batu` — Gunakan Batu Tempa untuk naikkan peluang Epic/Mythic",
         "",
@@ -1419,7 +1420,51 @@ async function handleEvolusi(context: CommandContext): Promise<void> {
   }
 }
 
-async function handleBossFight(context: CommandContext, bossId: PetType): Promise<void> {
+async function handleBossListOrFight(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  const rawArg = (context.args[0] ?? "").trim().toLowerCase();
+  if (rawArg && rawArg !== "list" && rawArg !== "info") {
+    const mapped = normalizeBossFightId(rawArg);
+    if (!mapped) {
+      await context.reply(
+        `Boss *${rawArg}* tidak dikenal! Ketik *.fight* untuk melihat daftar semua solo boss.`,
+      );
+      return;
+    }
+    await handleBossFight(context, mapped);
+    return;
+  }
+
+  try {
+    const sender = await resolveSender(context);
+    const overview = await rpgInfiniteService.getSoloBossOverview(context.chatJid, sender);
+    const lines = overview.bosses.map((b) => {
+      const cdText =
+        b.remainingMs > 0 ? `⏳ CD ${formatRemainingDuration(b.remainingMs)}` : "✅ Siap";
+      const reqText = b.minGearLevel
+        ? b.eligible
+          ? ` | Gear Min Lv.${String(b.minGearLevel)} ✓`
+          : ` | 🔒 Min Sword & Armor Lv.${String(b.minGearLevel)}`
+        : "";
+      return `• *${b.command}* — ${b.bossName} (Power ${b.powerRange} · CD ${b.cooldownLabel}) · ${cdText}${reqText}`;
+    });
+    await context.reply(
+      [
+        "*── [ ARENA SOLO BOSS RPG ] ──*",
+        `Penantang : ${tagOf(sender)} (Power ~*${String(overview.playerPower)}* | Sword Lv.${String(overview.swordLevel)} · Armor Lv.${String(overview.armorLevel)})`,
+        "",
+        ...lines,
+        "",
+        "Ketik perintah boss (cth: *.fightnaga*, *.fighttitan*, *.fightoverlord*) atau *.fight <nama>*!",
+      ].join("\n"),
+      { mentions: [sender] },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal memuat daftar solo boss."));
+  }
+}
+
+async function handleBossFight(context: CommandContext, bossId: BossFightId): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   try {
     const sender = await resolveSender(context);
@@ -1443,6 +1488,7 @@ async function handleBossFight(context: CommandContext, bossId: PetType): Promis
           `${tagOf(sender)} kalah melawan *${res.bossName}*!`,
           `• Power Kamu : ${String(res.playerPower)} vs Boss ${String(res.bossPower)}`,
           `• HP Berkurang: -${String(res.hpLost)} (Sisa ${String(res.hpAfter)}/100)`,
+          ...(res.enchantNote ? [`• Proteksi    : ${res.enchantNote}`] : []),
           `• Durability  : Sword ${String(res.swordDurabilityAfter)}% | Armor ${String(res.armorDurabilityAfter)}%`,
           `• XP Hiburan : +${String(res.xpGained)} XP`,
           "",
@@ -1452,6 +1498,11 @@ async function handleBossFight(context: CommandContext, bossId: PetType): Promis
       );
       return;
     }
+
+    const materialLine =
+      res.materialsGained && Object.keys(res.materialsGained).length > 0
+        ? [`• Material    : ${formatItemList(res.materialsGained)}`]
+        : [];
 
     await context.reply(
       [
@@ -1465,6 +1516,7 @@ async function handleBossFight(context: CommandContext, bossId: PetType): Promis
         `• Hadiah Uang : +${formatRupiah(res.moneyGained)}`,
         `• XP Didapat  : +${String(res.xpGained)} XP`,
         `• Bonus Peti  : ${res.crateGained ? `1x ${res.crateGained} crate` : "Tidak drop"}`,
+        ...materialLine,
         ...(res.petDropped
           ? [`• RARE DROP! Pet *${res.petDisplayName}* kini Lv.${String(res.petNewLevel)}!`]
           : []),
@@ -1732,6 +1784,7 @@ export const rpgInfiniteCommands: CommandDefinition[] = [
   { name: "feed", execute: (ctx) => handlePetCare(ctx, "feed") },
   { name: "ramuan", execute: (ctx) => handlePetCare(ctx, "ramuan") },
   { name: "evolusi", aliases: ["evolve", "evo"], execute: handleEvolusi },
+  { name: "fight", aliases: ["bosslist", "soloboss"], execute: handleBossListOrFight },
   { name: "fightkucing", execute: (ctx) => handleBossFight(ctx, "kucing") },
   { name: "fightkyubi", execute: (ctx) => handleBossFight(ctx, "kyubi") },
   { name: "fightcentaur", execute: (ctx) => handleBossFight(ctx, "centaur") },
@@ -1741,6 +1794,13 @@ export const rpgInfiniteCommands: CommandDefinition[] = [
     name: "fightphonix",
     aliases: ["fightphoenix", "fightponix"],
     execute: (ctx) => handleBossFight(ctx, "phonix"),
+  },
+  { name: "fighttitan", execute: (ctx) => handleBossFight(ctx, "titan") },
+  { name: "fightmonarch", execute: (ctx) => handleBossFight(ctx, "monarch") },
+  {
+    name: "fightoverlord",
+    aliases: ["fightchronos"],
+    execute: (ctx) => handleBossFight(ctx, "overlord"),
   },
   { name: "berbisnis", aliases: ["bisnis"], execute: handleBusiness },
   { name: "dungeon", execute: handleDungeon },

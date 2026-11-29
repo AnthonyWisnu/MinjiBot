@@ -28,8 +28,12 @@ import {
 } from "./cooldownCatalog";
 import { calculatePlayerCombatPower } from "./rpgInfinite.service";
 import {
+  applyPhonixActiveXpBonus,
+  computeGearDurabilityWear,
   ENCHANT_BOSS_SLAYER_PCT,
   ENCHANT_EXECUTIONER_CRIT,
+  ENCHANT_EXECUTIONER_MONEY_PCT,
+  ENCHANT_THORNS_BOSS_DMG_PCT,
   ENCHANT_THORNS_PCT,
   ENCHANT_VAMPIRIC_HEAL,
   PET_GRIFFIN_BOSS_MIT_PCT,
@@ -37,9 +41,11 @@ import {
   PET_KYUBI_BOSS_MONEY_PCT,
   PET_PHONIX_BOSS_MIT_PCT,
   PET_PHONIX_BOSS_XP_PCT,
+  resolveFatalHpSurvival,
 } from "./rpgCatalog";
 import {
   computeBossHpDamage,
+  getArmorFortressPvpMult,
   getFeaturedPet,
   getRemainingCooldownMs,
   getRemainingUgdMs,
@@ -441,7 +447,12 @@ export class RpgGroupInteractionService {
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
-      const loaded: { profile: GroupMemberProfile; state: ReturnType<typeof parseRpgState> }[] = [];
+      const loaded: {
+        profile: GroupMemberProfile;
+        state: ReturnType<typeof parseRpgState>;
+        execCrit: boolean;
+      }[] = [];
+      let baseTeamPower = 0;
       let teamPower = 0;
 
       for (const jid of lobby.players) {
@@ -449,32 +460,40 @@ export class RpgGroupInteractionService {
         const state = parseRpgState(profile.rpgState);
         const basePower = calculatePlayerCombatPower(profile.level, state);
         const swActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
+        const armActive = state.tools.armor.level > 0 && state.tools.armor.durability > 0;
         const swEnchant = swActive ? state.tools.sword.enchant : null;
+        const armEnchant = armActive ? state.tools.armor.enchant : null;
         const slayerPct =
           swEnchant?.id === "boss_slayer" ? ENCHANT_BOSS_SLAYER_PCT[swEnchant.tier] : 0;
+        const thornsPct =
+          armEnchant?.id === "thorns" ? ENCHANT_THORNS_BOSS_DMG_PCT[armEnchant.tier] : 0;
         const execCritChance =
           swEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swEnchant.tier] : 0;
         const execCrit = execCritChance > 0 && this.random.chance(execCritChance);
-        const memberPower = Math.round(basePower * (1 + slayerPct / 100) * (execCrit ? 1.2 : 1));
-        teamPower += memberPower + this.random.intBetween(8, 28);
-        loaded.push({ profile, state });
+        const memberPower = Math.round(
+          basePower * (1 + (slayerPct + thornsPct) / 100) * (execCrit ? 1.2 : 1),
+        );
+        const bonusRoll = this.random.intBetween(8, 28);
+        baseTeamPower += basePower + bonusRoll;
+        teamPower += memberPower + bonusRoll;
+        loaded.push({ profile, state, execCrit });
       }
 
-      // Skala boss dungeon wajib setara total teamPower (bukan rata-rata per orang)
-      // Mode normal: 70%-99% teamPower (tim solid menang wajar). Peluang 20% Boss BERSERK (104%-130% teamPower)
+      // Skala boss dungeon wajib setara total teamPower; Berserk memakai power dasar (92%-112%)
+      // sehingga Enchant & Pet Stage 4-5 mampu menembus Berserk untuk +40% loot & Guaranteed Crate!
       const berserk = this.random.chance(0.2);
       const bossName = berserk ? `${baseBossName} [BERSERK]` : baseBossName;
       const bossMinPower = berserk
-        ? Math.max(145, Math.round(teamPower * 1.04))
+        ? Math.max(145, Math.round(baseTeamPower * 0.92))
         : Math.max(90, Math.round(teamPower * 0.7));
       const bossMaxPower = berserk
-        ? Math.max(195, Math.round(teamPower * 1.3))
+        ? Math.max(195, Math.round(baseTeamPower * 1.12))
         : Math.max(130, Math.round(teamPower * 0.99));
       const bossPower = this.random.intBetween(bossMinPower, bossMaxPower);
       const won = teamPower >= bossPower;
       const members: DungeonRunResult["members"] = [];
 
-      for (const { profile, state } of loaded) {
+      for (const { profile, state, execCrit } of loaded) {
         const featured = getFeaturedPet(state);
         const griffinMitPct =
           featured?.id === "griffin" && featured.stage > 0
@@ -492,21 +511,34 @@ export class RpgGroupInteractionService {
           petMitFactor,
         );
         const rawHpAfter = Math.max(0, state.hp - hpLost);
+        const fatalGuard = resolveFatalHpSurvival(rawHpAfter, won, state, (c) =>
+          this.random.chance(c),
+        );
         const swActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
         const vampiricHeal =
-          won && rawHpAfter > 0 && swActive && state.tools.sword.enchant?.id === "vampiric"
+          won && fatalGuard.hpAfter > 0 && swActive && state.tools.sword.enchant?.id === "vampiric"
             ? ENCHANT_VAMPIRIC_HEAL[state.tools.sword.enchant.tier]
             : 0;
         const hpAfter =
-          vampiricHeal > 0 ? Math.min(MAX_PLAYER_HP, rawHpAfter + vampiricHeal) : rawHpAfter;
+          vampiricHeal > 0
+            ? Math.min(MAX_PLAYER_HP, fatalGuard.hpAfter + vampiricHeal)
+            : fatalGuard.hpAfter;
 
-        const wearDelta =
-          state.tools.sword.level >= 20 || state.tools.armor.level >= 20 ? -6 : -5;
+        const maxGearLv = Math.max(
+          swActive ? state.tools.sword.level : 0,
+          state.tools.armor.durability > 0 ? state.tools.armor.level : 0,
+        );
+        const wearDelta = computeGearDurabilityWear(
+          maxGearLv,
+          5,
+          featured,
+          this.random.chance(0.35),
+        );
         let nextState = withUpdatedCooldown(withHp(state, hpAfter), "dungeon", nowMs);
         nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
 
         let moneyGained = 0n;
-        let xpGained = 60;
+        let xpGained = applyPhonixActiveXpBonus(60, state);
         let crateGained: CrateType | null = null;
 
         if (won) {
@@ -522,8 +554,14 @@ export class RpgGroupInteractionService {
             featured?.id === "phonix" && featured.stage > 0
               ? PET_PHONIX_BOSS_XP_PCT[featured.stage]
               : 0;
+          const berserkMoneyPct = berserk ? 40 : 0;
+          const execMoneyPct = execCrit ? ENCHANT_EXECUTIONER_MONEY_PCT : 0;
 
-          const boosted = (baseLootEach * teamBonusBasis * BigInt(100 + kyubiBonusPct)) / 10_000n;
+          const boosted =
+            (baseLootEach *
+              teamBonusBasis *
+              BigInt(100 + kyubiBonusPct + berserkMoneyPct + execMoneyPct)) /
+            10_000n;
           moneyGained = clampMoneyCredit(
             profile.moneyBalance,
             scaleMoneyByLevel(boosted, profile.level),
@@ -532,8 +570,11 @@ export class RpgGroupInteractionService {
           xpGained = isFlashWeatherActive(groupJid, "boss_frenzy", nowMs)
             ? Math.round(baseDungeonXp * 1.35)
             : baseDungeonXp;
-          if (this.random.chance(Math.min(0.68, 0.35 + kucingLuck))) {
-            crateGained = teamSize >= 3 ? "mythic" : "uncommon";
+          const crateChance = berserk
+            ? 1
+            : Math.min(0.85, (0.35 + kucingLuck) * (execCrit ? 2 : 1));
+          if (this.random.chance(crateChance)) {
+            crateGained = berserk && teamSize >= 2 ? "mythic" : teamSize >= 3 ? "mythic" : "uncommon";
             nextState = withCrateDelta(nextState, crateGained, 1);
           }
         }
@@ -666,13 +707,16 @@ export class RpgGroupInteractionService {
         Math.min(10, effectiveTargetArmor) * 20 +
         Math.max(0, Math.min(10, effectiveTargetArmor - 10)) * 15 +
         Math.max(0, effectiveTargetArmor - 20) * 10;
+      const fortressPvpMult = getArmorFortressPvpMult(targetState);
       const attackerPower =
         Math.min(40, Math.max(1, attacker.level)) * 4 +
         swordPowerBonus +
         attackerState.skills.str +
         attackerRoll;
       const defenderPower =
-        Math.min(40, Math.max(1, target.level)) * 4 + armorPowerBonus + defenderRoll;
+        Math.min(40, Math.max(1, target.level)) * 4 +
+        Math.round(armorPowerBonus * fortressPvpMult) +
+        defenderRoll;
 
       let nextAttackerState = withUpdatedCooldown(attackerState, "serang", nowMs);
       if (nextAttackerState.tools.sword.level > 0) {

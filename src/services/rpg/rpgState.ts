@@ -8,6 +8,8 @@ import {
 export type CrateType = "common" | "uncommon" | "mythic" | "legendary";
 export type ToolType = "sword" | "armor" | "pickaxe" | "fishingrod";
 export type PetType = "kucing" | "kyubi" | "centaur" | "griffin" | "naga" | "phonix";
+export type SoloEndgameBossId = "titan" | "monarch" | "overlord";
+export type BossFightId = PetType | SoloEndgameBossId;
 export type PetEvolutionStage = 0 | 1 | 2 | 3 | 4 | 5;
 
 export type ToolEnchantTier = "rare" | "epic" | "mythic";
@@ -281,6 +283,15 @@ export const PET_TYPES: readonly PetType[] = [
   "griffin",
   "naga",
   "phonix",
+] as const;
+export const SOLO_ENDGAME_BOSS_IDS: readonly SoloEndgameBossId[] = [
+  "titan",
+  "monarch",
+  "overlord",
+] as const;
+export const BOSS_FIGHT_IDS: readonly BossFightId[] = [
+  ...PET_TYPES,
+  ...SOLO_ENDGAME_BOSS_IDS,
 ] as const;
 
 function createEmptyCrates(): Record<CrateType, number> {
@@ -1717,7 +1728,7 @@ export function withToolsDurabilityDelta(
         cur.durability > 0 && cur.enchant?.id === "sturdy" ? cur.enchant.tier : null;
       const applicableTier = ownSturdyTier ?? (toolKey === "sword" || toolKey === "armor" ? armorSturdyTier : null);
       if (applicableTier) {
-        const discountRate = ([0.3, 0.4, 0.5] as const)[getEnchantTierIndex(applicableTier)];
+        const discountRate = ([0.35, 0.5, 0.65] as const)[getEnchantTierIndex(applicableTier)];
         effectiveDelta = -Math.max(1, Math.round(Math.abs(effectiveDelta) * (1 - discountRate)));
       }
     }
@@ -1728,6 +1739,99 @@ export function withToolsDurabilityDelta(
     });
   }
   return next;
+}
+
+export interface SetResonanceBonus {
+  tier: "none" | "master" | "mythic";
+  label: string | null;
+  powerBonusPct: number;
+  repairDiscountPct: number;
+  worldBossCapBonusPct: number;
+  ugdShieldHp: number;
+}
+
+export function resolveSetResonance(state: MemberRpgState): SetResonanceBonus {
+  const sword = state.tools.sword;
+  const armor = state.tools.armor;
+  const bothActive =
+    sword.level > 0 && sword.durability > 0 && armor.level > 0 && armor.durability > 0;
+  if (!bothActive) {
+    return {
+      tier: "none",
+      label: null,
+      powerBonusPct: 0,
+      repairDiscountPct: 0,
+      worldBossCapBonusPct: 0,
+      ugdShieldHp: 0,
+    };
+  }
+  if (sword.level >= 30 && armor.level >= 30) {
+    return {
+      tier: "mythic",
+      label: "Mythic Set Lv.30",
+      powerBonusPct: 25,
+      repairDiscountPct: 35,
+      worldBossCapBonusPct: 25,
+      ugdShieldHp: 5,
+    };
+  }
+  if (sword.level >= 20 && armor.level >= 20) {
+    return {
+      tier: "master",
+      label: "Master Set Lv.20+",
+      powerBonusPct: 12,
+      repairDiscountPct: 20,
+      worldBossCapBonusPct: 0,
+      ugdShieldHp: 1,
+    };
+  }
+  return {
+    tier: "none",
+    label: null,
+    powerBonusPct: 0,
+    repairDiscountPct: 0,
+    worldBossCapBonusPct: 0,
+    ugdShieldHp: 0,
+  };
+}
+
+export interface TeamPetSynergyBonus {
+  stage3Count: number;
+  stage5Count: number;
+  powerBonusPct: number;
+  repairDiscountPct: number;
+}
+
+export function computeTeamPetSynergy(state: MemberRpgState): TeamPetSynergyBonus {
+  let stage3Count = 0;
+  let stage5Count = 0;
+  for (const petKey of PET_TYPES) {
+    const pet = state.pets[petKey];
+    if (pet.level <= 0) continue;
+    const stage = clampPetStage(pet.stage);
+    if (stage >= 5) {
+      stage5Count += 1;
+      stage3Count += 1;
+    } else if (stage >= 3) {
+      stage3Count += 1;
+    }
+  }
+  const rawBonusPct = stage5Count * 2 + (stage3Count - stage5Count);
+  const cappedBonusPct = Math.min(15, rawBonusPct);
+  return {
+    stage3Count,
+    stage5Count,
+    powerBonusPct: cappedBonusPct,
+    repairDiscountPct: cappedBonusPct,
+  };
+}
+
+export function getArmorFortressPvpMult(state: MemberRpgState): number {
+  const armor = state.tools.armor;
+  if (armor.level <= 0 || armor.durability <= 0 || armor.enchant?.id !== "fortress") {
+    return 1;
+  }
+  return 1 + ([0.08, 0.14, 0.22] as const)[getEnchantTierIndex(armor.enchant.tier)];
 }
 
 export function computeArmorDamageReductionRate(state: MemberRpgState): number {

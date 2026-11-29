@@ -25,14 +25,21 @@ import {
   ALCHEMY_RECIPE_MAP,
   ALCHEMY_RECIPES,
   applyPetExpGain,
+  applyPhonixActiveXpBonus,
   BOSS_FIGHT_SPECS,
+  computeGearDurabilityWear,
+  computeToolGatheringMoneyBonusPct,
+  computeToolRepairQuote,
   COOK_RECIPES,
   COOK_RECIPE_MAP,
   CRATE_LOOT_SPECS,
   ENCHANT_ABUNDANT_EXTRA,
+  ENCHANT_ABUNDANT_MONEY_PCT,
   ENCHANT_BOSS_SLAYER_PCT,
   ENCHANT_EXECUTIONER_CRIT,
+  ENCHANT_EXECUTIONER_MONEY_PCT,
   ENCHANT_MIN_TOOL_LEVEL,
+  ENCHANT_THORNS_BOSS_DMG_PCT,
   ENCHANT_TREASURE_BONUS,
   ENCHANT_VAMPIRIC_HEAL,
   ENCHANT_VEIN_BONUS,
@@ -44,10 +51,12 @@ import {
   getRamuanExpPerBottle,
   getToolEnchantsForTool,
   getToolUpgradeRequirements,
+  isSoloEndgameBossId,
   KAPSUL_PET_EXP,
   MAX_PET_STAGE,
   MAX_TOOL_LEVEL,
   normalizeAlchemyItemId,
+  normalizeBossFightId,
   normalizePetType,
   PET_CENTAUR_HUNGER_DISCOUNT,
   PET_CENTAUR_VANGUARD_POWER,
@@ -61,6 +70,7 @@ import {
   PET_GRIFFIN_EXP_SUPPLY_BONUS,
   PET_KUCING_BOSS_DROP_BONUS,
   PET_KUCING_CRATE_BONUS,
+  PET_KYUBI_ACTIVE_MONEY_PCT,
   PET_KYUBI_BOSS_MONEY_PCT,
   PET_KYUBI_EXP_MONEY_PCT,
   PET_LABELS,
@@ -72,19 +82,24 @@ import {
   PET_SHOP_MAP,
   PET_SPECIES_PERKS,
   PET_TIER_WEIGHT,
+  resolveFatalHpSurvival,
   SHOP_CATALOG,
   SHOP_ITEM_MAP,
+  SOLO_ENDGAME_BOSS_IDS,
+  SOLO_ENDGAME_BOSS_SPECS,
   TOOL_ENCHANT_MATERIALS,
   TOOL_ENCHANT_MONEY_COST,
   TOOL_ENCHANT_TIER_LABELS,
   TOOL_SPECS,
   type AlchemyItemId,
+  type BossFightId,
   type PetEggTier,
 } from "./rpgCatalog";
 import {
   calculateFeaturedPetPower,
   clampPetStage,
   computeBossHpDamage,
+  computeTeamPetSynergy,
   CRATE_TYPES,
   getFeaturedPet,
   getPetPowerMultiplier,
@@ -94,6 +109,7 @@ import {
   MAX_PLAYER_HP,
   parseRpgState,
   PET_TYPES,
+  resolveSetResonance,
   serializeRpgState,
   TOOL_TYPES,
   withClearedCooldown,
@@ -126,7 +142,7 @@ const MAX_SHOP_QTY = 500;
 export const MAX_PET_CARE_BATCH = 500;
 export const MAX_DAILY_SHOP_CRATE_BUY = 5;
 
-export function getBossCooldownKey(bossId: PetType): string {
+export function getBossCooldownKey(bossId: BossFightId): string {
   return `fight_${bossId}`;
 }
 
@@ -530,8 +546,9 @@ export interface ToolRepairResult {
 }
 
 export interface BossFightResult {
-  bossId: PetType;
+  bossId: BossFightId;
   bossName: string;
+  tierLabel?: string;
   evolved: boolean;
   evolvedFrom: string | null;
   autoWon: boolean;
@@ -543,6 +560,7 @@ export interface BossFightResult {
   moneyGained: bigint;
   xpGained: number;
   crateGained: CrateType | null;
+  materialsGained?: Record<string, number>;
   petDropped: boolean;
   petNewLevel: number;
   petDisplayName: string;
@@ -552,6 +570,25 @@ export interface BossFightResult {
   armorDurabilityAfter: number;
   vampiricHealed?: number;
   enchantNote?: string | null;
+}
+
+export interface SoloBossOverviewEntry {
+  id: BossFightId;
+  command: string;
+  bossName: string;
+  tierLabel: string;
+  powerRange: string;
+  minGearLevel: number | null;
+  cooldownLabel: string;
+  remainingMs: number;
+  eligible: boolean;
+}
+
+export interface SoloBossOverviewResult {
+  playerPower: number;
+  swordLevel: number;
+  armorLevel: number;
+  bosses: SoloBossOverviewEntry[];
 }
 
 interface InfiniteProfileStore {
@@ -640,27 +677,20 @@ export function calculatePlayerCombatPower(
   const rawPower = base + swordBonus + armorBonus + bestPetPower + centaurVanguardBonus;
   const strMult = 1 + state.skills.str * 0.015;
   const buffMult = state.buffs.jamukuat > nowMs ? 1.25 : 1;
-  return Math.round(rawPower * strMult * buffMult * nagaPowerMult);
+  const resonance = resolveSetResonance(state);
+  const teamSynergy = computeTeamPetSynergy(state);
+  const progressionPctMult = 1 + (resonance.powerBonusPct + teamSynergy.powerBonusPct) / 100;
+  return Math.round(rawPower * strMult * buffMult * nagaPowerMult * progressionPctMult);
 }
 
 export function calculateToolRepairQuote(
   toolId: ToolType,
   level: number,
   durability: number,
+  state?: MemberRpgState,
 ): { moneyCost: bigint; materials: Record<string, number> } {
-  const deficit = Math.max(0, 100 - Math.max(0, Math.min(100, Math.floor(durability))));
-  if (level <= 0 || deficit === 0) {
-    return { moneyCost: 0n, materials: {} };
-  }
-  const moneyCost = BigInt(Math.max(150_000, level * deficit * 4_500));
-  const matQty = Math.max(1, Math.ceil(deficit / 25));
-  const matId =
-    toolId === "pickaxe" || toolId === "fishingrod"
-      ? "kayu"
-      : level >= 4
-        ? "besi"
-        : "batu";
-  return { moneyCost, materials: { [matId]: matQty } };
+  const quote = computeToolRepairQuote(toolId, level, durability, state);
+  return { moneyCost: quote.moneyCost, materials: quote.materials };
 }
 
 export class RpgInfiniteService {
@@ -1144,11 +1174,23 @@ export class RpgInfiniteService {
         itemsFound.ramuanpet = 1 + (griffinSupplyBonus >= 4 ? 2 : griffinSupplyBonus >= 2 ? 1 : 0);
       }
 
+      // Stage 3-5 Alkemis Drops: ekspedisi tingkat lanjut membawa bahan tempa & kapsul
+      if (petStage >= 3 && this.random.chance(petStage >= 5 ? 0.48 : petStage === 4 ? 0.35 : 0.22)) {
+        const dropKey = this.random.chance(0.55) ? "kapsulpet" : "elixir";
+        itemsFound[dropKey] = (itemsFound[dropKey] ?? 0) + 1;
+      }
+      if (petStage >= 4 && this.random.chance(petStage >= 5 ? 0.28 : 0.14)) {
+        itemsFound.batutempa = (itemsFound.batutempa ?? 0) + 1;
+      }
+      if (petStage >= 5 && this.random.chance(0.15)) {
+        itemsFound.jampasir = (itemsFound.jampasir ?? 0) + 1;
+      }
+
       let crateFound: CrateType | null = null;
       const kucingCrateBonus = exp.pet === "kucing" ? PET_KUCING_CRATE_BONUS[petStage] : 0;
       const crateRollChance = Math.min(
-        0.8,
-        0.14 + tier * 0.04 + Math.min(25, petOldLevel) * 0.008 + petStage * 0.03 + kucingCrateBonus,
+        0.85,
+        0.14 + tier * 0.04 + petOldLevel * 0.008 + petStage * 0.03 + kucingCrateBonus,
       );
       if (this.random.chance(crateRollChance)) {
         if ((tier >= 5 || petStage >= 3) && this.random.chance(Math.min(0.55, 0.22 + petStage * 0.05))) {
@@ -1165,7 +1207,7 @@ export class RpgInfiniteService {
       const berkahPetActive = isFlashWeatherActive(groupJid, "berkah_pet", nowMs);
       const petWeatherMultPct = berkahPetActive ? 30 : 0;
       const petFactorPct = BigInt(
-        100 + tier * 15 + Math.min(25, petOldLevel) * 3 + petStage * 12 + kyubiMoneyBonusPct + petWeatherMultPct,
+        100 + tier * 15 + petOldLevel * 3 + petStage * 12 + kyubiMoneyBonusPct + petWeatherMultPct,
       );
       const scaledMoney = (basePocket * petFactorPct) / 100n;
       const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledMoney);
@@ -1312,60 +1354,97 @@ export class RpgInfiniteService {
         );
       }
 
-      const hpLost = computeBossHpDamage(rawDamage, state, 12);
+      const featured = getFeaturedPet(state);
+      const griffinMitPct =
+        featured?.id === "griffin" && featured.stage > 0
+          ? PET_GRIFFIN_BOSS_MIT_PCT[featured.stage]
+          : 0;
+      const phonixMitPct =
+        featured?.id === "phonix" && featured.stage > 0
+          ? PET_PHONIX_BOSS_MIT_PCT[featured.stage]
+          : 0;
+      const petMitFactor = Math.max(0.55, 1 - (griffinMitPct + phonixMitPct) / 100);
+      const hpLost = computeBossHpDamage(rawDamage, state, 12, petMitFactor);
       const rawHpAfter = Math.max(0, state.hp - hpLost);
+      const fatalGuard = resolveFatalHpSurvival(rawHpAfter, true, state, (c) =>
+        this.random.chance(c),
+      );
 
       const effectiveSwordLevel =
         state.tools.sword.durability > 0 ? state.tools.sword.level : 0;
       const swordEnchant = effectiveSwordLevel > 0 ? state.tools.sword.enchant : null;
       const vampiricHealed =
-        rawHpAfter > 0 && swordEnchant?.id === "vampiric"
+        fatalGuard.hpAfter > 0 && swordEnchant?.id === "vampiric"
           ? ENCHANT_VAMPIRIC_HEAL[swordEnchant.tier]
           : 0;
       const hpAfter =
-        vampiricHealed > 0 ? Math.min(MAX_PLAYER_HP, rawHpAfter + vampiricHealed) : rawHpAfter;
+        vampiricHealed > 0
+          ? Math.min(MAX_PLAYER_HP, fatalGuard.hpAfter + vampiricHealed)
+          : fatalGuard.hpAfter;
 
       const executionerChance =
         swordEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
       const executionerCrit = executionerChance > 0 && this.random.chance(executionerChance);
-      const finalXpGained = executionerCrit ? Math.round(xpGained * 1.2) : xpGained;
+      const finalXpGained = applyPhonixActiveXpBonus(
+        executionerCrit ? Math.round(xpGained * 1.2) : xpGained,
+        state,
+      );
 
       const swordBonusPct =
         Math.min(10, effectiveSwordLevel) * 8 +
         Math.max(0, Math.min(10, effectiveSwordLevel - 10)) * 3 +
         Math.max(0, effectiveSwordLevel - 20) * 2;
-      const boostedBase = (baseMoney * BigInt(100 + swordBonusPct)) / 100n;
+      const kyubiAdvBonusPct =
+        featured?.id === "kyubi" && featured.stage > 0
+          ? PET_KYUBI_ACTIVE_MONEY_PCT[featured.stage]
+          : 0;
+      const execMoneyPct = executionerCrit ? ENCHANT_EXECUTIONER_MONEY_PCT : 0;
+      const boostedBase =
+        (baseMoney * BigInt(100 + swordBonusPct + kyubiAdvBonusPct + execMoneyPct)) / 100n;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
         scaleMoneyByLevel(boostedBase, profile.level),
       );
 
+      const dropMult = executionerCrit ? 2 : 1;
       const itemsFound: Record<string, number> = {
         kayu: this.random.intBetween(1, 3),
         batu: this.random.intBetween(1, 3),
         besi: this.random.intBetween(1, 2),
       };
-      if (this.random.chance(0.4)) {
+      if (this.random.chance(Math.min(0.85, 0.4 * dropMult))) {
         itemsFound.emas = this.random.intBetween(1, 2);
       }
-      if (this.random.chance(0.15)) {
+      if (this.random.chance(Math.min(0.4, 0.15 * dropMult))) {
         itemsFound.berlian = 1;
       }
       if (this.random.chance(0.55)) {
         itemsFound.daging = this.random.intBetween(1, 3);
       }
 
+      const kucingCrateBonus =
+        featured?.id === "kucing" && featured.stage > 0
+          ? PET_KUCING_CRATE_BONUS[featured.stage]
+          : 0;
       let crateFound: CrateType | null = null;
-      if (this.random.chance(0.05)) {
+      if (this.random.chance(Math.min(0.25, (0.05 + kucingCrateBonus * 0.25) * dropMult))) {
         crateFound = "mythic";
-      } else if (this.random.chance(0.2)) {
+      } else if (this.random.chance(Math.min(0.45, (0.2 + kucingCrateBonus * 0.5) * dropMult))) {
         crateFound = "uncommon";
-      } else if (this.random.chance(0.45)) {
+      } else if (this.random.chance(Math.min(0.8, (0.45 + kucingCrateBonus) * dropMult))) {
         crateFound = "common";
       }
 
-      const wearDelta =
-        effectiveSwordLevel >= 20 || state.tools.armor.level >= 20 ? -4 : -3;
+      const maxCombatLv = Math.max(
+        effectiveSwordLevel,
+        state.tools.armor.durability > 0 ? state.tools.armor.level : 0,
+      );
+      const wearDelta = computeGearDurabilityWear(
+        maxCombatLv,
+        3,
+        featured,
+        this.random.chance(0.35),
+      );
       let nextState = withUpdatedCooldown(withHp(state, hpAfter), "adventure", nowMs);
       nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
       nextState = withItemsDelta(nextState, itemsFound);
@@ -1374,11 +1453,14 @@ export class RpgInfiniteService {
       }
 
       const enchantNotes: string[] = [];
+      if (fatalGuard.survivalNote) {
+        enchantNotes.push(fatalGuard.survivalNote);
+      }
       if (vampiricHealed > 0) {
         enchantNotes.push(`🩸 Vampiric (+${String(vampiricHealed)} HP)`);
       }
       if (executionerCrit) {
-        enchantNotes.push("⚡ Executioner Crit (+20% XP)");
+        enchantNotes.push("⚡ Executioner Crit (+25% Cuan, +20% XP, 2x Drop)");
       }
 
       const updated = await tx.groupMemberProfile.update({
@@ -1447,22 +1529,36 @@ export class RpgInfiniteService {
       const toolLevel = toolState.durability > 0 ? toolState.level : 0;
       const toolEnchant = toolLevel > 0 ? toolState.enchant : null;
 
+      const featured = getFeaturedPet(state);
+      const kyubiGatherMoneyPct =
+        featured?.id === "kyubi" && featured.stage > 0
+          ? PET_KYUBI_ACTIVE_MONEY_PCT[featured.stage]
+          : 0;
+      const abundantMoneyPct =
+        action === "berkebon" && toolEnchant?.id === "abundant_harvest"
+          ? ENCHANT_ABUNDANT_MONEY_PCT[toolEnchant.tier]
+          : 0;
+
       // Penyeimbang Anti-Inflasi: Lv.1-10 +15%/lv (150%), Lv.11-20 +5%/lv (200%), Lv.21-30 +3%/lv (cap +230%)
-      const toolBonusPercent =
-        Math.min(10, toolLevel) * 15 +
-        Math.max(0, Math.min(10, toolLevel - 10)) * 5 +
-        Math.max(0, toolLevel - 20) * 3;
+      const toolBonusPercent = computeToolGatheringMoneyBonusPct(toolLevel);
       const baseMoney = BigInt(this.random.intBetween(280_000, 680_000));
-      const boosted = (baseMoney * BigInt(100 + toolBonusPercent)) / 100n;
+      const boosted =
+        (baseMoney * BigInt(100 + toolBonusPercent + kyubiGatherMoneyPct + abundantMoneyPct)) / 100n;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
         scaleMoneyByLevel(boosted, profile.level),
       );
-      const xpGained = applyGroupXpEvent(groupJid, 65 + Math.min(15, toolLevel) * 5, nowMs);
+      const xpGained = applyPhonixActiveXpBonus(
+        applyGroupXpEvent(groupJid, 65 + toolLevel * 5, nowMs),
+        state,
+      );
 
       const itemsGained: Record<string, number> = {};
       const enchantNotes: string[] = [];
       let crateDropped: CrateType | null = null;
+      if (kyubiGatherMoneyPct > 0) {
+        enchantNotes.push(`🦊 Kyubi (+${String(kyubiGatherMoneyPct)}% Cuan)`);
+      }
 
       if (action === "nebang") {
         itemsGained.kayu = this.random.intBetween(3, 6) + Math.floor(toolLevel / 2);
@@ -1471,11 +1567,15 @@ export class RpgInfiniteService {
           itemsGained.besi = this.random.intBetween(1, 2 + (toolLevel >= 20 ? 1 : 0));
         }
 
+        const nagaMineralBonus =
+          featured?.id === "naga" && featured.stage > 0
+            ? PET_NAGA_MINERAL_BONUS[featured.stage] * 0.025
+            : 0;
         const veinBonus =
           toolEnchant?.id === "vein_seeker" ? ENCHANT_VEIN_BONUS[toolEnchant.tier] : 0;
         const emasChance = Math.min(
           0.85,
-          Math.max(0, (toolLevel - 10) * 0.03) + veinBonus,
+          Math.max(0, (toolLevel - 10) * 0.03) + veinBonus + nagaMineralBonus,
         );
         if (emasChance > 0 && this.random.chance(emasChance)) {
           itemsGained.emas = this.random.intBetween(1, toolLevel >= 22 ? 2 : 1);
@@ -1483,11 +1583,31 @@ export class RpgInfiniteService {
         }
         const berlianChance = Math.min(
           0.45,
-          (toolLevel >= 20 ? 0.05 + (toolLevel - 20) * 0.015 : 0) + veinBonus * 0.45,
+          (toolLevel >= 20 ? 0.05 + (toolLevel - 20) * 0.015 : 0) +
+            veinBonus * 0.45 +
+            nagaMineralBonus * 0.4,
         );
         if (berlianChance > 0 && this.random.chance(berlianChance)) {
           itemsGained.berlian = 1;
           if (veinBonus > 0) enchantNotes.push("💎 Vein Seeker (Berlian)");
+        }
+        if (
+          toolEnchant?.id === "vein_seeker" &&
+          (toolEnchant.tier === "epic" || toolEnchant.tier === "mythic") &&
+          this.random.chance(toolEnchant.tier === "mythic" ? 0.06 : 0.03)
+        ) {
+          itemsGained.batutempa = 1;
+          enchantNotes.push("🔥 Vein Seeker (Batu Tempa)");
+        }
+        if (toolEnchant?.id === "sturdy") {
+          const doubleRollChance =
+            toolEnchant.tier === "mythic" ? 0.35 : toolEnchant.tier === "epic" ? 0.22 : 0.12;
+          if (this.random.chance(doubleRollChance)) {
+            itemsGained.kayu *= 2;
+            itemsGained.batu *= 2;
+            if (itemsGained.besi) itemsGained.besi *= 2;
+            enchantNotes.push("🔩 Unbreaking (2x Mineral)");
+          }
         }
 
         if (isFlashWeatherActive(groupJid, "demam_emas", nowMs)) {
@@ -1509,7 +1629,7 @@ export class RpgInfiniteService {
         itemsGained.anggur =
           this.random.intBetween(1, 3) + (toolLevel >= 15 ? 1 : 0) + (abundantExtra >= 3 ? 1 : 0);
         if (abundantExtra > 0) {
-          enchantNotes.push(`🌾 Abundant Harvest (+${String(abundantExtra)})`);
+          enchantNotes.push(`🌾 Abundant Harvest (+${String(abundantMoneyPct)}% Cuan, +${String(abundantExtra)})`);
         }
 
         if (this.random.chance(Math.min(0.9, 0.4 + toolLevel * 0.02 + treasureBonus))) {
@@ -1529,9 +1649,23 @@ export class RpgInfiniteService {
           crateDropped = "common";
           enchantNotes.push("🎁 Treasure Catch (Common Crate)");
         }
+        if (
+          toolEnchant?.id === "treasure_catch" &&
+          (toolEnchant.tier === "epic" || toolEnchant.tier === "mythic") &&
+          this.random.chance(toolEnchant.tier === "mythic" ? 0.14 : 0.07)
+        ) {
+          const alchItem = this.random.chance(0.55) ? "ramuanpet" : "kapsulpet";
+          itemsGained[alchItem] = 1;
+          enchantNotes.push(`✨ Treasure Catch (+1 ${alchItem})`);
+        }
       }
 
-      const wearDelta = toolLevel >= 20 ? -5 : -4;
+      const wearDelta = computeGearDurabilityWear(
+        toolLevel,
+        4,
+        featured,
+        this.random.chance(0.35),
+      );
       let nextState = withToolsDurabilityDelta(
         withItemsDelta(withUpdatedCooldown(state, action, nowMs), itemsGained),
         { [toolKey]: wearDelta },
@@ -1847,7 +1981,7 @@ export class RpgInfiniteService {
       const mapped = ALCHEMY_HOURGLASS_RESETTABLE[normTarget];
       if (!mapped) {
         throw new AppUserError(
-          "Pilih aksi RPG yang ingin di-reset cooldown-nya!\nContoh: *.pakai jampasir kerja*, *.pakai jampasir nambang*, *.pakai jampasir nebang*, *.pakai jampasir fightnaga*, *.pakai jampasir dungeon*",
+          "Pilih aksi RPG yang ingin di-reset cooldown-nya!\nContoh: *.pakai jampasir kerja*, *.pakai jampasir nambang*, *.pakai jampasir fightnaga*, *.pakai jampasir fightoverlord*, *.pakai jampasir dungeon*",
         );
       }
       if (!(mapped.cooldownKey in state.cooldowns)) {
@@ -2715,7 +2849,7 @@ export class RpgInfiniteService {
         if (cur.level <= 0 || cur.durability >= 100) {
           continue;
         }
-        const quote = calculateToolRepairQuote(toolId, cur.level, cur.durability);
+        const quote = calculateToolRepairQuote(toolId, cur.level, cur.durability, state);
         totalMoneyCost += quote.moneyCost;
         for (const [mat, qty] of Object.entries(quote.materials)) {
           totalMaterials[mat] = (totalMaterials[mat] ?? 0) + qty;
@@ -3256,14 +3390,82 @@ export class RpgInfiniteService {
     });
   }
 
+  async getSoloBossOverview(
+    groupJid: string,
+    userJid: string,
+    now: Date = new Date(),
+  ): Promise<SoloBossOverviewResult> {
+    const profile = await this.profileRepo.findOrCreate(groupJid, userJid);
+    const state = parseRpgState(profile.rpgState);
+    const nowMs = now.getTime();
+    const swordLv = state.tools.sword.level;
+    const armorLv = state.tools.armor.level;
+    const playerPower = calculatePlayerCombatPower(profile.level, state, undefined, nowMs);
+
+    const bosses: SoloBossOverviewEntry[] = [];
+    for (const petId of PET_TYPES) {
+      const spec = BOSS_FIGHT_SPECS[petId];
+      const cooldownKey = getBossCooldownKey(petId);
+      const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[cooldownKey] ?? 60 * 60 * 1000;
+      bosses.push({
+        id: petId,
+        command: `.fight${petId}`,
+        bossName: spec.bossName,
+        tierLabel: "Pet Boss",
+        powerRange: `${String(spec.powerMin)} - ${String(spec.powerMax)}`,
+        minGearLevel: null,
+        cooldownLabel: "1 jam",
+        remainingMs: getRemainingCooldownMs(state, cooldownKey, cooldownMs, nowMs),
+        eligible: true,
+      });
+    }
+    for (const endgameId of SOLO_ENDGAME_BOSS_IDS) {
+      const spec = SOLO_ENDGAME_BOSS_SPECS[endgameId];
+      const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[spec.cooldownKey] ?? 2 * 60 * 60 * 1000;
+      const hours = Math.round(cooldownMs / (60 * 60 * 1000));
+      bosses.push({
+        id: endgameId,
+        command: spec.command,
+        bossName: spec.bossName,
+        tierLabel: `Endgame Tier ${String(spec.tier)}`,
+        powerRange: `${String(spec.powerMin)} - ${String(spec.powerMax)}`,
+        minGearLevel: spec.minGearLevel,
+        cooldownLabel: `${String(hours)} jam`,
+        remainingMs: getRemainingCooldownMs(state, spec.cooldownKey, cooldownMs, nowMs),
+        eligible: swordLv >= spec.minGearLevel && armorLv >= spec.minGearLevel,
+      });
+    }
+
+    return {
+      playerPower,
+      swordLevel: swordLv,
+      armorLevel: armorLv,
+      bosses,
+    };
+  }
+
   async fightBoss(
     groupJid: string,
     userJid: string,
-    bossId: PetType,
+    rawBossId: string,
     now: Date = new Date(),
   ): Promise<BossFightResult> {
-    const spec = BOSS_FIGHT_SPECS[bossId];
-    const cooldownKey = getBossCooldownKey(bossId);
+    const bossId = normalizeBossFightId(rawBossId);
+    if (!bossId) {
+      throw new AppUserError(
+        "Boss tidak ditemukan! Ketik *.fight* untuk melihat daftar semua solo boss.",
+      );
+    }
+
+    const isEndgame = isSoloEndgameBossId(bossId);
+    const petSpec = !isEndgame ? BOSS_FIGHT_SPECS[bossId] : null;
+    const endgameSpec = isEndgame ? SOLO_ENDGAME_BOSS_SPECS[bossId] : null;
+    const baseSpec = endgameSpec ?? petSpec;
+    if (!baseSpec) {
+      throw new AppUserError("Konfigurasi boss tidak ditemukan.");
+    }
+    const bossTitle = baseSpec.bossName;
+    const cooldownKey = endgameSpec ? endgameSpec.cooldownKey : getBossCooldownKey(bossId);
     const cooldownMs = INFINITE_RPG_COOLDOWNS_MS[cooldownKey] ?? 60 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
@@ -3281,61 +3483,73 @@ export class RpgInfiniteService {
 
       if (state.hp < MIN_HP_FOR_COMBAT) {
         throw new AppUserError(
-          `HP kamu terlalu kritis (${String(state.hp)}/100)! Pakai *.heal* dulu sebelum melawan ${spec.bossName}.`,
+          `HP kamu terlalu kritis (${String(state.hp)}/100)! Pakai *.heal* dulu sebelum melawan ${bossTitle}.`,
+        );
+      }
+
+      if (
+        endgameSpec &&
+        (state.tools.sword.level < endgameSpec.minGearLevel ||
+          state.tools.armor.level < endgameSpec.minGearLevel)
+      ) {
+        throw new AppUserError(
+          `Untuk menantang *${endgameSpec.bossName}*, Sword & Armor harus minimal *Lv.${String(endgameSpec.minGearLevel)}*!\n(Saat ini: Sword Lv.${String(state.tools.sword.level)}, Armor Lv.${String(state.tools.armor.level)})`,
         );
       }
 
       const cdRem = getRemainingCooldownMs(state, cooldownKey, cooldownMs, nowMs);
       if (cdRem > 0) {
         throw new AppUserError(
-          `Tenagamu masih pulih dari pertarungan *${spec.bossName}*! Bisa menantang lagi dalam *${formatRemainingDuration(cdRem)}*.`,
+          `Tenagamu masih pulih dari pertarungan *${bossTitle}*! Bisa menantang lagi dalam *${formatRemainingDuration(cdRem)}*.`,
         );
       }
 
-      const rawPlayerPower = calculatePlayerCombatPower(profile.level, state, bossId, nowMs);
+      const matchingPet: PetType | undefined = !isEndgame ? bossId : undefined;
+      const rawPlayerPower = calculatePlayerCombatPower(profile.level, state, matchingPet, nowMs);
       const swordActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
+      const armorActive = state.tools.armor.level > 0 && state.tools.armor.durability > 0;
       const swordEnchant = swordActive ? state.tools.sword.enchant : null;
+      const armorEnchant = armorActive ? state.tools.armor.enchant : null;
       const bossSlayerPct =
         swordEnchant?.id === "boss_slayer" ? ENCHANT_BOSS_SLAYER_PCT[swordEnchant.tier] : 0;
+      const thornsBossPct =
+        armorEnchant?.id === "thorns" ? ENCHANT_THORNS_BOSS_DMG_PCT[armorEnchant.tier] : 0;
       const executionerChance =
         swordEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
       const executionerCrit = executionerChance > 0 && this.random.chance(executionerChance);
-      const enchantPowerMult = (1 + bossSlayerPct / 100) * (executionerCrit ? 1.2 : 1);
+      const enchantPowerMult =
+        (1 + (bossSlayerPct + thornsBossPct) / 100) * (executionerCrit ? 1.2 : 1);
       const boostedPower = Math.round(rawPlayerPower * enchantPowerMult);
       const playerPower = boostedPower + this.random.intBetween(5, 25);
 
+      const autoWinCriteria = petSpec?.autoWin ?? null;
       const autoWin =
-        spec.autoWin !== null &&
-        state.tools.sword.level >= spec.autoWin.minSwordLv &&
+        autoWinCriteria !== null &&
+        state.tools.sword.level >= autoWinCriteria.minSwordLv &&
         state.tools.sword.durability > 0 &&
-        state.tools.armor.level >= spec.autoWin.minArmorLv &&
+        state.tools.armor.level >= autoWinCriteria.minArmorLv &&
         state.tools.armor.durability > 0 &&
-        rawPlayerPower >= spec.autoWin.minPower;
+        rawPlayerPower >= autoWinCriteria.minPower;
 
-      let bossName = spec.bossName;
+      let bossName = bossTitle;
       let evolved = false;
       let evolvedFrom: string | null = null;
-      let bossPower = this.random.intBetween(spec.powerMin, spec.powerMax);
+      let bossPower = this.random.intBetween(baseSpec.powerMin, baseSpec.powerMax);
 
       if (autoWin) {
         bossPower = Math.min(playerPower - 1, bossPower);
       } else if (
-        spec.evolvePhase &&
-        playerPower >= spec.evolvePhase.minTriggerPower &&
-        this.random.chance(spec.evolvePhase.chance)
+        petSpec?.evolvePhase &&
+        playerPower >= petSpec.evolvePhase.minTriggerPower &&
+        this.random.chance(petSpec.evolvePhase.chance)
       ) {
         evolved = true;
-        evolvedFrom = spec.bossName;
-        bossName = spec.evolvePhase.evolvedName;
-        const minEvoPower = Math.max(
-          spec.powerMax + 35,
-          Math.round((playerPower * spec.evolvePhase.powerMinRatioPct) / 100),
+        evolvedFrom = petSpec.bossName;
+        bossName = petSpec.evolvePhase.evolvedName;
+        bossPower = this.random.intBetween(
+          petSpec.evolvePhase.evolvedPowerMin,
+          petSpec.evolvePhase.evolvedPowerMax,
         );
-        const maxEvoPower = Math.max(
-          minEvoPower + 30,
-          Math.round((playerPower * spec.evolvePhase.powerMaxRatioPct) / 100),
-        );
-        bossPower = this.random.intBetween(minEvoPower, maxEvoPower);
       }
 
       // Konsisten mutlak: pemenang selalu punya power >= lawannya
@@ -3353,7 +3567,7 @@ export class RpgInfiniteService {
       const petHpFactor = Math.max(0.55, 1 - (griffinMitPct + phonixMitPct) / 100);
 
       const rawDamage =
-        (won ? spec.hpDamageOnWin : spec.hpDamageOnLose + (evolved ? 8 : 0)) +
+        (won ? baseSpec.hpDamageOnWin : baseSpec.hpDamageOnLose + (evolved ? 8 : 0)) +
         this.random.intBetween(0, 6);
       const hpLost = computeBossHpDamage(
         rawDamage,
@@ -3362,26 +3576,41 @@ export class RpgInfiniteService {
         petHpFactor,
       );
       const rawHpAfter = Math.max(0, state.hp - hpLost);
+      const fatalGuard = resolveFatalHpSurvival(rawHpAfter, won, state, (c) =>
+        this.random.chance(c),
+      );
       const vampiricHealed =
-        won && rawHpAfter > 0 && swordEnchant?.id === "vampiric"
+        won && fatalGuard.hpAfter > 0 && swordEnchant?.id === "vampiric"
           ? ENCHANT_VAMPIRIC_HEAL[swordEnchant.tier]
           : 0;
       const hpAfter =
-        vampiricHealed > 0 ? Math.min(MAX_PLAYER_HP, rawHpAfter + vampiricHealed) : rawHpAfter;
+        vampiricHealed > 0
+          ? Math.min(MAX_PLAYER_HP, fatalGuard.hpAfter + vampiricHealed)
+          : fatalGuard.hpAfter;
 
-      const wearDelta =
-        state.tools.sword.level >= 20 || state.tools.armor.level >= 20 ? -6 : -4;
+      const maxCombatLv = Math.max(
+        swordActive ? state.tools.sword.level : 0,
+        armorActive ? state.tools.armor.level : 0,
+      );
+      const wearDelta = computeGearDurabilityWear(
+        maxCombatLv,
+        4,
+        featured,
+        this.random.chance(0.35),
+      );
       let nextState = withUpdatedCooldown(withHp(state, hpAfter), cooldownKey, nowMs);
       nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
 
-      const curBossPet = state.pets[bossId];
-      const petDisplayName = getPetDisplayName(bossId, curBossPet.stage);
+      const curBossPet = !isEndgame ? state.pets[bossId] : null;
+      const petDisplayName =
+        !isEndgame && curBossPet ? getPetDisplayName(bossId, curBossPet.stage) : "";
 
       if (!won) {
+        const loseXp = endgameSpec ? 100 : 35;
         await tx.groupMemberProfile.update({
           where: { id: profile.id },
           data: {
-            experience: { increment: 35 },
+            experience: { increment: loseXp },
             rpgState: serializeRpgState(nextState),
           },
         });
@@ -3389,6 +3618,7 @@ export class RpgInfiniteService {
         return {
           bossId,
           bossName,
+          tierLabel: endgameSpec ? `Tier ${String(endgameSpec.tier)}` : undefined,
           evolved,
           evolvedFrom,
           autoWon: false,
@@ -3398,17 +3628,17 @@ export class RpgInfiniteService {
           hpLost,
           hpAfter,
           moneyGained: 0n,
-          xpGained: 35,
+          xpGained: loseXp,
           crateGained: null,
           petDropped: false,
-          petNewLevel: curBossPet.level,
+          petNewLevel: curBossPet?.level ?? 0,
           petDisplayName,
           perkNote: null,
           currentMoney: profile.moneyBalance,
           swordDurabilityAfter: nextState.tools.sword.durability,
           armorDurabilityAfter: nextState.tools.armor.durability,
           vampiricHealed: 0,
-          enchantNote: null,
+          enchantNote: fatalGuard.survivalNote,
         };
       }
 
@@ -3425,40 +3655,92 @@ export class RpgInfiniteService {
           ? PET_PHONIX_BOSS_XP_PCT[featured.stage]
           : 0;
 
-      const rawBaseMoney = BigInt(this.random.intBetween(spec.minMoney, spec.maxMoney));
+      const evolvedMoneyPct = evolved ? 50 : 0;
+      const execMoneyPct = executionerCrit ? ENCHANT_EXECUTIONER_MONEY_PCT : 0;
+      const rawBaseMoney = BigInt(this.random.intBetween(baseSpec.minMoney, baseSpec.maxMoney));
+      const moneyBonusPct = kyubiMoneyBonusPct + evolvedMoneyPct + execMoneyPct;
       const moneyWithPerk =
-        kyubiMoneyBonusPct > 0
-          ? (rawBaseMoney * BigInt(100 + kyubiMoneyBonusPct)) / 100n
+        moneyBonusPct > 0
+          ? (rawBaseMoney * BigInt(100 + moneyBonusPct)) / 100n
           : rawBaseMoney;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
         scaleMoneyByLevel(moneyWithPerk, profile.level),
       );
 
+      const dropMult = (executionerCrit ? 2 : 1) * (evolved ? 1.5 : 1);
       let crateGained: CrateType | null = null;
-      if (this.random.chance(Math.min(0.68, spec.crateDropChance + kucingLuckBonus))) {
-        crateGained = spec.crateDrop;
-        nextState = withCrateDelta(nextState, spec.crateDrop, 1);
+      const materialsGained: Record<string, number> = {};
+
+      if (endgameSpec) {
+        const emasQty = this.random.intBetween(endgameSpec.emasMin, endgameSpec.emasMax);
+        const berlianQty = this.random.intBetween(endgameSpec.berlianMin, endgameSpec.berlianMax);
+        materialsGained.emas = emasQty;
+        materialsGained.berlian = berlianQty;
+        if (endgameSpec.guaranteedBatutempa) {
+          materialsGained.batutempa =
+            (materialsGained.batutempa ?? 0) + endgameSpec.guaranteedBatutempa;
+        }
+        for (const extraDrop of endgameSpec.bonusDrops) {
+          const adjChance = Math.min(0.95, extraDrop.chance * (executionerCrit ? 1.35 : 1));
+          if (this.random.chance(adjChance)) {
+            materialsGained[extraDrop.id] = (materialsGained[extraDrop.id] ?? 0) + 1;
+          }
+        }
+
+        const primaryChance = Math.min(0.98, endgameSpec.crateDropChance + kucingLuckBonus);
+        if (this.random.chance(primaryChance)) {
+          crateGained = endgameSpec.crateDrop;
+        } else if (endgameSpec.guaranteedCrate && endgameSpec.fallbackCrate) {
+          crateGained = endgameSpec.fallbackCrate;
+        } else if (
+          endgameSpec.fallbackCrate &&
+          this.random.chance(Math.min(0.85, 0.35 + kucingLuckBonus))
+        ) {
+          crateGained = endgameSpec.fallbackCrate;
+        }
+      } else if (petSpec) {
+        const primaryCrateChance = Math.min(
+          0.9,
+          (petSpec.crateDropChance + kucingLuckBonus) * dropMult,
+        );
+        if (this.random.chance(primaryCrateChance)) {
+          crateGained = petSpec.crateDrop;
+        }
+      }
+
+      if (crateGained) {
+        nextState = withCrateDelta(nextState, crateGained, 1);
+      }
+      if (Object.keys(materialsGained).length > 0) {
+        nextState = withItemsDelta(nextState, materialsGained);
       }
 
       let petDropped = false;
-      let petNewLevel = curBossPet.level;
-      if (this.random.chance(Math.min(0.65, spec.petDropChance + kucingLuckBonus))) {
-        petDropped = true;
-        petNewLevel = Math.min(MAX_PET_LEVEL, curBossPet.level + 1);
-        nextState = withPetState(nextState, bossId, {
-          level: petNewLevel,
-          exp: curBossPet.exp,
-          hunger: 100,
-          stage: curBossPet.stage,
-        });
+      let petNewLevel = curBossPet?.level ?? 0;
+      if (petSpec && curBossPet) {
+        const petDropChance = Math.min(
+          0.75,
+          (petSpec.petDropChance + kucingLuckBonus) * dropMult,
+        );
+        if (this.random.chance(petDropChance)) {
+          petDropped = true;
+          petNewLevel = Math.min(MAX_PET_LEVEL, curBossPet.level + 1);
+          nextState = withPetState(nextState, petSpec.id, {
+            level: petNewLevel,
+            exp: curBossPet.exp,
+            hunger: 100,
+            stage: curBossPet.stage,
+          });
+        }
       }
 
       const bossFrenzyXpMult = isFlashWeatherActive(groupJid, "boss_frenzy", nowMs) ? 1.35 : 1;
+      const evolvedXpMult = evolved ? 1.5 : 1;
       const boostedXp =
         phonixXpBonusPct > 0
-          ? Math.round((spec.xp * (100 + phonixXpBonusPct) * bossFrenzyXpMult) / 100)
-          : Math.round(spec.xp * bossFrenzyXpMult);
+          ? Math.round((baseSpec.xp * (100 + phonixXpBonusPct) * bossFrenzyXpMult * evolvedXpMult) / 100)
+          : Math.round(baseSpec.xp * bossFrenzyXpMult * evolvedXpMult);
       const xpGained = applyGroupXpEvent(groupJid, boostedXp, nowMs);
 
       const perkNotes: string[] = [];
@@ -3468,14 +3750,23 @@ export class RpgInfiniteService {
       }
 
       const enchantNotes: string[] = [];
+      if (fatalGuard.survivalNote) {
+        enchantNotes.push(fatalGuard.survivalNote);
+      }
       if (bossSlayerPct > 0) {
         enchantNotes.push(`⚔️ Boss Slayer (+${String(bossSlayerPct)}% ATK)`);
       }
+      if (thornsBossPct > 0) {
+        enchantNotes.push(`🛡️ Thorns (+${String(thornsBossPct)}% Counter Boss)`);
+      }
       if (executionerCrit) {
-        enchantNotes.push("⚡ Executioner Crit (+20% ATK)");
+        enchantNotes.push("⚡ Executioner Crit (+20% ATK, +25% Cuan, 2x Drop)");
       }
       if (vampiricHealed > 0) {
         enchantNotes.push(`🩸 Vampiric (+${String(vampiricHealed)} HP)`);
+      }
+      if (evolved) {
+        enchantNotes.push("⚡ Bonus Evolved Boss (+50% Cuan & Drop)");
       }
 
       const updated = await tx.groupMemberProfile.update({
@@ -3507,6 +3798,7 @@ export class RpgInfiniteService {
       return {
         bossId,
         bossName,
+        tierLabel: endgameSpec ? `Tier ${String(endgameSpec.tier)}` : undefined,
         evolved,
         evolvedFrom,
         autoWon: autoWin,
@@ -3518,6 +3810,7 @@ export class RpgInfiniteService {
         moneyGained,
         xpGained,
         crateGained,
+        ...(Object.keys(materialsGained).length > 0 ? { materialsGained } : {}),
         petDropped,
         petNewLevel,
         petDisplayName,

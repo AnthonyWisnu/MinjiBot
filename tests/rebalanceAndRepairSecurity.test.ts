@@ -299,15 +299,17 @@ void test("Boss evolution challenge, auto-win gear check, separate boss CD, and 
     h.db as never,
   );
 
-  // Fight Phonix saat maxed: Phoenix masuk Evolved Phase dengan power > playerPower -> kalah logis
+  // Fight Phonix saat endgame kuat: Phoenix Evolved menggunakan power tetap terukur (1.950-2.550) sehingga pemain kuat menang & dapat +50% Evolved Bonus!
   const phonixRes = await rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0));
-  assert.equal(phonixRes.won, false);
+  assert.equal(phonixRes.won, true);
   assert.equal(phonixRes.evolved, true);
+  assert.equal(phonixRes.bossPower, 2550);
   assert.ok(
-    phonixRes.bossPower > phonixRes.playerPower,
-    `Saat kalah, Boss (${String(phonixRes.bossPower)}) wajib > Player (${String(phonixRes.playerPower)})`,
+    phonixRes.playerPower >= phonixRes.bossPower,
+    `Saat menang Evolved, Player (${String(phonixRes.playerPower)}) wajib >= Boss (${String(phonixRes.bossPower)})`,
   );
-  assert.ok(phonixRes.hpLost >= 24);
+  assert.match(phonixRes.enchantNote ?? "", /Evolved Boss/i);
+  assert.ok(phonixRes.hpLost >= 12);
   assert.equal(phonixRes.swordDurabilityAfter, 96);
   assert.equal(phonixRes.armorDurabilityAfter, 96);
 
@@ -417,14 +419,16 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   assert.equal(nextDayTf.amount, 10_000_000n);
 });
 
-void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2M 0.40%-0.60%/day Net Worth auto-wealth tax", async () => {
+void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2M 0.15%-0.25%/day Net Worth auto-wealth tax (cap Rp 250Jt)", async () => {
   assert.equal(computeAutoWealthTax(AUTO_WEALTH_TAX_THRESHOLD), 0n);
-  // Rp 4 Miliar total -> excess Rp 2 Miliar -> Tier 1 (0,40%) = Rp 8 Juta
-  assert.equal(computeAutoWealthTax(4_000_000_000n), 8_000_000n);
-  // Rp 20 Miliar total -> excess Rp 18 Miliar -> Tier 2 (0,50%) = Rp 90 Juta
-  assert.equal(computeAutoWealthTax(20_000_000_000n), 90_000_000n);
-  // Rp 60 Miliar total -> excess Rp 58 Miliar -> Tier 3 (0,60%) = Rp 348 Juta
-  assert.equal(computeAutoWealthTax(60_000_000_000n), 348_000_000n);
+  // Rp 4 Miliar total -> excess Rp 2 Miliar -> Tier 1 (0,15%) = Rp 3 Juta
+  assert.equal(computeAutoWealthTax(4_000_000_000n), 3_000_000n);
+  // Rp 20 Miliar total -> excess Rp 18 Miliar -> Tier 2 (0,20%) = Rp 36 Juta
+  assert.equal(computeAutoWealthTax(20_000_000_000n), 36_000_000n);
+  // Rp 60 Miliar total -> excess Rp 58 Miliar -> Tier 3 (0,25%) = Rp 145 Juta
+  assert.equal(computeAutoWealthTax(60_000_000_000n), 145_000_000n);
+  // Rp 150 Miliar total -> excess Rp 148 Miliar -> Tier 3 (0,25%) = Rp 370 Juta -> Cap Rp 250 Juta
+  assert.equal(computeAutoWealthTax(150_000_000_000n), 250_000_000n);
 
   const warung = PROPERTY_MAP.get("warung");
   assert.ok(warung);
@@ -471,10 +475,10 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
   const regDaily = await dailySvc.claimDaily(GROUP_JID, USER_B, day1);
   assert.equal(regDaily.autoWealthTaxPaid, 0n);
 
-  // Sultan (100M + daily + 3.9B bank + 2 warung) pays 0.40% Net Worth tax on excess over 2B, debited from Bank first!
+  // Sultan (100M + daily + 3.9B bank + 2 warung) pays 0.15% Net Worth tax on excess over 2B, debited from Bank first!
   const treasuryBefore = h.getTenant().treasuryBalance;
   const sultanDaily = await dailySvc.claimDaily(GROUP_JID, USER_A, day1);
-  assert.ok(sultanDaily.autoWealthTaxPaid > 8_000_000n);
+  assert.ok(sultanDaily.autoWealthTaxPaid > 3_000_000n);
   const expectedAfterDailyTotal =
     100_000_000n + sultanDaily.moneyGained + 3_900_000_000n - sultanDaily.autoWealthTaxPaid;
   const profSultan1 = h.profiles.get(`${GROUP_JID}:${USER_A}`);
@@ -498,5 +502,5 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
 
   // Next WIB day (.daily) triggers Sultan auto-tax once more
   const sultanDailyDay2 = await dailySvc.claimDaily(GROUP_JID, USER_A, day2);
-  assert.ok(sultanDailyDay2.autoWealthTaxPaid > 7_900_000n);
+  assert.ok(sultanDailyDay2.autoWealthTaxPaid > 2_900_000n);
 });

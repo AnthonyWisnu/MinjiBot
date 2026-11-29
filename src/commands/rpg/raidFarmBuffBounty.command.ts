@@ -150,7 +150,7 @@ async function handleSerangBoss(context: CommandContext): Promise<void> {
         `Sisa HP  : ${res.bossHpAfter.toLocaleString("id-ID")} / ${res.bossMaxHp.toLocaleString("id-ID")}`,
         `Bar HP   : ${renderHpBar(res.bossHpAfter, res.bossMaxHp)}`,
         `HP Kamu  : ${String(res.hpAfter)}/100 (-${String(res.hpLost)} serangan balik)`,
-        `Bonus    : +${String(res.participationXp)} XP (dicatat ke All-Time Damage!)`,
+        `Bonus Hit: +${formatRupiah(res.hitMoneyGained)} & +${String(res.participationXp)} XP (dicatat ke All-Time Damage!)`,
         "",
         "Ajak teman grup ketik *.serangboss* | Cek rekor: *.topdamage [all|riwayat]*",
       ].join("\n");

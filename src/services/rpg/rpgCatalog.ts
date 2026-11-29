@@ -1,26 +1,38 @@
 import { PET_EXPEDITION_DURATION_MS } from "./cooldownCatalog";
 import {
+  BOSS_FIGHT_IDS,
   clampPetStage,
+  computeTeamPetSynergy,
   ENCHANT_MIN_TOOL_LEVEL,
+  getFeaturedPet,
   getPetPowerMultiplier,
   MAX_PET_LEVEL,
   MAX_PET_STAGE,
   MAX_TOOL_LEVEL,
+  resolveSetResonance,
+  SOLO_ENDGAME_BOSS_IDS,
+  type BossFightId,
   type CrateType,
+  type MemberRpgState,
   type PetEvolutionStage,
   type PetType,
+  type SoloEndgameBossId,
   type ToolEnchantId,
   type ToolEnchantTier,
   type ToolType,
 } from "./rpgState";
 
 export {
+  BOSS_FIGHT_IDS,
   ENCHANT_MIN_TOOL_LEVEL,
   getPetPowerMultiplier,
   MAX_PET_LEVEL,
   MAX_PET_STAGE,
   MAX_TOOL_LEVEL,
   PET_EXPEDITION_DURATION_MS,
+  SOLO_ENDGAME_BOSS_IDS,
+  type BossFightId,
+  type SoloEndgameBossId,
 };
 
 export interface ShopItemSpec {
@@ -36,7 +48,7 @@ export const SHOP_CATALOG: readonly ShopItemSpec[] = [
   // Supplies
   { id: "potion", label: "Potion HP (+40 HP)", category: "supply", buyPrice: 400_000n, sellPrice: 140_000n },
   { id: "makananpet", label: "Pakan Pet", category: "supply", buyPrice: 700_000n, sellPrice: 230_000n },
-  { id: "ramuanpet", label: "Ramuan Kuat Pet", category: "supply", buyPrice: 6_000_000n, sellPrice: 2_100_000n },
+  { id: "ramuanpet", label: "Ramuan Kuat Pet", category: "supply", buyPrice: 3_500_000n, sellPrice: 1_250_000n },
   // Crates (uang murni ~60% harga beli & cashback jual <90% agar bebas spam cetak uang)
   { id: "common", label: "Common Crate", category: "crate", buyPrice: 2_500_000n, sellPrice: 900_000n, isCrate: "common" },
   { id: "uncommon", label: "Uncommon Crate", category: "crate", buyPrice: 7_500_000n, sellPrice: 2_500_000n, isCrate: "uncommon" },
@@ -132,7 +144,7 @@ export interface AlchemyRecipeSpec {
   effectDesc: string;
 }
 
-export const KAPSUL_PET_EXP = 1_200;
+export const KAPSUL_PET_EXP = 3_000;
 
 export const ALCHEMY_RECIPES: readonly AlchemyRecipeSpec[] = [
   {
@@ -147,7 +159,7 @@ export const ALCHEMY_RECIPES: readonly AlchemyRecipeSpec[] = [
     label: "Kapsul Fokus Pet",
     ingredients: { daging: 4, ikan: 4, pisang: 4, batu: 4 },
     xp: 130,
-    effectDesc: "+1.200 EXP langsung ke Pet aktif +25% kenyang (.pakai kapsulpet <pet>)",
+    effectDesc: "+3.000 EXP langsung ke Pet aktif +25% kenyang (.pakai kapsulpet <pet>)",
   },
   {
     id: "batutempa",
@@ -201,6 +213,10 @@ export const ALCHEMY_HOURGLASS_RESETTABLE: Record<
   fightnaga: { cooldownKey: "fight_naga", label: ".fightnaga" },
   fightphonix: { cooldownKey: "fight_phonix", label: ".fightphonix" },
   fightphoenix: { cooldownKey: "fight_phonix", label: ".fightphonix" },
+  fighttitan: { cooldownKey: "fight_titan", label: ".fighttitan" },
+  fightmonarch: { cooldownKey: "fight_monarch", label: ".fightmonarch" },
+  fightoverlord: { cooldownKey: "fight_overlord", label: ".fightoverlord" },
+  fightchronos: { cooldownKey: "fight_overlord", label: ".fightoverlord" },
 };
 
 export interface ToolCraftSpec {
@@ -278,18 +294,18 @@ export function getToolUpgradeRequirements(
 
   if (lv <= 20) {
     const over10 = lv - 10;
-    const multiplierTenths = BigInt(20 + over10 * 2); // 2.2x .. 4.0x
-    const moneyCost = (spec.upgradeMoneyPerLevel * BigInt(lv) * multiplierTenths) / 10n;
-    materials.emas = Math.max(materials.emas ?? 0, lv + over10);
-    materials.berlian = Math.ceil(over10 / 3); // 1..4 berlian
+    const multiplierBps = BigInt(130 + over10 * 5); // 1.35x .. 1.80x
+    const moneyCost = (spec.upgradeMoneyPerLevel * BigInt(lv) * multiplierBps) / 100n;
+    materials.emas = Math.ceil((lv * 7) / 10);
+    materials.berlian = Math.ceil(over10 / 5); // 1..2 berlian
     return { moneyCost, materials };
   }
 
   const over20 = lv - 20;
-  const multiplierTenths = BigInt(40 + over20 * 4); // 4.4x .. 8.0x
-  const moneyCost = (spec.upgradeMoneyPerLevel * BigInt(lv) * multiplierTenths) / 10n;
-  materials.emas = Math.max(materials.emas ?? 0, lv + (lv - 10) * 2);
-  materials.berlian = 4 + over20; // 5..14 berlian
+  const multiplierBps = BigInt(190 + over20 * 10); // 2.00x .. 2.90x
+  const moneyCost = (spec.upgradeMoneyPerLevel * BigInt(lv) * multiplierBps) / 100n;
+  materials.emas = Math.ceil((lv * 9) / 10);
+  materials.berlian = 1 + Math.ceil(over20 / 3); // 2..5 berlian
   return { moneyCost, materials };
 }
 
@@ -300,10 +316,10 @@ export interface ToolEnchantSpec {
   effectByTier: Record<ToolEnchantTier, string>;
 }
 
-export const TOOL_ENCHANT_MONEY_COST = 120_000_000n;
+export const TOOL_ENCHANT_MONEY_COST = 50_000_000n;
 export const TOOL_ENCHANT_MATERIALS: Record<string, number> = {
-  emas: 10,
-  berlian: 4,
+  emas: 6,
+  berlian: 2,
 };
 
 export const TOOL_ENCHANT_TIER_LABELS: Record<ToolEnchantTier, string> = {
@@ -314,27 +330,43 @@ export const TOOL_ENCHANT_TIER_LABELS: Record<ToolEnchantTier, string> = {
 
 export const ENCHANT_VAMPIRIC_HEAL: Record<ToolEnchantTier, number> = {
   rare: 6,
-  epic: 10,
-  mythic: 15,
+  epic: 12,
+  mythic: 20,
 };
 
 export const ENCHANT_BOSS_SLAYER_PCT: Record<ToolEnchantTier, number> = {
-  rare: 10,
-  epic: 18,
-  mythic: 26,
+  rare: 12,
+  epic: 22,
+  mythic: 35,
+};
+
+export const ENCHANT_BOSS_SLAYER_WB_CAP_PCT: Record<ToolEnchantTier, number> = {
+  rare: 15,
+  epic: 28,
+  mythic: 45,
 };
 
 export const ENCHANT_EXECUTIONER_CRIT: Record<ToolEnchantTier, number> = {
-  rare: 0.08,
-  epic: 0.13,
-  mythic: 0.18,
+  rare: 0.1,
+  epic: 0.16,
+  mythic: 0.24,
 };
+
+export const ENCHANT_EXECUTIONER_MONEY_PCT = 25;
 
 export const ENCHANT_THORNS_PCT: Record<ToolEnchantTier, number> = {
   rare: 25,
   epic: 35,
   mythic: 45,
 };
+
+export const ENCHANT_THORNS_BOSS_DMG_PCT: Record<ToolEnchantTier, number> = {
+  rare: 8,
+  epic: 14,
+  mythic: 22,
+};
+
+export const ENCHANT_STURDY_REPAIR_DISCOUNT_PCT = 25;
 
 export const ENCHANT_VEIN_BONUS: Record<ToolEnchantTier, number> = {
   rare: 0.12,
@@ -354,15 +386,21 @@ export const ENCHANT_ABUNDANT_EXTRA: Record<ToolEnchantTier, number> = {
   mythic: 3,
 };
 
+export const ENCHANT_ABUNDANT_MONEY_PCT: Record<ToolEnchantTier, number> = {
+  rare: 10,
+  epic: 18,
+  mythic: 28,
+};
+
 export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
   {
     id: "vampiric",
     tool: "sword",
     name: "Vampiric",
     effectByTier: {
-      rare: "Pulih +6 HP tiap menang Boss/Adventure",
-      epic: "Pulih +10 HP tiap menang Boss/Adventure",
-      mythic: "Pulih +15 HP tiap menang Boss/Adventure",
+      rare: "Pulih +6 HP di Boss / World Boss / Dungeon / Adventure",
+      epic: "Pulih +12 HP di Boss / World Boss / Dungeon / Adventure",
+      mythic: "Pulih +20 HP di Boss / World Boss / Dungeon / Adventure",
     },
   },
   {
@@ -370,9 +408,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "sword",
     name: "Boss Slayer",
     effectByTier: {
-      rare: "+10% Damage efektif ke World Boss & Fight Boss",
-      epic: "+18% Damage efektif ke World Boss & Fight Boss",
-      mythic: "+26% Damage efektif ke World Boss & Fight Boss",
+      rare: "+12% ATK Boss/Dungeon & +15% Cap Hit World Boss",
+      epic: "+22% ATK Boss/Dungeon & +28% Cap Hit World Boss",
+      mythic: "+35% ATK Boss/Dungeon & +45% Cap Hit World Boss",
     },
   },
   {
@@ -380,9 +418,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "sword",
     name: "Executioner",
     effectByTier: {
-      rare: "+8% Crit Chance tempur",
-      epic: "+13% Crit Chance tempur",
-      mythic: "+18% Crit Chance tempur",
+      rare: "+10% Crit (+25% cuan & 2x peluang drop saat crit)",
+      epic: "+16% Crit (+25% cuan & 2x peluang drop saat crit)",
+      mythic: "+24% Crit (+25% cuan & 2x peluang drop saat crit)",
     },
   },
   {
@@ -390,9 +428,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "armor",
     name: "Thorns",
     effectByTier: {
-      rare: "Pantul denda/damage 25% saat diserang/dimaling",
-      epic: "Pantul denda/damage 35% saat diserang/dimaling",
-      mythic: "Pantul denda/damage 45% saat diserang/dimaling",
+      rare: "Pantul 25% PvP/Maling & +8% ATK counter Boss",
+      epic: "Pantul 35% PvP/Maling & +14% ATK counter Boss",
+      mythic: "Pantul 45% PvP/Maling & +22% ATK counter Boss",
     },
   },
   {
@@ -400,9 +438,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "armor",
     name: "Fortress",
     effectByTier: {
-      rare: "Tambahan -5% Damage Boss (total cap 62%)",
-      epic: "Tambahan -8% Damage Boss (total cap 62%)",
-      mythic: "Tambahan -12% Damage Boss (total cap 62%)",
+      rare: "-5% Dmg Boss (cap 62%) & +8% DEF PvP/Bounty",
+      epic: "-8% Dmg Boss (cap 62%) & +14% DEF PvP/Bounty",
+      mythic: "-12% Dmg Boss (cap 62%) & +22% DEF PvP/Bounty",
     },
   },
   {
@@ -410,9 +448,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "armor",
     name: "Sturdy Plate",
     effectByTier: {
-      rare: "Hemat -30% keausan durability tempur",
-      epic: "Hemat -40% keausan durability tempur",
-      mythic: "Hemat -50% keausan durability tempur",
+      rare: "Hemat -35% keausan tempur & diskon -25% .repair",
+      epic: "Hemat -50% keausan tempur & diskon -25% .repair",
+      mythic: "Hemat -65% keausan tempur & diskon -25% .repair",
     },
   },
   {
@@ -420,9 +458,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "pickaxe",
     name: "Vein Seeker",
     effectByTier: {
-      rare: "+12% peluang drop emas/berlian saat .nebang & .nambang",
-      epic: "+22% peluang drop emas/berlian saat .nebang & .nambang",
-      mythic: "+35% peluang drop emas/berlian saat .nebang & .nambang",
+      rare: "+12% drop Emas/Berlian .nebang/.nambang",
+      epic: "+22% drop Emas/Berlian & peluang Batu Tempa",
+      mythic: "+35% drop Emas/Berlian & peluang Batu Tempa tinggi",
     },
   },
   {
@@ -430,9 +468,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "pickaxe",
     name: "Unbreaking",
     effectByTier: {
-      rare: "Hemat -30% keausan durability Pickaxe",
-      epic: "Hemat -40% keausan durability Pickaxe",
-      mythic: "Hemat -50% keausan durability Pickaxe",
+      rare: "Hemat -35% aus, 12% 2x mineral & diskon -25% .repair",
+      epic: "Hemat -50% aus, 22% 2x mineral & diskon -25% .repair",
+      mythic: "Hemat -65% aus, 35% 2x mineral & diskon -25% .repair",
     },
   },
   {
@@ -440,9 +478,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "fishingrod",
     name: "Treasure Catch",
     effectByTier: {
-      rare: "+8% peluang bonus supply/peti saat .berkebon & .mancing",
-      epic: "+14% peluang bonus supply/peti saat .berkebon & .mancing",
-      mythic: "+22% peluang bonus supply/peti saat .berkebon & .mancing",
+      rare: "+8% Crate/Pakan di .berkebon & .mancing",
+      epic: "+14% Crate/Pakan + peluang Ramuan/Kapsul Pet",
+      mythic: "+22% Crate/Pakan + peluang tinggi Ramuan/Kapsul Pet",
     },
   },
   {
@@ -450,9 +488,9 @@ export const TOOL_ENCHANT_CATALOG: readonly ToolEnchantSpec[] = [
     tool: "fishingrod",
     name: "Abundant Harvest",
     effectByTier: {
-      rare: "+1 bahan alam ekstra saat .berkebon & .mancing",
-      epic: "+2 bahan alam ekstra saat .berkebon & .mancing",
-      mythic: "+3 bahan alam ekstra saat .berkebon & .mancing",
+      rare: "+10% cuan & +1 bahan alam di .berkebon/.mancing",
+      epic: "+18% cuan & +2 bahan alam di .berkebon/.mancing",
+      mythic: "+28% cuan & +3 bahan alam di .berkebon/.mancing",
     },
   },
 ] as const;
@@ -488,8 +526,8 @@ export interface BossEvolutionPhaseSpec {
   evolvedName: string;
   chance: number;
   minTriggerPower: number;
-  powerMinRatioPct: number;
-  powerMaxRatioPct: number;
+  evolvedPowerMin: number;
+  evolvedPowerMax: number;
 }
 
 export interface BossFightSpec {
@@ -596,8 +634,8 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
       evolvedName: "Abyssal Wyrm Naga [Evolved]",
       chance: 0.22,
       minTriggerPower: 760,
-      powerMinRatioPct: 96,
-      powerMaxRatioPct: 126,
+      evolvedPowerMin: 1_350,
+      evolvedPowerMax: 1_750,
     },
     hpDamageOnWin: 42,
     hpDamageOnLose: 68,
@@ -620,8 +658,8 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
       evolvedName: "Crimson Eternal Phoenix [Evolved]",
       chance: 0.3,
       minTriggerPower: 950,
-      powerMinRatioPct: 98,
-      powerMaxRatioPct: 132,
+      evolvedPowerMin: 1_950,
+      evolvedPowerMax: 2_550,
     },
     hpDamageOnWin: 48,
     hpDamageOnLose: 78,
@@ -633,6 +671,137 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     petDropChance: 0.12,
   },
 };
+
+export interface SoloEndgameBossSpec {
+  id: SoloEndgameBossId;
+  tier: 7 | 8 | 9;
+  label: string;
+  bossName: string;
+  command: string;
+  cooldownKey: string;
+  minGearLevel: number;
+  powerMin: number;
+  powerMax: number;
+  hpDamageOnWin: number;
+  hpDamageOnLose: number;
+  minMoney: number;
+  maxMoney: number;
+  xp: number;
+  crateDrop: CrateType;
+  crateDropChance: number;
+  fallbackCrate?: CrateType;
+  guaranteedCrate: boolean;
+  emasMin: number;
+  emasMax: number;
+  berlianMin: number;
+  berlianMax: number;
+  guaranteedBatutempa?: number;
+  bonusDrops: readonly { id: string; chance: number }[];
+}
+
+export const SOLO_ENDGAME_BOSS_SPECS: Record<SoloEndgameBossId, SoloEndgameBossSpec> = {
+  titan: {
+    id: "titan",
+    tier: 7,
+    label: "Abyssal Titan",
+    bossName: "Abyssal Titan [Tier 7]",
+    command: ".fighttitan",
+    cooldownKey: "fight_titan",
+    minGearLevel: 15,
+    powerMin: 1_550,
+    powerMax: 1_950,
+    hpDamageOnWin: 48,
+    hpDamageOnLose: 80,
+    minMoney: 14_000_000,
+    maxMoney: 22_000_000,
+    xp: 1_600,
+    crateDrop: "mythic",
+    crateDropChance: 0.6,
+    guaranteedCrate: false,
+    emasMin: 2,
+    emasMax: 4,
+    berlianMin: 1,
+    berlianMax: 2,
+    bonusDrops: [
+      { id: "ramuanpet", chance: 0.45 },
+      { id: "batutempa", chance: 0.25 },
+    ],
+  },
+  monarch: {
+    id: "monarch",
+    tier: 8,
+    label: "Celestial Void Monarch",
+    bossName: "Celestial Void Monarch [Tier 8]",
+    command: ".fightmonarch",
+    cooldownKey: "fight_monarch",
+    minGearLevel: 22,
+    powerMin: 2_350,
+    powerMax: 2_950,
+    hpDamageOnWin: 54,
+    hpDamageOnLose: 88,
+    minMoney: 25_000_000,
+    maxMoney: 38_000_000,
+    xp: 2_400,
+    crateDrop: "legendary",
+    crateDropChance: 0.4,
+    fallbackCrate: "mythic",
+    guaranteedCrate: false,
+    emasMin: 3,
+    emasMax: 5,
+    berlianMin: 1,
+    berlianMax: 3,
+    bonusDrops: [
+      { id: "batutempa", chance: 0.45 },
+      { id: "kapsulpet", chance: 0.55 },
+      { id: "elixir", chance: 0.4 },
+    ],
+  },
+  overlord: {
+    id: "overlord",
+    tier: 9,
+    label: "Chronos Overlord",
+    bossName: "Chronos Overlord [Tier 9]",
+    command: ".fightoverlord",
+    cooldownKey: "fight_overlord",
+    minGearLevel: 27,
+    powerMin: 3_350,
+    powerMax: 4_100,
+    hpDamageOnWin: 60,
+    hpDamageOnLose: 95,
+    minMoney: 45_000_000,
+    maxMoney: 65_000_000,
+    xp: 3_600,
+    crateDrop: "legendary",
+    crateDropChance: 0.85,
+    fallbackCrate: "mythic",
+    guaranteedCrate: true,
+    emasMin: 4,
+    emasMax: 6,
+    berlianMin: 2,
+    berlianMax: 4,
+    guaranteedBatutempa: 1,
+    bonusDrops: [
+      { id: "jampasir", chance: 0.25 },
+      { id: "elixir", chance: 0.55 },
+      { id: "ramuanpet", chance: 0.65 },
+    ],
+  },
+};
+
+export function normalizeBossFightId(raw?: string): BossFightId | null {
+  const clean = (raw ?? "").trim().toLowerCase().replace(/^fight/, "");
+  if (clean === "phoenix" || clean === "ponix") return "phonix";
+  if (clean === "chronos" || clean === "overlord") return "overlord";
+  if (clean === "titan" || clean === "abyssal") return "titan";
+  if (clean === "monarch" || clean === "void") return "monarch";
+  const pet = normalizePetType(clean);
+  if (pet) return pet;
+  return null;
+}
+
+export function isSoloEndgameBossId(bossId: BossFightId): bossId is SoloEndgameBossId {
+  return (SOLO_ENDGAME_BOSS_IDS as readonly string[]).includes(bossId);
+}
 
 export interface CrateLootSpec {
   id: CrateType;
@@ -749,15 +918,165 @@ export const PET_KUCING_CRATE_BONUS = [0, 0.05, 0.1, 0.16, 0.22, 0.3] as const;
 export const PET_KUCING_BOSS_DROP_BONUS = [0, 0.03, 0.06, 0.1, 0.14, 0.2] as const;
 export const PET_KYUBI_BOSS_MONEY_PCT = [0, 6, 12, 20, 28, 38] as const;
 export const PET_KYUBI_EXP_MONEY_PCT = [0, 8, 15, 25, 35, 48] as const;
+export const PET_KYUBI_ACTIVE_MONEY_PCT = [0, 4, 8, 12, 16, 20] as const;
 export const PET_CENTAUR_VANGUARD_POWER = [0, 25, 55, 110, 200, 340] as const;
 export const PET_CENTAUR_HUNGER_DISCOUNT = [0, 4, 8, 12, 18, 25] as const;
+export const PET_CENTAUR_WB_FLAT_DMG = [0, 80, 160, 260, 400, 600] as const;
 export const PET_GRIFFIN_BOSS_MIT_PCT = [0, 5, 10, 16, 22, 28] as const;
 export const PET_GRIFFIN_EXP_SUPPLY_BONUS = [0, 1, 1, 2, 3, 5] as const;
+export const PET_GRIFFIN_UGD_SAVE_CHANCE = [0, 0.12, 0.2, 0.28, 0.36, 0.45] as const;
 export const PET_NAGA_POWER_MULT = [1, 1.06, 1.12, 1.2, 1.28, 1.38] as const;
 export const PET_NAGA_MINERAL_BONUS = [0, 1, 2, 3, 4, 6] as const;
 export const PET_PHONIX_BOSS_XP_PCT = [0, 10, 20, 35, 50, 70] as const;
 export const PET_PHONIX_EXP_XP_PCT = [0, 15, 30, 50, 70, 90] as const;
 export const PET_PHONIX_BOSS_MIT_PCT = [0, 6, 12, 20, 25, 32] as const;
+export const PET_PHONIX_ACTIVE_XP_PCT = [0, 10, 20, 30, 40, 50] as const;
+export const PET_PHONIX_REBIRTH_FLARE_CHANCE = [0, 0, 0, 0, 0.25, 0.45] as const;
+
+/**
+ * Bonus uang Pickaxe / FishingRod seragam hingga Lv.30 (+230% cap anti-inflasi):
+ * Lv.1-10 +15%/lv, Lv.11-20 +5%/lv, Lv.21-30 +3%/lv.
+ */
+export function computeToolGatheringMoneyBonusPct(toolLevel: number): number {
+  const safeLv = Math.max(0, Math.min(MAX_TOOL_LEVEL, Math.floor(toolLevel)));
+  return (
+    Math.min(10, safeLv) * 15 +
+    Math.max(0, Math.min(10, safeLv - 10)) * 5 +
+    Math.max(0, safeLv - 20) * 3
+  );
+}
+
+/**
+ * Durability Mastery: makin tinggi level alat, makin awet!
+ * Lv.1-10: -baseWearUnder11 | Lv.11-20: -3 | Lv.21-30: -2 (atau 0 saat luckyZeroWear).
+ * Centaur aktif memangkas keausan tambahan -1 poin (jika masih > 0).
+ */
+export function computeGearDurabilityWear(
+  toolLevel: number,
+  baseWearUnder11: number,
+  featuredPet: { id: PetType; stage: number } | null,
+  luckyZeroWear: boolean,
+): number {
+  let wearMag: number;
+  if (toolLevel >= 21) {
+    wearMag = luckyZeroWear ? 0 : 2;
+  } else if (toolLevel >= 11) {
+    wearMag = 3;
+  } else {
+    wearMag = Math.max(1, Math.floor(baseWearUnder11));
+  }
+  if (wearMag > 0 && featuredPet?.id === "centaur" && featuredPet.stage > 0) {
+    wearMag = Math.max(1, wearMag - 1);
+  }
+  return -wearMag;
+}
+
+/**
+ * Bonus XP aktif dari Phonix (Stage 1-5: +10% s/d +50%) pada aktivitas RPG.
+ */
+export function applyPhonixActiveXpBonus(baseXp: number, state: MemberRpgState): number {
+  const featured = getFeaturedPet(state);
+  const pct =
+    featured?.id === "phonix" && featured.stage > 0
+      ? PET_PHONIX_ACTIVE_XP_PCT[featured.stage]
+      : 0;
+  return pct > 0 ? Math.round((baseXp * (100 + pct)) / 100) : baseXp;
+}
+
+/**
+ * Resolusi penyelamatan HP fatal (mencegah UGD) dari:
+ * 1) Set Resonance (Master Lv.20+ / Mythic Lv.30) bila menang tipis
+ * 2) Rebirth Flare Phonix (Stage 4-5: pulih +25 HP)
+ * 3) Perisai Griffin (Stage 1-5: bertahan di 5 HP)
+ */
+export function resolveFatalHpSurvival(
+  rawHpAfter: number,
+  won: boolean,
+  state: MemberRpgState,
+  rollChance: (chance: number) => boolean,
+): { hpAfter: number; survivalNote: string | null } {
+  if (rawHpAfter > 0) {
+    return { hpAfter: rawHpAfter, survivalNote: null };
+  }
+  const resonance = resolveSetResonance(state);
+  if (won && resonance.ugdShieldHp > 0) {
+    return {
+      hpAfter: resonance.ugdShieldHp,
+      survivalNote: `🛡️ ${resonance.label ?? "Set Resonance"} (+${String(resonance.ugdShieldHp)} HP anti-UGD)`,
+    };
+  }
+  const featured = getFeaturedPet(state);
+  if (featured?.id === "phonix" && featured.stage >= 4) {
+    const chance = PET_PHONIX_REBIRTH_FLARE_CHANCE[featured.stage];
+    if (chance > 0 && rollChance(chance)) {
+      return {
+        hpAfter: 25,
+        survivalNote: "🔥 Rebirth Flare Phonix (+25 HP selamat dari UGD)",
+      };
+    }
+  }
+  if (featured?.id === "griffin" && featured.stage > 0) {
+    const chance = PET_GRIFFIN_UGD_SAVE_CHANCE[featured.stage];
+    if (chance > 0 && rollChance(chance)) {
+      return {
+        hpAfter: 5,
+        survivalNote: "🦅 Perisai Griffin (+5 HP blok UGD)",
+      };
+    }
+  }
+  return { hpAfter: 0, survivalNote: null };
+}
+
+/**
+ * Quote perbaikan alat terpadu: mendukung diskon Set Resonance, Team Pet Synergy,
+ * serta Sturdy Plate / Unbreaking (-25% biaya uang & material).
+ */
+export function computeToolRepairQuote(
+  toolId: ToolType,
+  level: number,
+  durability: number,
+  state?: MemberRpgState,
+): { moneyCost: bigint; materials: Record<string, number>; moneyDiscountPct: number } {
+  const deficit = Math.max(0, 100 - Math.max(0, Math.min(100, Math.floor(durability))));
+  if (level <= 0 || deficit === 0) {
+    return { moneyCost: 0n, materials: {}, moneyDiscountPct: 0 };
+  }
+  const baseMoneyCost = BigInt(Math.max(150_000, level * deficit * 4_500));
+  const baseMatQty = Math.max(1, Math.ceil(deficit / 25));
+  const matId =
+    toolId === "pickaxe" || toolId === "fishingrod"
+      ? "kayu"
+      : level >= 4
+        ? "besi"
+        : "batu";
+
+  if (!state) {
+    return { moneyCost: baseMoneyCost, materials: { [matId]: baseMatQty }, moneyDiscountPct: 0 };
+  }
+
+  const resonance = resolveSetResonance(state);
+  const teamSynergy = computeTeamPetSynergy(state);
+  const toolSturdy = state.tools[toolId].enchant?.id === "sturdy";
+  const moneyDiscountPct = Math.min(
+    75,
+    resonance.repairDiscountPct +
+      teamSynergy.repairDiscountPct +
+      (toolSturdy ? ENCHANT_STURDY_REPAIR_DISCOUNT_PCT : 0),
+  );
+  const discountedMoney =
+    moneyDiscountPct > 0
+      ? (baseMoneyCost * BigInt(100 - moneyDiscountPct)) / 100n
+      : baseMoneyCost;
+  const matQty = toolSturdy
+    ? Math.max(1, Math.floor((baseMatQty * (100 - ENCHANT_STURDY_REPAIR_DISCOUNT_PCT)) / 100))
+    : baseMatQty;
+
+  return {
+    moneyCost: discountedMoney > 50_000n ? discountedMoney : 50_000n,
+    materials: { [matId]: matQty },
+    moneyDiscountPct,
+  };
+}
 
 function buildStageCost(tier: number, stage: PetEvolutionStage): {
   costMoney: bigint;
@@ -768,31 +1087,31 @@ function buildStageCost(tier: number, stage: PetEvolutionStage): {
   }
   if (stage === 1) {
     return {
-      costMoney: BigInt(tier) * 5_000_000n,
+      costMoney: BigInt(tier) * 4_000_000n,
       materials: { emas: 2 + tier, ramuanpet: 1 },
     };
   }
   if (stage === 2) {
     return {
-      costMoney: BigInt(tier) * 15_000_000n,
-      materials: { emas: 4 + tier * 2, berlian: 1 + Math.floor(tier / 2), ramuanpet: 2 },
+      costMoney: BigInt(tier) * 10_000_000n,
+      materials: { emas: 4 + tier, berlian: 1 + Math.floor(tier / 2), ramuanpet: 2 },
     };
   }
   if (stage === 3) {
     return {
-      costMoney: BigInt(tier) * 40_000_000n,
-      materials: { emas: 8 + tier * 3, berlian: 4 + tier, ramuanpet: 4 },
+      costMoney: BigInt(tier) * 25_000_000n,
+      materials: { emas: 7 + tier * 2, berlian: 3 + Math.floor(tier / 2), ramuanpet: 3 },
     };
   }
   if (stage === 4) {
     return {
-      costMoney: BigInt(tier) * 120_000_000n,
-      materials: { emas: 15 + tier * 5, berlian: 10 + tier * 3, ramuanpet: 8 },
+      costMoney: BigInt(tier) * 55_000_000n,
+      materials: { emas: 12 + tier * 3, berlian: 6 + tier * 2, ramuanpet: 5 },
     };
   }
   return {
-    costMoney: BigInt(tier) * 300_000_000n,
-    materials: { emas: 30 + tier * 8, berlian: 22 + tier * 5, ramuanpet: 15 },
+    costMoney: BigInt(tier) * 110_000_000n,
+    materials: { emas: 20 + tier * 4, berlian: 12 + tier * 3, ramuanpet: 9 },
   };
 }
 
@@ -905,67 +1224,67 @@ export const PET_SPECIES_PERKS: Record<PetType, PetSpeciesPerkSpec> = {
   kucing: {
     title: "Insting Pemburu Harta",
     perkSummaryByStage: [
-      "Evolusi di Lv.10 untuk +Drop Pet & Peti Ekspedisi",
-      "+3% drop Pet Boss | +5% peluang Peti Ekspedisi",
-      "+6% drop Pet Boss | +10% peluang Peti Ekspedisi",
-      "+10% drop Pet Boss | +16% peluang Peti Ekspedisi",
-      "+14% drop Pet Boss | +22% peluang Peti Ekspedisi",
-      "+20% drop Pet Boss | +30% peluang Peti Ekspedisi",
+      "Evolusi di Lv.10 untuk +Drop Pet, Peti Ekspedisi, & Loot Harian",
+      "+3% drop Pet | +5% Peti Ekspedisi/.adventure & ekstra nambang",
+      "+6% drop Pet | +10% Peti Ekspedisi/.adventure & ekstra nambang",
+      "+10% drop Pet | +16% Peti + Alkemis Ekspedisi/.adventure",
+      "+14% drop Pet | +22% Peti + Alkemis Ekspedisi/.adventure",
+      "+20% drop Pet | +30% Peti + Alkemis Ekspedisi/.adventure",
     ],
   },
   kyubi: {
     title: "Pesona Keberuntungan",
     perkSummaryByStage: [
-      "Evolusi di Lv.10 untuk +Cuan Ekspedisi & Boss",
-      "+6% Rupiah Boss/Dungeon | +8% Cuan Ekspedisi",
-      "+12% Rupiah Boss/Dungeon | +15% Cuan Ekspedisi",
-      "+20% Rupiah Boss/Dungeon | +25% Cuan Ekspedisi",
-      "+28% Rupiah Boss/Dungeon | +35% Cuan Ekspedisi",
-      "+38% Rupiah Boss/Dungeon | +48% Cuan Ekspedisi",
+      "Evolusi di Lv.10 untuk +Cuan Ekspedisi, Boss, & Kerja/Gather",
+      "+6% Boss/Dungeon | +8% Ekspedisi | +4% Cuan Kerja/Gather",
+      "+12% Boss/Dungeon | +15% Ekspedisi | +8% Cuan Kerja/Gather",
+      "+20% Boss/Dungeon | +25% Ekspedisi | +12% Cuan Kerja/Gather",
+      "+28% Boss/Dungeon | +35% Ekspedisi | +16% Cuan Kerja/Gather",
+      "+38% Boss/Dungeon | +48% Ekspedisi | +20% Cuan Kerja/Gather",
     ],
   },
   centaur: {
     title: "Serbuan Vanguard",
     perkSummaryByStage: [
-      "Evolusi di Lv.10 untuk +ATK Power & Hemat Hunger",
-      "+25 Vanguard Power | -4% lapar ekspedisi",
-      "+55 Vanguard Power | -8% lapar ekspedisi",
-      "+110 Vanguard Power | -12% lapar ekspedisi",
-      "+200 Vanguard Power | -18% lapar ekspedisi",
-      "+340 Vanguard Power | -25% lapar ekspedisi",
+      "Evolusi di Lv.10 untuk +ATK, World Boss, & Hemat Durability",
+      "+25 Power | +80 Dmg World Boss | -1 Aus Tempur",
+      "+55 Power | +160 Dmg World Boss | -1 Aus Tempur",
+      "+110 Power | +260 Dmg World Boss | -1 Aus Tempur",
+      "+200 Power | +400 Dmg World Boss | -1 Aus Tempur",
+      "+340 Power | +600 Dmg World Boss | -1 Aus Tempur",
     ],
   },
   griffin: {
     title: "Perisai Angin Langit",
     perkSummaryByStage: [
-      "Evolusi di Lv.10 untuk -Damage Boss & Ekstra Supply",
-      "-5% Damage Boss/Dungeon | Peluang supply ekspedisi",
-      "-10% Damage Boss/Dungeon | +1 Ramuan/Pakan ekspedisi",
-      "-16% Damage Boss/Dungeon | +2 Supply ekstra ekspedisi",
-      "-22% Damage Boss/Dungeon | +3 Supply ekstra ekspedisi",
-      "-28% Damage Boss/Dungeon | +5 Supply ekstra ekspedisi",
+      "Evolusi di Lv.10 untuk -Damage & Blok UGD + Ekstra Supply",
+      "-5% Dmg Boss/Adv | 12% Blok UGD | +1 Supply Ekspedisi",
+      "-10% Dmg Boss/Adv | 20% Blok UGD | +1 Supply Ekspedisi",
+      "-16% Dmg Boss/Adv | 28% Blok UGD | +2 Supply + Alkemis",
+      "-22% Dmg Boss/Adv | 36% Blok UGD | +3 Supply + Alkemis",
+      "-28% Dmg Boss/Adv | 45% Blok UGD | +5 Supply + Alkemis",
     ],
   },
   naga: {
     title: "Napas Api Purba",
     perkSummaryByStage: [
-      "Evolusi di Lv.10 untuk +Power Naga & Material Tambang",
-      "+6% Dragonfire Power | +1 material langka ekspedisi",
-      "+12% Dragonfire Power | +2 material langka ekspedisi",
-      "+20% Dragonfire Power | +3 material langka ekspedisi",
-      "+28% Dragonfire Power | +4 material langka ekspedisi",
-      "+38% Dragonfire Power | +6 material langka ekspedisi",
+      "Evolusi di Lv.10 untuk +Power Naga & Emas/Berlian Harian",
+      "+6% Power Semua Combat | Ekstra Mineral .nambang/.nebang",
+      "+12% Power Semua Combat | Ekstra Mineral .nambang/.nebang",
+      "+20% Power Semua Combat | +Emas/Berlian & Alkemis",
+      "+28% Power Semua Combat | +Emas/Berlian & Alkemis",
+      "+38% Power Semua Combat | +Emas/Berlian & Alkemis Maks",
     ],
   },
   phonix: {
     title: "Api Abadi Rebirth",
     perkSummaryByStage: [
-      "Evolusi di Lv.10 untuk +XP Bonus & -Damage Boss",
-      "+10% XP Boss/Ekspedisi | -6% Damage Boss",
-      "+20% XP Boss/Ekspedisi | -12% Damage Boss",
-      "+35% XP Boss/Ekspedisi | -20% Damage Boss",
-      "+50% XP Boss/Ekspedisi | -25% Damage Boss",
-      "+70% XP Boss/Ekspedisi | -32% Damage Boss",
+      "Evolusi di Lv.10 untuk +XP RPG, -Damage, & Rebirth Flare",
+      "+10% XP RPG | -6% Dmg Boss/Adv | +15% XP Ekspedisi",
+      "+20% XP RPG | -12% Dmg Boss/Adv | +30% XP Ekspedisi",
+      "+30% XP RPG | -20% Dmg Boss/Adv | +50% XP Ekspedisi",
+      "+40% XP RPG | -25% Dmg | 25% Rebirth Flare (+25 HP anti-UGD)",
+      "+50% XP RPG | -32% Dmg | 45% Rebirth Flare (+25 HP anti-UGD)",
     ],
   },
 };
@@ -991,24 +1310,24 @@ export function getPetDisplayName(petId: PetType, stage?: number): string {
 export function getPetExpToNextLevel(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
   if (safeLv < 10) return safeLv * 100;
-  if (safeLv < 20) return 3_600 + (safeLv - 10) * 200; // 7-10 ramuan (@550 EXP)
-  if (safeLv < 30) return 7_000 + (safeLv - 20) * 550; // 12-20 ramuan (@600 EXP)
-  if (safeLv < 40) return 13_800 + (safeLv - 30) * 800; // 20-30 ramuan (@700 EXP)
-  return 25_200 + (safeLv - 40) * 950; // 30-40 ramuan (@850 EXP)
+  if (safeLv < 20) return 3_000 + (safeLv - 10) * 300; // 3-5 ramuan (@1.250 EXP)
+  if (safeLv < 30) return 6_500 + (safeLv - 20) * 550; // 5-8 ramuan (@1.500 EXP)
+  if (safeLv < 40) return 12_500 + (safeLv - 30) * 850; // 7-11 ramuan (@1.900 EXP)
+  return 21_500 + (safeLv - 40) * 1_200; // 9-14 ramuan (@2.400 EXP)
 }
 
 /**
  * EXP per 1 Ramuan Kuat Pet pada level pet saat ini.
  * Null berarti < Lv.10 (+1 Level instan), Lv.10+ memberi EXP terukur
- * sehingga Lv.20+ terasa makin menantang dan butuh jauh lebih banyak ramuan.
+ * sehingga Lv.1->50 membutuhkan 320 ramuan secara seimbang.
  */
 export function getRamuanExpPerBottle(level: number): number | null {
   const safeLv = Math.max(1, Math.floor(level));
   if (safeLv < 10) return null;
-  if (safeLv < 20) return 550;
-  if (safeLv < 30) return 600;
-  if (safeLv < 40) return 700;
-  return 850;
+  if (safeLv < 20) return 1_250;
+  if (safeLv < 30) return 1_500;
+  if (safeLv < 40) return 1_900;
+  return 2_400;
 }
 
 export function applyPetExpGain(

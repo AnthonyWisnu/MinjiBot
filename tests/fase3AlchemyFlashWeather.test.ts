@@ -261,9 +261,9 @@ void test("Fase 3 Lab Alkemis (.racik & .pakai): craft eksklusif, sellall guard,
     assert.equal(useElixir.clearedUgd, true);
     assert.equal(useElixir.remainingOwned, 1);
 
-    // 4. .pakai kapsulpet phonix 2 -> +2.400 EXP langsung
+    // 4. .pakai kapsulpet phonix 2 -> +6.000 EXP langsung (Fase 4: @3.000 EXP)
     const useKapsul = await rpg.useAlchemyItem(GROUP_JID, USER_A, "kapsulpet", "phonix", 2, new Date(nowMs));
-    assert.equal(useKapsul.petExpGained, 2_400);
+    assert.equal(useKapsul.petExpGained, 6_000);
     assert.ok((useKapsul.petNewLevel ?? 0) > (useKapsul.petOldLevel ?? 0));
 
     // 5. .pakai jampasir kerja -> reset cooldown kerja & terapkan CD pakai 18 jam

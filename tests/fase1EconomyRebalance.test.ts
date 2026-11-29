@@ -505,21 +505,26 @@ void test("Fase 1: .bansos & .danarakyat drain Treasury daily WIB only for Non-T
   assert.equal(dr2.distributedTotal, 40_000_000n);
 });
 
-void test("Fase 1: Net Worth progressive tax (0.40%-0.60%) debits Bank -> Dompet -> Deposito -> pendingWealthTax settled on .panen/.dividen", async () => {
+void test("Fase 1 + Fase 4: Net Worth progressive tax (0.15%-0.25%, cap Rp 250Jt/hari) debits Bank -> Dompet -> Deposito -> pendingWealthTax settled on .panen/.dividen", async () => {
   assert.equal(resolveAutoWealthTaxBps(AUTO_WEALTH_TAX_THRESHOLD), 0n);
-  assert.equal(resolveAutoWealthTaxBps(8_000_000_000n), 40n);
-  assert.equal(resolveAutoWealthTaxBps(25_000_000_000n), 50n);
-  assert.equal(resolveAutoWealthTaxBps(60_000_000_000n), 60n);
-  assert.equal(computeAutoWealthTax(4_000_000_000n), 8_000_000n);
-  assert.equal(computeAutoWealthTax(20_000_000_000n), 90_000_000n);
-  assert.equal(computeAutoWealthTax(60_000_000_000n), 348_000_000n);
+  assert.equal(resolveAutoWealthTaxBps(8_000_000_000n), 15n);
+  assert.equal(resolveAutoWealthTaxBps(25_000_000_000n), 20n);
+  assert.equal(resolveAutoWealthTaxBps(60_000_000_000n), 25n);
+  assert.equal(computeAutoWealthTax(4_000_000_000n), 3_000_000n);
+  assert.equal(computeAutoWealthTax(20_000_000_000n), 36_000_000n);
+  assert.equal(computeAutoWealthTax(60_000_000_000n), 145_000_000n);
+  assert.equal(computeAutoWealthTax(150_000_000_000n), 250_000_000n);
 
   const day1 = new Date("2026-11-29T03:00:00.000Z"); // 10:00 WIB
   const day1Plus2h = new Date(day1.getTime() + 2 * 60 * 60 * 1000);
 
   let stateSultan = createDefaultRpgState();
-  stateSultan = withPropertyDelta(stateSultan, "pulau", 1);
+  stateSultan = withPropertyDelta(stateSultan, "warung", 2);
   stateSultan = withPropertyHarvestAt(stateSultan, day1.getTime());
+  stateSultan = {
+    ...stateSultan,
+    crypto: { ...stateSultan.crypto, BTC: 200 },
+  };
   stateSultan = withDeposito(stateSultan, {
     principal: "5000000",
     depositedAt: day1.getTime(),

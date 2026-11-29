@@ -35,6 +35,9 @@ export const INFINITE_RPG_COOLDOWNS_MS: Record<string, number> = {
   fight_griffin: 60 * MIN, // 1 jam
   fight_naga: 60 * MIN, // 1 jam
   fight_phonix: 60 * MIN, // 1 jam
+  fight_titan: 2 * HOUR, // 2 jam (Endgame Tier 7)
+  fight_monarch: 3 * HOUR, // 3 jam (Endgame Tier 8)
+  fight_overlord: 4 * HOUR, // 4 jam (Endgame Tier 9)
 };
 
 // 3. Pet & Ekspedisi (3x)

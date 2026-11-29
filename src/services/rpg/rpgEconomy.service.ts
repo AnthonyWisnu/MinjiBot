@@ -55,13 +55,21 @@ import {
   WORLD_BOSS_ATTACK_COOLDOWN_MS,
 } from "./cooldownCatalog";
 import {
+  applyPhonixActiveXpBonus,
+  computeGearDurabilityWear,
+  computeToolGatheringMoneyBonusPct,
   ENCHANT_ABUNDANT_EXTRA,
+  ENCHANT_ABUNDANT_MONEY_PCT,
   ENCHANT_TREASURE_BONUS,
   ENCHANT_VEIN_BONUS,
   getPetDisplayName,
   PET_EXPEDITION_ZONE_MAP,
+  PET_KUCING_CRATE_BONUS,
+  PET_KYUBI_ACTIVE_MONEY_PCT,
+  PET_NAGA_MINERAL_BONUS,
 } from "./rpgCatalog";
 import {
+  getFeaturedPet,
   getPrimaryNpcPartner,
   getRemainingCooldownMs,
   getRemainingJailMs,
@@ -73,6 +81,7 @@ import {
   withDeposito,
   withItemsDelta,
   withJailUntil,
+  withToolsDurabilityDelta,
   withUpdatedCooldown,
 } from "./rpgState";
 
@@ -595,7 +604,7 @@ export class RpgEconomyService {
         ? this.random.intBetween(def.rareMinMoney, def.rareMaxMoney)
         : this.random.intBetween(def.minMoney, def.maxMoney),
     );
-    const xpGained = applyGroupXpEvent(groupJid, isRare ? def.rareXp : def.xp, nowMs);
+    const baseXp = isRare ? def.rareXp : def.xp;
     const storyPool = isRare ? def.rareStories : def.stories;
     const story = storyPool[this.random.intBetween(0, storyPool.length - 1)] ?? def.title;
     const correlationId = generateCorrelationId();
@@ -610,14 +619,59 @@ export class RpgEconomyService {
         );
       }
 
-      const scaledMoney = scaleMoneyByLevel(baseMoney, profile.level);
+      const featured = getFeaturedPet(state);
+      const isActiveGatherOrHunt =
+        jobType === "nambang" || jobType === "mancing" || jobType === "berburu";
+      const kyubiActivePct =
+        isActiveGatherOrHunt && featured?.id === "kyubi" && featured.stage > 0
+          ? PET_KYUBI_ACTIVE_MONEY_PCT[featured.stage]
+          : 0;
+      const pickActive =
+        state.tools.pickaxe.durability > 0 && state.tools.pickaxe.level > 0;
+      const rodActive =
+        state.tools.fishingrod.durability > 0 && state.tools.fishingrod.level > 0;
+
+      let gearMoneyPct = 0;
+      if (jobType === "nambang" && pickActive) {
+        gearMoneyPct = computeToolGatheringMoneyBonusPct(state.tools.pickaxe.level);
+      } else if (jobType === "mancing" && rodActive) {
+        gearMoneyPct = computeToolGatheringMoneyBonusPct(state.tools.fishingrod.level);
+        if (state.tools.fishingrod.enchant?.id === "abundant_harvest") {
+          gearMoneyPct += ENCHANT_ABUNDANT_MONEY_PCT[state.tools.fishingrod.enchant.tier];
+        }
+      }
+
+      const totalMoneyMultPct = BigInt(100 + gearMoneyPct + kyubiActivePct);
+      const scaledMoney = scaleMoneyByLevel((baseMoney * totalMoneyMultPct) / 100n, profile.level);
       const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledMoney);
+      const xpGained = applyPhonixActiveXpBonus(applyGroupXpEvent(groupJid, baseXp, nowMs), state);
       let nextState = withUpdatedCooldown(state, jobType, nowMs);
       let finalStory = story;
+      if (kyubiActivePct > 0) {
+        finalStory += ` (🦊 Kyubi +${String(kyubiActivePct)}% Cuan)`;
+      }
 
       if (jobType === "nambang") {
-        if (state.tools.pickaxe.durability > 0 && state.tools.pickaxe.level > 0) {
+        if (pickActive) {
+          const pickLv = state.tools.pickaxe.level;
           const pickEnchant = state.tools.pickaxe.enchant;
+          const nagaMineralBonus =
+            featured?.id === "naga" && featured.stage > 0
+              ? PET_NAGA_MINERAL_BONUS[featured.stage] * 0.025
+              : 0;
+          const pickEmasChance = Math.min(0.6, Math.max(0, (pickLv - 8) * 0.025) + nagaMineralBonus);
+          if (pickEmasChance > 0 && this.random.chance(pickEmasChance)) {
+            nextState = withItemsDelta(nextState, { emas: 1 });
+            finalStory += " (⛏️ Pickaxe: +1 emas)";
+          }
+          const pickDiamondChance = Math.min(
+            0.35,
+            (pickLv >= 18 ? 0.04 + (pickLv - 18) * 0.015 : 0) + nagaMineralBonus * 0.4,
+          );
+          if (pickDiamondChance > 0 && this.random.chance(pickDiamondChance)) {
+            nextState = withItemsDelta(nextState, { berlian: 1 });
+            finalStory += " (💎 +1 berlian!)";
+          }
           if (pickEnchant?.id === "vein_seeker") {
             const chance = ENCHANT_VEIN_BONUS[pickEnchant.tier];
             if (chance > 0 && this.random.chance(chance)) {
@@ -626,6 +680,33 @@ export class RpgEconomyService {
               nextState = withItemsDelta(nextState, { [dropKey]: 1 });
               finalStory += ` (⛏️ Vein Seeker: +1 ${dropKey}!)`;
             }
+            if (
+              (pickEnchant.tier === "epic" || pickEnchant.tier === "mythic") &&
+              this.random.chance(pickEnchant.tier === "mythic" ? 0.06 : 0.03)
+            ) {
+              nextState = withItemsDelta(nextState, { batutempa: 1 });
+              finalStory += " (🔥 Batu Tempa!)";
+            }
+          } else if (pickEnchant?.id === "sturdy") {
+            const dblChance =
+              pickEnchant.tier === "mythic" ? 0.35 : pickEnchant.tier === "epic" ? 0.22 : 0.12;
+            if (this.random.chance(dblChance)) {
+              nextState = withItemsDelta(nextState, { besi: 2, batu: 3 });
+              finalStory += " (🔩 Unbreaking: +2 besi, +3 batu!)";
+            }
+          }
+          const pickWear = computeGearDurabilityWear(
+            pickLv,
+            3,
+            featured,
+            this.random.chance(0.35),
+          );
+          nextState = withToolsDurabilityDelta(nextState, { pickaxe: pickWear });
+        }
+        if (featured?.id === "kucing" && featured.stage > 0) {
+          if (this.random.chance(PET_KUCING_CRATE_BONUS[featured.stage] * 0.6)) {
+            nextState = withCrateDelta(nextState, "common", 1);
+            finalStory += " (🐱 Kucing: +1 Common Crate!)";
           }
         }
         if (isFlashWeatherActive(groupJid, "demam_emas", nowMs)) {
@@ -636,12 +717,15 @@ export class RpgEconomyService {
           });
           finalStory += ` (⛏️ Demam Emas: +2 emas${extraDiamond > 0 ? " +1 berlian" : ""}!)`;
         }
-      } else if (
-        jobType === "mancing" &&
-        state.tools.fishingrod.durability > 0 &&
-        state.tools.fishingrod.level > 0
-      ) {
+      } else if (jobType === "mancing" && rodActive) {
+        const rodLv = state.tools.fishingrod.level;
         const rodEnchant = state.tools.fishingrod.enchant;
+        const baseRodFish = 1 + Math.floor(rodLv / 10);
+        nextState = withItemsDelta(nextState, { ikan: baseRodFish });
+        if (rodLv >= 15 && this.random.chance(Math.min(0.45, 0.15 + (rodLv - 15) * 0.02))) {
+          nextState = withItemsDelta(nextState, { makananpet: 1 });
+          finalStory += " (🎣 Pancingan: +1 pakan pet!)";
+        }
         if (rodEnchant?.id === "abundant_harvest") {
           const extraFish = ENCHANT_ABUNDANT_EXTRA[rodEnchant.tier];
           nextState = withItemsDelta(nextState, { ikan: extraFish });
@@ -652,7 +736,17 @@ export class RpgEconomyService {
             nextState = withCrateDelta(nextState, "common", 1);
             finalStory += " (🎁 Treasure Catch: +1 Common Crate!)";
           }
+          if (
+            (rodEnchant.tier === "epic" || rodEnchant.tier === "mythic") &&
+            this.random.chance(rodEnchant.tier === "mythic" ? 0.14 : 0.07)
+          ) {
+            const alchDrop = this.random.chance(0.55) ? "ramuanpet" : "kapsulpet";
+            nextState = withItemsDelta(nextState, { [alchDrop]: 1 });
+            finalStory += ` (✨ Treasure Catch: +1 ${alchDrop}!)`;
+          }
         }
+        const rodWear = computeGearDurabilityWear(rodLv, 3, featured, this.random.chance(0.35));
+        nextState = withToolsDurabilityDelta(nextState, { fishingrod: rodWear });
       }
 
       const updated = await tx.groupMemberProfile.update({
@@ -1497,6 +1591,9 @@ export class RpgEconomyService {
       ["fight_griffin", ".fightgriffin", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_griffin ?? 60 * 60 * 1000],
       ["fight_naga", ".fightnaga", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_naga ?? 60 * 60 * 1000],
       ["fight_phonix", ".fightphonix", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_phonix ?? 60 * 60 * 1000],
+      ["fight_titan", ".fighttitan", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_titan ?? 2 * 60 * 60 * 1000],
+      ["fight_monarch", ".fightmonarch", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_monarch ?? 3 * 60 * 60 * 1000],
+      ["fight_overlord", ".fightoverlord", "petualangan", INFINITE_RPG_COOLDOWNS_MS.fight_overlord ?? 4 * 60 * 60 * 1000],
       ["nebang", ".nebang", "petualangan", INFINITE_RPG_COOLDOWNS_MS.nebang ?? 60 * 60 * 1000],
       ["berkebon", ".berkebon", "petualangan", INFINITE_RPG_COOLDOWNS_MS.berkebon ?? 60 * 60 * 1000],
       ["dungeon", ".dungeon", "petualangan", DUNGEON_COOLDOWN_MS],
@@ -1733,6 +1830,9 @@ export class RpgEconomyService {
       "fight_griffin",
       "fight_naga",
       "fight_phonix",
+      "fight_titan",
+      "fight_monarch",
+      "fight_overlord",
       "nebang",
       "berkebon",
       "dungeon",

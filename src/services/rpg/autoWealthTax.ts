@@ -20,9 +20,10 @@ import {
 export const AUTO_WEALTH_TAX_THRESHOLD = 2_000_000_000n; // Bebas pajak <= Rp 2 Miliar
 export const AUTO_WEALTH_TAX_TIER1_MAX = 10_000_000_000n; // Rp 2 M - Rp 10 M
 export const AUTO_WEALTH_TAX_TIER2_MAX = 50_000_000_000n; // > Rp 10 M - Rp 50 M
-export const AUTO_WEALTH_TAX_TIER1_BPS = 40n; // 0,40% per hari WIB
-export const AUTO_WEALTH_TAX_TIER2_BPS = 50n; // 0,50% per hari WIB
-export const AUTO_WEALTH_TAX_TIER3_BPS = 60n; // 0,60% per hari WIB (> Rp 50 M)
+export const AUTO_WEALTH_TAX_TIER1_BPS = 15n; // 0,15% per hari WIB
+export const AUTO_WEALTH_TAX_TIER2_BPS = 20n; // 0,20% per hari WIB
+export const AUTO_WEALTH_TAX_TIER3_BPS = 25n; // 0,25% per hari WIB (> Rp 50 M)
+export const AUTO_WEALTH_TAX_DAILY_CAP = 250_000_000n; // Batas aman maks Rp 250 Juta/hari WIB
 
 export interface AutoWealthTaxTx {
   groupMemberProfile?: {
@@ -89,7 +90,7 @@ export interface AutoWealthTaxOutcome {
 }
 
 /**
- * Tarif pajak progresif Net Worth (0,40% - 0,60%) sesuai tingkat kekayaan total.
+ * Tarif pajak progresif Net Worth (0,15% - 0,25%) sesuai tingkat kekayaan total.
  */
 export function resolveAutoWealthTaxBps(netWorth: bigint): bigint {
   if (netWorth <= AUTO_WEALTH_TAX_THRESHOLD) {
@@ -105,7 +106,8 @@ export function resolveAutoWealthTaxBps(netWorth: bigint): bigint {
 }
 
 /**
- * Menghitung pajak kekayaan otomatis (0,40% - 0,60%/hari WIB) atas kelebihan Net Worth > Rp 2 Miliar.
+ * Menghitung pajak kekayaan otomatis (0,15% - 0,25%/hari WIB, cap Rp 250 Jt/hari)
+ * atas kelebihan Net Worth > Rp 2 Miliar.
  */
 export function computeAutoWealthTax(netWorth: bigint): bigint {
   if (netWorth <= AUTO_WEALTH_TAX_THRESHOLD) {
@@ -113,7 +115,8 @@ export function computeAutoWealthTax(netWorth: bigint): bigint {
   }
   const excess = netWorth - AUTO_WEALTH_TAX_THRESHOLD;
   const bps = resolveAutoWealthTaxBps(netWorth);
-  return (excess * bps) / 10_000n;
+  const rawTax = (excess * bps) / 10_000n;
+  return rawTax > AUTO_WEALTH_TAX_DAILY_CAP ? AUTO_WEALTH_TAX_DAILY_CAP : rawTax;
 }
 
 /**
