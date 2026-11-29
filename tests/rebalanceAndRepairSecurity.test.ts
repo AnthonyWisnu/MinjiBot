@@ -8,6 +8,7 @@ import { DailyClaimService } from "../src/services/member/dailyClaim.service";
 import {
   DAILY_TRANSFER_OUT_BASE,
   DAILY_TRANSFER_OUT_PER_LEVEL,
+  getDailyTransferOutCap,
   WalletBankService,
 } from "../src/services/member/walletBank.service";
 import {
@@ -364,7 +365,7 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   const h = createFullHarness([
     {
       userJid: USER_A,
-      level: 10, // transfer cap = 15M + 10*500k = 20M/hari WIB
+      level: 10, // transfer cap = 30M + 10*1M = 40M/hari WIB
       moneyBalance: 0n, // wallet deliberately emptied via .atmall!
       bankBalance: 100_000_000n,
     },
@@ -394,12 +395,14 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
     h.txLogs.some((l) => l.asset === "BANK" && l.note === "megakorupsi_ott_bank_autodebit"),
   );
 
-  // Give USER_A wallet cash & verify daily .transfer cap = 15M + 10*500k = 20M
+  // Give USER_A wallet cash & verify daily .transfer cap = 30M + 10*1M = 40M
   if (afterKpk) {
     afterKpk.moneyBalance = 50_000_000n;
   }
   const walletSvc = new WalletBankService(h.profileRepo as never, h.txRepo as never, h.db as never);
-  const expectedCap = DAILY_TRANSFER_OUT_BASE + 10n * DAILY_TRANSFER_OUT_PER_LEVEL; // 20M
+  const expectedCap = DAILY_TRANSFER_OUT_BASE + 10n * DAILY_TRANSFER_OUT_PER_LEVEL; // 40M
+  assert.equal(getDailyTransferOutCap(10), 40_000_000n);
+  assert.equal(getDailyTransferOutCap(10), expectedCap);
   await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, expectedCap - 5_000_000n, now);
 
   // Exceeding cap on same WIB day fails

@@ -19,8 +19,8 @@ import { parseRpgState, serializeRpgState, withDailyTransferOut } from "../rpg/r
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
 
 export const EXCHANGE_MONEY_PER_POINT = 50_000n;
-export const DAILY_TRANSFER_OUT_BASE = 15_000_000n;
-export const DAILY_TRANSFER_OUT_PER_LEVEL = 500_000n;
+export const DAILY_TRANSFER_OUT_BASE = 30_000_000n;
+export const DAILY_TRANSFER_OUT_PER_LEVEL = 1_000_000n;
 
 export function getDailyTransferOutCap(level: number): bigint {
   const safeLevel = Math.max(1, Math.floor(level));

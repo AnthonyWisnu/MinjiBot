@@ -309,7 +309,7 @@ async function handlePanen(context: CommandContext): Promise<void> {
           : []),
         `Hasil   : +${formatRupiah(res.harvestedMoney)}`,
         ...(res.autoWealthTaxPaid > 0n
-          ? [`AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (>2M 1,5%/hr ke Kas Grup)`]
+          ? [`AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (Net Worth >2M, 0,4-0,6%/hr ke Kas Grup)`]
           : []),
         `Dompet  : ${formatRupiah(res.currentMoney)}`,
       ].join("\n"),
@@ -334,7 +334,7 @@ async function handleGaji(context: CommandContext): Promise<void> {
         `Limit   : +${String(res.limit)}`,
         `XP      : +${String(res.xp)}`,
         ...(res.autoWealthTaxPaid > 0n
-          ? [`AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (>2M 1,5%/hr ke Kas Grup)`]
+          ? [`AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (Net Worth >2M, 0,4-0,6%/hr ke Kas Grup)`]
           : []),
         "",
         `Dompet  : ${formatRupiah(res.currentMoney)}`,

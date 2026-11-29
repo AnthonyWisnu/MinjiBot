@@ -48,7 +48,7 @@
 
 - **Multi-Asset Ledger (`GroupMemberTransaction`)**:
   - **Points & Limits**: Virtual utility credits and heavy-feature fuel protected by atomic Prisma `$transaction` **Reserve ➔ Execute ➔ Consume/Refund** settlement, correlation IDs, startup orphaned-reservation reconciliation, and `.buy`/`.buyall` (`100` Points per `1` Limit).
-  - **Rupiah (Wallet + ATM Bank) & Exchange**: `.atm` / `.pull`, `.transfer` (level-scaled daily limit: `Rp 15M + Rp 500k × level`), `.tukar` (`Rp 50.000` per Point), `.giftpoint`, `.giftlimit`.
+  - **Rupiah (Wallet + ATM Bank) & Exchange**: `.atm` / `.pull`, `.transfer` (level-scaled daily limit: `Rp 30M + Rp 1M × level`), `.tukar` (`Rp 50.000` per Point), `.giftpoint`, `.giftlimit`.
   - **XP & Rank Progression**: `Warrior` (0) ➔ `Elite` (1k) ➔ `Master` (5k) ➔ `Grandmaster` (15k) ➔ `Epic` (40k) ➔ `Legend` (100k) ➔ `Mythic` (250k+) with automated real-time group level-up broadcasts and optional time-boxed `.eventxp` multipliers.
 - **Daily, Weekly & Monthly Rewards (WIB)**:
   - `.daily` / `.claim`: `50–150` Points, `100` XP, `Rp 900.000–Rp 2.100.000` (`+ Rp 180.000`/streak day up to 10-day streak), and `25%` chance of `+3` Bonus Limit, resetting at `00:00 WIB` with automatic Top-10 daily auto-wealth tax sweep.
