@@ -204,10 +204,10 @@ void test("RpgEconomyService: korupsi OTT fines wallet into group treasury and j
   const now = new Date("2026-11-28T05:00:00Z");
   const res = await failService.runCorruption("120@g.us", "u1@s.whatsapp.net", false, now);
   assert.equal(res.success, false);
-  assert.equal(res.amountDelta, -2_000_000n);
-  assert.equal(res.currentMoney, 8_000_000n);
-  assert.equal(res.jailMinutes, 10);
-  assert.equal(harness.getTenant().treasuryBalance, 52_000_000n);
+  assert.equal(res.amountDelta, -1_200_000n);
+  assert.equal(res.currentMoney, 8_800_000n);
+  assert.equal(res.jailMinutes, 8);
+  assert.equal(harness.getTenant().treasuryBalance, 51_200_000n);
 
   // While jailed, cannot rob
   await assert.rejects(

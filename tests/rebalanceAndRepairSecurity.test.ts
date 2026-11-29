@@ -389,10 +389,10 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   const now = new Date("2026-11-28T05:00:00.000Z");
   const kor = await econ.runCorruption(GROUP_JID, USER_A, true, now);
   assert.equal(kor.success, false);
-  // 35% of 100M = 35M (< 40M max cap) auto-debited from Bank!
-  assert.equal(kor.amountDelta, -35_000_000n);
+  // 18% of 100M = 18M (cap 18M) auto-debited from Bank when wallet=0!
+  assert.equal(kor.amountDelta, -18_000_000n);
   const afterKpk = h.profiles.get(`${GROUP_JID}:${USER_A}`);
-  assert.equal(afterKpk?.bankBalance, 65_000_000n);
+  assert.equal(afterKpk?.bankBalance, 82_000_000n);
   assert.ok(
     h.txLogs.some((l) => l.asset === "BANK" && l.note === "megakorupsi_ott_bank_autodebit"),
   );

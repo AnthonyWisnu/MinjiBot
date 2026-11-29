@@ -83,6 +83,7 @@ import {
   withJailUntil,
   withToolsDurabilityDelta,
   withUpdatedCooldown,
+  type CrateType,
 } from "./rpgState";
 
 export type RpgJobType = "mulung" | "kerja" | "ojek" | "nambang" | "berburu" | "mancing";
@@ -269,6 +270,9 @@ export interface CorruptionResult {
   amountDelta: bigint;
   xpGained: number;
   jailMinutes: number;
+  crateGained?: CrateType | null;
+  perkNote?: string | null;
+  lawyerDiscounted?: boolean;
   currentMoney: bigint;
   treasuryBalance: bigint;
 }
@@ -796,8 +800,6 @@ export class RpgEconomyService {
     const actionKey = mega ? "megakorupsi" : "korupsi";
     const cooldownMs = RPG_COOLDOWNS_MS[actionKey] ?? 15 * 60 * 1000;
     const nowMs = now.getTime();
-    const successRate = mega ? 0.45 : 0.58;
-    const success = this.random.chance(successRate);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -820,18 +822,48 @@ export class RpgEconomyService {
         );
       }
 
+      // Peluang sukses lebih adil: +CHA (0.25%/pt) & +LUK (0.15%/pt), cap +12%
+      const skillBonusRate = Math.min(
+        0.12,
+        state.skills.cha * 0.0025 + state.skills.luk * 0.0015,
+      );
+      const baseSuccessRate = mega ? 0.55 : 0.65;
+      const effectiveSuccessRate = Math.min(0.85, baseSuccessRate + skillBonusRate);
+      const success = this.random.chance(effectiveSuccessRate);
+      const featured = getFeaturedPet(state);
+
       if (success) {
         const baseGain = BigInt(
           mega
-            ? this.random.intBetween(3_500_000, 12_000_000)
-            : this.random.intBetween(800_000, 2_600_000),
+            ? this.random.intBetween(14_000_000, 32_000_000)
+            : this.random.intBetween(3_000_000, 7_500_000),
         );
-        const xpGained = mega ? 260 : 90;
-        const scaledGain = scaleMoneyByLevel(baseGain, profile.level);
+        const kyubiBonusPct =
+          featured?.id === "kyubi" && featured.stage > 0
+            ? PET_KYUBI_ACTIVE_MONEY_PCT[featured.stage]
+            : 0;
+        const gainWithPet =
+          kyubiBonusPct > 0 ? (baseGain * BigInt(100 + kyubiBonusPct)) / 100n : baseGain;
+        const scaledGain = scaleMoneyByLevel(gainWithPet, profile.level);
         const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledGain);
+        const xpGained = applyPhonixActiveXpBonus(
+          applyGroupXpEvent(groupJid, mega ? 480 : 180, nowMs),
+          state,
+        );
         const treasuryDeduction = minBigInt(currentTreasury, moneyGained / 2n);
         const nextTreasury = maxBigInt(0n, currentTreasury - treasuryDeduction);
-        const nextState = withUpdatedCooldown(state, actionKey, nowMs);
+        let nextState = withUpdatedCooldown(state, actionKey, nowMs);
+
+        const kucingCrateBonus =
+          featured?.id === "kucing" && featured.stage > 0
+            ? PET_KUCING_CRATE_BONUS[featured.stage]
+            : 0;
+        const crateChance = Math.min(0.7, (mega ? 0.35 : 0.2) + kucingCrateBonus);
+        let crateGained: CrateType | null = null;
+        if (this.random.chance(crateChance)) {
+          crateGained = mega ? "mythic" : "common";
+          nextState = withCrateDelta(nextState, crateGained, 1);
+        }
 
         const updated = await tx.groupMemberProfile.update({
           where: { id: profile.id },
@@ -868,6 +900,11 @@ export class RpgEconomyService {
 
         const pool = mega ? MEGA_CORRUPTION_SUCCESS_STORIES : CORRUPTION_SUCCESS_STORIES;
         const story = pool[this.random.intBetween(0, pool.length - 1)] ?? pool[0];
+        const perkNotes: string[] = [];
+        if (kyubiBonusPct > 0) perkNotes.push(`🦊 Kyubi +${String(kyubiBonusPct)}% Cuan`);
+        if (skillBonusRate > 0) {
+          perkNotes.push(`⚖️ Skill CHA/LUK +${String(Math.round(skillBonusRate * 100))}% Rate`);
+        }
 
         return {
           mega,
@@ -876,27 +913,31 @@ export class RpgEconomyService {
           amountDelta: moneyGained,
           xpGained,
           jailMinutes: 0,
+          crateGained,
+          perkNote: perkNotes.length > 0 ? perkNotes.join(" · ") : null,
           currentMoney: updated.moneyBalance,
           treasuryBalance: nextTreasury,
         };
       }
 
-      // Ketangkap OTT KPK: denda proporsional memotong Dompet + Bank (tutup celah .atmall!)
-      const finePercent = mega ? 35 : 20;
-      const maxFine = mega ? 40_000_000n : 12_000_000n;
-      const minFineFloor = mega ? 1_500_000n : 400_000n;
+      // Ketangkap OTT KPK: denda proporsional seimbang + diskon 35% bila pakai Asuransi Pengacara Elit
+      const finePercent = mega ? 18 : 12;
+      const maxFine = mega ? 18_000_000n : 5_000_000n;
+      const minFineFloor = mega ? 1_000_000n : 300_000n;
       const totalLiquid = profile.moneyBalance + profile.bankBalance;
-      const rawFine =
+      const baseFine =
         totalLiquid <= 0n
           ? 0n
           : maxBigInt(
               minBigInt(totalLiquid, minFineFloor),
               minBigInt(totalLiquid, maxFine, percentOfBigInt(totalLiquid, finePercent)),
             );
+      const hasLawyer = isInsuranceActive(state, "pengacara", nowMs);
+      const rawFine = hasLawyer ? (baseFine * 65n) / 100n : baseFine;
       const walletDebit = minBigInt(profile.moneyBalance, rawFine);
       const bankDebit = minBigInt(profile.bankBalance, rawFine - walletDebit);
       const fine = walletDebit + bankDebit;
-      const jailMinutes = mega ? 30 : 10;
+      const jailMinutes = mega ? 20 : 8;
       const nextTreasury = minBigInt(MAX_SAFE_MONEY_BIGINT, currentTreasury + fine);
       const nextState = withJailUntil(
         withUpdatedCooldown(state, actionKey, nowMs),
@@ -908,7 +949,7 @@ export class RpgEconomyService {
         data: {
           ...(walletDebit > 0n ? { moneyBalance: { decrement: walletDebit } } : {}),
           ...(bankDebit > 0n ? { bankBalance: { decrement: bankDebit } } : {}),
-          experience: { increment: 15 },
+          experience: { increment: 25 },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -963,8 +1004,9 @@ export class RpgEconomyService {
           ? "OTT KPK GRUP! Kamu tertangkap tangan bawa koper uang tunai dan langsung pakai rompi oranye!"
           : "KETANGKAP KPK! Bukti kuitansi palsumu bocor ke grup dan kamu langsung diciduk!",
         amountDelta: -fine,
-        xpGained: 15,
+        xpGained: 25,
         jailMinutes,
+        lawyerDiscounted: hasLawyer,
         currentMoney: updated.moneyBalance,
         treasuryBalance: nextTreasury,
       };

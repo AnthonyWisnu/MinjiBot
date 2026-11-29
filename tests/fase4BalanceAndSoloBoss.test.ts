@@ -590,4 +590,38 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   } finally {
     rpgInfiniteService.getSoloBossOverview = origOverview;
   }
+
+  // 5. Korupsi & Megakorupsi rebalance: reward jauh lebih layak + Pengacara -35% OTT denda
+  let korState = createDefaultRpgState();
+  korState = withPetState(korState, "kyubi", { level: 40, exp: 0, hunger: 100, stage: 5 });
+  korState = {
+    ...korState,
+    insurances: { ...korState.insurances, pengacara: nowMs + 86_400_000 },
+  };
+  const hKorWin = createFase4Harness(
+    [{ userJid: USER_A, level: 50, moneyBalance: 50_000_000n, rpgState: serializeRpgState(korState) }],
+    { intValue: (min) => min, chanceValue: true },
+  );
+  const econKorWin = new RpgEconomyService(hKorWin.profileRepo, hKorWin.txRepo, hKorWin.random, hKorWin.db);
+  const megaWin = await econKorWin.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
+  assert.equal(megaWin.success, true);
+  assert.ok(megaWin.amountDelta >= 14_000_000n);
+  assert.equal(megaWin.crateGained, "mythic");
+
+  const hKorLose = createFase4Harness(
+    [{ userJid: USER_A, level: 50, moneyBalance: 100_000_000n, rpgState: serializeRpgState(korState) }],
+    { intValue: (min) => min, chanceValue: false },
+  );
+  const econKorLose = new RpgEconomyService(
+    hKorLose.profileRepo,
+    hKorLose.txRepo,
+    hKorLose.random,
+    hKorLose.db,
+  );
+  const korOttLawyer = await econKorLose.runCorruption(GROUP_JID, USER_A, false, new Date(nowMs));
+  assert.equal(korOttLawyer.success, false);
+  // Max fine Rp 5 Jt dikurangi diskon -35% Asuransi Pengacara Elit -> -Rp 3.250.000
+  assert.equal(korOttLawyer.amountDelta, -3_250_000n);
+  assert.equal(korOttLawyer.lawyerDiscounted, true);
+  assert.equal(korOttLawyer.jailMinutes, 8);
 });
