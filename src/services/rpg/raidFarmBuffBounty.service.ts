@@ -27,6 +27,13 @@ import {
 import { normalizeUserJid } from "../../utils/jid";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
+import { creditTreasuryInTx } from "./autoWealthTax";
+import {
+  COMMODITY_MARKET_TAX_BPS,
+  computeMarketFee,
+  getDynamicMarketSnapshot,
+  type DynamicMarketConfig,
+} from "./dynamicMarket.engine";
 import { DEFAULT_GROUP_TREASURY } from "./rpgEconomy.service";
 import {
   BOUNTY_HUNT_COOLDOWN_MS,
@@ -98,6 +105,9 @@ export const WORLD_BOSS_HISTORY_LIMIT = 5;
 export const SKILL_RESET_COST = 5_000_000n;
 
 export const FARM_WATER_SPEEDUP_PERCENT = 35;
+export const COMMODITY_MIN_REFRESH_MS = 12 * 60 * 1000;
+export const COMMODITY_MAX_REFRESH_MS = 20 * 60 * 1000;
+/** Konstanta kompatibilitas interval rata-rata pasar komoditas (15 menit). */
 export const COMMODITY_EPOCH_MS = 15 * 60 * 1000;
 
 export const BUFF_DURATION_MS = 60 * 60 * 1000;
@@ -493,6 +503,7 @@ export interface SellHarvestResult {
   baseTotal: bigint;
   chaBonusPercent: number;
   buffBonusPercent: number;
+  marketTaxAmount: bigint;
   totalReceived: bigint;
   currentMoney: bigint;
 }
@@ -654,29 +665,39 @@ interface RaidDb {
   };
 }
 
-function deterministicFloat(epoch: number, seedOffset: number): number {
-  const x = Math.sin(epoch * 12.9898 + seedOffset * 78.233) * 43758.5453;
-  return x - Math.floor(x);
-}
+const COMMODITY_MARKET_CONFIG: DynamicMarketConfig = {
+  marketId: "commodity",
+  minRefreshMs: COMMODITY_MIN_REFRESH_MS,
+  maxRefreshMs: COMMODITY_MAX_REFRESH_MS,
+  shockChance: 0.12,
+  assets: FARM_CROP_CATALOG.map((crop) => ({
+    id: crop.id,
+    volatility: 0.24,
+    minMultiplier: 0.75,
+    maxMultiplier: 1.55,
+    targetMeanMultiplier: 1.08,
+  })),
+};
 
 export function getCommodityMarketQuotesAt(nowMs: number = Date.now()): {
   quotes: CommodityQuote[];
   nextRefreshMs: number;
 } {
-  const epoch = Math.floor(nowMs / COMMODITY_EPOCH_MS);
-  const nextRefreshMs = (epoch + 1) * COMMODITY_EPOCH_MS - nowMs;
+  const snapshot = getDynamicMarketSnapshot(COMMODITY_MARKET_CONFIG, nowMs);
 
   const quotes: CommodityQuote[] = FARM_CROP_CATALOG.map((crop) => {
-    const curFactor = 0.75 + deterministicFloat(epoch, crop.seedOffset) * 0.7; // 0.75..1.45
-    const prevFactor = 0.75 + deterministicFloat(epoch - 1, crop.seedOffset) * 0.7;
+    const asset = snapshot.assets[crop.id];
+    const curFactor = asset?.multiplier ?? 1;
+    const prevFactor = asset?.previousMultiplier ?? 1;
     const price = (crop.baseMarketPrice * BigInt(Math.round(curFactor * 100))) / 100n;
-    const changePercent = Math.round(((curFactor - prevFactor) / prevFactor) * 100);
+    const changePercent =
+      prevFactor > 0 ? Math.round(((curFactor - prevFactor) / prevFactor) * 100) : 0;
     const trend: CommodityQuote["trend"] =
       changePercent > 2 ? "NAIK" : changePercent < -2 ? "TURUN" : "STABIL";
     return { crop, price, changePercent, trend };
   });
 
-  return { quotes, nextRefreshMs };
+  return { quotes, nextRefreshMs: snapshot.nextRefreshMs };
 }
 
 function evictOldestIfNeeded<K, V>(map: Map<K, V>, maxEntries: number): void {
@@ -1953,9 +1974,12 @@ export class RaidFarmBuffBountyService {
 
       const chaBonusPercent = Math.min(30, Math.round(state.skills.cha * 1.5));
       const buffBonusPercent = isBuffActive(state, "jimatcuan", nowMs) ? 25 : 0;
-      const gross =
+      const grossBeforeTax =
         (baseTotal * BigInt(100 + chaBonusPercent + buffBonusPercent)) / 100n;
-      const totalReceived = clampMoneyCredit(profile.moneyBalance, gross);
+      const marketTaxAmount = computeMarketFee(grossBeforeTax, COMMODITY_MARKET_TAX_BPS);
+      const netProceeds =
+        grossBeforeTax > marketTaxAmount ? grossBeforeTax - marketTaxAmount : 0n;
+      const totalReceived = clampMoneyCredit(profile.moneyBalance, netProceeds);
 
       const nextState = withFarm(state, { plots: state.farm.plots, harvest: {} });
       const updated = await tx.groupMemberProfile.update({
@@ -1966,6 +1990,8 @@ export class RaidFarmBuffBountyService {
           rpgState: serializeRpgState(nextState),
         },
       });
+
+      await creditTreasuryInTx(tx, groupJid, marketTaxAmount);
 
       await this.txRepo.create(
         {
@@ -1978,7 +2004,7 @@ export class RaidFarmBuffBountyService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: "farm_sell_all",
+          note: `farm_sell_all:tax_${marketTaxAmount.toString()}`,
         },
         tx,
       );
@@ -1988,6 +2014,7 @@ export class RaidFarmBuffBountyService {
         baseTotal,
         chaBonusPercent,
         buffBonusPercent,
+        marketTaxAmount,
         totalReceived,
         currentMoney: updated.moneyBalance,
       };

@@ -82,6 +82,7 @@ import {
   PET_SHOP_MAP,
   PET_SPECIES_PERKS,
   PET_TIER_WEIGHT,
+  resolveCorruptionPetSynergy,
   resolveFatalHpSurvival,
   SHOP_CATALOG,
   SHOP_ITEM_MAP,
@@ -93,6 +94,7 @@ import {
   TOOL_SPECS,
   type AlchemyItemId,
   type BossFightId,
+  type CorruptionPetSynergy,
   type PetEggTier,
 } from "./rpgCatalog";
 import {
@@ -193,6 +195,7 @@ export interface PetPenSnapshot {
   }[];
   foodCount: number;
   elixirCount: number;
+  corruptionSynergy: CorruptionPetSynergy;
   expedition: {
     pet: PetType;
     petLabel: string;
@@ -804,6 +807,7 @@ export class RpgInfiniteService {
       pets,
       foodCount: state.items.makananpet ?? 0,
       elixirCount: state.items.ramuanpet ?? 0,
+      corruptionSynergy: resolveCorruptionPetSynergy(state),
       expedition,
     };
   }

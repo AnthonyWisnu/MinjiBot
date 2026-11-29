@@ -183,11 +183,18 @@ async function handleKandang(context: CommandContext): Promise<void> {
         : `${pen.expedition.petLabel} (${formatRemainingDuration(pen.expedition.remainingMs)})`
       : "Siap kirim";
 
+    const syn = pen.corruptionSynergy;
+    const synLine =
+      syn.ownedCount > 0
+        ? `│ Sindikat  : ${String(syn.ownedCount)}/6 Pet (+${String(Math.round(syn.successRateBonus * 100))}% Anti-OTT · ${String(Math.round(syn.bonusTriggerChance * 100))}% Bonus)`
+        : "│ Sindikat  : 0/6 Pet (Koleksi pet naikkan bonus .korupsi)";
+
     await context.reply(
       [
         "╭─〔 KANDANG PET 〕─╮",
         `│ Pemilik   : ${tagOf(sender)}`,
         `│ Pet Aktif : ${String(ownedPets.length)}/${String(pen.pets.length)}`,
+        synLine,
         `│ Pakan     : ${String(pen.foodCount)} | Ramuan: ${String(pen.elixirCount)}`,
         `│ Ekspedisi : ${expBoxLine}`,
         "╰──────────────────╯",
@@ -199,6 +206,7 @@ async function handleKandang(context: CommandContext): Promise<void> {
         "*Perintah Cepat:*",
         "• `.feed <pet> [qty|all]` | `.ramuan <pet> [qty|all]`",
         "• `.evolusi [pet]` | `.ekspedisipet <pet>` | `.petshop` | `.telurpet`",
+        "• Semua pet yang dimiliki ikut bekerja bersama di `.korupsi`/`.megakorupsi`!",
       ].join("\n"),
       { mentions: [sender] },
     );

@@ -454,19 +454,33 @@ async function handleCairDeposito(context: CommandContext): Promise<void> {
 
 async function handleSaham(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
-  const quotes = rpgExpansionService.getStockMarket();
-  const lines = quotes.map((q) => {
+  const overview = rpgExpansionService.getStockMarketOverview();
+  const { session } = overview;
+  const lines = overview.quotes.map((q) => {
     const trend = q.changePercent > 0 ? "▲" : q.changePercent < 0 ? "▼" : "•";
+    const shockTag = q.shocked === "pump" ? " 🔥 RALLY" : q.shocked === "crash" ? " 📉 KOREKSI" : "";
     return [
-      `*${q.ticker}* — ${q.name}`,
+      `*${q.ticker}* — ${q.name}${shockTag}`,
       `  └ ${trend} *${formatCompactRupiah(q.lotPrice)}*/lot (${formatPct(q.changePercent)})`,
     ].join("\n");
   });
 
+  const statusHeaderLines = session.isOpen
+    ? [
+        `│ Status      : 🟢 BUKA (${session.openTimeLabel})`,
+        `│ Update Acak : ${formatRemainingDuration(overview.nextRefreshMs)} lagi (1 lot = 100 lbr)`,
+        `│ Sesi Tutup  : ${formatRemainingDuration(session.nextTransitionMs)} lagi`,
+      ]
+    : [
+        `│ Status      : 🔴 TUTUP (${session.openTimeLabel})`,
+        `│ Harga Beku  : Harga penutupan (buka ${formatRemainingDuration(session.nextTransitionMs)} lagi)`,
+      ];
+
   await context.reply(
     [
       "╭─〔 BURSA SAHAM LOKAL 〕─╮",
-      "│ Update tiap 10 menit (1 lot = 100 lbr)",
+      ...statusHeaderLines,
+      `│ Biaya Bursa : Beli ${String(overview.buyFeePercent)}% · Pajak Jual ${String(overview.sellTaxPercent)}%`,
       "╰────────────────────────╯",
       "",
       ...lines,
@@ -475,6 +489,7 @@ async function handleSaham(context: CommandContext): Promise<void> {
       "• `.belisaham <kode> <lot>`",
       "• `.jualsaham <kode> <lot|all>`",
       "• `.portofolio`",
+      ...(!session.isOpen ? ["• _Pasar Kripto (`.crypto`) tetap aktif 24 jam!_"] : []),
     ].join("\n"),
   );
 }
@@ -496,11 +511,13 @@ async function handleBeliSaham(context: CommandContext): Promise<void> {
       [
         "*── [ ORDER BELI SAHAM ] ──*",
         `Investor : ${tagOf(sender)}`,
-        `Emiten   : *${res.quote.ticker}* (${res.quote.name})`,
-        `Jumlah   : ${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`,
-        `Total    : -${formatRupiah(res.totalMoney)}`,
+        `Emiten     : *${res.quote.ticker}* (${res.quote.name})`,
+        `Jumlah     : ${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`,
+        `Nilai Saham: ${formatRupiah(res.grossMoney)}`,
+        `Biaya Bursa: +${formatRupiah(res.feeAmount)} (1% ke Kas Grup)`,
+        `Total Bayar: -${formatRupiah(res.totalMoney)}`,
         `Kepemilikan: ${String(res.remainingLots)} lot (Avg ${formatRupiah(res.avgPrice)})`,
-        `Dompet   : ${formatRupiah(res.currentMoney)}`,
+        `Dompet     : ${formatRupiah(res.currentMoney)}`,
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -529,12 +546,14 @@ async function handleJualSaham(context: CommandContext): Promise<void> {
       [
         "*── [ ORDER JUAL SAHAM ] ──*",
         `Investor: ${tagOf(sender)}`,
-        `Emiten  : *${res.quote.ticker}* (${res.quote.name})`,
-        `Terjual : ${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`,
-        `Diterima: +${formatRupiah(res.totalMoney)}`,
-        `Laba/Rugi: ${pnlLabel}`,
-        `Sisa Lot: ${String(res.remainingLots)} lot`,
-        `Dompet  : ${formatRupiah(res.currentMoney)}`,
+        `Emiten     : *${res.quote.ticker}* (${res.quote.name})`,
+        `Terjual    : ${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`,
+        `Nilai Kotor: ${formatRupiah(res.grossMoney)}`,
+        `Pajak Bursa: -${formatRupiah(res.feeAmount)} (1,5% ke Kas Grup)`,
+        `Diterima   : +${formatRupiah(res.totalMoney)}`,
+        `Laba/Rugi  : ${pnlLabel}`,
+        `Sisa Lot   : ${String(res.remainingLots)} lot`,
+        `Dompet     : ${formatRupiah(res.currentMoney)}`,
       ].join("\n"),
       { mentions: [sender] },
     );

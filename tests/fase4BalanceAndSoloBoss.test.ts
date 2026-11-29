@@ -11,8 +11,14 @@ import {
   computeAutoWealthTax,
   resolveAutoWealthTaxBps,
 } from "../src/services/rpg/autoWealthTax";
+import {
+  getCryptoMarketOverviewAt,
+  CryptoMarketService,
+} from "../src/services/rpg/cryptoMarket.service";
+import { resetDynamicMarketsForTests } from "../src/services/rpg/dynamicMarket.engine";
 import { INFINITE_RPG_COOLDOWNS_MS } from "../src/services/rpg/cooldownCatalog";
 import {
+  getCommodityMarketQuotesAt,
   RaidFarmBuffBountyService,
   WORLD_BOSS_CATALOG,
   WORLD_BOSS_MAX_DAMAGE_PER_HIT,
@@ -24,11 +30,17 @@ import {
   getRamuanExpPerBottle,
   getToolUpgradeRequirements,
   KAPSUL_PET_EXP,
+  resolveCorruptionPetSynergy,
   SHOP_ITEM_MAP,
   SOLO_ENDGAME_BOSS_SPECS,
   TOOL_ENCHANT_MATERIALS,
   TOOL_ENCHANT_MONEY_COST,
 } from "../src/services/rpg/rpgCatalog";
+import {
+  getStockMarketOverviewAt,
+  resolveStockMarketSession,
+} from "../src/services/rpg/rpgExpansionCatalog";
+import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
 import { RpgGroupInteractionService } from "../src/services/rpg/rpgGroupInteraction.service";
 import {
@@ -42,6 +54,7 @@ import {
   MAX_PET_LEVEL,
   MAX_TOOL_LEVEL,
   parseRpgState,
+  PET_TYPES,
   resolveSetResonance,
   serializeRpgState,
   withItemsDelta,
@@ -624,4 +637,209 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   assert.equal(korOttLawyer.amountDelta, -3_250_000n);
   assert.equal(korOttLawyer.lawyerDiscounted, true);
   assert.equal(korOttLawyer.jailMinutes, 8);
+});
+
+void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers & all 6 species perks", async () => {
+  const nowMs = Date.UTC(2026, 10, 29, 12, 0, 0);
+  const emptySynergy = resolveCorruptionPetSynergy(createDefaultRpgState());
+  assert.equal(emptySynergy.ownedCount, 0);
+  assert.equal(emptySynergy.bonusTriggerChance, 0);
+  assert.equal(emptySynergy.successRateBonus, 0);
+
+  // 1 pet (Kucing St.2) vs 3 pets vs 6 evolved pets (St.5)
+  const onePetState = withPetState(createDefaultRpgState(), "kucing", {
+    level: 25,
+    exp: 0,
+    hunger: 100,
+    stage: 2,
+  });
+  const oneSynergy = resolveCorruptionPetSynergy(onePetState);
+  assert.equal(oneSynergy.ownedCount, 1);
+
+  let threePetsState = onePetState;
+  threePetsState = withPetState(threePetsState, "centaur", { level: 25, exp: 0, hunger: 100, stage: 2 });
+  threePetsState = withPetState(threePetsState, "griffin", { level: 25, exp: 0, hunger: 100, stage: 2 });
+  const threeSynergy = resolveCorruptionPetSynergy(threePetsState);
+  assert.equal(threeSynergy.ownedCount, 3);
+  assert.ok(threeSynergy.successRateBonus > oneSynergy.successRateBonus);
+  assert.ok(threeSynergy.bonusTriggerChance > oneSynergy.bonusTriggerChance);
+  assert.ok(threeSynergy.tier2Chance > oneSynergy.tier2Chance);
+  assert.ok(threeSynergy.tier3Chance > oneSynergy.tier3Chance);
+
+  let fullSquadState = createDefaultRpgState();
+  for (const petKey of PET_TYPES) {
+    fullSquadState = withPetState(fullSquadState, petKey, {
+      level: 50,
+      exp: 0,
+      hunger: 100,
+      stage: 5,
+    });
+  }
+  const fullSynergy = resolveCorruptionPetSynergy(fullSquadState);
+  assert.equal(fullSynergy.ownedCount, 6);
+  assert.equal(fullSynergy.totalStage, 30);
+  assert.ok(fullSynergy.bonusTriggerChance > threeSynergy.bonusTriggerChance);
+  assert.ok(fullSynergy.tier3Chance > threeSynergy.tier3Chance);
+  assert.ok(fullSynergy.successRateBonus > threeSynergy.successRateBonus);
+  // Phonix ada di squad, tapi Kyubi (+20%) & Kucing (+30% Crate) tetap aktif berbarengan!
+  assert.equal(fullSynergy.kyubiMoneyPct, 20);
+  assert.equal(fullSynergy.centaurMoneyPct, 12);
+  assert.equal(fullSynergy.nagaMoneyPct, 12);
+  assert.equal(fullSynergy.phonixXpPct, 50);
+  assert.equal(fullSynergy.kucingCrateBonus, 0.3);
+
+  // Run .megakorupsi WIN dengan full 6 pet St.5 + chanceValue: true -> Jackpot Sindikat (+60%) + Emas & Berlian Naga
+  const hWin = createFase4Harness(
+    [
+      {
+        userJid: USER_A,
+        level: 1, // scale 1.0x agar mudah verifikasi exact math
+        moneyBalance: 10_000_000n,
+        rpgState: serializeRpgState(fullSquadState),
+      },
+    ],
+    { intValue: (min) => min, chanceValue: true },
+  );
+  const econWin = new RpgEconomyService(hWin.profileRepo, hWin.txRepo, hWin.random, hWin.db);
+  const winRes = await econWin.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
+  assert.equal(winRes.success, true);
+  // Guaranteed: 20 + 12 + 12 = +44%, Jackpot Sindikat = +60% -> total +104% of 14.000.000 = 28.560.000
+  assert.equal(winRes.amountDelta, 28_560_000n);
+  // Phonix +50% dari base 480 XP -> 720 XP
+  assert.equal(winRes.xpGained, 720);
+  assert.equal(winRes.crateGained, "mythic");
+  assert.ok(winRes.itemsGained?.some((item) => item.id === "emas" && item.qty >= 1));
+  assert.ok(winRes.itemsGained?.some((item) => item.id === "berlian" && item.qty === 1));
+  assert.ok(winRes.perkNote?.includes("JACKPOT SINDIKAT"));
+  assert.ok(winRes.perkNote?.includes("Kyubi +20%"));
+  assert.ok(winRes.perkNote?.includes("Centaur +12%"));
+  assert.ok(winRes.perkNote?.includes("Naga +12%"));
+  const updatedWinState = parseRpgState(hWin.profiles.get(USER_A)?.rpgState);
+  assert.ok(updatedWinState.items.emas >= 1);
+  assert.ok(updatedWinState.items.berlian >= 1);
+
+  // Run .megakorupsi OTT dengan full 6 pet St.5 -> Griffin -18% denda, Centaur -4m tahanan (20->16m), Phonix +25 XP
+  const hLose = createFase4Harness(
+    [
+      {
+        userJid: USER_A,
+        level: 50,
+        moneyBalance: 100_000_000n,
+        rpgState: serializeRpgState(fullSquadState),
+      },
+    ],
+    { intValue: (min) => min, chanceValue: false },
+  );
+  const econLose = new RpgEconomyService(hLose.profileRepo, hLose.txRepo, hLose.random, hLose.db);
+  const loseRes = await econLose.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
+  assert.equal(loseRes.success, false);
+  // Max fine 18M dikurangi Griffin St.5 (-18%) = 14.760.000
+  assert.equal(loseRes.amountDelta, -14_760_000n);
+  assert.equal(loseRes.jailMinutes, 16);
+  assert.equal(loseRes.xpGained, 50);
+  assert.ok(loseRes.perkNote?.includes("Griffin -18%"));
+  assert.ok(loseRes.perkNote?.includes("Centaur -4m"));
+  assert.ok(loseRes.perkNote?.includes("Phonix +25 XP"));
+});
+
+void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered, stock hours 06-18 WIB & exchange taxes", async () => {
+  resetDynamicMarketsForTests();
+  const baseTimeMs = Date.UTC(2026, 10, 29, 4, 0, 0); // 11:00 WIB (bursa saham buka)
+
+  // Two fresh runs at identical timestamp diverge (CSPRNG, bukan Math.sin deterministik)
+  const c1 = getCryptoMarketOverviewAt(new Date(baseTimeMs));
+  const c1SameWindow = getCryptoMarketOverviewAt(new Date(baseTimeMs + 30_000));
+  assert.deepEqual(
+    c1.quotes.map((q) => q.price),
+    c1SameWindow.quotes.map((q) => q.price),
+    "Harga dalam window yang sama harus konsisten untuk semua member",
+  );
+  assert.ok(c1.nextRefreshMs >= 4 * 60_000 && c1.nextRefreshMs <= 8 * 60_000);
+
+  resetDynamicMarketsForTests();
+  const c2 = getCryptoMarketOverviewAt(new Date(baseTimeMs));
+  const anyInitialDiff = c1.quotes.some((q, idx) => q.price !== c2.quotes[idx]?.price);
+  assert.ok(anyInitialDiff, "Reset CSPRNG pada timestamp sama harus menghasilkan seri harga acak berbeda");
+
+  // Stock & Commodity jitter intervals (di jam buka 11:00 WIB)
+  const stockOv = getStockMarketOverviewAt(new Date(baseTimeMs));
+  assert.equal(stockOv.session.isOpen, true);
+  assert.ok(stockOv.nextRefreshMs >= 8 * 60_000 && stockOv.nextRefreshMs <= 14 * 60_000);
+  const stockNext = getStockMarketOverviewAt(new Date(baseTimeMs + stockOv.nextRefreshMs + 5_000));
+  assert.ok(
+    stockNext.quotes.some((q, idx) => q.lotPrice !== stockOv.quotes[idx]?.lotPrice),
+    "Setelah melewati nextRefreshMs saat bursa buka, harga saham harus bergerak acak",
+  );
+
+  const commodityOv = getCommodityMarketQuotesAt(baseTimeMs);
+  assert.ok(commodityOv.nextRefreshMs >= 12 * 60_000 && commodityOv.nextRefreshMs <= 20 * 60_000);
+
+  // Validasi batas jam operasional Bursa Saham (06:00 - 18:00 WIB)
+  const wib0559 = new Date("2026-11-29T05:59:59+07:00");
+  const wib0600 = new Date("2026-11-29T06:00:00+07:00");
+  const wib1759 = new Date("2026-11-29T17:59:59+07:00");
+  const wib1800 = new Date("2026-11-29T18:00:00+07:00");
+  const wib2200 = new Date("2026-11-29T22:00:00+07:00");
+  assert.equal(resolveStockMarketSession(wib0559).isOpen, false);
+  assert.equal(resolveStockMarketSession(wib0600).isOpen, true);
+  assert.equal(resolveStockMarketSession(wib1759).isOpen, true);
+  assert.equal(resolveStockMarketSession(wib1800).isOpen, false);
+  assert.equal(resolveStockMarketSession(wib2200).isOpen, false);
+
+  // Verifikasi fee bursa Saham saat buka + penolakan saat tutup + harga saham beku saat tutup (Crypto tetap 24 jam)
+  const hEx = createFase4Harness(
+    [{ userJid: USER_A, moneyBalance: 500_000_000n, level: 20 }],
+    { treasury: 10_000_000n },
+  );
+  const redeemRepoMock = {
+    findByGroupAndCode: () => Promise.resolve(null),
+    listByGroup: () => Promise.resolve([]),
+    create: () => Promise.reject(new Error("unused")),
+    updateClaimedBy: () => Promise.reject(new Error("unused")),
+  };
+  const cryptoSvc = new CryptoMarketService(hEx.profileRepo, hEx.txRepo, hEx.db);
+  const expSvc = new RpgExpansionService(
+    hEx.profileRepo,
+    hEx.txRepo,
+    redeemRepoMock,
+    cryptoSvc,
+    hEx.db,
+  );
+  const tradeTime = new Date(baseTimeMs + 10_000);
+  const stockBuy = await expSvc.buyStock(GROUP_JID, USER_A, "BBCA", 10, tradeTime);
+  assert.equal(stockBuy.feeAmount, stockBuy.grossMoney / 100n);
+  assert.equal(stockBuy.totalMoney, stockBuy.grossMoney + stockBuy.feeAmount);
+
+  const stockSell = await expSvc.sellStock(GROUP_JID, USER_A, "BBCA", "all", tradeTime);
+  assert.equal(stockSell.feeAmount, (stockSell.grossMoney * 150n) / 10_000n);
+  assert.equal(stockSell.totalMoney, stockSell.grossMoney - stockSell.feeAmount);
+  // Instant flip dalam window yang sama rugi biaya bursa (~2,5%) yang masuk ke Kas Grup
+  assert.ok(stockSell.currentMoney < 500_000_000n);
+  assert.equal(
+    hEx.getTenant().treasuryBalance,
+    10_000_000n + stockBuy.feeAmount + stockSell.feeAmount,
+  );
+
+  // Di luar jam bursa (18:00 & 22:00 WIB): .belisaham & .jualsaham ditolak, harga saham beku
+  await assert.rejects(
+    () => expSvc.buyStock(GROUP_JID, USER_A, "BBCA", 1, wib1800),
+    /TUTUP.*06:00/,
+  );
+  await assert.rejects(
+    () => expSvc.sellStock(GROUP_JID, USER_A, "BBCA", 1, wib2200),
+    /TUTUP.*06:00/,
+  );
+  const closeSnap = getStockMarketOverviewAt(wib1800);
+  const nightSnap = getStockMarketOverviewAt(wib2200);
+  assert.deepEqual(
+    closeSnap.quotes.map((q) => q.lotPrice),
+    nightSnap.quotes.map((q) => q.lotPrice),
+    "Harga saham harus beku di harga penutupan saat bursa tutup",
+  );
+
+  // Crypto tetap buka 24 jam (jam 22:00 WIB tetap bisa transaksi & bergerak)
+  const nightCryptoBuy = await cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", 1, wib2200);
+  assert.equal(nightCryptoBuy.units, 1);
+  const nightPortfolio = await expSvc.getFullPortfolio(GROUP_JID, USER_A, wib2200);
+  assert.ok(nightPortfolio.totalCryptoValue > 0n);
 });

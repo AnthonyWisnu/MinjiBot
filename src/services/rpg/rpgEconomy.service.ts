@@ -67,6 +67,8 @@ import {
   PET_KUCING_CRATE_BONUS,
   PET_KYUBI_ACTIVE_MONEY_PCT,
   PET_NAGA_MINERAL_BONUS,
+  resolveCorruptionPetSynergy,
+  SHOP_ITEM_MAP,
 } from "./rpgCatalog";
 import {
   getFeaturedPet,
@@ -271,6 +273,7 @@ export interface CorruptionResult {
   xpGained: number;
   jailMinutes: number;
   crateGained?: CrateType | null;
+  itemsGained?: { id: string; label: string; qty: number }[];
   perkNote?: string | null;
   lawyerDiscounted?: boolean;
   currentMoney: bigint;
@@ -822,15 +825,19 @@ export class RpgEconomyService {
         );
       }
 
-      // Peluang sukses lebih adil: +CHA (0.25%/pt) & +LUK (0.15%/pt), cap +12%
+      // Peluang sukses lebih adil: +CHA (0.25%/pt) & +LUK (0.15%/pt) cap +12% + Sindikat Tim Pet (semua pet aktif)
       const skillBonusRate = Math.min(
         0.12,
         state.skills.cha * 0.0025 + state.skills.luk * 0.0015,
       );
+      const synergy = resolveCorruptionPetSynergy(state);
       const baseSuccessRate = mega ? 0.55 : 0.65;
-      const effectiveSuccessRate = Math.min(0.85, baseSuccessRate + skillBonusRate);
+      const maxSuccessRate = mega ? 0.84 : 0.9;
+      const effectiveSuccessRate = Math.min(
+        maxSuccessRate,
+        baseSuccessRate + skillBonusRate + synergy.successRateBonus,
+      );
       const success = this.random.chance(effectiveSuccessRate);
-      const featured = getFeaturedPet(state);
 
       if (success) {
         const baseGain = BigInt(
@@ -838,31 +845,74 @@ export class RpgEconomyService {
             ? this.random.intBetween(14_000_000, 32_000_000)
             : this.random.intBetween(3_000_000, 7_500_000),
         );
-        const kyubiBonusPct =
-          featured?.id === "kyubi" && featured.stage > 0
-            ? PET_KYUBI_ACTIVE_MONEY_PCT[featured.stage]
-            : 0;
+
+        // Makin banyak pet & total evolusi -> makin tinggi peluang memicu Bonus Sindikat (tier +18%/+35%/+60%)
+        let syndicateBonusPct = 0;
+        let syndicateLabel: string | null = null;
+        if (synergy.bonusTriggerChance > 0 && this.random.chance(synergy.bonusTriggerChance)) {
+          if (synergy.tier3Chance > 0 && this.random.chance(synergy.tier3Chance)) {
+            syndicateBonusPct = 60;
+            syndicateLabel = "🔥 JACKPOT SINDIKAT +60%";
+          } else if (synergy.tier2Chance > 0 && this.random.chance(synergy.tier2Chance)) {
+            syndicateBonusPct = 35;
+            syndicateLabel = "⚡ Markup Besar +35%";
+          } else {
+            syndicateBonusPct = 18;
+            syndicateLabel = "🐾 Bonus Tim Pet +18%";
+          }
+        }
+
+        const totalMoneyBonusPct = synergy.guaranteedMoneyPct + syndicateBonusPct;
         const gainWithPet =
-          kyubiBonusPct > 0 ? (baseGain * BigInt(100 + kyubiBonusPct)) / 100n : baseGain;
+          totalMoneyBonusPct > 0
+            ? (baseGain * BigInt(100 + totalMoneyBonusPct)) / 100n
+            : baseGain;
         const scaledGain = scaleMoneyByLevel(gainWithPet, profile.level);
         const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledGain);
-        const xpGained = applyPhonixActiveXpBonus(
-          applyGroupXpEvent(groupJid, mega ? 480 : 180, nowMs),
-          state,
-        );
+
+        const baseXp = applyGroupXpEvent(groupJid, mega ? 480 : 180, nowMs);
+        const xpGained =
+          synergy.phonixXpPct > 0
+            ? Math.round((baseXp * (100 + synergy.phonixXpPct)) / 100)
+            : baseXp;
         const treasuryDeduction = minBigInt(currentTreasury, moneyGained / 2n);
         const nextTreasury = maxBigInt(0n, currentTreasury - treasuryDeduction);
         let nextState = withUpdatedCooldown(state, actionKey, nowMs);
 
-        const kucingCrateBonus =
-          featured?.id === "kucing" && featured.stage > 0
-            ? PET_KUCING_CRATE_BONUS[featured.stage]
-            : 0;
-        const crateChance = Math.min(0.7, (mega ? 0.35 : 0.2) + kucingCrateBonus);
+        const crateChance = Math.min(0.85, (mega ? 0.35 : 0.2) + synergy.totalCrateBonus);
         let crateGained: CrateType | null = null;
         if (this.random.chance(crateChance)) {
           crateGained = mega ? "mythic" : "common";
           nextState = withCrateDelta(nextState, crateGained, 1);
+        }
+
+        // Naga membongkar brankas tersembunyi untuk menjatuhkan Emas / Berlian gelap
+        const itemsGained: { id: string; label: string; qty: number }[] = [];
+        const itemDeltas: Record<string, number> = {};
+        if (synergy.nagaOwned && this.random.chance(synergy.nagaEmasChance)) {
+          const emasQty =
+            synergy.nagaEmasMax > 1 ? this.random.intBetween(1, synergy.nagaEmasMax) : 1;
+          itemDeltas.emas = emasQty;
+          itemsGained.push({
+            id: "emas",
+            label: SHOP_ITEM_MAP.get("emas")?.label ?? "Bongkahan Emas",
+            qty: emasQty,
+          });
+        }
+        if (
+          synergy.nagaOwned &&
+          synergy.nagaBerlianChance > 0 &&
+          this.random.chance(synergy.nagaBerlianChance)
+        ) {
+          itemDeltas.berlian = 1;
+          itemsGained.push({
+            id: "berlian",
+            label: SHOP_ITEM_MAP.get("berlian")?.label ?? "Berlian",
+            qty: 1,
+          });
+        }
+        if (Object.keys(itemDeltas).length > 0) {
+          nextState = withItemsDelta(nextState, itemDeltas);
         }
 
         const updated = await tx.groupMemberProfile.update({
@@ -901,9 +951,25 @@ export class RpgEconomyService {
         const pool = mega ? MEGA_CORRUPTION_SUCCESS_STORIES : CORRUPTION_SUCCESS_STORIES;
         const story = pool[this.random.intBetween(0, pool.length - 1)] ?? pool[0];
         const perkNotes: string[] = [];
-        if (kyubiBonusPct > 0) perkNotes.push(`🦊 Kyubi +${String(kyubiBonusPct)}% Cuan`);
+        if (syndicateLabel) perkNotes.push(syndicateLabel);
+        if (synergy.ownedCount > 0) {
+          perkNotes.push(
+            `🐾 Tim ${String(synergy.ownedCount)}/6 Pet (+${String(Math.round(synergy.successRateBonus * 100))}% Anti-OTT)`,
+          );
+        }
+        if (synergy.kyubiMoneyPct > 0) perkNotes.push(`🦊 Kyubi +${String(synergy.kyubiMoneyPct)}%`);
+        if (synergy.centaurMoneyPct > 0) {
+          perkNotes.push(`🐴 Centaur +${String(synergy.centaurMoneyPct)}%`);
+        }
+        if (synergy.nagaMoneyPct > 0) perkNotes.push(`🐉 Naga +${String(synergy.nagaMoneyPct)}%`);
+        if (synergy.phonixXpPct > 0) perkNotes.push(`🔥 Phonix +${String(synergy.phonixXpPct)}% XP`);
+        if (synergy.kucingCrateBonus > 0) {
+          perkNotes.push(
+            `🐱 Kucing +${String(Math.round(synergy.kucingCrateBonus * 100))}% Crate`,
+          );
+        }
         if (skillBonusRate > 0) {
-          perkNotes.push(`⚖️ Skill CHA/LUK +${String(Math.round(skillBonusRate * 100))}% Rate`);
+          perkNotes.push(`⚖️ CHA/LUK +${String(Math.round(skillBonusRate * 100))}% Rate`);
         }
 
         return {
@@ -914,13 +980,14 @@ export class RpgEconomyService {
           xpGained,
           jailMinutes: 0,
           crateGained,
+          itemsGained: itemsGained.length > 0 ? itemsGained : undefined,
           perkNote: perkNotes.length > 0 ? perkNotes.join(" · ") : null,
           currentMoney: updated.moneyBalance,
           treasuryBalance: nextTreasury,
         };
       }
 
-      // Ketangkap OTT KPK: denda proporsional seimbang + diskon 35% bila pakai Asuransi Pengacara Elit
+      // Ketangkap OTT KPK: denda proporsional + Pengacara -35% + Griffin pengintai (-4%..-18%, max total diskon -55%)
       const finePercent = mega ? 18 : 12;
       const maxFine = mega ? 18_000_000n : 5_000_000n;
       const minFineFloor = mega ? 1_000_000n : 300_000n;
@@ -933,11 +1000,24 @@ export class RpgEconomyService {
               minBigInt(totalLiquid, maxFine, percentOfBigInt(totalLiquid, finePercent)),
             );
       const hasLawyer = isInsuranceActive(state, "pengacara", nowMs);
-      const rawFine = hasLawyer ? (baseFine * 65n) / 100n : baseFine;
+      const totalFineDiscountPct = Math.min(
+        55,
+        (hasLawyer ? 35 : 0) + synergy.griffinFineDiscountPct,
+      );
+      const rawFine =
+        totalFineDiscountPct > 0
+          ? (baseFine * BigInt(100 - totalFineDiscountPct)) / 100n
+          : baseFine;
       const walletDebit = minBigInt(profile.moneyBalance, rawFine);
       const bankDebit = minBigInt(profile.bankBalance, rawFine - walletDebit);
       const fine = walletDebit + bankDebit;
-      const jailMinutes = mega ? 20 : 8;
+      const baseJailMinutes = mega ? 20 : 8;
+      const minJailMinutes = mega ? 12 : 4;
+      const jailMinutes = Math.max(
+        minJailMinutes,
+        baseJailMinutes - synergy.centaurJailReductionMin,
+      );
+      const ottXpGained = 25 + synergy.phonixOttBonusXp;
       const nextTreasury = minBigInt(MAX_SAFE_MONEY_BIGINT, currentTreasury + fine);
       const nextState = withJailUntil(
         withUpdatedCooldown(state, actionKey, nowMs),
@@ -949,7 +1029,7 @@ export class RpgEconomyService {
         data: {
           ...(walletDebit > 0n ? { moneyBalance: { decrement: walletDebit } } : {}),
           ...(bankDebit > 0n ? { bankBalance: { decrement: bankDebit } } : {}),
-          experience: { increment: 25 },
+          experience: { increment: ottXpGained },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -997,6 +1077,17 @@ export class RpgEconomyService {
         );
       }
 
+      const ottPerkNotes: string[] = [];
+      if (synergy.griffinFineDiscountPct > 0) {
+        ottPerkNotes.push(`🦅 Griffin -${String(synergy.griffinFineDiscountPct)}% Denda`);
+      }
+      if (synergy.centaurJailReductionMin > 0) {
+        ottPerkNotes.push(`🐴 Centaur -${String(baseJailMinutes - jailMinutes)}m Tahanan`);
+      }
+      if (synergy.phonixOttBonusXp > 0) {
+        ottPerkNotes.push(`🔥 Phonix +${String(synergy.phonixOttBonusXp)} XP`);
+      }
+
       return {
         mega,
         success: false,
@@ -1004,8 +1095,9 @@ export class RpgEconomyService {
           ? "OTT KPK GRUP! Kamu tertangkap tangan bawa koper uang tunai dan langsung pakai rompi oranye!"
           : "KETANGKAP KPK! Bukti kuitansi palsumu bocor ke grup dan kamu langsung diciduk!",
         amountDelta: -fine,
-        xpGained: 25,
+        xpGained: ottXpGained,
         jailMinutes,
+        perkNote: ottPerkNotes.length > 0 ? ottPerkNotes.join(" · ") : null,
         lawyerDiscounted: hasLawyer,
         currentMoney: updated.moneyBalance,
         treasuryBalance: nextTreasury,

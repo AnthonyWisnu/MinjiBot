@@ -24,6 +24,11 @@ import { toWibDateKey } from "../../utils/wibDate";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { resolveRank, type MemberRank } from "../member/rank.service";
 import { CryptoMarketService } from "./cryptoMarket.service";
+import {
+  computeMarketFee,
+  EXCHANGE_BUY_FEE_BPS,
+  EXCHANGE_SELL_TAX_BPS,
+} from "./dynamicMarket.engine";
 import { resolveDepositoBreakdown } from "./netWorth";
 import { SHOP_ITEM_MAP } from "./rpgCatalog";
 import {
@@ -35,6 +40,7 @@ import {
   GACHA_CARD_MAP,
   GACHA_CARDS,
   GACHA_PULL_PRICE,
+  getStockMarketOverviewAt,
   getStockQuotesAt,
   PROPERTY_CATALOG,
   PROPERTY_HARVEST_TAX_PERCENT,
@@ -43,12 +49,14 @@ import {
   PROPERTY_MIN_HARVEST_MS,
   PROPERTY_SELL_REFUND_PERCENT,
   RANK_SALARY_TABLE,
+  resolveStockMarketSession,
   rollGachaCard,
   STOCK_MAP,
   type AchievementSpec,
   type DailyQuestSpec,
   type GachaCardSpec,
   type PropertySpec,
+  type StockMarketOverview,
   type StockQuote,
 } from "./rpgExpansionCatalog";
 import {
@@ -189,6 +197,8 @@ export interface StockTradeResult {
   action: "buy" | "sell";
   quote: StockQuote;
   lots: number;
+  grossMoney: bigint;
+  feeAmount: bigint;
   totalMoney: bigint;
   remainingLots: number;
   avgPrice: bigint;
@@ -1220,6 +1230,19 @@ export class RpgExpansionService {
     });
   }
 
+  private ensureStockMarketOpen(now: Date): void {
+    const session = resolveStockMarketSession(now);
+    if (!session.isOpen) {
+      throw new AppUserError(
+        `🔔 Bursa Saham sedang *TUTUP*! Jam perdagangan: *${session.openTimeLabel}*.\nBuka kembali dalam *${formatRemainingDuration(session.nextTransitionMs)}*.\n_(Pasar Kripto \`.crypto\` tetap aktif 24 jam!)_`,
+      );
+    }
+  }
+
+  getStockMarketOverview(now: Date = new Date()): StockMarketOverview {
+    return getStockMarketOverviewAt(now);
+  }
+
   getStockMarket(now: Date = new Date()): StockQuote[] {
     return getStockQuotesAt(now);
   }
@@ -1237,6 +1260,8 @@ export class RpgExpansionService {
       );
     }
 
+    this.ensureStockMarketOpen(now);
+
     const ticker = rawTicker.trim().toUpperCase();
     const quote = this.getStockMarket(now).find((q) => q.ticker === ticker);
     if (!quote) {
@@ -1244,7 +1269,9 @@ export class RpgExpansionService {
       throw new AppUserError(`Emiten "${rawTicker}" tidak terdaftar di bursa. Pilihan: ${list}.`);
     }
 
-    const totalCost = quote.lotPrice * BigInt(lots);
+    const grossCost = quote.lotPrice * BigInt(lots);
+    const feeAmount = computeMarketFee(grossCost, EXCHANGE_BUY_FEE_BPS);
+    const totalCost = grossCost + feeAmount;
     if (totalCost <= 0n || totalCost > MAX_SAFE_MONEY_BIGINT) {
       throw new AppUserError("Nominal pembelian saham terlalu besar.");
     }
@@ -1255,7 +1282,7 @@ export class RpgExpansionService {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       if (profile.moneyBalance < totalCost) {
         throw new AppUserError(
-          `Dompet tidak cukup! Harga ${String(lots)} lot ${quote.ticker} = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+          `Dompet tidak cukup! Nilai ${String(lots)} lot ${quote.ticker} = ${formatRupiah(grossCost)} + biaya bursa ${formatRupiah(feeAmount)} (total ${formatRupiah(totalCost)}), dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
@@ -1282,6 +1309,8 @@ export class RpgExpansionService {
         throw new AppUserError("Saldo dompet tidak cukup saat membeli saham.");
       }
 
+      await creditTreasuryInTx(tx, groupJid, feeAmount);
+
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({
         where: { id: profile.id },
       });
@@ -1297,7 +1326,7 @@ export class RpgExpansionService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `buy_stock:${quote.ticker}x${String(lots)}`,
+          note: `buy_stock:${quote.ticker}x${String(lots)}:fee_${feeAmount.toString()}`,
         },
         tx,
       );
@@ -1306,6 +1335,8 @@ export class RpgExpansionService {
         action: "buy",
         quote,
         lots,
+        grossMoney: grossCost,
+        feeAmount,
         totalMoney: totalCost,
         remainingLots: nextLots,
         avgPrice: nextAvg,
@@ -1327,6 +1358,8 @@ export class RpgExpansionService {
     ) {
       throw new AppUserError("Jumlah lot jual harus bilangan bulat positif atau 'all'.");
     }
+
+    this.ensureStockMarketOpen(now);
 
     const ticker = rawTicker.trim().toUpperCase();
     const quote = this.getStockMarket(now).find((q) => q.ticker === ticker);
@@ -1354,9 +1387,11 @@ export class RpgExpansionService {
 
       const avgPrice = BigInt(prev.avgPrice);
       const grossProceeds = quote.lotPrice * BigInt(sellLots);
+      const feeAmount = computeMarketFee(grossProceeds, EXCHANGE_SELL_TAX_BPS);
+      const netProceeds = grossProceeds > feeAmount ? grossProceeds - feeAmount : 0n;
       const costBasis = avgPrice * BigInt(sellLots);
-      const realizedPnl = grossProceeds - costBasis;
-      const credit = clampMoneyCredit(profile.moneyBalance, grossProceeds);
+      const realizedPnl = netProceeds - costBasis;
+      const credit = clampMoneyCredit(profile.moneyBalance, netProceeds);
       const remainingLots = prev.lots - sellLots;
 
       const nextState = withStockHolding(
@@ -1374,6 +1409,8 @@ export class RpgExpansionService {
         },
       });
 
+      await creditTreasuryInTx(tx, groupJid, feeAmount);
+
       await this.txRepo.create(
         {
           profileId: profile.id,
@@ -1385,7 +1422,7 @@ export class RpgExpansionService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `sell_stock:${quote.ticker}x${String(sellLots)}`,
+          note: `sell_stock:${quote.ticker}x${String(sellLots)}:tax_${feeAmount.toString()}`,
         },
         tx,
       );
@@ -1394,6 +1431,8 @@ export class RpgExpansionService {
         action: "sell",
         quote,
         lots: sellLots,
+        grossMoney: grossProceeds,
+        feeAmount,
         totalMoney: credit,
         remainingLots,
         avgPrice,

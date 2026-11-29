@@ -689,7 +689,8 @@ async function handlePasarHarga(context: CommandContext): Promise<void> {
   await context.reply(
     [
       "╭─〔 PASAR KOMODITAS LIVE 〕─╮",
-      `│ Update : ${formatRemainingDuration(nextRefreshMs)} lagi`,
+      `│ Update Acak : ${formatRemainingDuration(nextRefreshMs)} lagi`,
+      "│ Pajak Pasar : 1% saat .jualsemua",
       "╰───────────────────────────╯",
       "",
       ...lines,
@@ -718,6 +719,9 @@ async function handleJualSemua(context: CommandContext): Promise<void> {
         "*── [ PENJUALAN KOMODITAS ] ──*",
         ...lines,
         ...(bonusParts.length > 0 ? [`Bonus Harga : *${bonusParts.join(" + ")}*`] : []),
+        ...(res.marketTaxAmount > 0n
+          ? [`Pajak Pasar : -${formatRupiah(res.marketTaxAmount)} (1% ke Kas Grup)`]
+          : []),
         `Total Masuk : *+${formatRupiah(res.totalReceived)}*`,
         `Dompet      : ${formatRupiah(res.currentMoney)}`,
       ].join("\n"),

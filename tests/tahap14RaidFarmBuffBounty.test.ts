@@ -316,10 +316,11 @@ void test("Tahap 14: Ladang plant, water speedup, harvest, deterministic market,
   const m2 = getCommodityMarketQuotesAt(tReady);
   assert.equal(m1.quotes[0]?.price, m2.quotes[0]?.price);
 
-  // Sell all with CHA (+6%) and Jimat Cuan (+25%)
+  // Sell all with CHA (+6%) and Jimat Cuan (+25%), net after 1% market tax
   const sold = await service.sellAllHarvest("120@g.us", "6281@s.whatsapp.net", tReady);
   assert.equal(sold.chaBonusPercent, 6);
   assert.equal(sold.buffBonusPercent, 25);
+  assert.ok(sold.marketTaxAmount > 0n);
   assert.ok(sold.totalReceived > sold.baseTotal);
 });
 

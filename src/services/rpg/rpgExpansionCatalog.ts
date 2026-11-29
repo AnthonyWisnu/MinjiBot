@@ -1,5 +1,12 @@
+import { toWibDateKey } from "../../utils/wibDate";
 import type { MemberRank } from "../member/rank.service";
 import { PROPERTY_MIN_HARVEST_MS } from "./cooldownCatalog";
+import {
+  EXCHANGE_BUY_FEE_BPS,
+  EXCHANGE_SELL_TAX_BPS,
+  getDynamicMarketSnapshot,
+  type DynamicMarketConfig,
+} from "./dynamicMarket.engine";
 
 export { PROPERTY_MIN_HARVEST_MS };
 
@@ -354,19 +361,63 @@ export const STOCK_MAP = new Map<string, StockSpec>(
   STOCK_CATALOG.map((item) => [item.ticker, item]),
 );
 
-const STOCK_PRICE_EPOCH_MS = 10 * 60 * 1000;
+const STOCK_MIN_REFRESH_MS = 8 * 60 * 1000;
+const STOCK_MAX_REFRESH_MS = 14 * 60 * 1000;
+export const STOCK_MARKET_OPEN_HOUR_WIB = 6;
+export const STOCK_MARKET_CLOSE_HOUR_WIB = 18;
+export const STOCK_MARKET_HOURS_LABEL = "06:00 – 18:00 WIB";
 
-function deterministicStockWave(epoch: number, seedOffset: number): number {
-  const x = Math.sin((epoch + seedOffset) * 19.1371) * 31991.7331;
-  const frac = x - Math.floor(x);
-  const macroTrend = Math.sin((epoch + seedOffset) * 0.19) * 0.55;
-  return (frac * 2 - 1) * 0.45 + macroTrend;
+export interface StockMarketSessionStatus {
+  isOpen: boolean;
+  openTimeLabel: string;
+  nextTransitionMs: number;
 }
 
-export function computeStockPriceAtEpoch(spec: StockSpec, epoch: number): bigint {
-  const wave = deterministicStockWave(epoch, spec.seedOffset);
-  const multiplier = Math.max(0.4, 1 + wave * spec.volatility);
-  const basisPoints = BigInt(Math.round(multiplier * 10_000));
+/**
+ * Mengecek jam operasional Bursa Saham lokal (buka 06:00 – 18:00 WIB setiap hari).
+ * Di luar jam tersebut, perdagangan saham libur dan harga bertahan di harga penutupan terakhir.
+ */
+export function resolveStockMarketSession(now: Date = new Date()): StockMarketSessionStatus {
+  const nowMs = now.getTime();
+  const wibKey = toWibDateKey(now);
+  const openHourStr = String(STOCK_MARKET_OPEN_HOUR_WIB).padStart(2, "0");
+  const closeHourStr = String(STOCK_MARKET_CLOSE_HOUR_WIB).padStart(2, "0");
+  const todayOpenMs = new Date(`${wibKey}T${openHourStr}:00:00+07:00`).getTime();
+  const todayCloseMs = new Date(`${wibKey}T${closeHourStr}:00:00+07:00`).getTime();
+
+  if (nowMs >= todayOpenMs && nowMs < todayCloseMs) {
+    return {
+      isOpen: true,
+      openTimeLabel: STOCK_MARKET_HOURS_LABEL,
+      nextTransitionMs: Math.max(1_000, todayCloseMs - nowMs),
+    };
+  }
+
+  const nextOpenMs = nowMs < todayOpenMs ? todayOpenMs : todayOpenMs + 24 * 60 * 60 * 1_000;
+  return {
+    isOpen: false,
+    openTimeLabel: STOCK_MARKET_HOURS_LABEL,
+    nextTransitionMs: Math.max(1_000, nextOpenMs - nowMs),
+  };
+}
+
+const STOCK_MARKET_CONFIG: DynamicMarketConfig = {
+  marketId: "stocks",
+  minRefreshMs: STOCK_MIN_REFRESH_MS,
+  maxRefreshMs: STOCK_MAX_REFRESH_MS,
+  shockChance: 0.12,
+  assets: STOCK_CATALOG.map((s) => ({
+    id: s.ticker,
+    volatility: s.volatility,
+    minMultiplier: 0.4,
+    maxMultiplier: 2.1,
+    targetMeanMultiplier: 1,
+  })),
+};
+
+function computeStockPriceFromMultiplier(spec: StockSpec, multiplier: number): bigint {
+  const safeMult = Math.max(0.4, multiplier);
+  const basisPoints = BigInt(Math.round(safeMult * 10_000));
   const rawPrice = (spec.baseLotPrice * basisPoints) / 10_000n;
   const rounded = ((rawPrice + 2_500n) / 5_000n) * 5_000n;
   return rounded < 25_000n ? 25_000n : rounded;
@@ -379,13 +430,27 @@ export interface StockQuote {
   lotPrice: bigint;
   previousLotPrice: bigint;
   changePercent: number;
+  shocked?: "pump" | "crash" | null;
 }
 
-export function getStockQuotesAt(now: Date = new Date()): StockQuote[] {
-  const epoch = Math.floor(now.getTime() / STOCK_PRICE_EPOCH_MS);
-  return STOCK_CATALOG.map((spec) => {
-    const lotPrice = computeStockPriceAtEpoch(spec, epoch);
-    const previousLotPrice = computeStockPriceAtEpoch(spec, epoch - 1);
+export interface StockMarketOverview {
+  quotes: StockQuote[];
+  session: StockMarketSessionStatus;
+  nextRefreshMs: number;
+  buyFeePercent: number;
+  sellTaxPercent: number;
+}
+
+export function getStockMarketOverviewAt(now: Date = new Date()): StockMarketOverview {
+  const session = resolveStockMarketSession(now);
+  const snapshot = getDynamicMarketSnapshot(STOCK_MARKET_CONFIG, now.getTime(), session.isOpen);
+  const quotes: StockQuote[] = STOCK_CATALOG.map((spec) => {
+    const asset = snapshot.assets[spec.ticker];
+    const lotPrice = computeStockPriceFromMultiplier(spec, asset?.multiplier ?? 1);
+    const previousLotPrice = computeStockPriceFromMultiplier(
+      spec,
+      asset?.previousMultiplier ?? 1,
+    );
     const changePercent =
       previousLotPrice > 0n
         ? Number(((lotPrice - previousLotPrice) * 1000n) / previousLotPrice) / 10
@@ -397,8 +462,20 @@ export function getStockQuotesAt(now: Date = new Date()): StockQuote[] {
       lotPrice,
       previousLotPrice,
       changePercent,
+      shocked: asset?.shocked ?? null,
     };
   });
+  return {
+    quotes,
+    session,
+    nextRefreshMs: snapshot.nextRefreshMs,
+    buyFeePercent: EXCHANGE_BUY_FEE_BPS / 100,
+    sellTaxPercent: EXCHANGE_SELL_TAX_BPS / 100,
+  };
+}
+
+export function getStockQuotesAt(now: Date = new Date()): StockQuote[] {
+  return getStockMarketOverviewAt(now).quotes;
 }
 
 export type GachaRarity = "R" | "SR" | "SSR" | "UR";

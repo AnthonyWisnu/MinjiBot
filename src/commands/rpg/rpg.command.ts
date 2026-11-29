@@ -112,6 +112,15 @@ async function handleCorruption(context: CommandContext, mega: boolean): Promise
     const title = mega ? "MEGAKORUPSI GRUP" : "KORUPSI KAS GRUP";
 
     if (res.success) {
+      const darkLootParts: string[] = [];
+      if (res.crateGained) {
+        darkLootParts.push(`+1 *${res.crateGained}* crate`);
+      }
+      if (res.itemsGained && res.itemsGained.length > 0) {
+        for (const item of res.itemsGained) {
+          darkLootParts.push(`+${String(item.qty)} ${item.label}`);
+        }
+      }
       await context.reply(
         [
           `*─── [ ${title} BERHASIL ] ───*`,
@@ -120,8 +129,8 @@ async function handleCorruption(context: CommandContext, mega: boolean): Promise
           "",
           `• Hasil Korupsi : +${formatRupiah(res.amountDelta)}`,
           `• XP Didapat    : +${String(res.xpGained)} XP`,
-          ...(res.crateGained ? [`• Barang Gelap  : +1 *${res.crateGained}* crate`] : []),
-          ...(res.perkNote ? [`• Bonus         : ${res.perkNote}`] : []),
+          ...(darkLootParts.length > 0 ? [`• Barang Gelap  : ${darkLootParts.join(" · ")}`] : []),
+          ...(res.perkNote ? [`• Bonus Sindikat: ${res.perkNote}`] : []),
           `• Dompetmu      : ${formatRupiah(res.currentMoney)}`,
           `• Sisa Kas Grup : ${formatRupiah(res.treasuryBalance)}`,
         ].join("\n"),
@@ -137,6 +146,8 @@ async function handleCorruption(context: CommandContext, mega: boolean): Promise
       "",
       `• Denda Disita  : -${formatRupiah(absBigInt(res.amountDelta))}${res.lawyerDiscounted ? " _(Diskon -35% Pengacara)_" : ""}`,
       `• Masa Tahanan  : ${String(res.jailMinutes)} menit`,
+      `• XP Pelajaran  : +${String(res.xpGained)} XP`,
+      ...(res.perkNote ? [`• Bantuan Pet   : ${res.perkNote}`] : []),
       `• Sisa Dompet   : ${formatRupiah(res.currentMoney)}`,
       `• Kas Negara    : ${formatRupiah(res.treasuryBalance)}`,
       "",
@@ -764,19 +775,22 @@ async function handleCrypto(context: CommandContext): Promise<void> {
     const senderJid = await resolveCanonicalSender(context);
 
     if (sub === "market" || sub === "harga" || sub === "list") {
-      const quotes = cryptoMarketService.getMarketSnapshot();
-      const coinLines = quotes.map((q, idx) => {
+      const overview = cryptoMarketService.getMarketOverview();
+      const coinLines = overview.quotes.map((q, idx) => {
         const trend = q.changePercent > 0 ? "▲" : q.changePercent < 0 ? "▼" : "•";
         const sign = q.changePercent > 0 ? "+" : "";
+        const shockTag = q.shocked === "pump" ? " 🔥 PUMP" : q.shocked === "crash" ? " 📉 CRASH" : "";
         return [
-          `*${String(idx + 1)}. ${q.symbol}* — ${q.name}`,
+          `*${String(idx + 1)}. ${q.symbol}* — ${q.name}${shockTag}`,
           `  └ ${trend} *${formatCompactRupiah(q.price)}* (${sign}${String(q.changePercent)}%)`,
         ].join("\n");
       });
       await context.reply(
         [
           "╭─〔 PASAR KRIPTO GRUP 〕─╮",
-          "│ Harga berubah tiap 5 menit",
+          "│ Status      : 🟢 BUKA 24 JAM",
+          `│ Update Acak : ${formatRemainingDuration(overview.nextRefreshMs)} lagi`,
+          `│ Biaya Bursa : Beli ${String(overview.buyFeePercent)}% · Pajak Jual ${String(overview.sellTaxPercent)}%`,
           "╰────────────────────────╯",
           "",
           ...coinLines,
@@ -838,6 +852,8 @@ async function handleCrypto(context: CommandContext): Promise<void> {
           "",
           `• Koin        : ${trade.symbol} (${trade.coinName})`,
           `• Dibeli      : ${String(trade.units)} unit @ ${formatRupiah(trade.unitPrice)}`,
+          `• Nilai Koin  : ${formatRupiah(trade.grossMoney)}`,
+          `• Biaya Bursa : +${formatRupiah(trade.feeAmount)} (1% ke Kas Grup)`,
           `• Total Bayar : ${formatRupiah(trade.totalMoney)}`,
           `• Kepemilikan : ${String(trade.newHolding)} ${trade.symbol}`,
           `• Sisa Dompet : ${formatRupiah(trade.currentMoney)}`,
@@ -875,6 +891,8 @@ async function handleCrypto(context: CommandContext): Promise<void> {
           "",
           `• Koin          : ${trade.symbol} (${trade.coinName})`,
           `• Dijual        : ${String(trade.units)} unit @ ${formatRupiah(trade.unitPrice)}`,
+          `• Nilai Kotor   : ${formatRupiah(trade.grossMoney)}`,
+          `• Pajak Bursa   : -${formatRupiah(trade.feeAmount)} (1,5% ke Kas Grup)`,
           `• Hasil Cair    : +${formatRupiah(trade.totalMoney)}`,
           `• Sisa Koin     : ${String(trade.newHolding)} ${trade.symbol}`,
           `• Dompetmu      : ${formatRupiah(trade.currentMoney)}`,

@@ -5,10 +5,11 @@ import type { GroupMemberProfile, TenantGroup } from "@prisma/client";
 import { commandRouter } from "../src/commands";
 import { AppUserError } from "../src/errors/appUserError";
 import {
-  computeCoinPriceAtEpoch,
   CRYPTO_COINS,
   CryptoMarketService,
+  getCryptoMarketOverviewAt,
 } from "../src/services/rpg/cryptoMarket.service";
+import { resetDynamicMarketsForTests } from "../src/services/rpg/dynamicMarket.engine";
 import { DuelService } from "../src/services/rpg/duel.service";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
 import {
@@ -310,10 +311,15 @@ void test("RpgEconomyService: bansos gives poverty bonus and casino settles dice
   assert.equal(casino.currentMoney, 3_700_000n);
 });
 
-void test("CryptoMarketService: deterministic prices, buy, portfolio, and sell all with BigInt", async () => {
+void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and sell with exchange fees", async () => {
+  resetDynamicMarketsForTests();
   const btc = CRYPTO_COINS[0];
   assert.ok(btc);
-  assert.equal(computeCoinPriceAtEpoch(btc, 5000), computeCoinPriceAtEpoch(btc, 5000));
+  const now = new Date("2026-11-28T05:00:00Z");
+  const snapA = getCryptoMarketOverviewAt(now);
+  const snapB = getCryptoMarketOverviewAt(new Date(now.getTime() + 1_000));
+  assert.equal(snapA.quotes[0]?.price, snapB.quotes[0]?.price);
+  assert.ok(snapA.nextRefreshMs >= 4 * 60_000 - 1_000 && snapA.nextRefreshMs <= 8 * 60_000);
 
   const harness = createInMemoryRpgHarness([
     buildMemberProfile({
@@ -325,21 +331,25 @@ void test("CryptoMarketService: deterministic prices, buy, portfolio, and sell a
   ]);
 
   const crypto = new CryptoMarketService(harness.profileRepo, harness.txRepo, harness.db);
-  const now = new Date("2026-11-28T05:00:00Z");
 
   const bought = await crypto.buyCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", 3, now);
   assert.equal(bought.symbol, "MINJI");
   assert.equal(bought.newHolding, 3);
+  assert.equal(bought.feeAmount, bought.grossMoney / 100n);
+  assert.equal(bought.totalMoney, bought.grossMoney + bought.feeAmount);
   assert.equal(bought.currentMoney, 200_000_000n - bought.totalMoney);
 
   const porto = await crypto.getPortfolio("120@g.us", "628111@s.whatsapp.net", now);
   assert.equal(porto.items.length, 1);
-  assert.equal(porto.totalValue, bought.totalMoney);
+  assert.equal(porto.totalValue, bought.grossMoney);
 
   const sold = await crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", "all", now);
   assert.equal(sold.units, 3);
   assert.equal(sold.newHolding, 0);
-  assert.equal(sold.currentMoney, 200_000_000n);
+  assert.equal(sold.feeAmount, (sold.grossMoney * 150n) / 10_000n);
+  assert.equal(sold.totalMoney, sold.grossMoney - sold.feeAmount);
+  assert.equal(sold.currentMoney, 200_000_000n - bought.feeAmount - sold.feeAmount);
+  assert.equal(harness.getTenant().treasuryBalance, 50_000_000n + bought.feeAmount + sold.feeAmount);
 });
 
 void test("DuelService: challenge creation, acceptance, and atomic pot transfer with BigInt", async () => {

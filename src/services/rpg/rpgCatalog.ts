@@ -9,6 +9,7 @@ import {
   MAX_PET_LEVEL,
   MAX_PET_STAGE,
   MAX_TOOL_LEVEL,
+  PET_TYPES,
   resolveSetResonance,
   SOLO_ENDGAME_BOSS_IDS,
   type BossFightId,
@@ -915,23 +916,152 @@ export interface PetSpeciesPerkSpec {
 }
 
 export const PET_KUCING_CRATE_BONUS = [0, 0.05, 0.1, 0.16, 0.22, 0.3] as const;
+export const PET_KUCING_KORUPSI_CRATE_BONUS = [0.03, 0.05, 0.1, 0.16, 0.22, 0.3] as const;
 export const PET_KUCING_BOSS_DROP_BONUS = [0, 0.03, 0.06, 0.1, 0.14, 0.2] as const;
 export const PET_KYUBI_BOSS_MONEY_PCT = [0, 6, 12, 20, 28, 38] as const;
 export const PET_KYUBI_EXP_MONEY_PCT = [0, 8, 15, 25, 35, 48] as const;
 export const PET_KYUBI_ACTIVE_MONEY_PCT = [0, 4, 8, 12, 16, 20] as const;
+export const PET_KYUBI_KORUPSI_MONEY_PCT = [2, 4, 8, 12, 16, 20] as const;
 export const PET_CENTAUR_VANGUARD_POWER = [0, 25, 55, 110, 200, 340] as const;
 export const PET_CENTAUR_HUNGER_DISCOUNT = [0, 4, 8, 12, 18, 25] as const;
 export const PET_CENTAUR_WB_FLAT_DMG = [0, 80, 160, 260, 400, 600] as const;
+export const PET_CENTAUR_KORUPSI_MONEY_PCT = [2, 4, 6, 8, 10, 12] as const;
+export const PET_CENTAUR_JAIL_REDUCTION_MIN = [1, 1, 2, 2, 3, 4] as const;
 export const PET_GRIFFIN_BOSS_MIT_PCT = [0, 5, 10, 16, 22, 28] as const;
 export const PET_GRIFFIN_EXP_SUPPLY_BONUS = [0, 1, 1, 2, 3, 5] as const;
 export const PET_GRIFFIN_UGD_SAVE_CHANCE = [0, 0.12, 0.2, 0.28, 0.36, 0.45] as const;
+export const PET_GRIFFIN_KORUPSI_RATE_BONUS = [0.005, 0.01, 0.02, 0.03, 0.04, 0.05] as const;
+export const PET_GRIFFIN_OTT_FINE_DISCOUNT_PCT = [4, 7, 10, 13, 16, 18] as const;
 export const PET_NAGA_POWER_MULT = [1, 1.06, 1.12, 1.2, 1.28, 1.38] as const;
 export const PET_NAGA_MINERAL_BONUS = [0, 1, 2, 3, 4, 6] as const;
+export const PET_NAGA_KORUPSI_MONEY_PCT = [2, 3, 5, 7, 9, 12] as const;
 export const PET_PHONIX_BOSS_XP_PCT = [0, 10, 20, 35, 50, 70] as const;
 export const PET_PHONIX_EXP_XP_PCT = [0, 15, 30, 50, 70, 90] as const;
 export const PET_PHONIX_BOSS_MIT_PCT = [0, 6, 12, 20, 25, 32] as const;
 export const PET_PHONIX_ACTIVE_XP_PCT = [0, 10, 20, 30, 40, 50] as const;
+export const PET_PHONIX_KORUPSI_XP_PCT = [5, 10, 20, 30, 40, 50] as const;
+export const PET_PHONIX_OTT_BONUS_XP = [5, 8, 12, 16, 20, 25] as const;
 export const PET_PHONIX_REBIRTH_FLARE_CHANCE = [0, 0, 0, 0, 0.25, 0.45] as const;
+
+export interface CorruptionPetSynergy {
+  ownedCount: number;
+  totalStage: number;
+  successRateBonus: number;
+  bonusTriggerChance: number;
+  tier2Chance: number;
+  tier3Chance: number;
+  guaranteedMoneyPct: number;
+  kyubiMoneyPct: number;
+  centaurMoneyPct: number;
+  nagaMoneyPct: number;
+  kucingCrateBonus: number;
+  squadCrateBonus: number;
+  totalCrateBonus: number;
+  phonixXpPct: number;
+  griffinRateBonus: number;
+  griffinFineDiscountPct: number;
+  centaurJailReductionMin: number;
+  phonixOttBonusXp: number;
+  nagaOwned: boolean;
+  nagaEmasChance: number;
+  nagaEmasMax: number;
+  nagaBerlianChance: number;
+}
+
+/**
+ * Menghitung sinergi seluruh pet yang dimiliki untuk .korupsi & .megakorupsi.
+ * Setiap spesies yang dimiliki (level > 0) ikut bekerja aktif tanpa terkunci featured pet,
+ * dan makin banyak pet / total stage evolusi akan menaikkan peluang sukses maupun peluang jackpot.
+ */
+export function resolveCorruptionPetSynergy(state: MemberRpgState): CorruptionPetSynergy {
+  let ownedCount = 0;
+  let totalStage = 0;
+  for (const petKey of PET_TYPES) {
+    const pet = state.pets[petKey];
+    if (pet.level <= 0) continue;
+    ownedCount += 1;
+    totalStage += clampPetStage(pet.stage);
+  }
+
+  const kucingOwned = state.pets.kucing.level > 0;
+  const kyubiOwned = state.pets.kyubi.level > 0;
+  const centaurOwned = state.pets.centaur.level > 0;
+  const griffinOwned = state.pets.griffin.level > 0;
+  const nagaOwned = state.pets.naga.level > 0;
+  const phonixOwned = state.pets.phonix.level > 0;
+
+  const kucingStage = clampPetStage(state.pets.kucing.stage);
+  const kyubiStage = clampPetStage(state.pets.kyubi.stage);
+  const centaurStage = clampPetStage(state.pets.centaur.stage);
+  const griffinStage = clampPetStage(state.pets.griffin.stage);
+  const nagaStage = clampPetStage(state.pets.naga.stage);
+  const phonixStage = clampPetStage(state.pets.phonix.stage);
+
+  const griffinRateBonus = griffinOwned ? PET_GRIFFIN_KORUPSI_RATE_BONUS[griffinStage] : 0;
+  const squadRateBonus =
+    ownedCount > 0 ? Math.min(0.12, ownedCount * 0.015 + totalStage * 0.0015) : 0;
+  const successRateBonus = Math.min(0.16, squadRateBonus + griffinRateBonus);
+
+  const bonusTriggerChance =
+    ownedCount > 0 ? Math.min(0.8, ownedCount * 0.09 + totalStage * 0.01) : 0;
+  const tier2Chance =
+    ownedCount > 0 ? Math.min(0.65, ownedCount * 0.075 + totalStage * 0.007) : 0;
+  const tier3Chance =
+    ownedCount >= 2 || totalStage >= 4
+      ? Math.min(0.45, Math.max(0, ownedCount - 1) * 0.065 + totalStage * 0.005)
+      : 0;
+
+  const kyubiMoneyPct = kyubiOwned ? PET_KYUBI_KORUPSI_MONEY_PCT[kyubiStage] : 0;
+  const centaurMoneyPct = centaurOwned ? PET_CENTAUR_KORUPSI_MONEY_PCT[centaurStage] : 0;
+  const nagaMoneyPct = nagaOwned ? PET_NAGA_KORUPSI_MONEY_PCT[nagaStage] : 0;
+  const guaranteedMoneyPct = kyubiMoneyPct + centaurMoneyPct + nagaMoneyPct;
+
+  const kucingCrateBonus = kucingOwned ? PET_KUCING_KORUPSI_CRATE_BONUS[kucingStage] : 0;
+  const squadCrateBonus =
+    ownedCount > 1 || totalStage > 0
+      ? Math.min(0.18, Math.max(0, ownedCount - 1) * 0.025 + totalStage * 0.0025)
+      : 0;
+  const totalCrateBonus = kucingCrateBonus + squadCrateBonus;
+
+  const phonixXpPct = phonixOwned ? PET_PHONIX_KORUPSI_XP_PCT[phonixStage] : 0;
+  const griffinFineDiscountPct = griffinOwned
+    ? PET_GRIFFIN_OTT_FINE_DISCOUNT_PCT[griffinStage]
+    : 0;
+  const centaurJailReductionMin = centaurOwned
+    ? PET_CENTAUR_JAIL_REDUCTION_MIN[centaurStage]
+    : 0;
+  const phonixOttBonusXp = phonixOwned ? PET_PHONIX_OTT_BONUS_XP[phonixStage] : 0;
+
+  const nagaEmasChance = nagaOwned ? Math.min(0.6, 0.14 + nagaStage * 0.08) : 0;
+  const nagaEmasMax = nagaOwned && nagaStage >= 4 ? 2 : 1;
+  const nagaBerlianChance =
+    nagaOwned && nagaStage >= 2 ? Math.min(0.28, 0.06 + (nagaStage - 1) * 0.05) : 0;
+
+  return {
+    ownedCount,
+    totalStage,
+    successRateBonus,
+    bonusTriggerChance,
+    tier2Chance,
+    tier3Chance,
+    guaranteedMoneyPct,
+    kyubiMoneyPct,
+    centaurMoneyPct,
+    nagaMoneyPct,
+    kucingCrateBonus,
+    squadCrateBonus,
+    totalCrateBonus,
+    phonixXpPct,
+    griffinRateBonus,
+    griffinFineDiscountPct,
+    centaurJailReductionMin,
+    phonixOttBonusXp,
+    nagaOwned,
+    nagaEmasChance,
+    nagaEmasMax,
+    nagaBerlianChance,
+  };
+}
 
 /**
  * Bonus uang Pickaxe / FishingRod seragam hingga Lv.30 (+230% cap anti-inflasi):

@@ -10,9 +10,18 @@ import { GroupMemberTransactionRepository } from "../../repositories/groupMember
 import { prisma } from "../../repositories/prismaClient";
 import { clampMoneyCredit, formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../utils/currency";
 import { generateCorrelationId } from "../member/memberEconomy.service";
+import { creditTreasuryInTx } from "./autoWealthTax";
+import {
+  computeMarketFee,
+  EXCHANGE_BUY_FEE_BPS,
+  EXCHANGE_SELL_TAX_BPS,
+  getDynamicMarketSnapshot,
+  type DynamicMarketConfig,
+} from "./dynamicMarket.engine";
 import { parseRpgState, serializeRpgState, withUpdatedCryptoHolding } from "./rpgState";
 
-const PRICE_EPOCH_MS = 5 * 60 * 1000;
+const CRYPTO_MIN_REFRESH_MS = 4 * 60 * 1000;
+const CRYPTO_MAX_REFRESH_MS = 8 * 60 * 1000;
 const MAX_CRYPTO_UNITS_PER_TX = 10_000;
 
 export interface CryptoCoinSpec {
@@ -37,6 +46,14 @@ export interface CryptoQuote {
   price: bigint;
   previousPrice: bigint;
   changePercent: number;
+  shocked?: "pump" | "crash" | null;
+}
+
+export interface CryptoMarketOverview {
+  quotes: CryptoQuote[];
+  nextRefreshMs: number;
+  buyFeePercent: number;
+  sellTaxPercent: number;
 }
 
 export interface CryptoTradeResult {
@@ -45,6 +62,8 @@ export interface CryptoTradeResult {
   coinName: string;
   units: number;
   unitPrice: bigint;
+  grossMoney: bigint;
+  feeAmount: bigint;
   totalMoney: bigint;
   newHolding: number;
   currentMoney: bigint;
@@ -88,6 +107,13 @@ interface CryptoTxStore {
 }
 
 interface CryptoTx {
+  tenantGroup?: {
+    findUnique(args: { where: { groupJid: string } }): Promise<{ treasuryBalance: bigint } | null>;
+    update(args: {
+      where: { groupJid: string };
+      data: { treasuryBalance: bigint };
+    }): Promise<unknown>;
+  };
   groupMemberProfile: {
     updateMany(args: {
       where: Record<string, unknown>;
@@ -105,28 +131,64 @@ interface CryptoDb {
   $transaction<T>(fn: (tx: CryptoTx) => Promise<T>): Promise<T>;
 }
 
-function deterministicUnitWave(epoch: number, seedOffset: number): number {
-  const x = Math.sin((epoch + seedOffset) * 12.9898) * 43758.5453;
-  const frac = x - Math.floor(x); // [0, 1)
-  const slowWave = Math.sin((epoch + seedOffset) * 0.27) * 0.5;
-  return (frac * 2 - 1) * 0.5 + slowWave; // roughly [-1, 1]
-}
+const CRYPTO_MARKET_CONFIG: DynamicMarketConfig = {
+  marketId: "crypto",
+  minRefreshMs: CRYPTO_MIN_REFRESH_MS,
+  maxRefreshMs: CRYPTO_MAX_REFRESH_MS,
+  shockChance: 0.12,
+  assets: CRYPTO_COINS.map((c) => ({
+    id: c.symbol,
+    volatility: c.volatility,
+    minMultiplier: 0.35,
+    maxMultiplier: 2.25,
+    targetMeanMultiplier: 1,
+  })),
+};
 
-export function computeCoinPriceAtEpoch(spec: CryptoCoinSpec, epoch: number): bigint {
-  const wave = deterministicUnitWave(epoch, spec.seedOffset);
-  const multiplier = Math.max(0.35, 1 + wave * spec.volatility);
-  const basisPoints = BigInt(Math.round(multiplier * 10_000));
+function computeCoinPriceFromMultiplier(spec: CryptoCoinSpec, multiplier: number): bigint {
+  const safeMult = Math.max(0.35, multiplier);
+  const basisPoints = BigInt(Math.round(safeMult * 10_000));
   const rawPrice = (spec.basePrice * basisPoints) / 10_000n;
   // Bulatkan ke kelipatan Rp 10.000 agar harga kripto rapi
   const rounded = ((rawPrice + 5_000n) / 10_000n) * 10_000n;
   return rounded < 100_000n ? 100_000n : rounded;
 }
 
+export function getCryptoMarketOverviewAt(now: Date = new Date()): CryptoMarketOverview {
+  const snapshot = getDynamicMarketSnapshot(CRYPTO_MARKET_CONFIG, now.getTime());
+  const quotes: CryptoQuote[] = CRYPTO_COINS.map((spec) => {
+    const asset = snapshot.assets[spec.symbol];
+    const price = computeCoinPriceFromMultiplier(spec, asset?.multiplier ?? 1);
+    const previousPrice = computeCoinPriceFromMultiplier(
+      spec,
+      asset?.previousMultiplier ?? 1,
+    );
+    const changePercent =
+      previousPrice > 0n
+        ? Number(((price - previousPrice) * 1000n) / previousPrice) / 10
+        : 0;
+    return {
+      symbol: spec.symbol,
+      name: spec.name,
+      price,
+      previousPrice,
+      changePercent,
+      shocked: asset?.shocked ?? null,
+    };
+  });
+  return {
+    quotes,
+    nextRefreshMs: snapshot.nextRefreshMs,
+    buyFeePercent: EXCHANGE_BUY_FEE_BPS / 100,
+    sellTaxPercent: EXCHANGE_SELL_TAX_BPS / 100,
+  };
+}
+
 export function computeCryptoPriceMapAt(now: Date = new Date()): Map<string, bigint> {
-  const epoch = Math.floor(now.getTime() / PRICE_EPOCH_MS);
+  const overview = getCryptoMarketOverviewAt(now);
   const prices = new Map<string, bigint>();
-  for (const spec of CRYPTO_COINS) {
-    prices.set(spec.symbol, computeCoinPriceAtEpoch(spec, epoch));
+  for (const quote of overview.quotes) {
+    prices.set(quote.symbol, quote.price);
   }
   return prices;
 }
@@ -138,23 +200,12 @@ export class CryptoMarketService {
     private readonly db: CryptoDb = prisma,
   ) {}
 
+  getMarketOverview(now: Date = new Date()): CryptoMarketOverview {
+    return getCryptoMarketOverviewAt(now);
+  }
+
   getMarketSnapshot(now: Date = new Date()): CryptoQuote[] {
-    const epoch = Math.floor(now.getTime() / PRICE_EPOCH_MS);
-    return CRYPTO_COINS.map((spec) => {
-      const price = computeCoinPriceAtEpoch(spec, epoch);
-      const previousPrice = computeCoinPriceAtEpoch(spec, epoch - 1);
-      const changePercent =
-        previousPrice > 0n
-          ? Number(((price - previousPrice) * 1000n) / previousPrice) / 10
-          : 0;
-      return {
-        symbol: spec.symbol,
-        name: spec.name,
-        price,
-        previousPrice,
-        changePercent,
-      };
-    });
+    return getCryptoMarketOverviewAt(now).quotes;
   }
 
   getQuote(rawSymbol: string, now: Date = new Date()): CryptoQuote {
@@ -181,7 +232,9 @@ export class CryptoMarketService {
     }
 
     const quote = this.getQuote(rawSymbol, now);
-    const totalCost = quote.price * BigInt(units);
+    const grossCost = quote.price * BigInt(units);
+    const feeAmount = computeMarketFee(grossCost, EXCHANGE_BUY_FEE_BPS);
+    const totalCost = grossCost + feeAmount;
     if (totalCost <= 0n || totalCost > MAX_SAFE_MONEY_BIGINT) {
       throw new AppUserError("Nominal pembelian terlalu besar.");
     }
@@ -192,7 +245,7 @@ export class CryptoMarketService {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       if (profile.moneyBalance < totalCost) {
         throw new AppUserError(
-          `Uang dompet tidak cukup! Harga ${String(units)} ${quote.symbol} = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+          `Uang dompet tidak cukup! Nilai ${String(units)} ${quote.symbol} = ${formatRupiah(grossCost)} + biaya bursa ${formatRupiah(feeAmount)} (total ${formatRupiah(totalCost)}), dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
@@ -212,6 +265,8 @@ export class CryptoMarketService {
         throw new AppUserError("Uang dompet tidak cukup saat membeli kripto.");
       }
 
+      await creditTreasuryInTx(tx, groupJid, feeAmount);
+
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({
         where: { id: profile.id },
       });
@@ -227,7 +282,7 @@ export class CryptoMarketService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `buy ${String(units)} ${quote.symbol} @ ${quote.price.toString()}`,
+          note: `buy ${String(units)} ${quote.symbol} @ ${quote.price.toString()} (fee ${feeAmount.toString()})`,
         },
         tx,
       );
@@ -238,6 +293,8 @@ export class CryptoMarketService {
         coinName: quote.name,
         units,
         unitPrice: quote.price,
+        grossMoney: grossCost,
+        feeAmount,
         totalMoney: totalCost,
         newHolding,
         currentMoney: updated.moneyBalance,
@@ -274,8 +331,10 @@ export class CryptoMarketService {
         );
       }
 
-      const rawProceeds = quote.price * BigInt(unitsToSell);
-      const proceeds = clampMoneyCredit(profile.moneyBalance, rawProceeds);
+      const grossProceeds = quote.price * BigInt(unitsToSell);
+      const feeAmount = computeMarketFee(grossProceeds, EXCHANGE_SELL_TAX_BPS);
+      const netProceeds = grossProceeds > feeAmount ? grossProceeds - feeAmount : 0n;
+      const proceeds = clampMoneyCredit(profile.moneyBalance, netProceeds);
       const newHolding = currentHolding - unitsToSell;
       const nextState = withUpdatedCryptoHolding(state, quote.symbol, newHolding);
 
@@ -289,6 +348,8 @@ export class CryptoMarketService {
         },
       });
 
+      await creditTreasuryInTx(tx, groupJid, feeAmount);
+
       await this.txRepo.create(
         {
           profileId: profile.id,
@@ -300,7 +361,7 @@ export class CryptoMarketService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `sell ${String(unitsToSell)} ${quote.symbol} @ ${quote.price.toString()}`,
+          note: `sell ${String(unitsToSell)} ${quote.symbol} @ ${quote.price.toString()} (tax ${feeAmount.toString()})`,
         },
         tx,
       );
@@ -311,6 +372,8 @@ export class CryptoMarketService {
         coinName: quote.name,
         units: unitsToSell,
         unitPrice: quote.price,
+        grossMoney: grossProceeds,
+        feeAmount,
         totalMoney: proceeds,
         newHolding,
         currentMoney: updated.moneyBalance,
