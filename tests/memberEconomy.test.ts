@@ -6,7 +6,13 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 
 import { buildMemberProfile } from "./helpers/factories";
 import { MemberEconomyService } from "../src/services/member/memberEconomy.service";
+import {
+  calculateReachableLevel,
+  MAX_MEMBER_LEVEL,
+  xpRequiredForLevel,
+} from "../src/services/member/level.service";
 import { resolveRank, nextRankThreshold, rankProgress } from "../src/services/member/rank.service";
+import { RANK_SALARY_TABLE } from "../src/services/rpg/rpgExpansionCatalog";
 import {
   DuplicateOperationError,
   InvalidAmountError,
@@ -53,24 +59,50 @@ void test("resolveRank returns Legend for 249999 XP", () => {
   assert.equal(resolveRank(249_999), "Legend");
 });
 
-void test("resolveRank returns Mythic for exactly 250000 XP", () => {
-  assert.equal(resolveRank(250_000), "Mythic");
+void test("resolveRank returns Legend for 257399 XP and Mythic at Lv.100 (257400 XP)", () => {
+  assert.equal(resolveRank(257_399), "Legend");
+  assert.equal(xpRequiredForLevel(100), 257_400);
+  assert.equal(resolveRank(257_400), "Mythic");
 });
 
-void test("resolveRank returns Mythic for very high XP", () => {
-  assert.equal(resolveRank(999_999_999), "Mythic");
+void test("resolveRank returns Mythical Honor at Lv.250 (1581150 XP)", () => {
+  assert.equal(xpRequiredForLevel(250), 1_581_150);
+  assert.equal(resolveRank(1_581_149), "Mythic");
+  assert.equal(resolveRank(1_581_150), "Mythical Honor");
 });
 
-void test("nextRankThreshold returns 1000 for Bronze member", () => {
+void test("resolveRank returns Mythical Glory at Lv.500 (6287400 XP)", () => {
+  assert.equal(xpRequiredForLevel(500), 6_287_400);
+  assert.equal(resolveRank(6_287_399), "Mythical Honor");
+  assert.equal(resolveRank(6_287_400), "Mythical Glory");
+});
+
+void test("resolveRank returns Immortal [MAX] at Lv.1000 (25074900 XP)", () => {
+  assert.equal(MAX_MEMBER_LEVEL, 1000);
+  assert.equal(xpRequiredForLevel(1000), 25_074_900);
+  assert.equal(calculateReachableLevel(25_074_900), 1000);
+  assert.equal(resolveRank(25_074_899), "Mythical Glory");
+  assert.equal(resolveRank(25_074_900), "Immortal [MAX]");
+  assert.equal(resolveRank(999_999_999), "Immortal [MAX]");
+});
+
+void test("RANK_SALARY_TABLE matches endgame salaries (17jt / 30jt / 50jt / 100jt)", () => {
+  assert.equal(RANK_SALARY_TABLE.Mythic.money, 17_000_000n);
+  assert.equal(RANK_SALARY_TABLE["Mythical Honor"].money, 30_000_000n);
+  assert.equal(RANK_SALARY_TABLE["Mythical Glory"].money, 50_000_000n);
+  assert.equal(RANK_SALARY_TABLE["Immortal [MAX]"].money, 100_000_000n);
+});
+
+void test("nextRankThreshold returns 1000 for Warrior member", () => {
   assert.equal(nextRankThreshold(500), 1_000);
 });
 
-void test("nextRankThreshold returns null for Grandmaster member", () => {
-  assert.equal(nextRankThreshold(250_000), null);
-});
-
-void test("nextRankThreshold returns null for above Grandmaster", () => {
-  assert.equal(nextRankThreshold(999_999), null);
+void test("nextRankThreshold walks Mythic -> Honor -> Glory -> Immortal [MAX]", () => {
+  assert.equal(nextRankThreshold(257_400), 1_581_150);
+  assert.equal(nextRankThreshold(1_581_150), 6_287_400);
+  assert.equal(nextRankThreshold(6_287_400), 25_074_900);
+  assert.equal(nextRankThreshold(25_074_900), null);
+  assert.equal(nextRankThreshold(999_999_999), null);
 });
 
 void test("rankProgress returns correct current and next for Silver member", () => {

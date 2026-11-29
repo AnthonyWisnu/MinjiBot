@@ -5,12 +5,12 @@ import { clampText, escapeXml } from "../../utils/xml";
 import { avatarService } from "../media/avatar.service";
 import type { ProfileView } from "./memberProfileView.service";
 import { getProfileThemeSpec, type ProfileThemeId } from "./profileThemes";
-import { rankProgress } from "./rank.service";
+import { rankProgress, type MemberRank } from "./rank.service";
 
 const CARD_WIDTH = 800;
 const CARD_HEIGHT = 450;
 
-const RANK_COLORS: Record<string, string> = {
+const RANK_COLORS: Record<MemberRank, string> = {
   Warrior: "#94A3B8",
   Elite: "#38BDF8",
   Master: "#34D399",
@@ -18,6 +18,8 @@ const RANK_COLORS: Record<string, string> = {
   Epic: "#F43F5E",
   Legend: "#F59E0B",
   Mythic: "#EF4444",
+  "Mythical Honor": "#06B6D4",
+  "Mythical Glory": "#FACC15",
   "Immortal [MAX]": "#EC4899",
 };
 
@@ -40,7 +42,7 @@ export class ProfileCardService {
 
     const theme = getProfileThemeSpec(input.themeId);
     const isCustomTheme = theme.id !== "midnight";
-    const rankColor = RANK_COLORS[rank] ?? theme.accentPrimary;
+    const rankColor = (RANK_COLORS as Partial<Record<string, string>>)[rank] ?? theme.accentPrimary;
     const accentColor = isCustomTheme ? theme.accentPrimary : rankColor;
     const safeMaskedPhone = escapeXml(clampText(maskPhoneNumber(phone), 32, "..."));
     const safeName = escapeXml(clampText(label, 20, "..."));

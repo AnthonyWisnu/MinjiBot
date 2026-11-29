@@ -272,8 +272,10 @@ export const RANK_SALARY_TABLE: Record<MemberRank, RankSalarySpec> = {
   Grandmaster: { money: 5_000_000n, limit: 5, xp: 160 },
   Epic: { money: 7_500_000n, limit: 6, xp: 200 },
   Legend: { money: 11_000_000n, limit: 8, xp: 260 },
-  Mythic: { money: 15_000_000n, limit: 10, xp: 340 },
-  "Immortal [MAX]": { money: 22_000_000n, limit: 12, xp: 450 },
+  Mythic: { money: 17_000_000n, limit: 10, xp: 340 },
+  "Mythical Honor": { money: 30_000_000n, limit: 12, xp: 450 },
+  "Mythical Glory": { money: 50_000_000n, limit: 15, xp: 600 },
+  "Immortal [MAX]": { money: 100_000_000n, limit: 20, xp: 850 },
 };
 
 export const DEPOSITO_MIN_AMOUNT = 5_000_000n;

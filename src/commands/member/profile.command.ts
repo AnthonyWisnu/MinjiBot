@@ -1,7 +1,8 @@
 import { roleGuard } from "../../guards/roleGuard";
+import { RANK_THRESHOLDS } from "../../services/member/rank.service";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { avatarService } from "../../services/media/avatar.service";
-import { xpRequiredForLevel } from "../../services/member/level.service";
+import { calculateReachableLevel, xpRequiredForLevel } from "../../services/member/level.service";
 import { memberProfileViewService } from "../../services/member/memberProfileView.service";
 import type {
   MemberProfileViewService,
@@ -545,10 +546,30 @@ async function executeSimpleBalance(
     return;
   }
 
+  const arg0 = (context.args[0] ?? "").trim().toLowerCase();
+  if (arg0 === "list" || arg0 === "daftar" || arg0 === "tier" || arg0 === "tiers") {
+    const orderedTiers = [...RANK_THRESHOLDS].reverse();
+    const lines = orderedTiers.map(([rankName, xpNeed], idx) => {
+      const exactLv = calculateReachableLevel(xpNeed);
+      const minLv = xpRequiredForLevel(exactLv) < xpNeed ? exactLv + 1 : exactLv;
+      return `${String(idx + 1)}. *${rankName}* — ${xpNeed.toLocaleString("id-ID")} XP (~Lv.${String(minLv)})`;
+    });
+    await context.reply(
+      [
+        "*─── [ DAFTAR TIER RANK RPG ] ───*",
+        "",
+        ...lines,
+        "",
+        "_Rank ditentukan dari total XP (setara level di atas)._",
+      ].join("\n"),
+    );
+    return;
+  }
+
   const val = isSuperOwner
     ? "999.999 XP (Immortal [MAX])"
     : `${view.profile.experience.toLocaleString("id-ID")} XP (${view.rank})`;
-  await context.reply(`⭐ XP kamu: *${val}*`);
+  await context.reply(`⭐ XP kamu: *${val}*\n_Ketik \`.rank list\` untuk lihat semua 10 tier rank._`);
 }
 
 export function createProfileCommands(

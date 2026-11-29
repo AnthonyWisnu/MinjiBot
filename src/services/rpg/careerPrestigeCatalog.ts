@@ -125,6 +125,8 @@ export const PINJOL_MAX_BY_RANK: Record<MemberRank, bigint> = {
   Epic: 180_000_000n,
   Legend: 400_000_000n,
   Mythic: 800_000_000n,
+  "Mythical Honor": 1_000_000_000n,
+  "Mythical Glory": 1_250_000_000n,
   "Immortal [MAX]": 1_500_000_000n,
 };
 

@@ -35,6 +35,7 @@ import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import { selectNonTop10NetWorthCandidates } from "./netWorth";
 import {
+  nextRankName,
   nextRankThreshold,
   rankProgress,
   resolveRank,
@@ -540,26 +541,6 @@ export function getClanBuffXp(clanLevel: number): number {
 
 export function getTransactionTypeLabel(type: MemberTransactionType): string {
   return TRANSACTION_TYPE_LABELS[type];
-}
-
-function getNextRankName(current: MemberRank): MemberRank | null {
-  switch (current) {
-    case "Warrior":
-      return "Elite";
-    case "Elite":
-      return "Master";
-    case "Master":
-      return "Grandmaster";
-    case "Grandmaster":
-      return "Epic";
-    case "Epic":
-      return "Legend";
-    case "Legend":
-      return "Mythic";
-    case "Mythic":
-    case "Immortal [MAX]":
-      return null;
-  }
 }
 
 function pruneMapOldest<K, V>(map: Map<K, V>, maxEntries: number): void {
@@ -2105,7 +2086,7 @@ export class PoliticsClanAnalyticsService {
         : Math.max(0, Math.min(99, Math.round(((profile.experience - currentLevelXp) / levelSpan) * 100)));
 
     const currentRank = resolveRank(profile.experience);
-    const nextRank = getNextRankName(currentRank);
+    const nextRank = nextRankName(profile.experience);
     const rp = rankProgress(profile.experience);
     const nextRankXp = nextRankThreshold(profile.experience);
     const xpToNextRank = nextRankXp !== null ? Math.max(0, nextRankXp - profile.experience) : 0;

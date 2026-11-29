@@ -148,7 +148,10 @@ void test("MemberProfileViewService: rank thresholds displayed correctly", async
     { xp: 15000, expected: "Grandmaster" },
     { xp: 40000, expected: "Epic" },
     { xp: 100000, expected: "Legend" },
-    { xp: 250000, expected: "Mythic" },
+    { xp: 257400, expected: "Mythic" },
+    { xp: 1581150, expected: "Mythical Honor" },
+    { xp: 6287400, expected: "Mythical Glory" },
+    { xp: 25074900, expected: "Immortal [MAX]" },
   ];
 
   for (const { xp, expected } of thresholds) {
