@@ -269,7 +269,7 @@ void test("Tahap 12: Career, Startup, Pinjol Debt Collector, Insurance release, 
   // 2. Career apply, shift, promote
   await service.applyCareer("120@g.us", "6281@s.whatsapp.net", "ceo");
   const shift1 = await service.workShift("120@g.us", "6281@s.whatsapp.net", t0);
-  assert.ok(shift1.moneyEarned > 9_000_000n); // boosted +8% by Prestige ★1!
+  assert.ok(shift1.moneyEarned > 27_000_000n); // 3x gaji CEO (27 Jt) boosted +8% by Prestige ★1!
   assert.equal(shift1.debtSeized, 0n);
 
   const promo = await service.promoteCareer("120@g.us", "6281@s.whatsapp.net");

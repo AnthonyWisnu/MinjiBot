@@ -30,6 +30,7 @@ import {
   PROPERTY_CATALOG,
   STOCK_DIVIDEND_RATE_BPS,
 } from "../src/services/rpg/rpgExpansionCatalog";
+import { CAREER_CATALOG } from "../src/services/rpg/careerPrestigeCatalog";
 import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
 import {
   createDefaultRpgState,
@@ -525,6 +526,22 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     } finally {
       arenaGiveawayShopService.createPetArenaChallenge = origCreate;
       arenaGiveawayShopService.acceptPetArenaChallenge = origAccept;
+    }
+  });
+
+  void it("Gaji karir (CAREER_CATALOG) 3x lipat sesuai penyesuaian tingkat kesulitan level", () => {
+    const expectedByJob: Record<string, bigint> = {
+      kurir: 1_800_000n,
+      barista: 3_300_000n,
+      programmer: 6_600_000n,
+      dokter: 11_400_000n,
+      pilot: 18_000_000n,
+      ceo: 27_000_000n,
+      menteri: 42_000_000n,
+      konglomerat: 66_000_000n,
+    };
+    for (const spec of CAREER_CATALOG) {
+      assert.equal(spec.basePay, expectedByJob[spec.id], `Gaji karir ${spec.id} harus tepat 3x lipat`);
     }
   });
 });
