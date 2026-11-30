@@ -377,8 +377,9 @@ const STOCK_MAX_REFRESH_MS = 40 * 60 * 1000;
 export const STOCK_MARKET_OPEN_HOUR_WIB = 6;
 export const STOCK_MARKET_CLOSE_HOUR_WIB = 23;
 export const STOCK_MARKET_HOURS_LABEL = "06:00 – 23:00 WIB";
-export const MAX_STOCK_BUY_LOTS_PER_TX = 500;
-export const MAX_STOCK_LOTS_PER_TICKER = 1_500;
+export const MAX_STOCK_BUY_LOTS_PER_TX = 1_000;
+export const MAX_STOCK_LOTS_PER_TICKER = 50_000;
+export const MAX_STOCK_PORTFOLIO_VALUE = 250_000_000_000n; // Maks total nilai portofolio saham Rp 250 Miliar
 export const STOCK_DIVIDEND_MIN_HOLD_MS = 24 * 60 * 60 * 1000;
 export const STOCK_DIVIDEND_RATE_BPS = 35; // 0,35% per hari dari nilai pasar saham >= 24 jam
 

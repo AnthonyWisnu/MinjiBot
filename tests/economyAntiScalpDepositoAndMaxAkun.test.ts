@@ -27,6 +27,7 @@ import {
   DEPOSITO_MAX_PRINCIPAL,
   MAX_STOCK_BUY_LOTS_PER_TX,
   MAX_STOCK_LOTS_PER_TICKER,
+  MAX_STOCK_PORTFOLIO_VALUE,
   PROPERTY_CATALOG,
   STOCK_DIVIDEND_RATE_BPS,
 } from "../src/services/rpg/rpgExpansionCatalog";
@@ -39,6 +40,7 @@ import {
   serializeRpgState,
   withDeposito,
   withStockHolding,
+  withUpdatedCryptoHolding,
 } from "../src/services/rpg/rpgState";
 import { buildCommandContext, buildMemberProfile, buildTenantGroup } from "./helpers/factories";
 
@@ -262,13 +264,13 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     assert.ok(nowMs - weighted < 3 * 3_600_000, "Beli 500 lot baru setelah 1 lot lama tetap masuk kategori scalping < 3 jam");
 
     const h = createMarketTestHarness();
-    // Seed USER_A dengan legacy 2.000 BBCA (> MAX_STOCK_LOTS_PER_TICKER = 1.500) untuk cek tidak terjebak
+    // Seed USER_A dengan legacy 60.000 BBCA (> MAX_STOCK_LOTS_PER_TICKER = 50.000) untuk cek tidak terjebak
     const legacyState = withStockHolding(createDefaultRpgState(), "BBCA", {
-      lots: 2_000,
+      lots: 60_000,
       avgPrice: "1000000",
     });
     h.seed(USER_A, {
-      moneyBalance: 200_000_000_000n,
+      moneyBalance: 500_000_000_000n,
       rpgState: serializeRpgState(legacyState),
     });
 
@@ -282,31 +284,63 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     );
 
     const tradeDate = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB (bursa buka)
-    // Tolak beli saham > MAX_STOCK_BUY_LOTS_PER_TX (500)
+    assert.equal(MAX_STOCK_BUY_LOTS_PER_TX, 1_000);
+    assert.equal(MAX_STOCK_LOTS_PER_TICKER, 50_000);
+    assert.equal(MAX_STOCK_PORTFOLIO_VALUE, 250_000_000_000n);
+    assert.equal(MAX_CRYPTO_PORTFOLIO_VALUE, 100_000_000_000n);
+
+    // Tolak beli saham > MAX_STOCK_BUY_LOTS_PER_TX (1.000)
     await assert.rejects(
       () => exp.buyStock(GROUP_JID, USER_A, "TLKM", MAX_STOCK_BUY_LOTS_PER_TX + 1, tradeDate),
-      /Maksimal|antara 1 sampai 500/i,
+      /antara 1 sampai 1\.000/i,
     );
-    // Tolak beli BBCA karena sudah punya 2.000 (>1.500), tetapi jual 2.000 masih diperbolehkan
+    // Tolak beli BBCA karena sudah punya 60.000 (>50.000), tetapi jual 60.000 tetap diperbolehkan
     await assert.rejects(
       () => exp.buyStock(GROUP_JID, USER_A, "BBCA", 1, tradeDate),
-      /maksimal.*1\.500/i,
+      /maksimal.*50\.000/i,
     );
-    const soldLegacy = await exp.sellStock(GROUP_JID, USER_A, "BBCA", 2_000, tradeDate);
+    const soldLegacy = await exp.sellStock(GROUP_JID, USER_A, "BBCA", 60_000, tradeDate);
     assert.equal(soldLegacy.sellTaxBps, EXCHANGE_SELL_TAX_BPS);
     assert.equal(soldLegacy.remainingLots, 0);
 
-    // Batas beli & posisi kripto
+    // Beli 1.000 lot diperbolehkan; lalu cek cap total portofolio Rp 250M tidak bisa ditembus
+    const buy1k = await exp.buyStock(GROUP_JID, USER_A, "BBCA", 1_000, tradeDate);
+    assert.equal(buy1k.remainingLots, 1_000);
+    const mnjiQuote = exp.getStockMarket(tradeDate).find((q) => q.ticker === "MNJI");
+    assert.ok(mnjiQuote);
+    const nearCapLots = Number(MAX_STOCK_PORTFOLIO_VALUE / mnjiQuote.lotPrice);
+    const bigStockState = withStockHolding(createDefaultRpgState(), "MNJI", {
+      lots: nearCapLots,
+      avgPrice: mnjiQuote.lotPrice.toString(),
+      boughtAt: tradeDate.getTime() - 48 * 3_600_000,
+    });
+    h.seed("628777111222@s.whatsapp.net", {
+      moneyBalance: 500_000_000_000n,
+      rpgState: serializeRpgState(bigStockState),
+    });
+    await assert.rejects(
+      () => exp.buyStock(GROUP_JID, "628777111222@s.whatsapp.net", "BBCA", 500, tradeDate),
+      /maksimal Rp 250\.000\.000\.000/i,
+    );
+
+    // Batas beli & posisi kripto (1.000 unit/tx & maks posisi Rp 100M)
     await assert.rejects(
       () => cryptoSvc.buyCrypto(GROUP_JID, USER_A, "DOGE", MAX_CRYPTO_UNITS_PER_TX + 1, tradeDate),
       /antara 1 sampai 1\.000/i,
     );
-    // Beli BTC mendekati batas posisi Rp 50M: beli 1.000 BTC jika harga >= 51jt ditolak
     const btcQuote = cryptoSvc.getQuote("BTC", tradeDate);
-    const overUnits = Math.min(MAX_CRYPTO_UNITS_PER_TX, Number(MAX_CRYPTO_PORTFOLIO_VALUE / btcQuote.price) + 2);
+    const nearCryptoCapUnits = Number(MAX_CRYPTO_PORTFOLIO_VALUE / btcQuote.price);
+    const bigCryptoState = withUpdatedCryptoHolding(createDefaultRpgState(), "BTC", nearCryptoCapUnits, {
+      boughtAt: tradeDate.getTime() - 48 * 3_600_000,
+      avgPrice: btcQuote.price.toString(),
+    });
+    h.seed("628777333444@s.whatsapp.net", {
+      moneyBalance: 500_000_000_000n,
+      rpgState: serializeRpgState(bigCryptoState),
+    });
     await assert.rejects(
-      () => cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", overUnits, tradeDate),
-      /maksimal Rp 50\.000\.000\.000/i,
+      () => cryptoSvc.buyCrypto(GROUP_JID, "628777333444@s.whatsapp.net", "BTC", 500, tradeDate),
+      /maksimal Rp 100\.000\.000\.000/i,
     );
   });
 

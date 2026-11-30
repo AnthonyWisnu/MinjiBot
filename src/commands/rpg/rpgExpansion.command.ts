@@ -10,6 +10,7 @@ import {
   DEPOSITO_MIN_AMOUNT,
   MAX_STOCK_BUY_LOTS_PER_TX,
   MAX_STOCK_LOTS_PER_TICKER,
+  MAX_STOCK_PORTFOLIO_VALUE,
   PROPERTY_SELL_REFUND_PERCENT,
 } from "../../services/rpg/rpgExpansionCatalog";
 import type { CommandContext, CommandDefinition } from "../../types/command";
@@ -500,7 +501,8 @@ async function handleSaham(context: CommandContext): Promise<void> {
       ...statusHeaderLines,
       `│ Biaya Beli  : ${String(overview.buyFeePercent)}% · Dividen Hold >=24j: 0,35%/hr`,
       `│ Pajak Jual  : <3j: 12% · 3-8j: 5% · >=8j: ${String(overview.sellTaxPercent)}% (+10% Profit)`,
-      `│ Batas Lot   : Maks ${String(MAX_STOCK_BUY_LOTS_PER_TX)}/beli · ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")}/emiten`,
+      `│ Batas Beli  : Maks ${MAX_STOCK_BUY_LOTS_PER_TX.toLocaleString("id-ID")}/beli · ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")}/emiten`,
+      `│ Batas Porto : Maks ${formatCompactRupiah(MAX_STOCK_PORTFOLIO_VALUE)} total nilai saham`,
       "╰────────────────────────╯",
       "",
       ...lines,

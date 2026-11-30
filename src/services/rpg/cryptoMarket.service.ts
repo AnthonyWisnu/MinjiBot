@@ -32,7 +32,7 @@ import {
 const CRYPTO_MIN_REFRESH_MS = 12 * 60 * 1000;
 const CRYPTO_MAX_REFRESH_MS = 20 * 60 * 1000;
 export const MAX_CRYPTO_UNITS_PER_TX = 1_000;
-export const MAX_CRYPTO_PORTFOLIO_VALUE = 50_000_000_000n; // Maks Rp 50 Miliar posisi kripto
+export const MAX_CRYPTO_PORTFOLIO_VALUE = 100_000_000_000n; // Maks Rp 100 Miliar posisi kripto
 const CRYPTO_SELL_XP_COOLDOWN_MS = 10 * 60 * 1000;
 const CRYPTO_XP_MIN_GROSS = 5_000_000n;
 

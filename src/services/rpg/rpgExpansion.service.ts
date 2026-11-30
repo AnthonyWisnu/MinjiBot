@@ -52,6 +52,7 @@ import {
   MAX_PROPERTY_TRADE_QTY,
   MAX_STOCK_BUY_LOTS_PER_TX,
   MAX_STOCK_LOTS_PER_TICKER,
+  MAX_STOCK_PORTFOLIO_VALUE,
   PROPERTY_CATALOG,
   PROPERTY_HARVEST_TAX_PERCENT,
   PROPERTY_MAP,
@@ -1431,7 +1432,8 @@ export class RpgExpansionService {
     this.ensureStockMarketOpen(now);
 
     const ticker = rawTicker.trim().toUpperCase();
-    const quote = this.getStockMarket(now).find((q) => q.ticker === ticker);
+    const stockQuotes = this.getStockMarket(now);
+    const quote = stockQuotes.find((q) => q.ticker === ticker);
     if (!quote) {
       const list = Array.from(STOCK_MAP.keys()).join(", ");
       throw new AppUserError(`Emiten "${rawTicker}" tidak terdaftar di bursa. Pilihan: ${list}.`);
@@ -1462,6 +1464,19 @@ export class RpgExpansionService {
       if (nextLots > MAX_STOCK_LOTS_PER_TICKER) {
         throw new AppUserError(
           `Kepemilikan maksimal *${quote.ticker}* dibatasi ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")} lot per emiten anti-monopoli (saat ini punya: ${prevLots.toLocaleString("id-ID")} lot).`,
+        );
+      }
+
+      let currentStockValue = 0n;
+      for (const sq of stockQuotes) {
+        const held = state.stocks[sq.ticker];
+        if (held && held.lots > 0) {
+          currentStockValue += sq.lotPrice * BigInt(held.lots);
+        }
+      }
+      if (currentStockValue + grossCost > MAX_STOCK_PORTFOLIO_VALUE) {
+        throw new AppUserError(
+          `Total posisi portofolio saham dibatasi maksimal ${formatRupiah(MAX_STOCK_PORTFOLIO_VALUE)} anti-monopoli (portofoliomu saat ini: ${formatRupiah(currentStockValue)}).`,
         );
       }
 
