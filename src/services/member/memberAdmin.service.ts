@@ -23,14 +23,17 @@ import {
   PRESTIGE_MAX_LEVEL,
   STARTUP_MAX_LEVEL,
 } from "../rpg/careerPrestigeCatalog";
+import { getCryptoMarketOverviewAt } from "../rpg/cryptoMarket.service";
 import {
   DEPOSITO_DAILY_INTEREST_PERCENT,
   DEPOSITO_MAX_PRINCIPAL,
   GACHA_CARDS,
+  getStockQuotesAt,
   PROPERTY_CATALOG,
 } from "../rpg/rpgExpansionCatalog";
 import {
   BUFF_KEYS,
+  MAX_NPC_PARTNER_SLOTS,
   MAX_PET_LEVEL,
   MAX_PET_STAGE,
   MAX_PLAYER_HP,
@@ -76,10 +79,13 @@ export interface MaxAccountResult {
   depositoPrincipal: bigint;
 }
 
-const MAX_ACCOUNT_WALLET_TARGET = 50_000_000_000n; // Rp 50 Miliar dompet
-const MAX_ACCOUNT_BANK_TARGET = 350_000_000_000n; // Rp 350 Miliar bank
+const MAX_ACCOUNT_WALLET_TARGET = 500_000_000n; // Rp 500 Juta dompet
+const MAX_ACCOUNT_BANK_TARGET = 5_000_000_000n; // Rp 5 Miliar bank
+const MAX_ACCOUNT_STOCKS_TARGET = 315_600_000_000n; // 80% porsi investasi -> Saham (Rp 315,6 M)
+const MAX_ACCOUNT_CRYPTO_TARGET = 78_900_000_000n; // 20% porsi investasi -> Kripto (Rp 78,9 M)
 const MAX_ACCOUNT_POINTS_TARGET = 999_999;
 const MAX_ACCOUNT_LIMIT_TARGET = 99_999;
+const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface AddLimitAllResult {
@@ -541,6 +547,69 @@ export class MemberAdminService {
       }
 
       const nextThemes = Array.from(new Set([...currentState.ownedThemes, ...PROFILE_THEME_IDS]));
+      const maturedBoughtAt = Math.max(1, nowMs - FORTY_EIGHT_HOURS_MS);
+
+      // Pastikan portofolio Saham minimal Rp 315,6 M (80% alokasi investasi)
+      const stockQuotes = getStockQuotesAt(now);
+      const nextStocks = { ...currentState.stocks };
+      let currentStockVal = 0n;
+      for (const q of stockQuotes) {
+        const held = nextStocks[q.ticker];
+        if (held && held.lots > 0) {
+          currentStockVal += q.lotPrice * BigInt(held.lots);
+        }
+      }
+      if (currentStockVal < MAX_ACCOUNT_STOCKS_TARGET && stockQuotes.length > 0) {
+        const shortfall = MAX_ACCOUNT_STOCKS_TARGET - currentStockVal;
+        const perStockBudget = shortfall / BigInt(stockQuotes.length);
+        for (const q of stockQuotes) {
+          if (q.lotPrice <= 0n) continue;
+          const addLots = Number((perStockBudget + q.lotPrice - 1n) / q.lotPrice);
+          if (addLots <= 0) continue;
+          const prev = nextStocks[q.ticker];
+          const prevLots = prev?.lots ?? 0;
+          const totalLots = prevLots + addLots;
+          const prevAvg = prev ? BigInt(prev.avgPrice) : q.lotPrice;
+          const weightedAvg = (prevAvg * BigInt(prevLots) + q.lotPrice * BigInt(addLots)) / BigInt(totalLots);
+          nextStocks[q.ticker] = {
+            lots: totalLots,
+            avgPrice: weightedAvg.toString(),
+            boughtAt: prev?.boughtAt && prev.boughtAt > 0 ? prev.boughtAt : maturedBoughtAt,
+          };
+        }
+      }
+
+      // Pastikan portofolio Kripto minimal Rp 78,9 M (20% alokasi investasi)
+      const cryptoQuotes = getCryptoMarketOverviewAt(now).quotes;
+      const nextCrypto = { ...currentState.crypto };
+      const nextCryptoMeta = { ...currentState.cryptoMeta };
+      let currentCryptoVal = 0n;
+      for (const cq of cryptoQuotes) {
+        const qty = nextCrypto[cq.symbol] ?? 0;
+        if (qty > 0) {
+          currentCryptoVal += cq.price * BigInt(qty);
+        }
+      }
+      if (currentCryptoVal < MAX_ACCOUNT_CRYPTO_TARGET && cryptoQuotes.length > 0) {
+        const shortfall = MAX_ACCOUNT_CRYPTO_TARGET - currentCryptoVal;
+        const perCoinBudget = shortfall / BigInt(cryptoQuotes.length);
+        for (const cq of cryptoQuotes) {
+          if (cq.price <= 0n) continue;
+          const addUnits = Number((perCoinBudget + cq.price - 1n) / cq.price);
+          if (addUnits <= 0) continue;
+          const prevUnits = nextCrypto[cq.symbol] ?? 0;
+          const totalUnits = prevUnits + addUnits;
+          const prevMeta = nextCryptoMeta[cq.symbol];
+          const prevAvg = prevMeta?.avgPrice ? BigInt(prevMeta.avgPrice) : cq.price;
+          const weightedAvg =
+            (prevAvg * BigInt(prevUnits) + cq.price * BigInt(addUnits)) / BigInt(totalUnits);
+          nextCrypto[cq.symbol] = totalUnits;
+          nextCryptoMeta[cq.symbol] = {
+            boughtAt: prevMeta?.boughtAt && prevMeta.boughtAt > 0 ? prevMeta.boughtAt : maturedBoughtAt,
+            avgPrice: weightedAvg.toString(),
+          };
+        }
+      }
 
       const nextState: MemberRpgState = {
         ...currentState,
@@ -563,6 +632,9 @@ export class MemberAdminService {
         tools: nextTools,
         pets: nextPets,
         properties: nextProperties,
+        stocks: nextStocks,
+        crypto: nextCrypto,
+        cryptoMeta: nextCryptoMeta,
         deposito: {
           principal: DEPOSITO_MAX_PRINCIPAL.toString(),
           depositedAt:
@@ -578,6 +650,10 @@ export class MemberAdminService {
           brankas: Math.max(currentState.insurances.brankas, expiry30d),
           bpjs: Math.max(currentState.insurances.bpjs, expiry30d),
           pengacara: Math.max(currentState.insurances.pengacara, expiry30d),
+        },
+        npcRomance: {
+          ...currentState.npcRomance,
+          maxSlots: Math.max(currentState.npcRomance.maxSlots, MAX_NPC_PARTNER_SLOTS),
         },
       };
 

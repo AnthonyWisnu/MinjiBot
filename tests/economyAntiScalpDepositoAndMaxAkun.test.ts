@@ -4,7 +4,9 @@ import { describe, it } from "node:test";
 import type { GroupMemberProfile } from "@prisma/client";
 
 import { commandRouter } from "../src/commands/index";
+import { handleSabungPet } from "../src/commands/rpg/arenaGiveawayShop.command";
 import { MemberAdminService } from "../src/services/member/memberAdmin.service";
+import { arenaGiveawayShopService } from "../src/services/rpg/arenaGiveawayShop.service";
 import { computeMemberNetWorthBreakdown, resolveDepositoBreakdown } from "../src/services/rpg/netWorth";
 import {
   CryptoMarketService,
@@ -31,12 +33,13 @@ import {
 import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
 import {
   createDefaultRpgState,
+  MAX_NPC_PARTNER_SLOTS,
   parseRpgState,
   serializeRpgState,
   withDeposito,
   withStockHolding,
 } from "../src/services/rpg/rpgState";
-import { buildMemberProfile, buildTenantGroup } from "./helpers/factories";
+import { buildCommandContext, buildMemberProfile, buildTenantGroup } from "./helpers/factories";
 
 const GROUP_JID = "120363999000111222@g.us";
 const USER_A = "6282246781991@s.whatsapp.net";
@@ -394,6 +397,8 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     const maxed = await admin.maxOutMemberAccount(GROUP_JID, USER_A, SUPER_OWNER, now);
     assert.equal(maxed.level, 1000);
     assert.ok(maxed.experience >= 5_094_900);
+    assert.equal(maxed.moneyBalance, 500_000_000n);
+    assert.equal(maxed.bankBalance, 5_000_000_000n);
     assert.equal(maxed.propertiesCount, PROPERTY_CATALOG.reduce((s, p) => s + p.maxOwned, 0));
     assert.equal(maxed.depositoPrincipal, DEPOSITO_MAX_PRINCIPAL);
 
@@ -403,11 +408,123 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     assert.equal(savedState.properties.kota, 2);
     assert.equal(savedState.deposito?.ratePercent, 2);
     assert.equal(savedState.prestige, 10);
+    assert.equal(savedState.npcRomance.maxSlots, MAX_NPC_PARTNER_SLOTS);
 
-    const nw = computeMemberNetWorthBreakdown(savedProfile);
+    const nw = computeMemberNetWorthBreakdown(savedProfile, now);
+    assert.ok(nw.stocksValue >= 315_600_000_000n, "Portofolio saham maxakun harus >= Rp 315,6 M (80%)");
+    assert.ok(nw.cryptoValue >= 78_900_000_000n, "Portofolio kripto maxakun harus >= Rp 78,9 M (20%)");
     assert.ok(
       nw.netWorth >= 1_000_000_000_000n,
       `Net worth akun max (${nw.netWorth.toString()}) harus >= Rp 1 Triliun`,
     );
+  });
+
+  void it(".sabungpet menyembunyikan statistik pet saat menantang dan baru menampilkannya saat diterima", async () => {
+    const replies: string[] = [];
+    const origCreate = arenaGiveawayShopService.createPetArenaChallenge.bind(arenaGiveawayShopService);
+    const origAccept = arenaGiveawayShopService.acceptPetArenaChallenge.bind(arenaGiveawayShopService);
+
+    const USER_B = "628111222333@s.whatsapp.net";
+    arenaGiveawayShopService.createPetArenaChallenge = async () => ({
+      groupJid: GROUP_JID,
+      challengerJid: USER_A,
+      opponentJid: USER_B,
+      challengerPet: {
+        id: "naga",
+        label: "Naga Legendaris",
+        level: 50,
+        stage: 5,
+        basePower: 1475,
+        tierBonus: 125,
+        power: 1600,
+      },
+      opponentPet: {
+        id: "kucing",
+        label: "Kucing Oren",
+        level: 10,
+        stage: 0,
+        basePower: 250,
+        tierBonus: 25,
+        power: 275,
+      },
+      bet: 2_000_000n,
+      expiresAt: Date.now() + 180_000,
+    });
+
+    arenaGiveawayShopService.acceptPetArenaChallenge = async () => ({
+      challengerJid: USER_A,
+      opponentJid: USER_B,
+      challengerPet: {
+        id: "naga",
+        label: "Naga Legendaris",
+        level: 50,
+        stage: 5,
+        basePower: 1475,
+        tierBonus: 125,
+        roll: 30,
+        power: 1630,
+      },
+      opponentPet: {
+        id: "kucing",
+        label: "Kucing Oren",
+        level: 10,
+        stage: 0,
+        basePower: 250,
+        tierBonus: 25,
+        roll: 40,
+        power: 315,
+      },
+      winnerJid: USER_A,
+      loserJid: USER_B,
+      bet: 2_000_000n,
+      winnerXpGained: 30,
+      winnerPetExpGained: 190,
+      winnerPetLeveledUp: false,
+      winnerPetNewLevel: 50,
+      winnerMoney: 502_000_000n,
+      loserMoney: 8_000_000n,
+    });
+
+    try {
+      const challengeCtx = buildCommandContext({
+        chatJid: GROUP_JID,
+        isGroup: true,
+        tenantGroup: buildTenantGroup({ groupJid: GROUP_JID }),
+        senderUserJid: USER_A,
+        commandName: "sabungpet",
+        args: [`@${USER_B.split("@")[0]}`, "2jt"],
+        mentionedJids: [USER_B],
+        reply: async (text) => {
+          replies.push(text);
+        },
+      });
+      await handleSabungPet(challengeCtx);
+      const challengeMsg = replies[0] ?? "";
+      assert.ok(challengeMsg.includes("dirahasiakan"));
+      assert.equal(challengeMsg.includes("Naga Legendaris"), false);
+      assert.equal(challengeMsg.includes("Lv.50"), false);
+      assert.equal(challengeMsg.includes("Power"), false);
+
+      const acceptCtx = buildCommandContext({
+        chatJid: GROUP_JID,
+        isGroup: true,
+        tenantGroup: buildTenantGroup({ groupJid: GROUP_JID }),
+        senderUserJid: USER_B,
+        commandName: "sabungpet",
+        args: ["terima"],
+        reply: async (text) => {
+          replies.push(text);
+        },
+      });
+      await handleSabungPet(acceptCtx);
+      const resultMsg = replies[1] ?? "";
+      assert.ok(resultMsg.includes("Naga Legendaris"));
+      assert.ok(resultMsg.includes("Kucing Oren"));
+      assert.ok(resultMsg.includes("Power Total *1630*"));
+      assert.ok(resultMsg.includes("Power Total *315*"));
+    } finally {
+      arenaGiveawayShopService.createPetArenaChallenge = origCreate;
+      arenaGiveawayShopService.acceptPetArenaChallenge = origAccept;
+    }
   });
 });

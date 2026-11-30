@@ -414,9 +414,10 @@ async function handleMaxAkun(context: CommandContext): Promise<void> {
         `Dompet    : ${formatCompactRupiah(res.moneyBalance)}`,
         `Bank      : ${formatCompactRupiah(res.bankBalance)}`,
         `Deposito  : ${formatCompactRupiah(res.depositoPrincipal)} (2%/hr)`,
+        `Investasi : Portofolio Saham (80%) & Kripto (20%) dimaksimalkan`,
         `Properti  : ${String(res.propertiesCount)} unit (Semua Tier Max)`,
         `Poin/Limit: ${res.pointsBalance.toLocaleString("id-ID")} Poin | ${res.limitBalance.toLocaleString("id-ID")} Limit`,
-        `RPG       : ★10 Prestige, 5 Skill 50/50, 6 Pet ★5 Lv.50, 4 Alat Lv.30 Mythic`,
+        `RPG       : ★10 Prestige, 5 Skill 50/50, 6 Pet ★5 Lv.50, 4 Alat Lv.30 Mythic, Slot Waifu 4/4`,
       ].join("\n"),
       { mentions: [res.targetJid] },
     );

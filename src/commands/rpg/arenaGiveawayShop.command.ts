@@ -719,7 +719,7 @@ function formatPetPowerBreakdown(pet: {
   return `${header} (Power ${String(pet.power)})`;
 }
 
-async function handleSabungPet(context: CommandContext): Promise<void> {
+export async function handleSabungPet(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const sub = context.args[0]?.toLowerCase() ?? "";
 
@@ -811,9 +811,7 @@ async function handleSabungPet(context: CommandContext): Promise<void> {
         `${tagOf(pending.challengerJid)} menantang ${tagOf(pending.opponentJid)} bertarung di Arena Pet!`,
         `Taruhan : *${formatRupiah(pending.bet)}*`,
         `Waktu   : 3 menit`,
-        "",
-        `• Penantang ${tagOf(pending.challengerJid)} : ${formatPetPowerBreakdown(pending.challengerPet)}`,
-        `• Lawan ${tagOf(pending.opponentJid)} : ${formatPetPowerBreakdown(pending.opponentPet)}`,
+        `Arena   : ❓ _Statistik & kekuatan pet dirahasiakan sampai tantangan diterima!_`,
         "",
         `${tagOf(pending.opponentJid)} ketik *.sabungpet terima* atau *.sabungpet tolak*!`,
       ].join("\n"),
