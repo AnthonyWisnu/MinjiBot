@@ -278,8 +278,8 @@ void test("Phase B1: property auto-harvest during .beliproperti/.jualproperti is
   const t0 = new Date("2026-11-29T12:00:00+07:00");
   const t0Ms = t0.getTime();
   let state = createDefaultRpgState();
-  state = withPropertyDelta(state, "warung", 1); // 90_000n/hour
-  state = withPropertyHarvestAt(state, t0Ms - 10 * 3_600_000); // 10 hours -> 900_000n gross
+  state = withPropertyDelta(state, "warung", 1); // 45_000n/hour
+  state = withPropertyHarvestAt(state, t0Ms - 10 * 3_600_000); // 10 hours -> 450_000n gross
 
   const h = createPhaseBHarness([
     {
@@ -299,20 +299,20 @@ void test("Phase B1: property auto-harvest during .beliproperti/.jualproperti is
   );
 
   const buyRes = await service.buyProperty(GID, U1, "warung", 1, t0);
-  // Gross harvest = 900_000n, 10% tax = 90_000n -> net autoHarvested = 810_000n
-  assert.equal(buyRes.autoHarvested, 810_000n);
+  // Gross harvest = 450_000n, 10% tax = 45_000n -> net autoHarvested = 405_000n
+  assert.equal(buyRes.autoHarvested, 405_000n);
   // Daily wealth tax must also trigger and mark autoWealthTaxDay = today WIB
   const afterBuyState = parseRpgState(h.profiles.get(U1)?.rpgState);
   assert.equal(afterBuyState.autoWealthTaxDay, toWibDateKey(t0));
   assert.ok(h.txLogs.some((l) => l.note?.startsWith("auto_wealth_tax")));
-  assert.ok(h.getTenant().treasuryBalance > 100_000_000n + 90_000n);
+  assert.ok(h.getTenant().treasuryBalance > 100_000_000n + 45_000n);
 
   // Move forward 5 hours then sell 1 warung: auto-harvest inside sellProperty also applies 10% property tax
   const tSell = new Date(t0Ms + 5 * 3_600_000);
   const treasuryBeforeSell = h.getTenant().treasuryBalance;
   const sellRes = await service.sellProperty(GID, U1, "warung", 1, tSell);
-  assert.equal(sellRes.autoHarvested, 810_000n); // 2 units * 90_000n * 5h = 900_000n gross -> 810_000n net
-  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeSell + 90_000n);
+  assert.equal(sellRes.autoHarvested, 405_000n); // 2 units * 45_000n * 5h = 450_000n gross -> 405_000n net
+  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeSell + 45_000n);
 });
 
 void test("Phase B1: .cairdeposito and .jualsaham and .dividen apply daily auto wealth tax for Top 10 net worth", async () => {
@@ -352,6 +352,7 @@ void test("Phase B1: .cairdeposito and .jualsaham and .dividen apply daily auto 
     {
       id: "pb_3",
       userJid: "6282220003@s.whatsapp.net",
+      level: 50,
       moneyBalance: 100_000_000n,
       bankBalance: 6_000_000_000n,
       rpgState: serializeRpgState(divState) as never,
@@ -446,6 +447,10 @@ void test("Phase B2: Rank-scaled .weekly and .monthly reward multipliers benefit
     PERIODIC_RANK_MULTIPLIERS["Immortal [MAX]"].extraLimit,
   );
 
+  // Keep U1 at 0 XP so monthly compares pure Warrior (1x) vs Immortal [MAX] (30x)
+  const u1Prof = h.profiles.get(U1);
+  if (u1Prof) u1Prof.experience = 0;
+
   const moWarrior = await periodic.claimMonthly(GID, U1, tNow);
   const moImmortal = await periodic.claimMonthly(GID, U2, tNow);
   assert.equal(
@@ -465,7 +470,7 @@ void test("Phase B3: overdue .pinjol blocks .transfer and seizes 50% of .panenpr
     borrowedAt: t0Ms - 5 * 24 * 3_600_000,
     dueAt: t0Ms - 3_600_000, // overdue 1h! (total due = 12M)
   });
-  state = withPropertyDelta(state, "warung", 5); // 450_000n/h
+  state = withPropertyDelta(state, "warung", 10); // 450_000n/h
   state = withPropertyHarvestAt(state, t0Ms - 10 * 3_600_000); // 4_500_000n gross
 
   const h = createPhaseBHarness([

@@ -253,8 +253,8 @@ void test("Tahap 12: Career, Startup, Pinjol Debt Collector, Insurance release, 
     {
       groupJid: "120@g.us",
       userJid: "6281@s.whatsapp.net",
-      level: 35,
-      experience: 50_000, // Epic
+      level: 160,
+      experience: 140_000, // Mythic
       moneyBalance: 25_000_000_000n,
     },
   ]);
@@ -349,8 +349,8 @@ void test("Opsi B strict level gates block under-leveled .shift, .promosi, .divi
     },
   ]);
 
-  await assert.rejects(() => service.workShift("120@g.us", "6289@s.whatsapp.net", t0), /Level 35/);
-  await assert.rejects(() => service.promoteCareer("120@g.us", "6289@s.whatsapp.net"), /Level 35/);
-  await assert.rejects(() => service.claimDividend("120@g.us", "6289@s.whatsapp.net", t0), /Level 20/);
-  await assert.rejects(() => service.performRebirth("120@g.us", "6289@s.whatsapp.net"), /Level 30/);
+  await assert.rejects(() => service.workShift("120@g.us", "6289@s.whatsapp.net", t0), /Level 160/);
+  await assert.rejects(() => service.promoteCareer("120@g.us", "6289@s.whatsapp.net"), /Level 160/);
+  await assert.rejects(() => service.claimDividend("120@g.us", "6289@s.whatsapp.net", t0), /Level 50/);
+  await assert.rejects(() => service.performRebirth("120@g.us", "6289@s.whatsapp.net"), /Level 100/);
 });

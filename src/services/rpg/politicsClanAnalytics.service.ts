@@ -79,7 +79,7 @@ const MAX_CLAN_WAR_COOLDOWNS_PER_GROUP = 50;
 
 export const ELECTION_DURATION_MS = 24 * 60 * 60 * 1000;
 export const ELECTION_MAX_CANDIDATES = 8;
-export const CANDIDATE_MIN_LEVEL = 5;
+export const CANDIDATE_MIN_LEVEL = 15;
 export const CANDIDATE_REGISTRATION_FEE = 10_000_000n;
 export const VOTE_PARTICIPATION_XP = 50;
 export const PRESIDENCY_TERM_MS = 7 * 24 * 60 * 60 * 1000;
@@ -96,7 +96,7 @@ export const DANARAKYAT_DEFAULT_AMOUNT = 150_000_000n;
 export const DANARAKYAT_MAX_AMOUNT = 500_000_000n;
 export const DANARAKYAT_MAX_PER_RECIPIENT = 25_000_000n;
 
-export const COUP_MIN_LEVEL = 10;
+export const COUP_MIN_LEVEL = 30;
 export const COUP_COST = 15_000_000n;
 export const COUP_SUCCESS_RATE = 0.35;
 export const COUP_FAIL_JAIL_MS = 15 * 60 * 1000;

@@ -172,14 +172,37 @@ void test("RpgEconomyService: job run credits Sultan money & XP and enforces coo
   );
 
   const now = new Date("2026-11-28T05:00:00Z");
-  const res = await service.runJob("120@g.us", "u1@s.whatsapp.net", "kerja", now);
-  assert.equal(res.moneyGained, 250_000n);
-  assert.equal(res.currentMoney, 1_250_000n);
+  await assert.rejects(
+    () => service.runJob("120@g.us", "u1@s.whatsapp.net", "kerja", now),
+    /Level 10/,
+  );
+
+  const res = await service.runJob("120@g.us", "u1@s.whatsapp.net", "mulung", now);
+  assert.equal(res.moneyGained, 120_000n);
+  assert.equal(res.currentMoney, 1_120_000n);
 
   await assert.rejects(
-    () => service.runJob("120@g.us", "u1@s.whatsapp.net", "kerja", new Date(now.getTime() + 10_000)),
+    () => service.runJob("120@g.us", "u1@s.whatsapp.net", "mulung", new Date(now.getTime() + 10_000)),
     AppUserError,
   );
+
+  // Verify progressive minLevel gates on all 6 basic jobs
+  const gateHarness = createInMemoryRpgHarness([
+    buildMemberProfile({ id: "p-lv4", groupJid: "120@g.us", userJid: "lv4@s.whatsapp.net", level: 4 }),
+    buildMemberProfile({ id: "p-lv30", groupJid: "120@g.us", userJid: "lv30@s.whatsapp.net", level: 30 }),
+  ]);
+  const gateService = new RpgEconomyService(
+    gateHarness.profileRepo,
+    gateHarness.txRepo,
+    { intBetween: (min) => min, chance: () => false },
+    gateHarness.db,
+  );
+  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "ojek", now), /Level 5/);
+  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "mancing", now), /Level 16/);
+  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "berburu", now), /Level 22/);
+  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "nambang", now), /Level 30/);
+  const nambangOk = await gateService.runJob("120@g.us", "lv30@s.whatsapp.net", "nambang", now);
+  assert.ok(nambangOk.moneyGained > 0n);
 });
 
 void test("RpgEconomyService: korupsi OTT fines wallet into group treasury and jails actor", async () => {
@@ -319,7 +342,7 @@ void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and
   const snapA = getCryptoMarketOverviewAt(now);
   const snapB = getCryptoMarketOverviewAt(new Date(now.getTime() + 1_000));
   assert.equal(snapA.quotes[0]?.price, snapB.quotes[0]?.price);
-  assert.ok(snapA.nextRefreshMs >= 4 * 60_000 - 1_000 && snapA.nextRefreshMs <= 8 * 60_000);
+  assert.ok(snapA.nextRefreshMs >= 12 * 60_000 - 1_000 && snapA.nextRefreshMs <= 20 * 60_000);
 
   const harness = createInMemoryRpgHarness([
     buildMemberProfile({
@@ -343,10 +366,12 @@ void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and
   assert.equal(porto.items.length, 1);
   assert.equal(porto.totalValue, bought.grossMoney);
 
+  // Instant flip (< 3 jam) kena pajak scalping 12% (1.200 bps)
   const sold = await crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", "all", now);
   assert.equal(sold.units, 3);
   assert.equal(sold.newHolding, 0);
-  assert.equal(sold.feeAmount, (sold.grossMoney * 150n) / 10_000n);
+  assert.equal(sold.sellTaxBps, 1200);
+  assert.equal(sold.exchangeFee, (sold.grossMoney * 1200n) / 10_000n);
   assert.equal(sold.totalMoney, sold.grossMoney - sold.feeAmount);
   assert.equal(sold.currentMoney, 200_000_000n - bought.feeAmount - sold.feeAmount);
   assert.equal(harness.getTenant().treasuryBalance, 50_000_000n + bought.feeAmount + sold.feeAmount);

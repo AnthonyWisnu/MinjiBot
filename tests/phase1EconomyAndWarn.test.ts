@@ -227,10 +227,10 @@ void test("WalletBankService: deposit, withdraw, transfer, and exchange are atom
 
 void test("LevelService: XP thresholds and multi-level claim grant Sultan money, points, and limits", async () => {
   assert.equal(xpRequiredForLevel(1), 0);
-  assert.equal(xpRequiredForLevel(2), 150);
-  assert.equal(xpRequiredForLevel(3), 350);
+  assert.equal(xpRequiredForLevel(2), 110);
+  assert.equal(xpRequiredForLevel(3), 230);
   assert.equal(calculateReachableLevel(0), 1);
-  assert.equal(calculateReachableLevel(350), 3);
+  assert.equal(calculateReachableLevel(230), 3);
 
   const rewards = computeLevelUpRewards(1, 3);
   assert.equal(rewards.moneyGained, 500_000n + 750_000n);
@@ -240,7 +240,7 @@ void test("LevelService: XP thresholds and multi-level claim grant Sultan money,
   let currentProfile = buildMemberProfile({
     id: "p-lvl",
     level: 1,
-    experience: 400,
+    experience: 250,
     moneyBalance: 500_000n,
     pointsBalance: 100,
     limitBalance: 100,
@@ -287,6 +287,15 @@ void test("LevelService: XP thresholds and multi-level claim grant Sultan money,
   // Second call with same XP should not level up again
   const second = await service.claimLevelUp("g@g.us", "u@s.net");
   assert.equal(second.leveledUp, false);
+
+  // High-level milestone scaling (Lv.160+ hits Rp 40M money cap & extra points/limit on %10/%50)
+  const lv10Reward = computeLevelUpRewards(9, 10);
+  assert.equal(lv10Reward.moneyGained, 2_500_000n);
+  assert.equal(lv10Reward.limitGained, 5); // 2 + 3 (%10 bonus)
+  const lv200Reward = computeLevelUpRewards(199, 200);
+  assert.equal(lv200Reward.moneyGained, 40_000_000n); // Rp 40M cap
+  assert.equal(lv200Reward.pointsGained, 110); // 30 + floor(200/25)*10
+  assert.equal(lv200Reward.limitGained, 10); // 2 + 3 (%10) + 5 (%50)
 });
 
 void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with Sultan scale", async () => {
@@ -347,10 +356,11 @@ void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with
   );
 
   const monthly = await service.claimMonthly("g@g.us", "u@s.net", now);
-  assert.equal(monthly.rank, "Warrior");
-  assert.equal(monthly.moneyGained, 20_000_000n);
-  assert.equal(monthly.pointsGained, 1_200);
-  assert.equal(monthly.limitGained, 25);
+  // Weekly granted +800 XP (>= 500 Elite threshold), so monthly resolves Elite rank (150% money & xp, +2*3 extra limit)!
+  assert.equal(monthly.rank, "Elite");
+  assert.equal(monthly.moneyGained, 30_000_000n);
+  assert.equal(monthly.pointsGained, 1_800);
+  assert.equal(monthly.limitGained, 31);
 });
 
 void test("LimitPurchaseService.buyAllLimits buys maximum affordable limits", async () => {

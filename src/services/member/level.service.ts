@@ -11,20 +11,21 @@ import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.ser
 
 export const MAX_MEMBER_LEVEL = 1000;
 const LEVEL_UP_POINTS_PER_LEVEL = 30;
+const LEVEL_UP_MAX_POINTS_PER_LEVEL = 150;
 const LEVEL_UP_LIMIT_PER_LEVEL = 2;
 const LEVEL_UP_MONEY_PER_LEVEL_UNIT = 250_000n;
-const MAX_LEVEL_UP_MONEY_PER_LEVEL = 6_000_000n;
+const MAX_LEVEL_UP_MONEY_PER_LEVEL = 40_000_000n;
 
 /**
  * Total kumulatif XP yang dibutuhkan untuk mencapai level tertentu.
- * Level 1 = 0 XP, Level 2 = 150 XP, Level 3 = 350 XP, Level 10 = 3.150 XP, Level 100 = 257.400 XP.
+ * Level 1 = 0 XP, Level 10 = 1.350 XP, Level 30 = 7.250 XP, Level 100 = 59.400 XP, Level 1000 = 5.094.900 XP.
  */
 export function xpRequiredForLevel(level: number): number {
   if (level <= 1) {
     return 0;
   }
   const n = Math.min(Math.floor(level), MAX_MEMBER_LEVEL);
-  return 25 * (n - 1) * (n + 4);
+  return 5 * (n - 1) * (n + 20);
 }
 
 export function calculateReachableLevel(experience: number): number {
@@ -49,8 +50,12 @@ export function computeLevelUpRewards(
       MAX_LEVEL_UP_MONEY_PER_LEVEL,
       BigInt(lvl) * LEVEL_UP_MONEY_PER_LEVEL_UNIT,
     );
-    pointsGained += LEVEL_UP_POINTS_PER_LEVEL;
-    limitGained += LEVEL_UP_LIMIT_PER_LEVEL;
+    pointsGained += Math.min(
+      LEVEL_UP_MAX_POINTS_PER_LEVEL,
+      LEVEL_UP_POINTS_PER_LEVEL + Math.floor(lvl / 25) * 10,
+    );
+    limitGained +=
+      LEVEL_UP_LIMIT_PER_LEVEL + (lvl % 10 === 0 ? 3 : 0) + (lvl % 50 === 0 ? 5 : 0);
   }
 
   return { moneyGained, pointsGained, limitGained };

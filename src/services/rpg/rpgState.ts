@@ -63,6 +63,12 @@ export interface DepositoState {
 export interface StockHoldingState {
   lots: number;
   avgPrice: string;
+  boughtAt?: number;
+}
+
+export interface CryptoHoldingMeta {
+  boughtAt: number;
+  avgPrice?: string;
 }
 
 export interface CareerState {
@@ -156,6 +162,7 @@ export interface MemberRpgState {
   jailedUntil: number;
   ugdUntil: number;
   crypto: Record<string, number>;
+  cryptoMeta: Record<string, CryptoHoldingMeta>;
   hp: number;
   items: Record<string, number>;
   crates: Record<CrateType, number>;
@@ -169,6 +176,7 @@ export interface MemberRpgState {
   achievements: string[];
   properties: Record<string, number>;
   lastPropertyHarvestAt: number;
+  lastStockDividendAt: number;
   lastSalaryDateKey: string;
   deposito: DepositoState | null;
   stocks: Record<string, StockHoldingState>;
@@ -324,6 +332,7 @@ export function createDefaultRpgState(): MemberRpgState {
     jailedUntil: 0,
     ugdUntil: 0,
     crypto: {},
+    cryptoMeta: {},
     hp: MAX_PLAYER_HP,
     items: {},
     crates: createEmptyCrates(),
@@ -337,6 +346,7 @@ export function createDefaultRpgState(): MemberRpgState {
     achievements: [],
     properties: {},
     lastPropertyHarvestAt: 0,
+    lastStockDividendAt: 0,
     lastSalaryDateKey: "",
     deposito: null,
     stocks: {},
@@ -390,6 +400,24 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     for (const [key, val] of Object.entries(obj.crypto as Record<string, unknown>)) {
       if (typeof val === "number" && Number.isInteger(val) && val > 0) {
         crypto[key.toUpperCase()] = val;
+      }
+    }
+  }
+
+  const cryptoMeta: Record<string, CryptoHoldingMeta> = {};
+  if (obj.cryptoMeta && typeof obj.cryptoMeta === "object" && !Array.isArray(obj.cryptoMeta)) {
+    for (const [key, val] of Object.entries(obj.cryptoMeta as Record<string, unknown>)) {
+      const sym = key.toUpperCase();
+      if ((crypto[sym] ?? 0) > 0 && val && typeof val === "object" && !Array.isArray(val)) {
+        const rec = val as Record<string, unknown>;
+        if (typeof rec.boughtAt === "number" && Number.isFinite(rec.boughtAt) && rec.boughtAt > 0) {
+          cryptoMeta[sym] = {
+            boughtAt: Math.floor(rec.boughtAt),
+            ...(typeof rec.avgPrice === "string" && /^\d+$/.test(rec.avgPrice)
+              ? { avgPrice: rec.avgPrice }
+              : {}),
+          };
+        }
       }
     }
   }
@@ -538,6 +566,12 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     obj.lastPropertyHarvestAt > 0
       ? Math.floor(obj.lastPropertyHarvestAt)
       : 0;
+  const lastStockDividendAt =
+    typeof obj.lastStockDividendAt === "number" &&
+    Number.isFinite(obj.lastStockDividendAt) &&
+    obj.lastStockDividendAt > 0
+      ? Math.floor(obj.lastStockDividendAt)
+      : 0;
 
   const lastSalaryDateKey =
     typeof obj.lastSalaryDateKey === "string" ? obj.lastSalaryDateKey.slice(0, 16) : "";
@@ -577,7 +611,15 @@ export function parseRpgState(raw: unknown): MemberRpgState {
           typeof rec.avgPrice === "string" &&
           /^\d+$/.test(rec.avgPrice)
         ) {
-          stocks[key.toUpperCase()] = { lots: rec.lots, avgPrice: rec.avgPrice };
+          const boughtAt =
+            typeof rec.boughtAt === "number" && Number.isFinite(rec.boughtAt) && rec.boughtAt > 0
+              ? Math.floor(rec.boughtAt)
+              : undefined;
+          stocks[key.toUpperCase()] = {
+            lots: rec.lots,
+            avgPrice: rec.avgPrice,
+            ...(boughtAt !== undefined ? { boughtAt } : {}),
+          };
         }
       }
     }
@@ -973,6 +1015,7 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     jailedUntil,
     ugdUntil,
     crypto,
+    cryptoMeta,
     hp,
     items,
     crates,
@@ -986,6 +1029,7 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     achievements,
     properties,
     lastPropertyHarvestAt,
+    lastStockDividendAt,
     lastSalaryDateKey,
     deposito,
     stocks,
@@ -1022,9 +1066,24 @@ function serializeToolState(tool: ToolState): Prisma.InputJsonObject {
 }
 
 export function serializeRpgState(state: MemberRpgState): Prisma.InputJsonValue {
-  const serializedStocks: Record<string, { lots: number; avgPrice: string }> = {};
+  const serializedStocks: Record<string, { lots: number; avgPrice: string; boughtAt?: number }> =
+    {};
   for (const [ticker, holding] of Object.entries(state.stocks)) {
-    serializedStocks[ticker] = { lots: holding.lots, avgPrice: holding.avgPrice };
+    serializedStocks[ticker] = {
+      lots: holding.lots,
+      avgPrice: holding.avgPrice,
+      ...(holding.boughtAt && holding.boughtAt > 0 ? { boughtAt: holding.boughtAt } : {}),
+    };
+  }
+
+  const serializedCryptoMeta: Record<string, { boughtAt: number; avgPrice?: string }> = {};
+  for (const [sym, meta] of Object.entries(state.cryptoMeta)) {
+    if ((state.crypto[sym] ?? 0) > 0 && meta.boughtAt > 0) {
+      serializedCryptoMeta[sym] = {
+        boughtAt: meta.boughtAt,
+        ...(meta.avgPrice ? { avgPrice: meta.avgPrice } : {}),
+      };
+    }
   }
 
   return {
@@ -1032,6 +1091,7 @@ export function serializeRpgState(state: MemberRpgState): Prisma.InputJsonValue 
     jailedUntil: state.jailedUntil,
     ugdUntil: state.ugdUntil,
     crypto: state.crypto,
+    cryptoMeta: serializedCryptoMeta,
     hp: state.hp,
     items: state.items,
     crates: state.crates,
@@ -1060,6 +1120,7 @@ export function serializeRpgState(state: MemberRpgState): Prisma.InputJsonValue 
     achievements: [...state.achievements],
     properties: { ...state.properties },
     lastPropertyHarvestAt: state.lastPropertyHarvestAt,
+    lastStockDividendAt: state.lastStockDividendAt,
     lastSalaryDateKey: state.lastSalaryDateKey,
     deposito: state.deposito ? { ...state.deposito } : null,
     stocks: serializedStocks,
@@ -1293,6 +1354,7 @@ export function withUpdatedCryptoHolding(
   state: MemberRpgState,
   symbol: string,
   newQuantity: number,
+  meta?: CryptoHoldingMeta | null,
 ): MemberRpgState {
   const normalized = symbol.toUpperCase();
   const nextCrypto: Record<string, number> = {};
@@ -1301,12 +1363,24 @@ export function withUpdatedCryptoHolding(
       nextCrypto[key] = val;
     }
   }
+  const nextCryptoMeta: Record<string, CryptoHoldingMeta> = {};
+  for (const [key, val] of Object.entries(state.cryptoMeta)) {
+    if (key !== normalized) {
+      nextCryptoMeta[key] = { ...val };
+    }
+  }
   if (newQuantity > 0) {
     nextCrypto[normalized] = Math.floor(newQuantity);
+    if (meta && meta.boughtAt > 0) {
+      nextCryptoMeta[normalized] = { ...meta };
+    } else if (meta === undefined && state.cryptoMeta[normalized]) {
+      nextCryptoMeta[normalized] = { ...state.cryptoMeta[normalized] };
+    }
   }
   return {
     ...state,
     crypto: nextCrypto,
+    cryptoMeta: nextCryptoMeta,
   };
 }
 
@@ -1388,6 +1462,13 @@ export function withPropertyHarvestAt(state: MemberRpgState, timestampMs: number
   };
 }
 
+export function withStockDividendAt(state: MemberRpgState, timestampMs: number): MemberRpgState {
+  return {
+    ...state,
+    lastStockDividendAt: Math.max(0, Math.floor(timestampMs)),
+  };
+}
+
 export function withSalaryDateKey(state: MemberRpgState, dateKey: string): MemberRpgState {
   return {
     ...state,
@@ -1415,7 +1496,11 @@ export function withStockHolding(
     }
   }
   if (holding && holding.lots > 0) {
-    nextStocks[key] = { lots: Math.floor(holding.lots), avgPrice: holding.avgPrice };
+    nextStocks[key] = {
+      lots: Math.floor(holding.lots),
+      avgPrice: holding.avgPrice,
+      ...(holding.boughtAt && holding.boughtAt > 0 ? { boughtAt: Math.floor(holding.boughtAt) } : {}),
+    };
   }
   return {
     ...state,

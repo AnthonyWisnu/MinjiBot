@@ -12,16 +12,16 @@ export type MemberRank =
 
 // Ordered from highest to lowest for threshold scan
 export const RANK_THRESHOLDS: readonly [MemberRank, number][] = [
-  ["Immortal [MAX]", 25_074_900], // Level 1000
-  ["Mythical Glory", 6_287_400], // Level 500
-  ["Mythical Honor", 1_581_150], // Level 250
-  ["Mythic", 257_400], // Level 100
-  ["Legend", 100_000],
-  ["Epic", 40_000],
-  ["Grandmaster", 15_000],
-  ["Master", 5_000],
-  ["Elite", 1_000],
-  ["Warrior", 0],
+  ["Immortal [MAX]", 5_094_900], // Level 1000
+  ["Mythical Glory", 1_297_400], // Level 500
+  ["Mythical Honor", 336_150], // Level 250
+  ["Mythic", 59_400], // Level 100
+  ["Legend", 35_150], // Level 75
+  ["Epic", 17_150], // Level 50
+  ["Grandmaster", 7_250], // Level 30
+  ["Master", 2_450], // Level 15
+  ["Elite", 500], // Level 5
+  ["Warrior", 0], // Level 1
 ];
 
 // Pure function - no database access.

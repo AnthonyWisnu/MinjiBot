@@ -11,15 +11,44 @@ import {
   GroupMemberProfileRepository,
   INITIAL_LIMIT_BALANCE,
 } from "../../repositories/groupMemberProfile.repository";
-import { prisma } from "../../repositories/prismaClient";
+import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
+import { prisma, type PrismaTransactionClient } from "../../repositories/prismaClient";
 import { TenantAuditRepository } from "../../repositories/tenantAudit.repository";
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
 import { InvalidAmountError } from "../../types/memberEconomy";
+import { clampMoneyCredit, MAX_SAFE_MONEY_BIGINT } from "../../utils/currency";
+import {
+  CAREER_MAX_LEVEL,
+  getStartupMaxEmployees,
+  PRESTIGE_MAX_LEVEL,
+  STARTUP_MAX_LEVEL,
+} from "../rpg/careerPrestigeCatalog";
+import {
+  DEPOSITO_DAILY_INTEREST_PERCENT,
+  DEPOSITO_MAX_PRINCIPAL,
+  GACHA_CARDS,
+  PROPERTY_CATALOG,
+} from "../rpg/rpgExpansionCatalog";
+import {
+  BUFF_KEYS,
+  MAX_PET_LEVEL,
+  MAX_PET_STAGE,
+  MAX_PLAYER_HP,
+  MAX_SKILL_STAT,
+  MAX_TOOL_LEVEL,
+  PET_TYPES,
+  parseRpgState,
+  serializeRpgState,
+  TOOL_TYPES,
+  type MemberRpgState,
+} from "../rpg/rpgState";
+import { MAX_MEMBER_LEVEL, xpRequiredForLevel } from "./level.service";
 import {
   MemberEconomyService,
   generateCorrelationId,
   MAX_SAFE_ECONOMY_INT,
 } from "./memberEconomy.service";
+import { PROFILE_THEME_IDS } from "./profileThemes";
 
 export interface AdminResult {
   targetJid: string;
@@ -27,6 +56,31 @@ export interface AdminResult {
   before: number;
   after: number;
 }
+
+export interface MoneyAdminResult {
+  targetJid: string;
+  asset: string;
+  before: bigint;
+  after: bigint;
+}
+
+export interface MaxAccountResult {
+  targetJid: string;
+  level: number;
+  experience: number;
+  moneyBalance: bigint;
+  bankBalance: bigint;
+  pointsBalance: number;
+  limitBalance: number;
+  propertiesCount: number;
+  depositoPrincipal: bigint;
+}
+
+const MAX_ACCOUNT_WALLET_TARGET = 50_000_000_000n; // Rp 50 Miliar dompet
+const MAX_ACCOUNT_BANK_TARGET = 350_000_000_000n; // Rp 350 Miliar bank
+const MAX_ACCOUNT_POINTS_TARGET = 999_999;
+const MAX_ACCOUNT_LIMIT_TARGET = 99_999;
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface AddLimitAllResult {
   groupJid: string;
@@ -41,8 +95,32 @@ export interface MemberInfo {
 
 // Minimal profile store interface for finding profiles and updating bulk limits.
 interface AdminProfileStore {
-  findByGroupAndUser(groupJid: string, userJid: string): Promise<GroupMemberProfile | null>;
+  findByGroupAndUser(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile | null>;
+  findOrCreate?(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile>;
   addLimitToAll(groupJid: string, amount: number): Promise<{ count: number }>;
+}
+
+interface AdminTxStore {
+  create(
+    data: {
+      profileId: string;
+      groupJid: string;
+      userJid: string;
+      actorJid?: string;
+      asset: MemberTransactionAsset;
+      type: MemberTransactionType;
+      amount: number | bigint;
+      balanceBefore?: number | bigint;
+      balanceAfter?: number | bigint;
+      correlationId?: string;
+      note?: string;
+    },
+    tx?: unknown,
+  ): Promise<unknown>;
+}
+
+interface AdminDb {
+  $transaction<T>(fn: (tx: PrismaTransactionClient) => Promise<T>): Promise<T>;
 }
 
 // Minimal audit store interface for DI.
@@ -93,6 +171,8 @@ export class MemberAdminService {
     private readonly economyService: AdminEconomyService = new MemberEconomyService(),
     private readonly profileRepo: AdminProfileStore = new GroupMemberProfileRepository(),
     private readonly auditRepo: AdminAuditStore = new TenantAuditRepository(),
+    private readonly txRepo: AdminTxStore = new GroupMemberTransactionRepository(),
+    private readonly db: AdminDb = prisma,
   ) {}
 
   async addPoints(groupJid: string, targetJid: string, amount: number): Promise<AdminResult> {
@@ -281,6 +361,345 @@ export class MemberAdminService {
     const rank = resolveRank(profile.experience);
 
     return { profile, rank };
+  }
+
+  async addMoney(
+    groupJid: string,
+    targetJid: string,
+    amount: bigint,
+    actorJid?: string,
+  ): Promise<MoneyAdminResult> {
+    if (amount <= 0n || amount > MAX_SAFE_MONEY_BIGINT) {
+      throw new InvalidAmountError(
+        `Nominal harus positif dan maksimal Rp ${MAX_SAFE_MONEY_BIGINT.toLocaleString("id-ID")}.`,
+      );
+    }
+
+    return this.db.$transaction(async (tx) => {
+      const repo = this.profileRepo.findOrCreate
+        ? this.profileRepo
+        : new GroupMemberProfileRepository(tx);
+      const profile = repo.findOrCreate
+        ? await repo.findOrCreate(groupJid, targetJid, tx)
+        : await tx.groupMemberProfile.upsert({
+            where: { groupJid_userJid: { groupJid, userJid: targetJid } },
+            create: { groupJid, userJid: targetJid },
+            update: {},
+          });
+      const credit = clampMoneyCredit(profile.moneyBalance, amount);
+      const updated = await tx.groupMemberProfile.update({
+        where: { id: profile.id },
+        data: {
+          moneyBalance: { increment: credit },
+          ...(credit > 0n ? { totalMoneyEarned: { increment: credit } } : {}),
+        },
+      });
+      await this.txRepo.create(
+        {
+          profileId: profile.id,
+          groupJid,
+          userJid: targetJid,
+          actorJid,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.SUPER_OWNER_ADD,
+          amount: credit,
+          balanceBefore: profile.moneyBalance,
+          balanceAfter: updated.moneyBalance,
+          correlationId: generateCorrelationId(),
+          note: "super_owner_addmoney",
+        },
+        tx,
+      );
+      return {
+        targetJid,
+        asset: "Uang Dompet",
+        before: profile.moneyBalance,
+        after: updated.moneyBalance,
+      };
+    });
+  }
+
+  async setMoney(
+    groupJid: string,
+    targetJid: string,
+    amount: bigint,
+    actorJid?: string,
+  ): Promise<MoneyAdminResult> {
+    if (amount < 0n || amount > MAX_SAFE_MONEY_BIGINT) {
+      throw new InvalidAmountError(
+        `Nominal harus antara Rp 0 sampai Rp ${MAX_SAFE_MONEY_BIGINT.toLocaleString("id-ID")}.`,
+      );
+    }
+
+    return this.db.$transaction(async (tx) => {
+      const repo = this.profileRepo.findOrCreate
+        ? this.profileRepo
+        : new GroupMemberProfileRepository(tx);
+      const profile = repo.findOrCreate
+        ? await repo.findOrCreate(groupJid, targetJid, tx)
+        : await tx.groupMemberProfile.upsert({
+            where: { groupJid_userJid: { groupJid, userJid: targetJid } },
+            create: { groupJid, userJid: targetJid },
+            update: {},
+          });
+      const updated = await tx.groupMemberProfile.update({
+        where: { id: profile.id },
+        data: { moneyBalance: amount },
+      });
+      await this.txRepo.create(
+        {
+          profileId: profile.id,
+          groupJid,
+          userJid: targetJid,
+          actorJid,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.SUPER_OWNER_SET,
+          amount,
+          balanceBefore: profile.moneyBalance,
+          balanceAfter: updated.moneyBalance,
+          correlationId: generateCorrelationId(),
+          note: "super_owner_setmoney",
+        },
+        tx,
+      );
+      return {
+        targetJid,
+        asset: "Uang Dompet",
+        before: profile.moneyBalance,
+        after: updated.moneyBalance,
+      };
+    });
+  }
+
+  async maxOutMemberAccount(
+    groupJid: string,
+    targetJid: string,
+    actorJid?: string,
+    now: Date = new Date(),
+  ): Promise<MaxAccountResult> {
+    const nowMs = now.getTime();
+    const expiry30d = nowMs + THIRTY_DAYS_MS;
+    const minLevel1000Xp = xpRequiredForLevel(MAX_MEMBER_LEVEL);
+
+    return this.db.$transaction(async (tx) => {
+      const profile = this.profileRepo.findOrCreate
+        ? await this.profileRepo.findOrCreate(groupJid, targetJid, tx)
+        : await tx.groupMemberProfile.upsert({
+            where: { groupJid_userJid: { groupJid, userJid: targetJid } },
+            create: { groupJid, userJid: targetJid },
+            update: {},
+          });
+
+      const currentState = parseRpgState(profile.rpgState);
+
+      const nextProperties = { ...currentState.properties };
+      let propertiesCount = 0;
+      for (const spec of PROPERTY_CATALOG) {
+        const qty = Math.max(nextProperties[spec.id] ?? 0, spec.maxOwned);
+        nextProperties[spec.id] = qty;
+        propertiesCount += qty;
+      }
+
+      const nextPets = { ...currentState.pets };
+      for (const pet of PET_TYPES) {
+        nextPets[pet] = {
+          level: MAX_PET_LEVEL,
+          exp: 0,
+          hunger: 100,
+          stage: MAX_PET_STAGE,
+        };
+      }
+
+      const enchantByTool: Record<(typeof TOOL_TYPES)[number], { id: "boss_slayer" | "fortress" | "vein_seeker" | "treasure_catch"; tier: "mythic" }> = {
+        sword: { id: "boss_slayer", tier: "mythic" },
+        armor: { id: "fortress", tier: "mythic" },
+        pickaxe: { id: "vein_seeker", tier: "mythic" },
+        fishingrod: { id: "treasure_catch", tier: "mythic" },
+      };
+      const nextTools = { ...currentState.tools };
+      for (const tool of TOOL_TYPES) {
+        nextTools[tool] = {
+          level: MAX_TOOL_LEVEL,
+          durability: 100,
+          enchant: enchantByTool[tool],
+        };
+      }
+
+      const nextSkills = { ...currentState.skills };
+      for (const sk of ["str", "agi", "luk", "int", "cha"] as const) {
+        nextSkills[sk] = MAX_SKILL_STAT;
+      }
+
+      const nextBuffs = { ...currentState.buffs };
+      for (const bk of BUFF_KEYS) {
+        nextBuffs[bk] = Math.max(nextBuffs[bk], expiry30d);
+      }
+
+      const nextCards = { ...currentState.cards };
+      for (const card of GACHA_CARDS) {
+        nextCards[card.id] = Math.max(nextCards[card.id] ?? 0, 1);
+      }
+
+      const nextThemes = Array.from(new Set([...currentState.ownedThemes, ...PROFILE_THEME_IDS]));
+
+      const nextState: MemberRpgState = {
+        ...currentState,
+        hp: MAX_PLAYER_HP,
+        jailedUntil: 0,
+        ugdUntil: 0,
+        prestige: PRESTIGE_MAX_LEVEL,
+        skills: nextSkills,
+        career: {
+          jobId: "konglomerat",
+          level: CAREER_MAX_LEVEL,
+          shiftsDone: Math.max(15, currentState.career?.shiftsDone ?? 0),
+        },
+        startup: {
+          name: currentState.startup?.name ?? "Minji Imperial Holding",
+          level: STARTUP_MAX_LEVEL,
+          employees: getStartupMaxEmployees(STARTUP_MAX_LEVEL),
+          lastDividendAt: currentState.startup?.lastDividendAt ?? 0,
+        },
+        tools: nextTools,
+        pets: nextPets,
+        properties: nextProperties,
+        deposito: {
+          principal: DEPOSITO_MAX_PRINCIPAL.toString(),
+          depositedAt:
+            currentState.deposito?.depositedAt && currentState.deposito.depositedAt > 0
+              ? currentState.deposito.depositedAt
+              : nowMs,
+          ratePercent: DEPOSITO_DAILY_INTEREST_PERCENT,
+        },
+        cards: nextCards,
+        ownedThemes: nextThemes,
+        buffs: nextBuffs,
+        insurances: {
+          brankas: Math.max(currentState.insurances.brankas, expiry30d),
+          bpjs: Math.max(currentState.insurances.bpjs, expiry30d),
+          pengacara: Math.max(currentState.insurances.pengacara, expiry30d),
+        },
+      };
+
+      const targetXp = Math.max(profile.experience, minLevel1000Xp);
+      const targetPoints = Math.max(profile.pointsBalance, MAX_ACCOUNT_POINTS_TARGET);
+      const targetLimit = Math.max(profile.limitBalance, MAX_ACCOUNT_LIMIT_TARGET);
+      const targetMoney =
+        profile.moneyBalance > MAX_ACCOUNT_WALLET_TARGET
+          ? profile.moneyBalance
+          : MAX_ACCOUNT_WALLET_TARGET;
+      const targetBank =
+        profile.bankBalance > MAX_ACCOUNT_BANK_TARGET
+          ? profile.bankBalance
+          : MAX_ACCOUNT_BANK_TARGET;
+
+      const updated = await tx.groupMemberProfile.update({
+        where: { id: profile.id },
+        data: {
+          level: MAX_MEMBER_LEVEL,
+          experience: targetXp,
+          pointsBalance: targetPoints,
+          limitBalance: targetLimit,
+          moneyBalance: targetMoney,
+          bankBalance: targetBank,
+          rpgState: serializeRpgState(nextState),
+        },
+      });
+
+      const correlationId = generateCorrelationId();
+      const ledgerChanges: {
+        asset: MemberTransactionAsset;
+        before: bigint;
+        after: bigint;
+      }[] = [
+        {
+          asset: MemberTransactionAsset.EXPERIENCE,
+          before: BigInt(profile.experience),
+          after: BigInt(updated.experience),
+        },
+        {
+          asset: MemberTransactionAsset.POINT,
+          before: BigInt(profile.pointsBalance),
+          after: BigInt(updated.pointsBalance),
+        },
+        {
+          asset: MemberTransactionAsset.LIMIT,
+          before: BigInt(profile.limitBalance),
+          after: BigInt(updated.limitBalance),
+        },
+        {
+          asset: MemberTransactionAsset.MONEY,
+          before: profile.moneyBalance,
+          after: updated.moneyBalance,
+        },
+        {
+          asset: MemberTransactionAsset.BANK,
+          before: profile.bankBalance,
+          after: updated.bankBalance,
+        },
+      ];
+
+      for (const entry of ledgerChanges) {
+        if (entry.after !== entry.before) {
+          await this.txRepo.create(
+            {
+              profileId: profile.id,
+              groupJid,
+              userJid: targetJid,
+              actorJid,
+              asset: entry.asset,
+              type: MemberTransactionType.SUPER_OWNER_SET,
+              amount: entry.after - entry.before,
+              balanceBefore: entry.before,
+              balanceAfter: entry.after,
+              correlationId,
+              note: "super_owner_maxakun",
+            },
+            tx,
+          );
+        }
+      }
+
+      if (this.auditRepo instanceof TenantAuditRepository) {
+        await new TenantAuditRepository(tx).create({
+          groupJid,
+          actorJid,
+          action: TenantAuditAction.QUOTA_SET,
+          metadata: {
+            source: "super_owner_maxakun",
+            targetUserJid: targetJid,
+            level: MAX_MEMBER_LEVEL,
+            propertiesCount,
+            depositoPrincipal: DEPOSITO_MAX_PRINCIPAL.toString(),
+          },
+        });
+      } else {
+        await this.auditRepo.create({
+          groupJid,
+          actorJid,
+          action: TenantAuditAction.QUOTA_SET,
+          metadata: {
+            source: "super_owner_maxakun",
+            targetUserJid: targetJid,
+            level: MAX_MEMBER_LEVEL,
+            propertiesCount,
+            depositoPrincipal: DEPOSITO_MAX_PRINCIPAL.toString(),
+          },
+        });
+      }
+
+      return {
+        targetJid,
+        level: updated.level,
+        experience: updated.experience,
+        moneyBalance: updated.moneyBalance,
+        bankBalance: updated.bankBalance,
+        pointsBalance: updated.pointsBalance,
+        limitBalance: updated.limitBalance,
+        propertiesCount,
+        depositoPrincipal: DEPOSITO_MAX_PRINCIPAL,
+      };
+    });
   }
 }
 

@@ -1,10 +1,16 @@
 import { TenantStatus, type TenantGroup } from "@prisma/client";
 
 import { roleGuard } from "../../guards/roleGuard";
+import { identityResolverService } from "../../services/identity/identityResolver.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { InvalidAmountError } from "../../types/memberEconomy";
 import { memberAdminService } from "../../services/member/memberAdmin.service";
 import type { AdminResult } from "../../services/member/memberAdmin.service";
+import {
+  formatCompactRupiah,
+  formatRupiah,
+  parsePositiveBigIntMoneyInput,
+} from "../../utils/currency";
 import { getIdentityCandidateJids, normalizeUserJid } from "../../utils/jid";
 
 function formatAdminResult(result: AdminResult): string {
@@ -19,11 +25,47 @@ function formatAdminResult(result: AdminResult): string {
 }
 
 function isSuperOwner(context: CommandContext): boolean {
-  return context.role === "SUPER_OWNER";
+  if (context.role === "SUPER_OWNER") {
+    return true;
+  }
+  const senderJids = getIdentityCandidateJids(context.senderUserJid, context.senderAltJids);
+  return senderJids.some((jid) => roleGuard.isSuperOwner(jid));
 }
 
 function parseTarget(context: CommandContext): string | null {
-  return context.mentionedJids[0] ?? null;
+  return context.mentionedJids[0] ?? context.quoted?.participantJid ?? null;
+}
+
+async function resolveAdminTargetJid(
+  context: CommandContext,
+  allowSelf = false,
+): Promise<string | null> {
+  const raw = parseTarget(context) ?? (allowSelf ? context.senderUserJid : null);
+  if (!raw) return null;
+  try {
+    return await identityResolverService.resolveCanonicalUserJid(
+      context.socket,
+      context.chatJid,
+      raw,
+      allowSelf ? context.senderAltJids : [],
+    );
+  } catch {
+    return normalizeUserJid(raw);
+  }
+}
+
+function parseMoneyInputArg(context: CommandContext, allowZero = false): bigint | null {
+  for (const arg of context.args) {
+    if (arg.startsWith("@")) continue;
+    if (allowZero && arg.trim() === "0") {
+      return 0n;
+    }
+    const parsed = parsePositiveBigIntMoneyInput(arg);
+    if (parsed !== null) {
+      return parsed;
+    }
+  }
+  return null;
 }
 
 function parseAmount(context: CommandContext): number | null {
@@ -265,6 +307,124 @@ export async function handleAddLimitAll(
   }
 }
 
+async function handleAddMoney(context: CommandContext): Promise<void> {
+  if (!(await requireSuperOwnerGroup(context))) return;
+
+  const target = await resolveAdminTargetJid(context, false);
+  if (!target) {
+    await context.reply("Gunakan: .addmoney @user <jumlah>\nContoh: .addmoney @user 50m");
+    return;
+  }
+
+  const amount = parseMoneyInputArg(context, false);
+  if (!amount || amount <= 0n) {
+    await context.reply("Nominal uang tidak valid. Contoh: 50m, 1.5t, atau 1000000.");
+    return;
+  }
+
+  try {
+    const res = await memberAdminService.addMoney(
+      context.chatJid,
+      target,
+      amount,
+      context.senderUserJid,
+    );
+    await context.reply(
+      [
+        "Koreksi uang dompet berhasil.",
+        "",
+        `Target  : @${normalizeUserJid(res.targetJid).split("@")[0] ?? res.targetJid}`,
+        `Aset    : ${res.asset}`,
+        `Sebelum : ${formatRupiah(res.before)}`,
+        `Sesudah : ${formatRupiah(res.after)}`,
+      ].join("\n"),
+      { mentions: [res.targetJid] },
+    );
+  } catch (error: unknown) {
+    if (error instanceof InvalidAmountError) {
+      await context.reply(error.message);
+      return;
+    }
+    await context.reply("Koreksi uang gagal. Silakan coba lagi.");
+  }
+}
+
+async function handleSetMoney(context: CommandContext): Promise<void> {
+  if (!(await requireSuperOwnerGroup(context))) return;
+
+  const target = await resolveAdminTargetJid(context, false);
+  if (!target) {
+    await context.reply("Gunakan: .setmoney @user <jumlah>\nContoh: .setmoney @user 100m");
+    return;
+  }
+
+  const amount = parseMoneyInputArg(context, true);
+  if (amount === null || amount < 0n) {
+    await context.reply("Nominal tidak valid. Gunakan angka >= 0, contoh: 0, 500jt, 10m.");
+    return;
+  }
+
+  try {
+    const res = await memberAdminService.setMoney(
+      context.chatJid,
+      target,
+      amount,
+      context.senderUserJid,
+    );
+    await context.reply(
+      [
+        "Set uang dompet berhasil.",
+        "",
+        `Target  : @${normalizeUserJid(res.targetJid).split("@")[0] ?? res.targetJid}`,
+        `Aset    : ${res.asset}`,
+        `Sebelum : ${formatRupiah(res.before)}`,
+        `Sesudah : ${formatRupiah(res.after)}`,
+      ].join("\n"),
+      { mentions: [res.targetJid] },
+    );
+  } catch (error: unknown) {
+    if (error instanceof InvalidAmountError) {
+      await context.reply(error.message);
+      return;
+    }
+    await context.reply("Set uang gagal. Silakan coba lagi.");
+  }
+}
+
+async function handleMaxAkun(context: CommandContext): Promise<void> {
+  if (!(await requireSuperOwnerGroup(context))) return;
+
+  const target = await resolveAdminTargetJid(context, true);
+  if (!target) {
+    await context.reply("Target akun tidak ditemukan.");
+    return;
+  }
+
+  try {
+    const res = await memberAdminService.maxOutMemberAccount(
+      context.chatJid,
+      target,
+      context.senderUserJid,
+    );
+    await context.reply(
+      [
+        "*── [ AKUN MAXIMAL BERHASIL ] ──*",
+        `Target    : @${normalizeUserJid(res.targetJid).split("@")[0] ?? res.targetJid}`,
+        `Level     : Lv. *${String(res.level)}* (${res.experience.toLocaleString("id-ID")} XP · Immortal [MAX])`,
+        `Dompet    : ${formatCompactRupiah(res.moneyBalance)}`,
+        `Bank      : ${formatCompactRupiah(res.bankBalance)}`,
+        `Deposito  : ${formatCompactRupiah(res.depositoPrincipal)} (2%/hr)`,
+        `Properti  : ${String(res.propertiesCount)} unit (Semua Tier Max)`,
+        `Poin/Limit: ${res.pointsBalance.toLocaleString("id-ID")} Poin | ${res.limitBalance.toLocaleString("id-ID")} Limit`,
+        `RPG       : ★10 Prestige, 5 Skill 50/50, 6 Pet ★5 Lv.50, 4 Alat Lv.30 Mythic`,
+      ].join("\n"),
+      { mentions: [res.targetJid] },
+    );
+  } catch {
+    await context.reply("Gagal memaksimalkan akun. Silakan coba lagi.");
+  }
+}
+
 export const memberAdminCommands: CommandDefinition[] = [
   {
     name: "addpoint",
@@ -291,6 +451,19 @@ export const memberAdminCommands: CommandDefinition[] = [
   {
     name: "setxp",
     execute: (ctx) => handleSet(ctx, "setxp", (g, t, a) => memberAdminService.setXp(g, t, a)),
+  },
+  {
+    name: "addmoney",
+    execute: handleAddMoney,
+  },
+  {
+    name: "setmoney",
+    execute: handleSetMoney,
+  },
+  {
+    name: "maxakun",
+    aliases: ["maxaccount"],
+    execute: handleMaxAkun,
   },
   {
     name: "memberinfo",

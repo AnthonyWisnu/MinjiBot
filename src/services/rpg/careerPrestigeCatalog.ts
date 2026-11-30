@@ -28,7 +28,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "barista",
     title: "Barista Kopi Specialty",
-    minLevel: 6,
+    minLevel: 12,
     basePay: 1_100_000n,
     baseXp: 95,
     basePoints: 25,
@@ -37,7 +37,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "programmer",
     title: "Senior Fullstack Engineer",
-    minLevel: 12,
+    minLevel: 30,
     basePay: 2_200_000n,
     baseXp: 140,
     basePoints: 35,
@@ -46,7 +46,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "dokter",
     title: "Dokter Spesialis Bedah",
-    minLevel: 18,
+    minLevel: 60,
     basePay: 3_800_000n,
     baseXp: 190,
     basePoints: 45,
@@ -55,7 +55,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "pilot",
     title: "Kapten Pilot Internasional",
-    minLevel: 26,
+    minLevel: 100,
     basePay: 6_000_000n,
     baseXp: 250,
     basePoints: 60,
@@ -64,7 +64,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "ceo",
     title: "CEO Perusahaan Unicorn",
-    minLevel: 35,
+    minLevel: 160,
     basePay: 9_000_000n,
     baseXp: 340,
     basePoints: 80,
@@ -73,7 +73,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "menteri",
     title: "Menteri Ekonomi Grup",
-    minLevel: 45,
+    minLevel: 230,
     basePay: 14_000_000n,
     baseXp: 460,
     basePoints: 110,
@@ -82,7 +82,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "konglomerat",
     title: "Konglomerat Multinasional",
-    minLevel: 60,
+    minLevel: 320,
     basePay: 22_000_000n,
     baseXp: 620,
     basePoints: 150,
@@ -96,7 +96,7 @@ export const CAREER_MAP = new Map<string, CareerSpec>(
 
 export const CAREER_MAX_LEVEL = 5;
 
-export const STARTUP_MIN_PLAYER_LEVEL = 20;
+export const STARTUP_MIN_PLAYER_LEVEL = 50;
 export const STARTUP_CREATE_COST = 80_000_000n;
 export const STARTUP_RECRUIT_COST = 20_000_000n;
 export const STARTUP_MAX_LEVEL = 10;
@@ -177,7 +177,7 @@ export const JAIL_BAIL_COST = 8_000_000n;
 export const UGD_VIP_RELEASE_COST = 6_000_000n;
 
 export const PRESTIGE_MAX_LEVEL = 10;
-export const PRESTIGE_MIN_PLAYER_LEVEL = 30;
+export const PRESTIGE_MIN_PLAYER_LEVEL = 100;
 export const PRESTIGE_BASE_COST = 500_000_000n; // Rp 500 Juta untuk Prestige ★1
 export const PRESTIGE_BONUS_PERCENT_PER_STAR = 8; // +8% uang & XP permanen per bintang (★10 = +80%)
 export const PRESTIGE_REWARD_LIMIT = 20;

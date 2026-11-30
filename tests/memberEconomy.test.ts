@@ -27,62 +27,62 @@ void test("resolveRank returns Warrior for 0 XP", () => {
   assert.equal(resolveRank(0), "Warrior");
 });
 
-void test("resolveRank returns Warrior for 999 XP", () => {
-  assert.equal(resolveRank(999), "Warrior");
+void test("resolveRank returns Warrior for 499 XP", () => {
+  assert.equal(resolveRank(499), "Warrior");
 });
 
-void test("resolveRank returns Elite for exactly 1000 XP", () => {
-  assert.equal(resolveRank(1_000), "Elite");
+void test("resolveRank returns Elite for exactly 500 XP (Lv.5)", () => {
+  assert.equal(resolveRank(500), "Elite");
 });
 
-void test("resolveRank returns Elite for 4999 XP", () => {
-  assert.equal(resolveRank(4_999), "Elite");
+void test("resolveRank returns Elite for 2449 XP", () => {
+  assert.equal(resolveRank(2_449), "Elite");
 });
 
-void test("resolveRank returns Master for exactly 5000 XP", () => {
-  assert.equal(resolveRank(5_000), "Master");
+void test("resolveRank returns Master for exactly 2450 XP (Lv.15)", () => {
+  assert.equal(resolveRank(2_450), "Master");
 });
 
-void test("resolveRank returns Grandmaster for exactly 15000 XP", () => {
-  assert.equal(resolveRank(15_000), "Grandmaster");
+void test("resolveRank returns Grandmaster for exactly 7250 XP (Lv.30)", () => {
+  assert.equal(resolveRank(7_250), "Grandmaster");
 });
 
-void test("resolveRank returns Epic for exactly 40000 XP", () => {
-  assert.equal(resolveRank(40_000), "Epic");
+void test("resolveRank returns Epic for exactly 17150 XP (Lv.50)", () => {
+  assert.equal(resolveRank(17_150), "Epic");
 });
 
-void test("resolveRank returns Legend for exactly 100000 XP", () => {
-  assert.equal(resolveRank(100_000), "Legend");
+void test("resolveRank returns Legend for exactly 35150 XP (Lv.75)", () => {
+  assert.equal(resolveRank(35_150), "Legend");
 });
 
-void test("resolveRank returns Legend for 249999 XP", () => {
-  assert.equal(resolveRank(249_999), "Legend");
+void test("resolveRank returns Legend for 59399 XP", () => {
+  assert.equal(resolveRank(59_399), "Legend");
 });
 
-void test("resolveRank returns Legend for 257399 XP and Mythic at Lv.100 (257400 XP)", () => {
-  assert.equal(resolveRank(257_399), "Legend");
-  assert.equal(xpRequiredForLevel(100), 257_400);
-  assert.equal(resolveRank(257_400), "Mythic");
+void test("resolveRank returns Mythic at Lv.100 (59400 XP)", () => {
+  assert.equal(resolveRank(59_399), "Legend");
+  assert.equal(xpRequiredForLevel(100), 59_400);
+  assert.equal(resolveRank(59_400), "Mythic");
 });
 
-void test("resolveRank returns Mythical Honor at Lv.250 (1581150 XP)", () => {
-  assert.equal(xpRequiredForLevel(250), 1_581_150);
-  assert.equal(resolveRank(1_581_149), "Mythic");
-  assert.equal(resolveRank(1_581_150), "Mythical Honor");
+void test("resolveRank returns Mythical Honor at Lv.250 (336150 XP)", () => {
+  assert.equal(xpRequiredForLevel(250), 336_150);
+  assert.equal(resolveRank(336_149), "Mythic");
+  assert.equal(resolveRank(336_150), "Mythical Honor");
 });
 
-void test("resolveRank returns Mythical Glory at Lv.500 (6287400 XP)", () => {
-  assert.equal(xpRequiredForLevel(500), 6_287_400);
-  assert.equal(resolveRank(6_287_399), "Mythical Honor");
-  assert.equal(resolveRank(6_287_400), "Mythical Glory");
+void test("resolveRank returns Mythical Glory at Lv.500 (1297400 XP)", () => {
+  assert.equal(xpRequiredForLevel(500), 1_297_400);
+  assert.equal(resolveRank(1_297_399), "Mythical Honor");
+  assert.equal(resolveRank(1_297_400), "Mythical Glory");
 });
 
-void test("resolveRank returns Immortal [MAX] at Lv.1000 (25074900 XP)", () => {
+void test("resolveRank returns Immortal [MAX] at Lv.1000 (5094900 XP)", () => {
   assert.equal(MAX_MEMBER_LEVEL, 1000);
-  assert.equal(xpRequiredForLevel(1000), 25_074_900);
-  assert.equal(calculateReachableLevel(25_074_900), 1000);
-  assert.equal(resolveRank(25_074_899), "Mythical Glory");
-  assert.equal(resolveRank(25_074_900), "Immortal [MAX]");
+  assert.equal(xpRequiredForLevel(1000), 5_094_900);
+  assert.equal(calculateReachableLevel(5_094_900), 1000);
+  assert.equal(resolveRank(5_094_899), "Mythical Glory");
+  assert.equal(resolveRank(5_094_900), "Immortal [MAX]");
   assert.equal(resolveRank(999_999_999), "Immortal [MAX]");
 });
 
@@ -93,23 +93,23 @@ void test("RANK_SALARY_TABLE matches endgame salaries (17jt / 30jt / 50jt / 100j
   assert.equal(RANK_SALARY_TABLE["Immortal [MAX]"].money, 100_000_000n);
 });
 
-void test("nextRankThreshold returns 1000 for Warrior member", () => {
-  assert.equal(nextRankThreshold(500), 1_000);
+void test("nextRankThreshold returns 500 for Warrior member", () => {
+  assert.equal(nextRankThreshold(200), 500);
 });
 
 void test("nextRankThreshold walks Mythic -> Honor -> Glory -> Immortal [MAX]", () => {
-  assert.equal(nextRankThreshold(257_400), 1_581_150);
-  assert.equal(nextRankThreshold(1_581_150), 6_287_400);
-  assert.equal(nextRankThreshold(6_287_400), 25_074_900);
-  assert.equal(nextRankThreshold(25_074_900), null);
+  assert.equal(nextRankThreshold(59_400), 336_150);
+  assert.equal(nextRankThreshold(336_150), 1_297_400);
+  assert.equal(nextRankThreshold(1_297_400), 5_094_900);
+  assert.equal(nextRankThreshold(5_094_900), null);
   assert.equal(nextRankThreshold(999_999_999), null);
 });
 
-void test("rankProgress returns correct current and next for Silver member", () => {
-  const result = rankProgress(2_500);
-  assert.equal(result.current, 1_500);
-  assert.equal(result.threshold, 1_000);
-  assert.equal(result.next, 5_000);
+void test("rankProgress returns correct current and next for Elite member", () => {
+  const result = rankProgress(1_500);
+  assert.equal(result.current, 1_000);
+  assert.equal(result.threshold, 500);
+  assert.equal(result.next, 2_450);
 });
 
 // ---- Amount validation tests ----

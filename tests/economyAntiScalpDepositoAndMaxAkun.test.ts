@@ -1,0 +1,413 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { GroupMemberProfile } from "@prisma/client";
+
+import { commandRouter } from "../src/commands/index";
+import { MemberAdminService } from "../src/services/member/memberAdmin.service";
+import { computeMemberNetWorthBreakdown, resolveDepositoBreakdown } from "../src/services/rpg/netWorth";
+import {
+  CryptoMarketService,
+  MAX_CRYPTO_PORTFOLIO_VALUE,
+  MAX_CRYPTO_UNITS_PER_TX,
+} from "../src/services/rpg/cryptoMarket.service";
+import {
+  calculateMarketSellSettlement,
+  computeWeightedBuyTimestamp,
+  EXCHANGE_CAPITAL_GAIN_TAX_BPS,
+  EXCHANGE_SCALP_MEDIUM_TAX_BPS,
+  EXCHANGE_SCALP_SHORT_TAX_BPS,
+  EXCHANGE_SELL_TAX_BPS,
+  resetDynamicMarketsForTests,
+} from "../src/services/rpg/dynamicMarket.engine";
+import {
+  DEPOSITO_DAILY_INTEREST_PERCENT,
+  DEPOSITO_MAX_PRINCIPAL,
+  MAX_STOCK_BUY_LOTS_PER_TX,
+  MAX_STOCK_LOTS_PER_TICKER,
+  PROPERTY_CATALOG,
+  STOCK_DIVIDEND_RATE_BPS,
+} from "../src/services/rpg/rpgExpansionCatalog";
+import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
+import {
+  createDefaultRpgState,
+  parseRpgState,
+  serializeRpgState,
+  withDeposito,
+  withStockHolding,
+} from "../src/services/rpg/rpgState";
+import { buildMemberProfile, buildTenantGroup } from "./helpers/factories";
+
+const GROUP_JID = "120363999000111222@g.us";
+const USER_A = "6282246781991@s.whatsapp.net";
+const SUPER_OWNER = "62895366009208@s.whatsapp.net";
+
+function createMarketTestHarness() {
+  const profiles = new Map<string, GroupMemberProfile>();
+  let tenant = buildTenantGroup({
+    groupJid: GROUP_JID,
+    treasuryBalance: 10_000_000n,
+  });
+
+  const seed = (userJid: string, overrides: Partial<GroupMemberProfile> = {}) => {
+    const p = buildMemberProfile({
+      id: `p-${userJid}`,
+      groupJid: GROUP_JID,
+      userJid,
+      level: 100,
+      experience: 200_000,
+      moneyBalance: 200_000_000_000n,
+      bankBalance: 0n,
+      totalMoneyEarned: 200_000_000_000n,
+      rpgState: serializeRpgState(createDefaultRpgState()),
+      ...overrides,
+    });
+    profiles.set(userJid, p);
+    return p;
+  };
+
+  const applyData = (target: GroupMemberProfile, data: Record<string, unknown>) => {
+    const next = { ...target };
+    for (const k of ["moneyBalance", "bankBalance", "totalMoneyEarned"] as const) {
+      const val = data[k] as { increment?: bigint; decrement?: bigint } | bigint | undefined;
+      if (typeof val === "bigint") next[k] = val;
+      else if (val && typeof val === "object") {
+        if (val.increment !== undefined) next[k] += val.increment;
+        if (val.decrement !== undefined) next[k] -= val.decrement;
+      }
+    }
+    for (const k of ["level", "experience", "pointsBalance", "limitBalance"] as const) {
+      const val = data[k] as { increment?: number } | number | undefined;
+      if (typeof val === "number") next[k] = val;
+      else if (val && typeof val === "object" && val.increment !== undefined) {
+        next[k] += val.increment;
+      }
+    }
+    if ("rpgState" in data) next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
+    profiles.set(next.userJid, next);
+    return next;
+  };
+
+  const findById = (id: string) => {
+    for (const p of profiles.values()) {
+      if (p.id === id) return p;
+    }
+    throw new Error("Profile not found");
+  };
+
+  const tx = {
+    tenantGroup: {
+      findUnique: () => Promise.resolve({ ...tenant }),
+      update: (args: { data: { treasuryBalance?: bigint } }) => {
+        if (args.data.treasuryBalance !== undefined) {
+          tenant = { ...tenant, treasuryBalance: args.data.treasuryBalance };
+        }
+        return Promise.resolve({ ...tenant });
+      },
+    },
+    groupMemberProfile: {
+      findMany: () => Promise.resolve(Array.from(profiles.values())),
+      findUniqueOrThrow: (args: { where: { id: string } }) =>
+        Promise.resolve({ ...findById(args.where.id) }),
+      update: (args: { where: { id: string }; data: Record<string, unknown> }) =>
+        Promise.resolve({ ...applyData(findById(args.where.id), args.data) }),
+      updateMany: (args: {
+        where: { id: string; moneyBalance?: { gte: bigint } };
+        data: Record<string, unknown>;
+      }) => {
+        const cur = findById(args.where.id);
+        if (args.where.moneyBalance?.gte !== undefined && cur.moneyBalance < args.where.moneyBalance.gte) {
+          return Promise.resolve({ count: 0 });
+        }
+        applyData(cur, args.data);
+        return Promise.resolve({ count: 1 });
+      },
+      upsert: (args: { where: { groupJid_userJid: { userJid: string } } }) =>
+        Promise.resolve({ ...(profiles.get(args.where.groupJid_userJid.userJid) ?? seed(args.where.groupJid_userJid.userJid)) }),
+    },
+  };
+
+  const profileRepo = {
+    findOrCreate: (groupJid: string, userJid: string) => {
+      const existing = profiles.get(userJid);
+      if (existing) return Promise.resolve({ ...existing });
+      return Promise.resolve({ ...seed(userJid, { groupJid }) });
+    },
+    findByGroupAndUser: (_groupJid: string, userJid: string) => {
+      const existing = profiles.get(userJid);
+      return Promise.resolve(existing ? { ...existing } : null);
+    },
+    addLimitToAll: () => Promise.resolve({ count: 0 }),
+  };
+
+  const txLogs: Record<string, unknown>[] = [];
+  const txRepo = {
+    create: (data: Record<string, unknown>) => {
+      txLogs.push(data);
+      return Promise.resolve(data);
+    },
+  };
+
+  const redeemRepo = {
+    findByGroupAndCode: () => Promise.resolve(null),
+    listByGroup: () => Promise.resolve([]),
+    create: () => Promise.reject(new Error("unused")),
+    updateClaimedBy: () => Promise.reject(new Error("unused")),
+  };
+
+  const db = {
+    $transaction: <T>(fn: (argTx: typeof tx) => Promise<T>): Promise<T> => fn(tx),
+  };
+
+  return {
+    profiles,
+    txLogs,
+    seed,
+    getTenant: () => tenant,
+    profileRepo,
+    txRepo,
+    redeemRepo,
+    db,
+  };
+}
+
+void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham & MaxAkun", () => {
+  void it("Deposito maksimal Rp 100 Miliar dengan bunga 2%/hari (maks 7 hari = 14%) dan menjaga rate lama", async () => {
+    assert.equal(DEPOSITO_MAX_PRINCIPAL, 100_000_000_000n);
+    assert.equal(DEPOSITO_DAILY_INTEREST_PERCENT, 2);
+
+    const h = createMarketTestHarness();
+    h.seed(USER_A, { moneyBalance: 250_000_000_000n });
+    const cryptoSvc = new CryptoMarketService(h.profileRepo as never, h.txRepo as never, h.db as never);
+    const exp = new RpgExpansionService(
+      h.profileRepo as never,
+      h.txRepo as never,
+      h.redeemRepo as never,
+      cryptoSvc,
+      h.db as never,
+    );
+
+    const t0 = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB
+    await assert.rejects(
+      () => exp.openDeposito(GROUP_JID, USER_A, DEPOSITO_MAX_PRINCIPAL + 1n, t0),
+      /Maksimal pokok deposito/,
+    );
+
+    const opened = await exp.openDeposito(GROUP_JID, USER_A, DEPOSITO_MAX_PRINCIPAL, t0);
+    assert.equal(opened.principal, 100_000_000_000n);
+    assert.equal(opened.ratePercent, 2);
+
+    const t7d = new Date(t0.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const wd = await exp.withdrawDeposito(GROUP_JID, USER_A, t7d);
+    assert.equal(wd.daysHeld, 7);
+    assert.equal(wd.interest, 14_000_000_000n); // Rp 14 Miliar (14% dari Rp 100M)
+    assert.equal(wd.totalReceived, 114_000_000_000n);
+
+    // Deposito lama yang tersimpan ratePercent 0.5 tetap memakai rate 0.5%
+    const legacyState = withDeposito(createDefaultRpgState(), {
+      principal: "1000000000",
+      depositedAt: t0.getTime(),
+      ratePercent: 0.5,
+    });
+    const legacyBreakdown = resolveDepositoBreakdown(legacyState, t0.getTime() + 2 * 86_400_000);
+    assert.equal(legacyBreakdown.ratePercent, 0.5);
+    assert.equal(legacyBreakdown.accruedInterest, 10_000_000n);
+  });
+
+  void it("Anti-Scalp Saham & Kripto: pajak berjenjang (<3j 12%, 3-8j 5%, >=8j 1.5%), capital gain tax 10%, batas posisi & anti 1-lot bypass", async () => {
+    resetDynamicMarketsForTests();
+
+    // Settlement math check
+    const sShort = calculateMarketSellSettlement({
+      grossProceeds: 1_000_000n,
+      avgUnitCost: 1_000_000n,
+      quantity: 1,
+      boughtAtMs: 1_000_000,
+      nowMs: 1_000_000 + 60 * 60 * 1000, // 1h (<3h)
+    });
+    assert.equal(sShort.sellTaxBps, EXCHANGE_SCALP_SHORT_TAX_BPS);
+    assert.equal(sShort.exchangeFee, 120_000n);
+    assert.equal(sShort.capitalGainTax, 0n);
+
+    const sMedium = calculateMarketSellSettlement({
+      grossProceeds: 1_000_000n,
+      avgUnitCost: 800_000n,
+      quantity: 1,
+      boughtAtMs: 1_000_000,
+      nowMs: 1_000_000 + 4 * 60 * 60 * 1000, // 4h (3-8h)
+    });
+    assert.equal(sMedium.sellTaxBps, EXCHANGE_SCALP_MEDIUM_TAX_BPS); // 5% = 50k -> after 950k, profit 150k -> cap gain 15k
+    assert.equal(sMedium.exchangeFee, 50_000n);
+    assert.equal(sMedium.capitalGainTax, 15_000n);
+    assert.equal(EXCHANGE_CAPITAL_GAIN_TAX_BPS, 1000);
+
+    const sNormal = calculateMarketSellSettlement({
+      grossProceeds: 1_000_000n,
+      avgUnitCost: 500_000n,
+      quantity: 1,
+      boughtAtMs: 1_000_000,
+      nowMs: 1_000_000 + 9 * 60 * 60 * 1000, // 9h (>=8h)
+    });
+    assert.equal(sNormal.sellTaxBps, EXCHANGE_SELL_TAX_BPS); // 1.5% = 15k -> after 985k, profit 485k -> cap gain 48.5k
+    assert.equal(sNormal.exchangeFee, 15_000n);
+    assert.equal(sNormal.capitalGainTax, 48_500n);
+
+    // Weighted timestamp mencegah 1-lot anchor bypass
+    const nowMs = 1_796_000_000_000;
+    const weighted = computeWeightedBuyTimestamp(1, nowMs - 48 * 3_600_000, 500, nowMs);
+    assert.ok(nowMs - weighted < 3 * 3_600_000, "Beli 500 lot baru setelah 1 lot lama tetap masuk kategori scalping < 3 jam");
+
+    const h = createMarketTestHarness();
+    // Seed USER_A dengan legacy 2.000 BBCA (> MAX_STOCK_LOTS_PER_TICKER = 1.500) untuk cek tidak terjebak
+    const legacyState = withStockHolding(createDefaultRpgState(), "BBCA", {
+      lots: 2_000,
+      avgPrice: "1000000",
+    });
+    h.seed(USER_A, {
+      moneyBalance: 200_000_000_000n,
+      rpgState: serializeRpgState(legacyState),
+    });
+
+    const cryptoSvc = new CryptoMarketService(h.profileRepo as never, h.txRepo as never, h.db as never);
+    const exp = new RpgExpansionService(
+      h.profileRepo as never,
+      h.txRepo as never,
+      h.redeemRepo as never,
+      cryptoSvc,
+      h.db as never,
+    );
+
+    const tradeDate = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB (bursa buka)
+    // Tolak beli saham > MAX_STOCK_BUY_LOTS_PER_TX (500)
+    await assert.rejects(
+      () => exp.buyStock(GROUP_JID, USER_A, "TLKM", MAX_STOCK_BUY_LOTS_PER_TX + 1, tradeDate),
+      /Maksimal|antara 1 sampai 500/i,
+    );
+    // Tolak beli BBCA karena sudah punya 2.000 (>1.500), tetapi jual 2.000 masih diperbolehkan
+    await assert.rejects(
+      () => exp.buyStock(GROUP_JID, USER_A, "BBCA", 1, tradeDate),
+      /maksimal.*1\.500/i,
+    );
+    const soldLegacy = await exp.sellStock(GROUP_JID, USER_A, "BBCA", 2_000, tradeDate);
+    assert.equal(soldLegacy.sellTaxBps, EXCHANGE_SELL_TAX_BPS);
+    assert.equal(soldLegacy.remainingLots, 0);
+
+    // Batas beli & posisi kripto
+    await assert.rejects(
+      () => cryptoSvc.buyCrypto(GROUP_JID, USER_A, "DOGE", MAX_CRYPTO_UNITS_PER_TX + 1, tradeDate),
+      /antara 1 sampai 1\.000/i,
+    );
+    // Beli BTC mendekati batas posisi Rp 50M: beli 1.000 BTC jika harga >= 51jt ditolak
+    const btcQuote = cryptoSvc.getQuote("BTC", tradeDate);
+    const overUnits = Math.min(MAX_CRYPTO_UNITS_PER_TX, Number(MAX_CRYPTO_PORTFOLIO_VALUE / btcQuote.price) + 2);
+    await assert.rejects(
+      () => cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", overUnits, tradeDate),
+      /maksimal Rp 50\.000\.000\.000/i,
+    );
+  });
+
+  void it(".dividensaham membayar 0,35%/hari hanya untuk saham yang di-hold >= 24 jam & enforce cooldown 24 jam", async () => {
+    resetDynamicMarketsForTests();
+    const h = createMarketTestHarness();
+    const t0 = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB
+    const t0Ms = t0.getTime();
+
+    // TLKM belum 24 jam, ANTM sudah >= 24 jam
+    let state = createDefaultRpgState();
+    state = withStockHolding(state, "TLKM", { lots: 100, avgPrice: "420000", boughtAt: t0Ms - 5 * 3_600_000 });
+    state = withStockHolding(state, "ANTM", { lots: 200, avgPrice: "280000", boughtAt: t0Ms - 30 * 3_600_000 });
+    h.seed(USER_A, {
+      moneyBalance: 100_000_000n,
+      rpgState: serializeRpgState(state),
+    });
+
+    const cryptoSvc = new CryptoMarketService(h.profileRepo as never, h.txRepo as never, h.db as never);
+    const exp = new RpgExpansionService(
+      h.profileRepo as never,
+      h.txRepo as never,
+      h.redeemRepo as never,
+      cryptoSvc,
+      h.db as never,
+    );
+
+    const antmPrice = exp.getStockMarket(t0).find((q) => q.ticker === "ANTM")?.lotPrice ?? 0n;
+    assert.ok(antmPrice > 0n);
+
+    const divRes = await exp.claimStockDividend(GROUP_JID, USER_A, t0);
+    assert.equal(divRes.eligibleTickers.length, 1);
+    assert.equal(divRes.eligibleTickers[0]?.ticker, "ANTM");
+    assert.deepEqual(divRes.ineligibleTickers, ["TLKM"]);
+    const expectedDiv = (antmPrice * 200n * BigInt(STOCK_DIVIDEND_RATE_BPS)) / 10_000n;
+    assert.equal(divRes.dividendMoney, expectedDiv);
+
+    // Klaim ulang sebelum 24 jam ditolak
+    await assert.rejects(
+      () => exp.claimStockDividend(GROUP_JID, USER_A, new Date(t0Ms + 3_600_000)),
+      /24 jam sekali/i,
+    );
+
+    // Kalau hanya punya saham < 24 jam, ditolak dengan pesan hold 24 jam
+    let freshState = createDefaultRpgState();
+    freshState = withStockHolding(freshState, "TLKM", { lots: 10, avgPrice: "420000", boughtAt: t0Ms });
+    h.seed("628999@s.whatsapp.net", {
+      moneyBalance: 100_000_000n,
+      rpgState: serializeRpgState(freshState),
+    });
+    await assert.rejects(
+      () => exp.claimStockDividend(GROUP_JID, "628999@s.whatsapp.net", t0),
+      /minimal hold \*24 jam\*/i,
+    );
+  });
+
+  void it("Command .dividensaham, .addmoney, .setmoney, .maxakun terdaftar & MemberAdminService.maxOutMemberAccount memaksimalkan seluruh aset > Rp 1T", async () => {
+    for (const cmd of ["dividensaham", "addmoney", "setmoney", "maxakun"]) {
+      assert.equal(commandRouter.has(cmd), true, `Command .${cmd} harus terdaftar`);
+    }
+
+    const h = createMarketTestHarness();
+    h.seed(USER_A, {
+      level: 1,
+      experience: 0,
+      moneyBalance: 500_000n,
+      bankBalance: 0n,
+      pointsBalance: 10,
+      limitBalance: 50,
+    });
+
+    const econDummy = {} as never;
+    const auditMock = { create: () => Promise.resolve({}) };
+    const admin = new MemberAdminService(
+      econDummy,
+      h.profileRepo as never,
+      auditMock as never,
+      h.txRepo as never,
+      h.db as never,
+    );
+
+    const added = await admin.addMoney(GROUP_JID, USER_A, 1_000_000_000n, SUPER_OWNER);
+    assert.equal(added.after, 1_000_500_000n);
+
+    const setRes = await admin.setMoney(GROUP_JID, USER_A, 2_000_000n, SUPER_OWNER);
+    assert.equal(setRes.after, 2_000_000n);
+
+    const now = new Date("2026-11-30T10:00:00Z");
+    const maxed = await admin.maxOutMemberAccount(GROUP_JID, USER_A, SUPER_OWNER, now);
+    assert.equal(maxed.level, 1000);
+    assert.ok(maxed.experience >= 5_094_900);
+    assert.equal(maxed.propertiesCount, PROPERTY_CATALOG.reduce((s, p) => s + p.maxOwned, 0));
+    assert.equal(maxed.depositoPrincipal, DEPOSITO_MAX_PRINCIPAL);
+
+    const savedProfile = h.profiles.get(USER_A);
+    assert.ok(savedProfile);
+    const savedState = parseRpgState(savedProfile.rpgState);
+    assert.equal(savedState.properties.kota, 2);
+    assert.equal(savedState.deposito?.ratePercent, 2);
+    assert.equal(savedState.prestige, 10);
+
+    const nw = computeMemberNetWorthBreakdown(savedProfile);
+    assert.ok(
+      nw.netWorth >= 1_000_000_000_000n,
+      `Net worth akun max (${nw.netWorth.toString()}) harus >= Rp 1 Triliun`,
+    );
+  });
+});

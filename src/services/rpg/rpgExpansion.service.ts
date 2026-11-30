@@ -19,16 +19,20 @@ import {
   formatRemainingDuration,
   formatRupiah,
   MAX_SAFE_MONEY_BIGINT,
+  minBigInt,
   percentOfBigInt,
 } from "../../utils/currency";
 import { toWibDateKey } from "../../utils/wibDate";
-import { generateCorrelationId } from "../member/memberEconomy.service";
+import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../member/memberEconomy.service";
 import { resolveRank, type MemberRank } from "../member/rank.service";
 import { CryptoMarketService } from "./cryptoMarket.service";
+import { STOCK_DIVIDEND_COOLDOWN_MS } from "./cooldownCatalog";
 import {
+  calculateMarketSellSettlement,
   computeMarketFee,
+  computeWeightedBuyTimestamp,
   EXCHANGE_BUY_FEE_BPS,
-  EXCHANGE_SELL_TAX_BPS,
+  type SellTaxTier,
 } from "./dynamicMarket.engine";
 import { applyDebtCollectorSeizure } from "./careerPrestige.service";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "./careerPrestigeCatalog";
@@ -45,6 +49,9 @@ import {
   GACHA_PULL_PRICE,
   getStockMarketOverviewAt,
   getStockQuotesAt,
+  MAX_PROPERTY_TRADE_QTY,
+  MAX_STOCK_BUY_LOTS_PER_TX,
+  MAX_STOCK_LOTS_PER_TICKER,
   PROPERTY_CATALOG,
   PROPERTY_HARVEST_TAX_PERCENT,
   PROPERTY_MAP,
@@ -54,6 +61,8 @@ import {
   RANK_SALARY_TABLE,
   resolveStockMarketSession,
   rollGachaCard,
+  STOCK_DIVIDEND_MIN_HOLD_MS,
+  STOCK_DIVIDEND_RATE_BPS,
   STOCK_MAP,
   type AchievementSpec,
   type DailyQuestSpec,
@@ -80,13 +89,13 @@ import {
   withPropertyDelta,
   withPropertyHarvestAt,
   withSalaryDateKey,
+  withStockDividendAt,
   withStockHolding,
   withUpdatedCooldown,
   type CrateType,
   type MemberRpgState,
 } from "./rpgState";
 
-const MAX_STOCK_LOTS_PER_TX = 10_000;
 const MAX_TRADE_QTY = 10_000;
 const MAX_REDEEM_LIMIT = 100;
 const MAX_REDEEM_MONEY = 10_000_000_000n;
@@ -202,10 +211,23 @@ export interface StockTradeResult {
   lots: number;
   grossMoney: bigint;
   feeAmount: bigint;
+  exchangeFee?: bigint;
+  capitalGainTax?: bigint;
+  sellTaxBps?: number;
+  sellTaxTier?: SellTaxTier;
   totalMoney: bigint;
   remainingLots: number;
   avgPrice: bigint;
   realizedPnl?: bigint;
+  currentMoney: bigint;
+}
+
+export interface ClaimStockDividendResult {
+  eligibleTickers: { ticker: string; lots: number; marketValue: bigint; dividend: bigint }[];
+  ineligibleTickers: string[];
+  eligibleMarketValue: bigint;
+  dividendMoney: bigint;
+  autoWealthTaxPaid: bigint;
   currentMoney: bigint;
 }
 
@@ -753,11 +775,17 @@ export class RpgExpansionService {
     groupJid: string,
     userJid: string,
     rawPropertyId: string,
-    quantity = 1,
+    quantity: number | "max" = 1,
     now: Date = new Date(),
   ): Promise<PropertyTradeResult> {
-    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 10) {
-      throw new AppUserError("Jumlah beli properti harus bilangan bulat 1 sampai 10.");
+    const isMax = quantity === "max";
+    if (
+      !isMax &&
+      (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_PROPERTY_TRADE_QTY)
+    ) {
+      throw new AppUserError(
+        `Jumlah beli properti harus bilangan bulat 1 sampai ${String(MAX_PROPERTY_TRADE_QTY)} (atau ketik max).`,
+      );
     }
 
     const spec = PROPERTY_MAP.get(rawPropertyId.trim().toLowerCase());
@@ -766,7 +794,6 @@ export class RpgExpansionService {
       throw new AppUserError(`Properti "${rawPropertyId}" tidak ada. Pilihan: ${list}.`);
     }
 
-    const totalCost = spec.price * BigInt(quantity);
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
@@ -780,7 +807,8 @@ export class RpgExpansionService {
       }
       const state = parseRpgState(profile.rpgState);
       const currentOwned = state.properties[spec.id] ?? 0;
-      if (currentOwned + quantity > spec.maxOwned) {
+      const remainingSlots = Math.max(0, spec.maxOwned - currentOwned);
+      if (remainingSlots <= 0 || (!isMax && quantity > remainingSlots)) {
         throw new AppUserError(
           `Batas maksimal ${spec.name} adalah ${String(spec.maxOwned)} unit (kamu sudah punya ${String(currentOwned)}).`,
         );
@@ -799,13 +827,25 @@ export class RpgExpansionService {
       const autoHarvested = tradeHarvest.autoHarvested;
 
       const effectiveBalance = profile.moneyBalance + autoHarvested;
-      if (effectiveBalance < totalCost) {
+      const maxBatchSlots = Math.min(remainingSlots, MAX_PROPERTY_TRADE_QTY);
+      const resolvedQuantity = isMax
+        ? Number(minBigInt(effectiveBalance / spec.price, BigInt(maxBatchSlots)))
+        : quantity;
+
+      if (resolvedQuantity <= 0) {
         throw new AppUserError(
-          `Dompet tidak cukup! Harga ${String(quantity)}x ${spec.name} = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+          `Dompet tidak cukup! Harga 1x ${spec.name} = ${formatRupiah(spec.price)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
-      let nextState = withPropertyDelta(tradeHarvest.nextState, spec.id, quantity);
+      const totalCost = spec.price * BigInt(resolvedQuantity);
+      if (effectiveBalance < totalCost) {
+        throw new AppUserError(
+          `Dompet tidak cukup! Harga ${String(resolvedQuantity)}x ${spec.name} = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+        );
+      }
+
+      let nextState = withPropertyDelta(tradeHarvest.nextState, spec.id, resolvedQuantity);
       nextState = withPropertyHarvestAt(nextState, nowMs);
 
       const netDelta = autoHarvested - totalCost;
@@ -848,7 +888,7 @@ export class RpgExpansionService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `buy_property:${spec.id}x${String(quantity)}`,
+          note: `buy_property:${spec.id}x${String(resolvedQuantity)}`,
         },
         tx,
       );
@@ -870,10 +910,10 @@ export class RpgExpansionService {
       return {
         action: "buy",
         spec,
-        quantity,
+        quantity: resolvedQuantity,
         totalMoney: totalCost,
         autoHarvested,
-        ownedAfter: currentOwned + quantity,
+        ownedAfter: currentOwned + resolvedQuantity,
         currentMoney: wealthTax.walletAfter,
       };
     });
@@ -883,11 +923,17 @@ export class RpgExpansionService {
     groupJid: string,
     userJid: string,
     rawPropertyId: string,
-    quantity = 1,
+    quantity: number | "max" = 1,
     now: Date = new Date(),
   ): Promise<PropertyTradeResult> {
-    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 10) {
-      throw new AppUserError("Jumlah jual properti harus bilangan bulat 1 sampai 10.");
+    const isMax = quantity === "max";
+    if (
+      !isMax &&
+      (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_PROPERTY_TRADE_QTY)
+    ) {
+      throw new AppUserError(
+        `Jumlah jual properti harus bilangan bulat 1 sampai ${String(MAX_PROPERTY_TRADE_QTY)} (atau ketik max).`,
+      );
     }
 
     const spec = PROPERTY_MAP.get(rawPropertyId.trim().toLowerCase());
@@ -903,7 +949,10 @@ export class RpgExpansionService {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
       const currentOwned = state.properties[spec.id] ?? 0;
-      if (currentOwned < quantity) {
+      const resolvedQuantity = isMax
+        ? Math.min(currentOwned, MAX_PROPERTY_TRADE_QTY)
+        : quantity;
+      if (resolvedQuantity <= 0 || currentOwned < resolvedQuantity) {
         throw new AppUserError(
           `Kamu hanya memiliki ${String(currentOwned)} unit ${spec.name}.`,
         );
@@ -921,11 +970,11 @@ export class RpgExpansionService {
       const autoHarvested = tradeHarvest.autoHarvested;
 
       const refundPerUnit = percentOfBigInt(spec.price, PROPERTY_SELL_REFUND_PERCENT);
-      const refundTotal = refundPerUnit * BigInt(quantity);
+      const refundTotal = refundPerUnit * BigInt(resolvedQuantity);
       const refundCredit = clampMoneyCredit(profile.moneyBalance + autoHarvested, refundTotal);
       const totalCredit = autoHarvested + refundCredit;
 
-      let nextState = withPropertyDelta(tradeHarvest.nextState, spec.id, -quantity);
+      let nextState = withPropertyDelta(tradeHarvest.nextState, spec.id, -resolvedQuantity);
       const remainingTotal = Object.values(nextState.properties).reduce((acc, q) => acc + q, 0);
       nextState = withPropertyHarvestAt(nextState, remainingTotal > 0 ? nowMs : 0);
 
@@ -949,7 +998,7 @@ export class RpgExpansionService {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `sell_property:${spec.id}x${String(quantity)}`,
+          note: `sell_property:${spec.id}x${String(resolvedQuantity)}`,
         },
         tx,
       );
@@ -971,10 +1020,10 @@ export class RpgExpansionService {
       return {
         action: "sell",
         spec,
-        quantity,
+        quantity: resolvedQuantity,
         totalMoney: refundCredit,
         autoHarvested,
-        ownedAfter: currentOwned - quantity,
+        ownedAfter: currentOwned - resolvedQuantity,
         currentMoney: wealthTax.walletAfter,
       };
     });
@@ -1373,9 +1422,9 @@ export class RpgExpansionService {
     lots: number,
     now: Date = new Date(),
   ): Promise<StockTradeResult> {
-    if (!Number.isInteger(lots) || lots <= 0 || lots > MAX_STOCK_LOTS_PER_TX) {
+    if (!Number.isInteger(lots) || lots <= 0 || lots > MAX_STOCK_BUY_LOTS_PER_TX) {
       throw new AppUserError(
-        `Jumlah lot harus bilangan bulat antara 1 sampai ${MAX_STOCK_LOTS_PER_TX.toLocaleString("id-ID")}.`,
+        `Jumlah lot beli harus bilangan bulat antara 1 sampai ${MAX_STOCK_BUY_LOTS_PER_TX.toLocaleString("id-ID")} lot per transaksi.`,
       );
     }
 
@@ -1395,6 +1444,7 @@ export class RpgExpansionService {
       throw new AppUserError("Nominal pembelian saham terlalu besar.");
     }
 
+    const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -1408,13 +1458,21 @@ export class RpgExpansionService {
       const state = parseRpgState(profile.rpgState);
       const prev = state.stocks[quote.ticker];
       const prevLots = prev?.lots ?? 0;
-      const prevAvg = prev ? BigInt(prev.avgPrice) : 0n;
       const nextLots = prevLots + lots;
+      if (nextLots > MAX_STOCK_LOTS_PER_TICKER) {
+        throw new AppUserError(
+          `Kepemilikan maksimal *${quote.ticker}* dibatasi ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")} lot per emiten anti-monopoli (saat ini punya: ${prevLots.toLocaleString("id-ID")} lot).`,
+        );
+      }
+
+      const prevAvg = prev ? BigInt(prev.avgPrice) : 0n;
       const nextAvg = (prevAvg * BigInt(prevLots) + totalCost) / BigInt(nextLots);
+      const nextBoughtAt = computeWeightedBuyTimestamp(prevLots, prev?.boughtAt, lots, nowMs);
 
       const nextState = withStockHolding(state, quote.ticker, {
         lots: nextLots,
         avgPrice: nextAvg.toString(),
+        boughtAt: nextBoughtAt,
       });
 
       const res = await tx.groupMemberProfile.updateMany({
@@ -1473,7 +1531,7 @@ export class RpgExpansionService {
   ): Promise<StockTradeResult> {
     if (
       lotsOrAll !== "all" &&
-      (!Number.isInteger(lotsOrAll) || lotsOrAll <= 0 || lotsOrAll > MAX_STOCK_LOTS_PER_TX)
+      (!Number.isInteger(lotsOrAll) || lotsOrAll <= 0 || lotsOrAll > MAX_SAFE_ECONOMY_INT)
     ) {
       throw new AppUserError("Jumlah lot jual harus bilangan bulat positif atau 'all'.");
     }
@@ -1487,6 +1545,7 @@ export class RpgExpansionService {
       throw new AppUserError(`Emiten "${rawTicker}" tidak terdaftar di bursa. Pilihan: ${list}.`);
     }
 
+    const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -1506,17 +1565,25 @@ export class RpgExpansionService {
 
       const avgPrice = BigInt(prev.avgPrice);
       const grossProceeds = quote.lotPrice * BigInt(sellLots);
-      const feeAmount = computeMarketFee(grossProceeds, EXCHANGE_SELL_TAX_BPS);
-      const netProceeds = grossProceeds > feeAmount ? grossProceeds - feeAmount : 0n;
-      const costBasis = avgPrice * BigInt(sellLots);
-      const realizedPnl = netProceeds - costBasis;
+      const settlement = calculateMarketSellSettlement({
+        grossProceeds,
+        avgUnitCost: avgPrice,
+        quantity: sellLots,
+        boughtAtMs: prev.boughtAt,
+        nowMs,
+      });
+      const feeAmount = settlement.totalFee;
+      const netProceeds = settlement.netProceeds;
+      const realizedPnl = settlement.realizedPnl ?? 0n;
       const credit = clampMoneyCredit(profile.moneyBalance, netProceeds);
       const remainingLots = prev.lots - sellLots;
 
       const nextState = withStockHolding(
         state,
         quote.ticker,
-        remainingLots > 0 ? { lots: remainingLots, avgPrice: prev.avgPrice } : null,
+        remainingLots > 0
+          ? { lots: remainingLots, avgPrice: prev.avgPrice, boughtAt: prev.boughtAt }
+          : null,
       );
 
       const updated = await tx.groupMemberProfile.update({
@@ -1566,10 +1633,131 @@ export class RpgExpansionService {
         lots: sellLots,
         grossMoney: grossProceeds,
         feeAmount,
+        exchangeFee: settlement.exchangeFee,
+        capitalGainTax: settlement.capitalGainTax,
+        sellTaxBps: settlement.sellTaxBps,
+        sellTaxTier: settlement.tierLabel,
         totalMoney: credit,
         remainingLots,
         avgPrice,
         realizedPnl,
+        currentMoney: wealthTax.walletAfter,
+      };
+    });
+  }
+
+  async claimStockDividend(
+    groupJid: string,
+    userJid: string,
+    now: Date = new Date(),
+  ): Promise<ClaimStockDividendResult> {
+    const nowMs = now.getTime();
+    const quotes = this.getStockMarket(now);
+    const quoteMap = new Map(quotes.map((q) => [q.ticker, q]));
+    const correlationId = generateCorrelationId();
+
+    return this.db.$transaction(async (tx) => {
+      const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const state = parseRpgState(profile.rpgState);
+      const heldEntries = Object.entries(state.stocks).filter(([, h]) => h.lots > 0);
+      if (heldEntries.length === 0) {
+        throw new AppUserError(
+          "Kamu belum punya saham. Beli saham dulu lewat .belisaham <kode> <lot>!",
+        );
+      }
+
+      const lastClaimedAt = Math.max(state.lastStockDividendAt, state.cooldowns.stock_dividend ?? 0);
+      if (lastClaimedAt > 0 && nowMs - lastClaimedAt < STOCK_DIVIDEND_COOLDOWN_MS) {
+        const remaining = STOCK_DIVIDEND_COOLDOWN_MS - (nowMs - lastClaimedAt);
+        throw new AppUserError(
+          `Dividen saham hanya bisa diklaim 24 jam sekali. Tunggu *${formatRemainingDuration(remaining)}* lagi.`,
+        );
+      }
+
+      const eligibleTickers: ClaimStockDividendResult["eligibleTickers"] = [];
+      const ineligibleTickers: string[] = [];
+      let eligibleMarketValue = 0n;
+      let totalDividend = 0n;
+      let minRemainingHoldMs = Infinity;
+
+      for (const [ticker, holding] of heldEntries) {
+        const quote = quoteMap.get(ticker);
+        if (!quote) continue;
+        const heldMs =
+          holding.boughtAt && holding.boughtAt > 0
+            ? Math.max(0, nowMs - holding.boughtAt)
+            : STOCK_DIVIDEND_MIN_HOLD_MS;
+        if (heldMs < STOCK_DIVIDEND_MIN_HOLD_MS) {
+          ineligibleTickers.push(ticker);
+          const rem = STOCK_DIVIDEND_MIN_HOLD_MS - heldMs;
+          if (rem < minRemainingHoldMs) minRemainingHoldMs = rem;
+          continue;
+        }
+        const marketValue = quote.lotPrice * BigInt(holding.lots);
+        const dividend = computeMarketFee(marketValue, STOCK_DIVIDEND_RATE_BPS);
+        eligibleMarketValue += marketValue;
+        totalDividend += dividend;
+        eligibleTickers.push({ ticker, lots: holding.lots, marketValue, dividend });
+      }
+
+      if (eligibleTickers.length === 0) {
+        const waitLabel = Number.isFinite(minRemainingHoldMs)
+          ? formatRemainingDuration(minRemainingHoldMs)
+          : "24 jam";
+        throw new AppUserError(
+          `Belum ada saham yang memenuhi minimal hold *24 jam* untuk dividen! Tunggu *${waitLabel}* lagi (anti-scalping).`,
+        );
+      }
+
+      let nextState = withStockDividendAt(state, nowMs);
+      nextState = withUpdatedCooldown(nextState, "stock_dividend", nowMs);
+
+      const credit = clampMoneyCredit(profile.moneyBalance, totalDividend);
+      const updated = await tx.groupMemberProfile.update({
+        where: { id: profile.id },
+        data: {
+          moneyBalance: { increment: credit },
+          totalMoneyEarned: { increment: credit },
+          rpgState: serializeRpgState(nextState),
+        },
+      });
+
+      await this.txRepo.create(
+        {
+          profileId: profile.id,
+          groupJid,
+          userJid,
+          asset: MemberTransactionAsset.MONEY,
+          type: MemberTransactionType.RPG_EARN,
+          amount: credit,
+          balanceBefore: profile.moneyBalance,
+          balanceAfter: updated.moneyBalance,
+          correlationId,
+          note: `stock_dividend:${eligibleTickers.map((t) => t.ticker).join(",")}`,
+        },
+        tx,
+      );
+
+      const wealthTax = await applyDailyAutoWealthTaxInTx({
+        tx,
+        profileId: profile.id,
+        groupJid,
+        userJid,
+        currentWallet: updated.moneyBalance,
+        currentBank: updated.bankBalance,
+        state: nextState,
+        todayKey: toWibDateKey(now),
+        correlationId,
+        txRepo: this.txRepo,
+        now,
+      });
+
+      return {
+        eligibleTickers,
+        ineligibleTickers,
+        eligibleMarketValue,
+        dividendMoney: credit,
+        autoWealthTaxPaid: wealthTax.taxPaid,
         currentMoney: wealthTax.walletAfter,
       };
     });

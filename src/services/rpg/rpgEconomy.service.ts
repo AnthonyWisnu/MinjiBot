@@ -52,6 +52,7 @@ import {
   RPG_COOLDOWNS_MS,
   SEDEKAH_COOLDOWN_MS,
   STARTUP_DIVIDEND_COOLDOWN_MS,
+  STOCK_DIVIDEND_COOLDOWN_MS,
   WEEKLY_COOLDOWN_MS,
   WORLD_BOSS_ATTACK_COOLDOWN_MS,
 } from "./cooldownCatalog";
@@ -108,6 +109,7 @@ export const TOP_WEALTH_TAX_MAX_TARGETS = 10;
 
 interface JobDefinition {
   title: string;
+  minLevel: number;
   minMoney: number;
   maxMoney: number;
   xp: number;
@@ -122,13 +124,14 @@ interface JobDefinition {
 const JOB_DEFINITIONS: Record<RpgJobType, JobDefinition> = {
   mulung: {
     title: "MULUNG",
+    minLevel: 1,
     minMoney: 120_000,
     maxMoney: 350_000,
-    xp: 30,
+    xp: 40,
     rareChance: 0.08,
     rareMinMoney: 600_000,
     rareMaxMoney: 1_100_000,
-    rareXp: 70,
+    rareXp: 85,
     stories: [
       "Mengumpulkan kardus bekas dan botol plastik di gang belakang",
       "Menemukan tumpukan kaleng minuman sisa acara warga",
@@ -142,13 +145,14 @@ const JOB_DEFINITIONS: Record<RpgJobType, JobDefinition> = {
   },
   kerja: {
     title: "KERJA SERABUTAN",
-    minMoney: 250_000,
-    maxMoney: 750_000,
-    xp: 55,
+    minLevel: 10,
+    minMoney: 300_000,
+    maxMoney: 850_000,
+    xp: 90,
     rareChance: 0.1,
-    rareMinMoney: 1_200_000,
-    rareMaxMoney: 2_200_000,
-    rareXp: 110,
+    rareMinMoney: 1_300_000,
+    rareMaxMoney: 2_400_000,
+    rareXp: 170,
     stories: [
       "Lembur memperbaiki bug server yang error jam 2 pagi",
       "Jadi barista kafe dan berhasil bikin latte art estetik",
@@ -163,13 +167,14 @@ const JOB_DEFINITIONS: Record<RpgJobType, JobDefinition> = {
   },
   ojek: {
     title: "NGOJEK ONLINE",
+    minLevel: 5,
     minMoney: 220_000,
     maxMoney: 650_000,
-    xp: 50,
+    xp: 65,
     rareChance: 0.1,
     rareMinMoney: 1_000_000,
     rareMaxMoney: 1_900_000,
-    rareXp: 100,
+    rareXp: 125,
     stories: [
       "Mengantar penumpang terburu-buru mengejar kereta pagi",
       "Dapat orderan makanan jarak jauh saat gerimis dengan ongkir tinggi",
@@ -183,13 +188,14 @@ const JOB_DEFINITIONS: Record<RpgJobType, JobDefinition> = {
   },
   nambang: {
     title: "NAMBANG MINERAL",
-    minMoney: 400_000,
-    maxMoney: 1_300_000,
-    xp: 85,
+    minLevel: 30,
+    minMoney: 420_000,
+    maxMoney: 1_350_000,
+    xp: 180,
     rareChance: 0.12,
-    rareMinMoney: 1_800_000,
-    rareMaxMoney: 3_600_000,
-    rareXp: 160,
+    rareMinMoney: 1_900_000,
+    rareMaxMoney: 3_800_000,
+    rareXp: 320,
     stories: [
       "Menambang bijih besi dan batu bara dari gua dalam",
       "Menemukan bongkahan tembaga dan perak berkualitas tinggi",
@@ -203,13 +209,14 @@ const JOB_DEFINITIONS: Record<RpgJobType, JobDefinition> = {
   },
   berburu: {
     title: "BERBURU DI HUTAN",
+    minLevel: 22,
     minMoney: 400_000,
     maxMoney: 1_250_000,
-    xp: 85,
+    xp: 150,
     rareChance: 0.12,
     rareMinMoney: 1_700_000,
     rareMaxMoney: 3_400_000,
-    rareXp: 155,
+    rareXp: 270,
     stories: [
       "Berhasil menangkap rusa liar di pinggir lembah",
       "Memburu babi hutan besar dan menjual hasil buruan ke pasar",
@@ -223,13 +230,14 @@ const JOB_DEFINITIONS: Record<RpgJobType, JobDefinition> = {
   },
   mancing: {
     title: "MANCING MANIA",
+    minLevel: 16,
     minMoney: 350_000,
     maxMoney: 1_200_000,
-    xp: 80,
+    xp: 120,
     rareChance: 0.1,
     rareMinMoney: 2_000_000,
     rareMaxMoney: 4_000_000,
-    rareXp: 160,
+    rareXp: 230,
     stories: [
       "Strike ikan kakap merah besar di spot karang tengah",
       "Menarik ikan tuna sirip kuning seberat 18 kg",
@@ -624,6 +632,12 @@ export class RpgEconomyService {
       if (jailRemaining > 0) {
         throw new AppUserError(
           `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRemaining)}* lagi)! Tunggu bebas atau ketik *.tebuspenjara*.`,
+        );
+      }
+      const playerLevel = Math.max(1, profile.level);
+      if (playerLevel < def.minLevel) {
+        throw new AppUserError(
+          `Pekerjaan *${def.title}* (\`.${jobType}\`) membutuhkan minimal *Level ${String(def.minLevel)}* (levelmu saat ini Lv.${String(playerLevel)}).\nNaikkan lewat *.levelup* atau kerjakan *.mulung* (Min Lv.1)!`,
         );
       }
       const remaining = getRemainingCooldownMs(state, jobType, cooldownMs, nowMs);
@@ -1812,6 +1826,25 @@ export class RpgEconomyService {
       remainingMs: dividendRem,
     });
 
+    // Dividen Saham Harian (Hold >= 24 jam)
+    const lastStockDividendAt = Math.max(
+      state.cooldowns.stock_dividend ?? 0,
+      state.lastStockDividendAt,
+    );
+    const stockDivElapsed =
+      lastStockDividendAt > 0 ? Math.max(0, nowMs - lastStockDividendAt) : STOCK_DIVIDEND_COOLDOWN_MS;
+    const stockDivRem =
+      lastStockDividendAt > 0 && stockDivElapsed < STOCK_DIVIDEND_COOLDOWN_MS
+        ? STOCK_DIVIDEND_COOLDOWN_MS - stockDivElapsed
+        : 0;
+    entriesByKey.set("stock_dividend", {
+      key: "stock_dividend",
+      label: ".dividensaham",
+      category: "kerja",
+      durationMs: STOCK_DIVIDEND_COOLDOWN_MS,
+      remainingMs: stockDivRem,
+    });
+
     // Panen Properti
     const totalOwnedProperties = Object.values(state.properties).reduce((acc, qty) => acc + qty, 0);
     const lastHarvestAt =
@@ -1976,6 +2009,7 @@ export class RpgEconomyService {
       "bansos",
       "career_shift",
       "startup_dividend",
+      "stock_dividend",
       "panen",
       "berbisnis",
       // Klaim Berkala

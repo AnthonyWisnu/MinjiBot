@@ -316,7 +316,7 @@ void test("Phase C2: active .eventxp 2x consistently scales XP across daily ques
           userJid: U2,
           moneyBalance: 50_000_000n,
           experience: 0,
-          level: 25,
+          level: 50,
           rpgState: serializeRpgState(startupState) as never,
         },
         {
@@ -401,7 +401,7 @@ void test("Phase C2: jailed players cannot bypass prison via jobs, adventure, ga
   const h = createPhaseCHarness(
     [
       { userJid: U1, rpgState: serializeRpgState(jailedState) as never },
-      { userJid: U2, level: 10, rpgState: serializeRpgState(freeHunterState) as never },
+      { userJid: U2, level: 25, rpgState: serializeRpgState(freeHunterState) as never },
     ],
     { fixedInt: (min) => min, fixedChance: false },
   );

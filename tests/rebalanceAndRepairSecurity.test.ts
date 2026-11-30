@@ -251,9 +251,9 @@ void test("Durability & .repair: 0% durability disables combat/gathering bonuses
     h.db as never,
   );
 
-  // Pickaxe at 0% durability grants zero tool bonus (280rb * 1.09 Lv.10 = 305.200n, without +60% Lv.4 bonus!)
+  // Pickaxe at 0% durability grants zero tool bonus (280rb * 1.07 Lv.10 = 299.600n, without +60% Lv.4 bonus!)
   const gatherRes = await rpg.runGathering(GROUP_JID, USER_A, "nebang", new Date("2026-11-28T06:00:00Z"));
-  assert.equal(gatherRes.moneyGained, 305_200n);
+  assert.equal(gatherRes.moneyGained, 299_600n);
 
   // Single tool repair (.repair sword) repairs only sword
   const repSword = await rpg.repairTools(GROUP_JID, USER_A, "sword");
@@ -419,7 +419,7 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   assert.equal(nextDayTf.amount, 10_000_000n);
 });
 
-void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2M 0.15%-0.25%/day Net Worth auto-wealth tax (cap Rp 250Jt)", async () => {
+void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2M 0.15%-0.25%/day Net Worth auto-wealth tax (cap Rp 1M)", async () => {
   assert.equal(computeAutoWealthTax(AUTO_WEALTH_TAX_THRESHOLD), 0n);
   // Rp 4 Miliar total -> excess Rp 2 Miliar -> Tier 1 (0,15%) = Rp 3 Juta
   assert.equal(computeAutoWealthTax(4_000_000_000n), 3_000_000n);
@@ -427,8 +427,10 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
   assert.equal(computeAutoWealthTax(20_000_000_000n), 36_000_000n);
   // Rp 60 Miliar total -> excess Rp 58 Miliar -> Tier 3 (0,25%) = Rp 145 Juta
   assert.equal(computeAutoWealthTax(60_000_000_000n), 145_000_000n);
-  // Rp 150 Miliar total -> excess Rp 148 Miliar -> Tier 3 (0,25%) = Rp 370 Juta -> Cap Rp 250 Juta
-  assert.equal(computeAutoWealthTax(150_000_000_000n), 250_000_000n);
+  // Rp 150 Miliar total -> excess Rp 148 Miliar -> Tier 3 (0,25%) = Rp 370 Juta (< cap Rp 1M)
+  assert.equal(computeAutoWealthTax(150_000_000_000n), 370_000_000n);
+  // Rp 500 Miliar total -> excess Rp 498 Miliar -> Tier 3 (0,25%) = Rp 1,245 M -> Cap Rp 1 Miliar
+  assert.equal(computeAutoWealthTax(500_000_000_000n), 1_000_000_000n);
 
   const warung = PROPERTY_MAP.get("warung");
   assert.ok(warung);

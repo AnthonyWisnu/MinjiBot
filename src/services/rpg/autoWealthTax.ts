@@ -23,7 +23,7 @@ export const AUTO_WEALTH_TAX_TIER2_MAX = 50_000_000_000n; // > Rp 10 M - Rp 50 M
 export const AUTO_WEALTH_TAX_TIER1_BPS = 15n; // 0,15% per hari WIB
 export const AUTO_WEALTH_TAX_TIER2_BPS = 20n; // 0,20% per hari WIB
 export const AUTO_WEALTH_TAX_TIER3_BPS = 25n; // 0,25% per hari WIB (> Rp 50 M)
-export const AUTO_WEALTH_TAX_DAILY_CAP = 250_000_000n; // Batas aman maks Rp 250 Juta/hari WIB
+export const AUTO_WEALTH_TAX_DAILY_CAP = 1_000_000_000n; // Batas aman maks Rp 1 Miliar/hari WIB
 
 export interface AutoWealthTaxTx {
   groupMemberProfile?: {
@@ -106,7 +106,7 @@ export function resolveAutoWealthTaxBps(netWorth: bigint): bigint {
 }
 
 /**
- * Menghitung pajak kekayaan otomatis (0,15% - 0,25%/hari WIB, cap Rp 250 Jt/hari)
+ * Menghitung pajak kekayaan otomatis (0,15% - 0,25%/hari WIB, cap Rp 1 Miliar/hari)
  * atas kelebihan Net Worth > Rp 2 Miliar.
  */
 export function computeAutoWealthTax(netWorth: bigint): bigint {

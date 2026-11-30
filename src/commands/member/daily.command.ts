@@ -20,7 +20,7 @@ function formatDailyResult(result: DailyClaimResult): string {
   lines.push(`• Streak harian  : ${String(result.currentStreak)} hari`);
   if (result.autoWealthTaxPaid > 0n) {
     lines.push(
-      `• Auto-Tax (>2M) : -${formatRupiah(result.autoWealthTaxPaid)} (Net Worth >2M, 0,15-0,25%/hr, maks Rp 250Jt ke Kas Grup)`,
+      `• Auto-Tax (>2M) : -${formatRupiah(result.autoWealthTaxPaid)} (Net Worth >2M, 0,15-0,25%/hr, maks Rp 1M ke Kas Grup)`,
     );
   }
   lines.push("");

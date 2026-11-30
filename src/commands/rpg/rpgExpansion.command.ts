@@ -1,12 +1,15 @@
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { liveCryptoService } from "../../services/info/liveCrypto.service";
 import { gachaCardService } from "../../services/media/gachaCard.service";
+import { formatSellTaxTierLabel } from "../../services/rpg/dynamicMarket.engine";
 import { rpgExpansionService } from "../../services/rpg/rpgExpansion.service";
 import {
   DEPOSITO_DAILY_INTEREST_PERCENT,
   DEPOSITO_MAX_INTEREST_DAYS,
   DEPOSITO_MAX_PRINCIPAL,
   DEPOSITO_MIN_AMOUNT,
+  MAX_STOCK_BUY_LOTS_PER_TX,
+  MAX_STOCK_LOTS_PER_TICKER,
   PROPERTY_SELL_REFUND_PERCENT,
 } from "../../services/rpg/rpgExpansionCatalog";
 import type { CommandContext, CommandDefinition } from "../../types/command";
@@ -219,8 +222,8 @@ async function handleProperti(context: CommandContext): Promise<void> {
         ...listLines,
         "",
         "*Perintah Cepat:*",
-        "• `.beliproperti <kode> [jml]`",
-        `• \`.jualproperti <kode> [jml]\` (refund ${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
+        "• `.beliproperti <kode> [jml|max]`",
+        `• \`.jualproperti <kode> [jml|max]\` (refund ${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
         "• `.panen` (akumulasi maks 24 jam)",
       ].join("\n"),
       { mentions: [sender] },
@@ -230,16 +233,27 @@ async function handleProperti(context: CommandContext): Promise<void> {
   }
 }
 
+function parsePropertyTradeQtyArg(rawArg: string | undefined): number | "max" {
+  const trimmed = rawArg?.trim().toLowerCase();
+  if (!trimmed) {
+    return 1;
+  }
+  if (trimmed === "max" || trimmed === "all" || trimmed === "semua") {
+    return "max";
+  }
+  return /^\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) : Number.NaN;
+}
+
 async function handleBeliProperti(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const rawId = context.args[0];
   if (!rawId) {
     await context.reply(
-      "Format: .beliproperti <kode> [jumlah]\nContoh: .beliproperti warung 2\nCek daftar kode di .properti",
+      "Format: .beliproperti <kode> [jumlah|max]\nContoh: .beliproperti warung 5\nCek daftar kode di .properti",
     );
     return;
   }
-  const qty = context.args[1] ? Number.parseInt(context.args[1], 10) : 1;
+  const qty = parsePropertyTradeQtyArg(context.args[1]);
   try {
     const sender = await resolveSender(context);
     const res = await rpgExpansionService.buyProperty(context.chatJid, sender, rawId, qty);
@@ -267,10 +281,10 @@ async function handleJualProperti(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const rawId = context.args[0];
   if (!rawId) {
-    await context.reply("Format: .jualproperti <kode> [jumlah]\nContoh: .jualproperti warung 1");
+    await context.reply("Format: .jualproperti <kode> [jumlah|max]\nContoh: .jualproperti warung 1");
     return;
   }
-  const qty = context.args[1] ? Number.parseInt(context.args[1], 10) : 1;
+  const qty = parsePropertyTradeQtyArg(context.args[1]);
   try {
     const sender = await resolveSender(context);
     const res = await rpgExpansionService.sellProperty(context.chatJid, sender, rawId, qty);
@@ -314,7 +328,7 @@ async function handlePanen(context: CommandContext): Promise<void> {
         `Hasil   : +${formatRupiah(res.harvestedMoney)}`,
         ...(res.autoWealthTaxPaid > 0n
           ? [
-              `AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (Net Worth >2M, 0,15-0,25%/hr, maks Rp 250Jt ke Kas Grup)`,
+              `AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (Net Worth >2M, 0,15-0,25%/hr, maks Rp 1M ke Kas Grup)`,
             ]
           : []),
         `Dompet  : ${formatRupiah(res.currentMoney)}`,
@@ -341,7 +355,7 @@ async function handleGaji(context: CommandContext): Promise<void> {
         `XP      : +${String(res.xp)}`,
         ...(res.autoWealthTaxPaid > 0n
           ? [
-              `AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (Net Worth >2M, 0,15-0,25%/hr, maks Rp 250Jt ke Kas Grup)`,
+              `AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (Net Worth >2M, 0,15-0,25%/hr, maks Rp 1M ke Kas Grup)`,
             ]
           : []),
         "",
@@ -484,7 +498,9 @@ async function handleSaham(context: CommandContext): Promise<void> {
     [
       "╭─〔 BURSA SAHAM LOKAL 〕─╮",
       ...statusHeaderLines,
-      `│ Biaya Bursa : Beli ${String(overview.buyFeePercent)}% · Pajak Jual ${String(overview.sellTaxPercent)}%`,
+      `│ Biaya Beli  : ${String(overview.buyFeePercent)}% · Dividen Hold >=24j: 0,35%/hr`,
+      `│ Pajak Jual  : <3j: 12% · 3-8j: 5% · >=8j: ${String(overview.sellTaxPercent)}% (+10% Profit)`,
+      `│ Batas Lot   : Maks ${String(MAX_STOCK_BUY_LOTS_PER_TX)}/beli · ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")}/emiten`,
       "╰────────────────────────╯",
       "",
       ...lines,
@@ -492,6 +508,7 @@ async function handleSaham(context: CommandContext): Promise<void> {
       "*Perintah Cepat:*",
       "• `.belisaham <kode> <lot>`",
       "• `.jualsaham <kode> <lot|all>`",
+      "• `.dividensaham` *(klaim dividen hold >=24 jam)*",
       "• `.portofolio`",
       ...(!session.isOpen ? ["• _Pasar Kripto (`.crypto`) tetap aktif 24 jam!_"] : []),
     ].join("\n"),
@@ -546,6 +563,9 @@ async function handleJualSaham(context: CommandContext): Promise<void> {
     const res = await rpgExpansionService.sellStock(context.chatJid, sender, ticker, lotsOrAll);
     const pnl = res.realizedPnl ?? 0n;
     const pnlLabel = pnl >= 0n ? `+${formatRupiah(pnl)}` : formatRupiah(pnl);
+    const exchangeFee = res.exchangeFee ?? res.feeAmount;
+    const capitalGainTax = res.capitalGainTax ?? 0n;
+    const taxTierLabel = formatSellTaxTierLabel(res.sellTaxBps, res.sellTaxTier);
     await context.reply(
       [
         "*── [ ORDER JUAL SAHAM ] ──*",
@@ -553,7 +573,10 @@ async function handleJualSaham(context: CommandContext): Promise<void> {
         `Emiten     : *${res.quote.ticker}* (${res.quote.name})`,
         `Terjual    : ${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`,
         `Nilai Kotor: ${formatRupiah(res.grossMoney)}`,
-        `Pajak Bursa: -${formatRupiah(res.feeAmount)} (1,5% ke Kas Grup)`,
+        `Pajak Bursa: -${formatRupiah(exchangeFee)} (${taxTierLabel} ke Kas Grup)`,
+        ...(capitalGainTax > 0n
+          ? [`Pajak Laba : -${formatRupiah(capitalGainTax)} (10% profit ke Kas Grup)`]
+          : []),
         `Diterima   : +${formatRupiah(res.totalMoney)}`,
         `Laba/Rugi  : ${pnlLabel}`,
         `Sisa Lot   : ${String(res.remainingLots)} lot`,
@@ -563,6 +586,38 @@ async function handleJualSaham(context: CommandContext): Promise<void> {
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal menjual saham."));
+  }
+}
+
+async function handleDividenSaham(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  try {
+    const sender = await resolveSender(context);
+    const res = await rpgExpansionService.claimStockDividend(context.chatJid, sender);
+    const tickerLines = res.eligibleTickers.map(
+      (item) =>
+        `  ├ *${item.ticker}* (${String(item.lots)} lot) → +${formatCompactRupiah(item.dividend)}`,
+    );
+    await context.reply(
+      [
+        "*── [ DIVIDEN SAHAM HARIAN ] ──*",
+        `Investor    : ${tagOf(sender)}`,
+        `Portofolio  : ${formatCompactRupiah(res.eligibleMarketValue)} (Hold >= 24 jam)`,
+        "Rincian     :",
+        ...tickerLines,
+        `Total Dividen: +${formatRupiah(res.dividendMoney)} (0,35%/hr)`,
+        ...(res.ineligibleTickers.length > 0
+          ? [`Belum >=24j : ${res.ineligibleTickers.join(", ")} _(dilewati)_`]
+          : []),
+        ...(res.autoWealthTaxPaid > 0n
+          ? [`AutoTax     : -${formatRupiah(res.autoWealthTaxPaid)} (Net Worth >2M)`]
+          : []),
+        `Dompet      : ${formatRupiah(res.currentMoney)}`,
+      ].join("\n"),
+      { mentions: [sender] },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal mengklaim dividen saham."));
   }
 }
 
@@ -932,6 +987,7 @@ export const rpgExpansionCommands: CommandDefinition[] = [
   { name: "saham", aliases: ["stocks"], execute: handleSaham },
   { name: "belisaham", aliases: ["buysaham"], execute: handleBeliSaham },
   { name: "jualsaham", aliases: ["sellsaham"], execute: handleJualSaham },
+  { name: "dividensaham", aliases: ["sahamdividen", "divstock"], execute: handleDividenSaham },
   { name: "portofolio", aliases: ["portfolio"], execute: handlePortofolio },
   { name: "hargakripto", aliases: ["cekcrypto"], execute: handleHargaKripto },
   { name: "gachakartu", aliases: ["pullcard"], execute: handleGachaKartu },

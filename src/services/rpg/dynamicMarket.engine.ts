@@ -6,10 +6,21 @@ import { logger } from "../../config/logger";
 
 /** Biaya bursa saat membeli Kripto / Saham: 1% (100 bps). */
 export const EXCHANGE_BUY_FEE_BPS = 100;
-/** Pajak bursa saat menjual Kripto / Saham: 1.5% (150 bps). */
+/** Pajak bursa normal saat menjual Kripto / Saham (>= 8 jam): 1.5% (150 bps). */
 export const EXCHANGE_SELL_TAX_BPS = 150;
+/** Pajak scalping menengah (ditahan 3 - 8 jam): 5% (500 bps). */
+export const EXCHANGE_SCALP_MEDIUM_TAX_BPS = 500;
+/** Pajak scalping cepat (ditahan < 3 jam): 12% (1.200 bps). */
+export const EXCHANGE_SCALP_SHORT_TAX_BPS = 1200;
+/** Pajak atas profit bersih (Capital Gain Tax): 10% (1.000 bps). */
+export const EXCHANGE_CAPITAL_GAIN_TAX_BPS = 1000;
+/** Batas waktu penahanan minimum bebas penalti scalping cepat & menengah. */
+export const EXCHANGE_SCALP_SHORT_MS = 3 * 60 * 60 * 1000;
+export const EXCHANGE_SCALP_MEDIUM_MS = 8 * 60 * 60 * 1000;
 /** Pajak/retribusi pasar saat menjual hasil panen ladang: 1% (100 bps). */
 export const COMMODITY_MARKET_TAX_BPS = 100;
+
+export type SellTaxTier = "scalp_short" | "scalp_medium" | "normal";
 
 export interface MarketAssetSeed {
   id: string;
@@ -24,6 +35,7 @@ export interface DynamicMarketConfig {
   minRefreshMs: number;
   maxRefreshMs: number;
   shockChance?: number;
+  meanPullFactor?: number;
   assets: readonly MarketAssetSeed[];
 }
 
@@ -98,6 +110,7 @@ function stepAssetSnapshot(
   current: DynamicAssetSnapshot,
   seed: MarketAssetSeed,
   shockChance: number,
+  meanPullFactor: number,
 ): DynamicAssetSnapshot {
   const prev = current.multiplier;
   const targetMean = seed.targetMeanMultiplier ?? 1;
@@ -112,7 +125,7 @@ function stepAssetSnapshot(
   } else {
     const stepAmp = Math.max(0.08, seed.volatility * 0.55);
     const noise = (csprngFloat() + csprngFloat() - 1) * stepAmp;
-    const meanPull = (targetMean - prev) * 0.16;
+    const meanPull = (targetMean - prev) * meanPullFactor;
     nextMult = prev * (1 + noise + meanPull);
   }
 
@@ -253,11 +266,12 @@ export function getDynamicMarketSnapshot(
       Math.min(MAX_CATCHUP_STEPS, 1 + Math.floor(elapsedSinceDue / avgInterval)),
     );
     const shockChance = config.shockChance ?? 0.12;
+    const meanPullFactor = config.meanPullFactor ?? 0.16;
 
     for (let step = 0; step < stepCount; step += 1) {
       for (const seed of config.assets) {
         const cur = state.assets[seed.id] ?? buildInitialAssetSnapshot(seed);
-        state.assets[seed.id] = stepAssetSnapshot(cur, seed, shockChance);
+        state.assets[seed.id] = stepAssetSnapshot(cur, seed, shockChance, meanPullFactor);
       }
     }
 
@@ -290,6 +304,110 @@ export function getDynamicMarketSnapshot(
 export function computeMarketFee(grossAmount: bigint, bps: number): bigint {
   if (grossAmount <= 0n || bps <= 0) return 0n;
   return (grossAmount * BigInt(Math.floor(bps))) / 10_000n;
+}
+
+/**
+ * Menghitung timestamp pembelian tertimbang agar pembelian susulan tidak mem-bypass
+ * batas waktu scalping (< 3 jam / < 8 jam) maupun syarat dividen 24 jam.
+ */
+export function computeWeightedBuyTimestamp(
+  prevQty: number,
+  prevBoughtAtMs: number | undefined,
+  addedQty: number,
+  nowMs: number,
+  legacyAnchorAgeMs = 24 * 60 * 60 * 1000,
+): number {
+  const safeAdded = Math.max(1, Math.floor(addedQty));
+  const safePrev = Math.max(0, Math.floor(prevQty));
+  if (safePrev <= 0) {
+    return nowMs;
+  }
+  const effectivePrevTs =
+    prevBoughtAtMs && prevBoughtAtMs > 0
+      ? Math.min(nowMs, Math.floor(prevBoughtAtMs))
+      : Math.max(1, nowMs - legacyAnchorAgeMs);
+  return Math.floor((safePrev * effectivePrevTs + safeAdded * nowMs) / (safePrev + safeAdded));
+}
+
+export function resolveTieredSellTaxBps(
+  boughtAtMs: number | undefined,
+  nowMs: number,
+): { sellTaxBps: number; tierLabel: SellTaxTier; heldMs: number } {
+  if (!boughtAtMs || boughtAtMs <= 0) {
+    return {
+      sellTaxBps: EXCHANGE_SELL_TAX_BPS,
+      tierLabel: "normal",
+      heldMs: EXCHANGE_SCALP_MEDIUM_MS,
+    };
+  }
+  const heldMs = Math.max(0, nowMs - boughtAtMs);
+  if (heldMs < EXCHANGE_SCALP_SHORT_MS) {
+    return { sellTaxBps: EXCHANGE_SCALP_SHORT_TAX_BPS, tierLabel: "scalp_short", heldMs };
+  }
+  if (heldMs < EXCHANGE_SCALP_MEDIUM_MS) {
+    return { sellTaxBps: EXCHANGE_SCALP_MEDIUM_TAX_BPS, tierLabel: "scalp_medium", heldMs };
+  }
+  return { sellTaxBps: EXCHANGE_SELL_TAX_BPS, tierLabel: "normal", heldMs };
+}
+
+export interface MarketSellSettlement {
+  sellTaxBps: number;
+  tierLabel: SellTaxTier;
+  heldMs: number;
+  exchangeFee: bigint;
+  capitalGainTax: bigint;
+  totalFee: bigint;
+  netProceeds: bigint;
+  realizedPnl: bigint | null;
+}
+
+/**
+ * Menghitung potongan pajak jual berjenjang anti-scalping (< 3 jam: 12%, 3-8 jam: 5%, >= 8 jam: 1,5%)
+ * ditambah pajak profit bersih (Capital Gain Tax 10%) yang seluruhnya disetor ke Kas Grup.
+ */
+export function calculateMarketSellSettlement(input: {
+  grossProceeds: bigint;
+  avgUnitCost: bigint;
+  quantity: number;
+  boughtAtMs?: number;
+  nowMs: number;
+}): MarketSellSettlement {
+  const { sellTaxBps, tierLabel, heldMs } = resolveTieredSellTaxBps(input.boughtAtMs, input.nowMs);
+  const exchangeFee = computeMarketFee(input.grossProceeds, sellTaxBps);
+  const afterExchange = input.grossProceeds > exchangeFee ? input.grossProceeds - exchangeFee : 0n;
+
+  const hasCostBasis = input.avgUnitCost > 0n;
+  const costBasis = hasCostBasis ? input.avgUnitCost * BigInt(input.quantity) : 0n;
+  const preTaxProfit = hasCostBasis && afterExchange > costBasis ? afterExchange - costBasis : 0n;
+  const capitalGainTax = computeMarketFee(preTaxProfit, EXCHANGE_CAPITAL_GAIN_TAX_BPS);
+  const totalFee = exchangeFee + capitalGainTax;
+  const netProceeds = afterExchange > capitalGainTax ? afterExchange - capitalGainTax : 0n;
+  const realizedPnl = hasCostBasis ? netProceeds - costBasis : null;
+
+  return {
+    sellTaxBps,
+    tierLabel,
+    heldMs,
+    exchangeFee,
+    capitalGainTax,
+    totalFee,
+    netProceeds,
+    realizedPnl,
+  };
+}
+
+export function formatSellTaxTierLabel(
+  sellTaxBps = EXCHANGE_SELL_TAX_BPS,
+  tierLabel?: SellTaxTier,
+): string {
+  const pctText = (sellTaxBps / 100).toLocaleString("id-ID");
+  if (tierLabel === "scalp_short") {
+    return `${pctText}% Scalp <3j`;
+  }
+  if (tierLabel === "scalp_medium") {
+    return `${pctText}% Scalp <8j`;
+  }
+  return `${pctText}% Normal >=8j`;
 }
 
 /**

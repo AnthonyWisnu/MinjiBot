@@ -150,8 +150,9 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
     ai: 30 * 1000,
   });
 
-  assert.equal(summary.entries.length, 50);
+  assert.equal(summary.entries.length, 51);
   const byKey = new Map(summary.entries.map((e) => [e.key, e]));
+  assert.ok(byKey.has("stock_dividend"));
 
   assert.equal(byKey.get("kerja")?.remainingMs, 55 * 60 * 1000);
   assert.equal(byKey.get("casino")?.remainingMs, 20 * 1000);

@@ -11,7 +11,11 @@ import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
 import {
   GACHA_CARDS,
   GACHA_PULL_PRICE,
+  MAX_PROPERTY_TRADE_QTY,
+  PROPERTY_CATALOG,
+  PROPERTY_HARVEST_TAX_PERCENT,
   PROPERTY_MAP,
+  PROPERTY_MAX_ACCUMULATION_HOURS,
 } from "../src/services/rpg/rpgExpansionCatalog";
 import { parseRpgState, serializeRpgState, createDefaultRpgState } from "../src/services/rpg/rpgState";
 
@@ -236,6 +240,7 @@ void test("Tahap 9: all 21 expansion commands & aliases are registered in comman
     "saham",
     "belisaham",
     "jualsaham",
+    "dividensaham",
     "portofolio",
     "hargakripto",
     "gachakartu",
@@ -300,10 +305,10 @@ void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell 
   assert.equal(bought.ownedAfter, 2);
   assert.equal(bought.totalMoney, warung.price * 2n);
 
-  // Lv.1 cannot buy Lv.55 Pulau Resort
+  // Lv.1 cannot buy Lv.300 Pulau Resort
   await assert.rejects(
     () => service.buyProperty("120@g.us", "6281@s.whatsapp.net", "pulau", 1, t0),
-    /Level 55/,
+    /Level 300/,
   );
 
   // Immediately harvesting before 20 min should be rejected
@@ -333,7 +338,7 @@ void test("Tahap 9: Rank Salary, Deposito interest, and IDX Stock buy/sell/portf
       groupJid: "120@g.us",
       userJid: "6281@s.whatsapp.net",
       moneyBalance: 500_000_000n,
-      experience: 45_000, // Epic rank
+      experience: 20_000, // Epic rank (17.150 - 35.149 XP)
     },
   ]);
 
@@ -347,12 +352,12 @@ void test("Tahap 9: Rank Salary, Deposito interest, and IDX Stock buy/sell/portf
     /sudah diambil/,
   );
 
-  // Deposito Rp 100jt for 3 days @ 0.5%/day = +1.5jt interest
+  // Deposito Rp 100jt for 3 days @ 2%/day = +6jt interest
   await service.openDeposito("120@g.us", "6281@s.whatsapp.net", 100_000_000n, day1);
   const depOut = await service.withdrawDeposito("120@g.us", "6281@s.whatsapp.net", day4);
   assert.equal(depOut.daysHeld, 3);
-  assert.equal(depOut.interest, 1_500_000n);
-  assert.equal(depOut.totalReceived, 101_500_000n);
+  assert.equal(depOut.interest, 6_000_000n);
+  assert.equal(depOut.totalReceived, 106_000_000n);
 
   // Stocks buy & sell
   const buyRes = await service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 5, day4);
@@ -469,4 +474,55 @@ void test("Tahap 9: LiveCryptoService fetches CoinGecko prices and caches for 60
   assert.equal(first[0]?.symbol, "BTC");
   assert.equal(first[0]?.idr, 1_550_000_000);
   assert.equal(second[0]?.usd, 96500);
+});
+
+void test("Property Rebalance: 9 tiers (incl. Kota Lv.450), 15-20d net BEP, batch 50 & max buy/sell", async () => {
+  assert.equal(PROPERTY_CATALOG.length, 9);
+  assert.equal(MAX_PROPERTY_TRADE_QTY, 50);
+
+  let totalUnits = 0;
+  let totalModal = 0n;
+  for (const spec of PROPERTY_CATALOG) {
+    totalUnits += spec.maxOwned;
+    totalModal += spec.price * BigInt(spec.maxOwned);
+    const dailyGross = spec.incomePerHour * BigInt(PROPERTY_MAX_ACCUMULATION_HOURS);
+    const dailyNet = (dailyGross * BigInt(100 - PROPERTY_HARVEST_TAX_PERCENT)) / 100n;
+    const netBepDays = Number(spec.price) / Number(dailyNet);
+    assert.ok(
+      netBepDays >= 15 && netBepDays <= 20,
+      `${spec.id} net BEP ${netBepDays.toFixed(2)}d harus antara 15-20 hari`,
+    );
+  }
+  assert.equal(totalUnits, 143);
+  assert.equal(totalModal, 587_000_000_000n);
+
+  const kota = PROPERTY_MAP.get("kota");
+  assert.ok(kota);
+  assert.equal(kota.minLevel, 450);
+  assert.equal(kota.maxOwned, 2);
+
+  const t0 = new Date("2026-11-30T01:00:00.000Z");
+  const { service } = createInMemoryHarness([
+    {
+      groupJid: "120@g.us",
+      userJid: "6281@s.whatsapp.net",
+      level: 450,
+      moneyBalance: 1_000_000_000_000n,
+    },
+  ]);
+
+  // Beli 50 warung sekaligus lewat parameter "max"
+  const buyMaxWarung = await service.buyProperty("120@g.us", "6281@s.whatsapp.net", "warung", "max", t0);
+  assert.equal(buyMaxWarung.quantity, 50);
+  assert.equal(buyMaxWarung.ownedAfter, 50);
+
+  // Jual semua warung sekaligus lewat "max"
+  const sellMaxWarung = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", "max", t0);
+  assert.equal(sellMaxWarung.quantity, 50);
+  assert.equal(sellMaxWarung.ownedAfter, 0);
+
+  // Lv.450 dapat membeli Kota Mandiri Pribadi maks 2 unit
+  const buyKota = await service.buyProperty("120@g.us", "6281@s.whatsapp.net", "kota", "max", t0);
+  assert.equal(buyKota.quantity, 2);
+  assert.equal(buyKota.ownedAfter, 2);
 });

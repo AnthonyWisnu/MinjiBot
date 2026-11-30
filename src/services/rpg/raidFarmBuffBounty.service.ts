@@ -253,7 +253,7 @@ export const FARM_CROP_CATALOG: readonly FarmCropSpec[] = [
   {
     id: "jagung",
     label: "Jagung Manis",
-    minLevel: 1,
+    minLevel: 5,
     seedPrice: 300_000n,
     growMinutes: 75,
     minYield: 3,
@@ -264,7 +264,7 @@ export const FARM_CROP_CATALOG: readonly FarmCropSpec[] = [
   {
     id: "kopi",
     label: "Biji Kopi Gayo",
-    minLevel: 5,
+    minLevel: 15,
     seedPrice: 700_000n,
     growMinutes: 135,
     minYield: 3,
@@ -275,7 +275,7 @@ export const FARM_CROP_CATALOG: readonly FarmCropSpec[] = [
   {
     id: "kakao",
     label: "Kakao Premium",
-    minLevel: 10,
+    minLevel: 35,
     seedPrice: 1_500_000n,
     growMinutes: 180,
     minYield: 3,
@@ -286,7 +286,7 @@ export const FARM_CROP_CATALOG: readonly FarmCropSpec[] = [
   {
     id: "sawit",
     label: "Sawit Emas",
-    minLevel: 18,
+    minLevel: 70,
     seedPrice: 3_000_000n,
     growMinutes: 270,
     minYield: 4,
@@ -297,7 +297,7 @@ export const FARM_CROP_CATALOG: readonly FarmCropSpec[] = [
   {
     id: "truffle",
     label: "Truffle Hitam",
-    minLevel: 30,
+    minLevel: 120,
     seedPrice: 6_000_000n,
     growMinutes: 360,
     minYield: 3,

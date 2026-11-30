@@ -532,7 +532,7 @@ void test("Fase 1: .bansos & .danarakyat drain Treasury daily WIB only for Non-T
   assert.equal(dr2.distributedTotal, 40_000_000n);
 });
 
-void test("Fase 1 + Fase 4: Net Worth progressive tax (0.15%-0.25%, cap Rp 250Jt/hari) debits Bank -> Dompet -> Deposito -> pendingWealthTax settled on .panen/.dividen", async () => {
+void test("Fase 1 + Fase 4: Net Worth progressive tax (0.15%-0.25%, cap Rp 1M/hari) debits Bank -> Dompet -> Deposito -> pendingWealthTax settled on .panen/.dividen", async () => {
   assert.equal(resolveAutoWealthTaxBps(AUTO_WEALTH_TAX_THRESHOLD), 0n);
   assert.equal(resolveAutoWealthTaxBps(8_000_000_000n), 15n);
   assert.equal(resolveAutoWealthTaxBps(25_000_000_000n), 20n);
@@ -540,7 +540,8 @@ void test("Fase 1 + Fase 4: Net Worth progressive tax (0.15%-0.25%, cap Rp 250Jt
   assert.equal(computeAutoWealthTax(4_000_000_000n), 3_000_000n);
   assert.equal(computeAutoWealthTax(20_000_000_000n), 36_000_000n);
   assert.equal(computeAutoWealthTax(60_000_000_000n), 145_000_000n);
-  assert.equal(computeAutoWealthTax(150_000_000_000n), 250_000_000n);
+  assert.equal(computeAutoWealthTax(150_000_000_000n), 370_000_000n);
+  assert.equal(computeAutoWealthTax(500_000_000_000n), 1_000_000_000n);
 
   const day1 = new Date("2026-11-29T03:00:00.000Z"); // 10:00 WIB
   const day1Plus2h = new Date(day1.getTime() + 2 * 60 * 60 * 1000);

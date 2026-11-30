@@ -1547,14 +1547,14 @@ export const PET_SHOP_CATALOG: readonly PetShopSpec[] = [
     id: "kyubi",
     label: "Kyubi Rubah",
     price: 32_000_000n,
-    minLevel: 8,
+    minLevel: 20,
     desc: "Rubah berekor sembilan penuh hoki",
   },
   {
     id: "centaur",
     label: "Centaur Ksatria",
     price: 80_000_000n,
-    minLevel: 16,
+    minLevel: 55,
     desc: "Pet menengah tangguh penambah Combat Power",
   },
 ] as const;
@@ -1591,7 +1591,7 @@ export const PET_EGG_CATALOG: readonly PetEggSpec[] = [
     id: "langka",
     label: "Telur Pet Langka",
     price: 28_000_000n,
-    minLevel: 5,
+    minLevel: 12,
     xp: 90,
     pool: [
       { pet: "kyubi", weight: 35 },
@@ -1604,7 +1604,7 @@ export const PET_EGG_CATALOG: readonly PetEggSpec[] = [
     id: "mitos",
     label: "Telur Pet Mitos",
     price: 90_000_000n,
-    minLevel: 15,
+    minLevel: 40,
     xp: 180,
     pool: [
       { pet: "griffin", weight: 40 },

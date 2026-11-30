@@ -266,15 +266,16 @@ function createFase4Harness(
   };
 }
 
-void test("Fase 4 Part J: Auto-Wealth Tax Opsi 1 (0,15%-0,25% + cap Rp 250Jt/hari) & UI labels", async () => {
-  assert.equal(AUTO_WEALTH_TAX_DAILY_CAP, 250_000_000n);
+void test("Fase 4 Part J: Auto-Wealth Tax Opsi 1 (0,15%-0,25% + cap Rp 1M/hari) & UI labels", async () => {
+  assert.equal(AUTO_WEALTH_TAX_DAILY_CAP, 1_000_000_000n);
   assert.equal(resolveAutoWealthTaxBps(AUTO_WEALTH_TAX_THRESHOLD), 0n);
   assert.equal(resolveAutoWealthTaxBps(5_000_000_000n), 15n);
   assert.equal(resolveAutoWealthTaxBps(25_000_000_000n), 20n);
   assert.equal(resolveAutoWealthTaxBps(250_000_000_000n), 25n);
 
-  // Rp 200 Miliar -> excess 198 M * 0,25% = 495 Jt -> capped di Rp 250 Jt!
-  assert.equal(computeAutoWealthTax(200_000_000_000n), 250_000_000n);
+  // Rp 200 Miliar -> excess 198 M * 0,25% = 495 Jt (< cap Rp 1M); Rp 500M -> capped di Rp 1M!
+  assert.equal(computeAutoWealthTax(200_000_000_000n), 495_000_000n);
+  assert.equal(computeAutoWealthTax(500_000_000_000n), 1_000_000_000n);
 
   const whaleState = createDefaultRpgState();
   const h = createFase4Harness([
@@ -282,7 +283,7 @@ void test("Fase 4 Part J: Auto-Wealth Tax Opsi 1 (0,15%-0,25% + cap Rp 250Jt/har
       userJid: USER_A,
       level: 80,
       moneyBalance: 1_000_000_000n,
-      bankBalance: 200_000_000_000n,
+      bankBalance: 500_000_000_000n,
       rpgState: serializeRpgState(whaleState),
     },
   ]);
@@ -294,7 +295,7 @@ void test("Fase 4 Part J: Auto-Wealth Tax Opsi 1 (0,15%-0,25% + cap Rp 250Jt/har
     h.db,
   );
   const res = await dailySvc.claimDaily(GROUP_JID, USER_A, new Date("2026-11-29T03:00:00.000Z"));
-  assert.equal(res.autoWealthTaxPaid, 250_000_000n);
+  assert.equal(res.autoWealthTaxPaid, 1_000_000_000n);
 });
 
 void test("Fase 4 Part K: Biaya Gear Lv.1-30, Enchant Rp 50Jt, Ramuan 320 botol & Kapsul 3.000 EXP", () => {
@@ -756,7 +757,7 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
     c1SameWindow.quotes.map((q) => q.price),
     "Harga dalam window yang sama harus konsisten untuk semua member",
   );
-  assert.ok(c1.nextRefreshMs >= 4 * 60_000 && c1.nextRefreshMs <= 8 * 60_000);
+  assert.ok(c1.nextRefreshMs >= 12 * 60_000 && c1.nextRefreshMs <= 20 * 60_000);
 
   resetDynamicMarketsForTests();
   const c2 = getCryptoMarketOverviewAt(new Date(baseTimeMs));
@@ -766,7 +767,7 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   // Stock & Commodity jitter intervals (di jam buka 11:00 WIB)
   const stockOv = getStockMarketOverviewAt(new Date(baseTimeMs));
   assert.equal(stockOv.session.isOpen, true);
-  assert.ok(stockOv.nextRefreshMs >= 8 * 60_000 && stockOv.nextRefreshMs <= 14 * 60_000);
+  assert.ok(stockOv.nextRefreshMs >= 25 * 60_000 && stockOv.nextRefreshMs <= 40 * 60_000);
   const stockNext = getStockMarketOverviewAt(new Date(baseTimeMs + stockOv.nextRefreshMs + 5_000));
   assert.ok(
     stockNext.quotes.some((q, idx) => q.lotPrice !== stockOv.quotes[idx]?.lotPrice),
@@ -814,9 +815,10 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   assert.equal(stockBuy.totalMoney, stockBuy.grossMoney + stockBuy.feeAmount);
 
   const stockSell = await expSvc.sellStock(GROUP_JID, USER_A, "BBCA", "all", tradeTime);
-  assert.equal(stockSell.feeAmount, (stockSell.grossMoney * 150n) / 10_000n);
+  assert.equal(stockSell.sellTaxBps, 1200);
+  assert.equal(stockSell.exchangeFee, (stockSell.grossMoney * 1200n) / 10_000n);
   assert.equal(stockSell.totalMoney, stockSell.grossMoney - stockSell.feeAmount);
-  // Instant flip dalam window yang sama rugi biaya bursa (~2,5%) yang masuk ke Kas Grup
+  // Instant flip dalam window yang sama rugi biaya bursa + pajak scalp (1% beli + 12% jual)
   assert.ok(stockSell.currentMoney < 500_000_000n);
   assert.equal(
     hEx.getTenant().treasuryBalance,
@@ -911,7 +913,7 @@ void test("Dungeon rebalance: power-scaled rewards, Solo [BERSERK] mythic crate 
   assert.equal(soloBerserk.members.length, 1);
   const soloMember = soloBerserk.members[0];
   assert.ok(soloMember);
-  assert.ok(soloMember.moneyGained >= 60_000_000n && soloMember.moneyGained <= 200_000_000n);
+  assert.ok(soloMember.moneyGained >= 60_000_000n && soloMember.moneyGained <= 400_000_000n);
   assert.equal(soloMember.crateGained, "mythic");
   assert.ok((soloMember.itemsGained.emas ?? 0) >= 4);
   assert.ok((soloMember.itemsGained.berlian ?? 0) >= 2);

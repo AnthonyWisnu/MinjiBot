@@ -9,14 +9,17 @@ import { GroupMemberProfileRepository } from "../../repositories/groupMemberProf
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
 import { clampMoneyCredit, formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../utils/currency";
-import { generateCorrelationId } from "../member/memberEconomy.service";
+import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../member/memberEconomy.service";
 import { creditTreasuryInTx } from "./autoWealthTax";
 import {
+  calculateMarketSellSettlement,
   computeMarketFee,
+  computeWeightedBuyTimestamp,
   EXCHANGE_BUY_FEE_BPS,
   EXCHANGE_SELL_TAX_BPS,
   getDynamicMarketSnapshot,
   type DynamicMarketConfig,
+  type SellTaxTier,
 } from "./dynamicMarket.engine";
 import {
   getRemainingCooldownMs,
@@ -26,9 +29,10 @@ import {
   withUpdatedCryptoHolding,
 } from "./rpgState";
 
-const CRYPTO_MIN_REFRESH_MS = 4 * 60 * 1000;
-const CRYPTO_MAX_REFRESH_MS = 8 * 60 * 1000;
-const MAX_CRYPTO_UNITS_PER_TX = 10_000;
+const CRYPTO_MIN_REFRESH_MS = 12 * 60 * 1000;
+const CRYPTO_MAX_REFRESH_MS = 20 * 60 * 1000;
+export const MAX_CRYPTO_UNITS_PER_TX = 1_000;
+export const MAX_CRYPTO_PORTFOLIO_VALUE = 50_000_000_000n; // Maks Rp 50 Miliar posisi kripto
 const CRYPTO_SELL_XP_COOLDOWN_MS = 10 * 60 * 1000;
 const CRYPTO_XP_MIN_GROSS = 5_000_000n;
 
@@ -72,6 +76,11 @@ export interface CryptoTradeResult {
   unitPrice: bigint;
   grossMoney: bigint;
   feeAmount: bigint;
+  exchangeFee?: bigint;
+  capitalGainTax?: bigint;
+  sellTaxBps?: number;
+  sellTaxTier?: SellTaxTier;
+  realizedPnl?: bigint | null;
   totalMoney: bigint;
   newHolding: number;
   currentMoney: bigint;
@@ -144,6 +153,7 @@ const CRYPTO_MARKET_CONFIG: DynamicMarketConfig = {
   minRefreshMs: CRYPTO_MIN_REFRESH_MS,
   maxRefreshMs: CRYPTO_MAX_REFRESH_MS,
   shockChance: 0.12,
+  meanPullFactor: 0.04,
   assets: CRYPTO_COINS.map((c) => ({
     id: c.symbol,
     volatility: c.volatility,
@@ -235,11 +245,18 @@ export class CryptoMarketService {
   ): Promise<CryptoTradeResult> {
     if (!Number.isInteger(units) || units <= 0 || units > MAX_CRYPTO_UNITS_PER_TX) {
       throw new AppUserError(
-        `Jumlah unit harus bilangan bulat antara 1 sampai ${MAX_CRYPTO_UNITS_PER_TX.toLocaleString("id-ID")}.`,
+        `Jumlah unit beli harus bilangan bulat antara 1 sampai ${MAX_CRYPTO_UNITS_PER_TX.toLocaleString("id-ID")} unit per transaksi.`,
       );
     }
 
-    const quote = this.getQuote(rawSymbol, now);
+    const marketQuotes = this.getMarketSnapshot(now);
+    const symbol = rawSymbol.trim().toUpperCase();
+    const quote = marketQuotes.find((q) => q.symbol === symbol);
+    if (!quote) {
+      const list = CRYPTO_COINS.map((c) => c.symbol).join(", ");
+      throw new AppUserError(`Koin "${rawSymbol}" tidak ditemukan. Koin tersedia: ${list}.`);
+    }
+
     const grossCost = quote.price * BigInt(units);
     const feeAmount = computeMarketFee(grossCost, EXCHANGE_BUY_FEE_BPS);
     const totalCost = grossCost + feeAmount;
@@ -247,6 +264,8 @@ export class CryptoMarketService {
       throw new AppUserError("Nominal pembelian terlalu besar.");
     }
 
+    const priceMap = new Map(marketQuotes.map((q) => [q.symbol, q.price]));
+    const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -258,9 +277,33 @@ export class CryptoMarketService {
       }
 
       const state = parseRpgState(profile.rpgState);
+      let currentCryptoValue = 0n;
+      for (const [coinSym, qty] of Object.entries(state.crypto)) {
+        if (qty > 0) {
+          currentCryptoValue += (priceMap.get(coinSym) ?? 0n) * BigInt(qty);
+        }
+      }
+      if (currentCryptoValue + grossCost > MAX_CRYPTO_PORTFOLIO_VALUE) {
+        throw new AppUserError(
+          `Total posisi kripto dibatasi maksimal ${formatRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)} anti-monopoli (portofolio kriptomu saat ini: ${formatRupiah(currentCryptoValue)}).`,
+        );
+      }
+
       const prevQty = state.crypto[quote.symbol] ?? 0;
+      const prevMeta = state.cryptoMeta[quote.symbol];
       const newHolding = prevQty + units;
-      const nextState = withUpdatedCryptoHolding(state, quote.symbol, newHolding);
+      const prevAvg =
+        prevMeta?.avgPrice && /^\d+$/.test(prevMeta.avgPrice)
+          ? BigInt(prevMeta.avgPrice)
+          : prevQty > 0
+            ? quote.price
+            : 0n;
+      const nextAvg = (prevAvg * BigInt(prevQty) + totalCost) / BigInt(newHolding);
+      const nextBoughtAt = computeWeightedBuyTimestamp(prevQty, prevMeta?.boughtAt, units, nowMs);
+      const nextState = withUpdatedCryptoHolding(state, quote.symbol, newHolding, {
+        boughtAt: nextBoughtAt,
+        avgPrice: nextAvg.toString(),
+      });
 
       const updateRes = await tx.groupMemberProfile.updateMany({
         where: { id: profile.id, moneyBalance: { gte: totalCost } },
@@ -319,18 +362,20 @@ export class CryptoMarketService {
   ): Promise<CryptoTradeResult> {
     if (
       unitsOrAll !== "all" &&
-      (!Number.isInteger(unitsOrAll) || unitsOrAll <= 0 || unitsOrAll > MAX_CRYPTO_UNITS_PER_TX)
+      (!Number.isInteger(unitsOrAll) || unitsOrAll <= 0 || unitsOrAll > MAX_SAFE_ECONOMY_INT)
     ) {
       throw new AppUserError("Jumlah unit jual harus bilangan bulat positif atau 'all'.");
     }
 
     const quote = this.getQuote(rawSymbol, now);
+    const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
       const currentHolding = state.crypto[quote.symbol] ?? 0;
+      const prevMeta = state.cryptoMeta[quote.symbol];
 
       const unitsToSell = unitsOrAll === "all" ? currentHolding : unitsOrAll;
       if (currentHolding <= 0 || unitsToSell <= 0 || unitsToSell > currentHolding) {
@@ -340,23 +385,42 @@ export class CryptoMarketService {
       }
 
       const grossProceeds = quote.price * BigInt(unitsToSell);
-      const feeAmount = computeMarketFee(grossProceeds, EXCHANGE_SELL_TAX_BPS);
-      const netProceeds = grossProceeds > feeAmount ? grossProceeds - feeAmount : 0n;
+      const avgUnitCost =
+        prevMeta?.avgPrice && /^\d+$/.test(prevMeta.avgPrice) ? BigInt(prevMeta.avgPrice) : 0n;
+      const settlement = calculateMarketSellSettlement({
+        grossProceeds,
+        avgUnitCost,
+        quantity: unitsToSell,
+        boughtAtMs: prevMeta?.boughtAt,
+        nowMs,
+      });
+      const feeAmount = settlement.totalFee;
+      const netProceeds = settlement.netProceeds;
       const proceeds = clampMoneyCredit(profile.moneyBalance, netProceeds);
       const newHolding = currentHolding - unitsToSell;
-      const nowMs = now.getTime();
       const xpEligible =
         grossProceeds >= CRYPTO_XP_MIN_GROSS &&
         getRemainingCooldownMs(state, "crypto_xp", CRYPTO_SELL_XP_COOLDOWN_MS, nowMs) === 0;
-      let nextState = withUpdatedCryptoHolding(state, quote.symbol, newHolding);
+      let nextState = withUpdatedCryptoHolding(
+        state,
+        quote.symbol,
+        newHolding,
+        newHolding > 0 ? prevMeta ?? null : null,
+      );
       if (xpEligible) {
         nextState = withUpdatedCooldown(nextState, "crypto_xp", nowMs);
       }
+
+      const realizedProfitGain =
+        settlement.realizedPnl !== null && settlement.realizedPnl > 0n ? settlement.realizedPnl : 0n;
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: {
           moneyBalance: { increment: proceeds },
+          ...(realizedProfitGain > 0n
+            ? { totalMoneyEarned: { increment: realizedProfitGain } }
+            : {}),
           ...(xpEligible ? { experience: { increment: 20 } } : {}),
           rpgState: serializeRpgState(nextState),
         },
@@ -388,6 +452,11 @@ export class CryptoMarketService {
         unitPrice: quote.price,
         grossMoney: grossProceeds,
         feeAmount,
+        exchangeFee: settlement.exchangeFee,
+        capitalGainTax: settlement.capitalGainTax,
+        sellTaxBps: settlement.sellTaxBps,
+        sellTaxTier: settlement.tierLabel,
+        realizedPnl: settlement.realizedPnl,
         totalMoney: proceeds,
         newHolding,
         currentMoney: updated.moneyBalance,

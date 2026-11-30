@@ -190,64 +190,72 @@ export const PROPERTY_CATALOG: readonly PropertySpec[] = [
     name: "Warung Kopi Tongkrongan",
     minLevel: 1,
     price: 15_000_000n,
-    incomePerHour: 90_000n,
-    maxOwned: 5,
+    incomePerHour: 45_000n,
+    maxOwned: 50,
   },
   {
     id: "kosan",
     name: "Kos-Kosan 10 Pintu",
-    minLevel: 1,
+    minLevel: 10,
     price: 50_000_000n,
-    incomePerHour: 280_000n,
-    maxOwned: 5,
+    incomePerHour: 145_000n,
+    maxOwned: 30,
   },
   {
     id: "cafe",
     name: "Cafe Estetik 24 Jam",
-    minLevel: 5,
+    minLevel: 25,
     price: 150_000_000n,
-    incomePerHour: 800_000n,
-    maxOwned: 5,
+    incomePerHour: 420_000n,
+    maxOwned: 20,
   },
   {
     id: "spbu",
     name: "SPBU Pasti Pas",
-    minLevel: 10,
+    minLevel: 45,
     price: 450_000_000n,
-    incomePerHour: 2_200_000n,
-    maxOwned: 4,
+    incomePerHour: 1_220_000n,
+    maxOwned: 15,
   },
   {
     id: "hotel",
     name: "Hotel Bintang 5",
-    minLevel: 18,
+    minLevel: 80,
     price: 1_400_000_000n,
-    incomePerHour: 6_500_000n,
-    maxOwned: 3,
+    incomePerHour: 3_650_000n,
+    maxOwned: 10,
   },
   {
     id: "mall",
     name: "Mall Pusat Kota",
-    minLevel: 28,
+    minLevel: 130,
     price: 4_500_000_000n,
-    incomePerHour: 19_000_000n,
-    maxOwned: 3,
+    incomePerHour: 11_400_000n,
+    maxOwned: 8,
   },
   {
     id: "maskapai",
     name: "Maskapai Jet Pribadi",
-    minLevel: 40,
+    minLevel: 200,
     price: 15_000_000_000n,
-    incomePerHour: 60_000_000n,
-    maxOwned: 2,
+    incomePerHour: 36_500_000n,
+    maxOwned: 5,
   },
   {
     id: "pulau",
     name: "Pulau Resort Pribadi",
-    minLevel: 55,
+    minLevel: 300,
     price: 50_000_000_000n,
-    incomePerHour: 180_000_000n,
-    maxOwned: 1,
+    incomePerHour: 120_000_000n,
+    maxOwned: 3,
+  },
+  {
+    id: "kota",
+    name: "Kota Mandiri Pribadi",
+    minLevel: 450,
+    price: 150_000_000_000n,
+    incomePerHour: 350_000_000n,
+    maxOwned: 2,
   },
 ] as const;
 
@@ -258,6 +266,7 @@ export const PROPERTY_MAP = new Map<string, PropertySpec>(
 export const PROPERTY_SELL_REFUND_PERCENT = 65;
 export const PROPERTY_HARVEST_TAX_PERCENT = 10;
 export const PROPERTY_MAX_ACCUMULATION_HOURS = 24;
+export const MAX_PROPERTY_TRADE_QTY = 50;
 
 export interface RankSalarySpec {
   money: bigint;
@@ -279,8 +288,8 @@ export const RANK_SALARY_TABLE: Record<MemberRank, RankSalarySpec> = {
 };
 
 export const DEPOSITO_MIN_AMOUNT = 5_000_000n;
-export const DEPOSITO_MAX_PRINCIPAL = 1_000_000_000n; // Maks pokok deposito Rp 1 Miliar anti cetak bunga liar
-export const DEPOSITO_DAILY_INTEREST_PERCENT = 0.5;
+export const DEPOSITO_MAX_PRINCIPAL = 100_000_000_000n; // Maks pokok deposito Rp 100 Miliar
+export const DEPOSITO_DAILY_INTEREST_PERCENT = 2; // 2% per hari (maks 7 hari = 14%)
 export const DEPOSITO_MAX_INTEREST_DAYS = 7;
 
 export interface StockSpec {
@@ -363,11 +372,15 @@ export const STOCK_MAP = new Map<string, StockSpec>(
   STOCK_CATALOG.map((item) => [item.ticker, item]),
 );
 
-const STOCK_MIN_REFRESH_MS = 8 * 60 * 1000;
-const STOCK_MAX_REFRESH_MS = 14 * 60 * 1000;
+const STOCK_MIN_REFRESH_MS = 25 * 60 * 1000;
+const STOCK_MAX_REFRESH_MS = 40 * 60 * 1000;
 export const STOCK_MARKET_OPEN_HOUR_WIB = 6;
 export const STOCK_MARKET_CLOSE_HOUR_WIB = 23;
 export const STOCK_MARKET_HOURS_LABEL = "06:00 – 23:00 WIB";
+export const MAX_STOCK_BUY_LOTS_PER_TX = 500;
+export const MAX_STOCK_LOTS_PER_TICKER = 1_500;
+export const STOCK_DIVIDEND_MIN_HOLD_MS = 24 * 60 * 60 * 1000;
+export const STOCK_DIVIDEND_RATE_BPS = 35; // 0,35% per hari dari nilai pasar saham >= 24 jam
 
 export interface StockMarketSessionStatus {
   isOpen: boolean;
@@ -408,17 +421,18 @@ const STOCK_MARKET_CONFIG: DynamicMarketConfig = {
   minRefreshMs: STOCK_MIN_REFRESH_MS,
   maxRefreshMs: STOCK_MAX_REFRESH_MS,
   shockChance: 0.12,
+  meanPullFactor: 0.04,
   assets: STOCK_CATALOG.map((s) => ({
     id: s.ticker,
     volatility: s.volatility,
-    minMultiplier: 0.4,
-    maxMultiplier: 2.1,
+    minMultiplier: 0.65,
+    maxMultiplier: 1.65,
     targetMeanMultiplier: 1,
   })),
 };
 
 function computeStockPriceFromMultiplier(spec: StockSpec, multiplier: number): bigint {
-  const safeMult = Math.max(0.4, multiplier);
+  const safeMult = Math.max(0.65, multiplier);
   const basisPoints = BigInt(Math.round(safeMult * 10_000));
   const rawPrice = (spec.baseLotPrice * basisPoints) / 10_000n;
   const rounded = ((rawPrice + 2_500n) / 5_000n) * 5_000n;

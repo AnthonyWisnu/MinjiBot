@@ -110,8 +110,8 @@ void test("MemberProfileViewService.getTargetProfile: does not create profile fo
 });
 
 void test("MemberProfileViewService: same user in different groups is independent", async () => {
-  const profileGroupA = makeProfile({ groupJid: "ga@g.us", experience: 1000 });
-  const profileGroupB = makeProfile({ groupJid: "gb@g.us", experience: 50000 });
+  const profileGroupA = makeProfile({ groupJid: "ga@g.us", experience: 500 });
+  const profileGroupB = makeProfile({ groupJid: "gb@g.us", experience: 20_000 });
 
   const service = new MemberProfileViewService(
     {
@@ -142,16 +142,16 @@ void test("MemberProfileViewService: same user in different groups is independen
 void test("MemberProfileViewService: rank thresholds displayed correctly", async () => {
   const thresholds = [
     { xp: 0, expected: "Warrior" },
-    { xp: 999, expected: "Warrior" },
-    { xp: 1000, expected: "Elite" },
-    { xp: 5000, expected: "Master" },
-    { xp: 15000, expected: "Grandmaster" },
-    { xp: 40000, expected: "Epic" },
-    { xp: 100000, expected: "Legend" },
-    { xp: 257400, expected: "Mythic" },
-    { xp: 1581150, expected: "Mythical Honor" },
-    { xp: 6287400, expected: "Mythical Glory" },
-    { xp: 25074900, expected: "Immortal [MAX]" },
+    { xp: 499, expected: "Warrior" },
+    { xp: 500, expected: "Elite" },
+    { xp: 2450, expected: "Master" },
+    { xp: 7250, expected: "Grandmaster" },
+    { xp: 17150, expected: "Epic" },
+    { xp: 35150, expected: "Legend" },
+    { xp: 59400, expected: "Mythic" },
+    { xp: 336150, expected: "Mythical Honor" },
+    { xp: 1297400, expected: "Mythical Glory" },
+    { xp: 5094900, expected: "Immortal [MAX]" },
   ];
 
   for (const { xp, expected } of thresholds) {
@@ -181,7 +181,7 @@ void test("MemberProfileViewService: rank thresholds displayed correctly", async
 
 void test("MemberProfileViewService: spending points does not reduce rank", async () => {
   // Rank is XP-based, not points-based. Even if pointsBalance drops, rank stays.
-  const highXpProfile = makeProfile({ experience: 100000, pointsBalance: 0 });
+  const highXpProfile = makeProfile({ experience: 40_000, pointsBalance: 0 });
   const service = new MemberProfileViewService(
     {
       findOrCreate: (...a) => {

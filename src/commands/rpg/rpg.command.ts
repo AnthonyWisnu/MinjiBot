@@ -4,7 +4,12 @@ import { roleGuard } from "../../guards/roleGuard";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { avatarService } from "../../services/media/avatar.service";
 import { eventBannerService } from "../../services/media/eventBanner.service";
-import { cryptoMarketService } from "../../services/rpg/cryptoMarket.service";
+import {
+  cryptoMarketService,
+  MAX_CRYPTO_PORTFOLIO_VALUE,
+  MAX_CRYPTO_UNITS_PER_TX,
+} from "../../services/rpg/cryptoMarket.service";
+import { formatSellTaxTierLabel } from "../../services/rpg/dynamicMarket.engine";
 import { duelService } from "../../services/rpg/duel.service";
 import {
   BANSOS_POVERTY_BONUS,
@@ -790,7 +795,8 @@ async function handleCrypto(context: CommandContext): Promise<void> {
           "╭─〔 PASAR KRIPTO GRUP 〕─╮",
           "│ Status      : 🟢 BUKA 24 JAM",
           `│ Update Acak : ${formatRemainingDuration(overview.nextRefreshMs)} lagi`,
-          `│ Biaya Bursa : Beli ${String(overview.buyFeePercent)}% · Pajak Jual ${String(overview.sellTaxPercent)}%`,
+          `│ Biaya Beli  : ${String(overview.buyFeePercent)}% · Maks ${String(MAX_CRYPTO_UNITS_PER_TX)}/beli (Posisi ${formatCompactRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)})`,
+          `│ Pajak Jual  : <3j: 12% · 3-8j: 5% · >=8j: ${String(overview.sellTaxPercent)}% (+10% Profit)`,
           "╰────────────────────────╯",
           "",
           ...coinLines,
@@ -885,6 +891,15 @@ async function handleCrypto(context: CommandContext): Promise<void> {
         symbol,
         unitsOrAll,
       );
+      const exchangeFee = trade.exchangeFee ?? trade.feeAmount;
+      const capitalGainTax = trade.capitalGainTax ?? 0n;
+      const taxTierLabel = formatSellTaxTierLabel(trade.sellTaxBps, trade.sellTaxTier);
+      const pnlLine =
+        trade.realizedPnl !== undefined && trade.realizedPnl !== null
+          ? [
+              `• Laba/Rugi     : ${trade.realizedPnl >= 0n ? `+${formatRupiah(trade.realizedPnl)}` : formatRupiah(trade.realizedPnl)}`,
+            ]
+          : [];
       await context.reply(
         [
           "*─── [ JUAL KRIPTO BERHASIL ] ───*",
@@ -892,8 +907,12 @@ async function handleCrypto(context: CommandContext): Promise<void> {
           `• Koin          : ${trade.symbol} (${trade.coinName})`,
           `• Dijual        : ${String(trade.units)} unit @ ${formatRupiah(trade.unitPrice)}`,
           `• Nilai Kotor   : ${formatRupiah(trade.grossMoney)}`,
-          `• Pajak Bursa   : -${formatRupiah(trade.feeAmount)} (1,5% ke Kas Grup)`,
+          `• Pajak Bursa   : -${formatRupiah(exchangeFee)} (${taxTierLabel} ke Kas Grup)`,
+          ...(capitalGainTax > 0n
+            ? [`• Pajak Laba    : -${formatRupiah(capitalGainTax)} (10% profit ke Kas Grup)`]
+            : []),
           `• Hasil Cair    : +${formatRupiah(trade.totalMoney)}`,
+          ...pnlLine,
           `• Sisa Koin     : ${String(trade.newHolding)} ${trade.symbol}`,
           `• Dompetmu      : ${formatRupiah(trade.currentMoney)}`,
         ].join("\n"),

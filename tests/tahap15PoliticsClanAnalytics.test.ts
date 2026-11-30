@@ -495,9 +495,9 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
   it("menjalankan siklus Pemilu lengkap: mulai -> daftar calon -> coblos (+50 XP) -> lantik -> bagianggaran", async () => {
     const h = createHarness({
       profiles: [
-        makeProfile(USER_A, { moneyBalance: 100_000_000n, level: 10, experience: 3_000 }),
-        makeProfile(USER_B, { moneyBalance: 50_000_000n, level: 8, experience: 2_000 }),
-        makeProfile(USER_C, { moneyBalance: 10_000_000n, level: 5, experience: 1_000 }),
+        makeProfile(USER_A, { moneyBalance: 100_000_000n, level: 16, experience: 3_000 }),
+        makeProfile(USER_B, { moneyBalance: 50_000_000n, level: 15, experience: 2_600 }),
+        makeProfile(USER_C, { moneyBalance: 10_000_000n, level: 10, experience: 1_400 }),
       ],
       treasury: 1_000_000_000n,
     });
@@ -517,7 +517,7 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
     const voteC = await h.service.castVote(GROUP_JID, USER_C, 1, t0);
     assert.equal(voteC.candidateJid, USER_A);
     assert.equal(voteC.xpGained, VOTE_PARTICIPATION_XP);
-    assert.equal(h.profileMap.get(USER_C)?.experience, 1_000 + VOTE_PARTICIPATION_XP);
+    assert.equal(h.profileMap.get(USER_C)?.experience, 1_400 + VOTE_PARTICIPATION_XP);
 
     await assert.rejects(() => h.service.castVote(GROUP_JID, USER_C, USER_B, t0), /sudah menggunakan hak suara/i);
 
@@ -555,8 +555,8 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
   it("menangani kudeta gagal (masuk penjara 15 menit) dan kudeta berhasil (ganti presiden)", async () => {
     const h = createHarness({
       profiles: [
-        makeProfile(USER_A, { moneyBalance: 200_000_000n, level: 12, experience: 3_000 }),
-        makeProfile(USER_B, { moneyBalance: 200_000_000n, level: 12, experience: 2_500 }),
+        makeProfile(USER_A, { moneyBalance: 200_000_000n, level: 30, experience: 7_500 }),
+        makeProfile(USER_B, { moneyBalance: 200_000_000n, level: 30, experience: 7_300 }),
       ],
       treasury: 500_000_000n,
       fixedRandom: 0.9, // fail (> 0.35)
@@ -675,7 +675,7 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
       USER_B,
       {
         level: 4,
-        experience: 600,
+        experience: 300,
         moneyBalance: 20_000_000n,
         bankBalance: 10_000_000n,
         totalGamesWon: 2,
@@ -717,9 +717,9 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
     const target = await h.service.getTargetRank(GROUP_JID, USER_B);
     assert.equal(target.currentRank, "Warrior");
     assert.equal(target.nextRank, "Elite");
-    assert.equal(target.xpToNextRank, 400);
+    assert.equal(target.xpToNextRank, 200);
     assert.ok(target.upcomingMilestones.length > 0);
-    assert.equal(target.upcomingMilestones.some((m) => m.requiredLevel === 20), true); // Startup Lv.20
+    assert.equal(target.upcomingMilestones.some((m) => m.requiredLevel === 50), true); // Startup Lv.50
 
     const hist = await h.service.getTransactionHistory(GROUP_JID, USER_A, 5);
     assert.equal(hist.entries.length, 1);

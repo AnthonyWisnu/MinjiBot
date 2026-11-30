@@ -49,12 +49,17 @@ export function percentOfBigInt(value: bigint, percent: number): bigint {
 }
 
 /**
- * Pengali bonus hadiah uang berdasarkan Level pemain (kompresi anti-inflasi):
- * Lv. 1 = 1.00x, Lv. 11 = 1.10x, Lv. 21 = 1.20x, Lv. 41+ = 1.40x (maks).
+ * Pengali bonus hadiah uang berdasarkan Level pemain (kompresi anti-inflasi s/d Lv.1000):
+ * Lv. 1 = 1.00x, Lv. 50 = 1.39x, Lv. 100 = 1.54x, Lv. 250 = 1.99x, Lv. 500 = 2.26x, Lv. 1000 = 2.80x (maks).
  */
 export function computeLevelMoneyMultiplier(level: number): number {
-  const clampedStep = Math.min(Math.max(0, Math.floor(level) - 1), 40);
-  return Math.round((1 + clampedStep * 0.01) * 100) / 100;
+  const safeLv = Math.max(1, Math.floor(level));
+  const tier1Steps = Math.min(Math.max(0, safeLv - 1), 49); // Lv. 1-50: +0.008/level
+  const tier2Steps = Math.min(Math.max(0, safeLv - 50), 200); // Lv. 51-250: +0.003/level
+  const tier3Steps = Math.min(Math.max(0, safeLv - 250), 750); // Lv. 251-1000: +0.00108/level
+  return (
+    Math.round((1 + tier1Steps * 0.008 + tier2Steps * 0.003 + tier3Steps * 0.00108) * 100) / 100
+  );
 }
 
 export function scaleMoneyByLevel(baseAmount: bigint, level: number): bigint {
