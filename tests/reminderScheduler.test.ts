@@ -4,6 +4,7 @@ import { TenantStatus, type Reminder, type TenantGroup } from "@prisma/client";
 import type { WASocket } from "@whiskeysockets/baileys";
 
 import { ReminderService } from "../src/services/reminder/reminder.service";
+import { buildTenantGroup } from "./helpers/factories";
 
 test("ReminderService: sendDueReminder sends message and marks sent when tenant is active", async () => {
   let markedSentId = "";
@@ -15,7 +16,7 @@ test("ReminderService: sendDueReminder sends message and marks sent when tenant 
     },
   };
 
-  const activeTenant: TenantGroup = {
+  const activeTenant: TenantGroup = buildTenantGroup({
     id: "tenant-1",
     groupJid: "group-1@g.us",
     tenantCode: "GRP1",
@@ -28,7 +29,7 @@ test("ReminderService: sendDueReminder sends message and marks sent when tenant 
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   const mockTenantRepo: any = {
     findByGroupJid: async () => activeTenant,
@@ -70,7 +71,7 @@ test("ReminderService: sendDueReminder skips and marks sent when tenant is expir
     },
   };
 
-  const expiredTenant: TenantGroup = {
+  const expiredTenant: TenantGroup = buildTenantGroup({
     id: "tenant-1",
     groupJid: "group-1@g.us",
     tenantCode: "GRP1",
@@ -83,7 +84,7 @@ test("ReminderService: sendDueReminder skips and marks sent when tenant is expir
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   const mockTenantRepo: any = {
     findByGroupJid: async () => expiredTenant,
@@ -124,7 +125,7 @@ test("ReminderService: sendDueReminder marks sent on 403 / forbidden error witho
     },
   };
 
-  const activeTenant: TenantGroup = {
+  const activeTenant: TenantGroup = buildTenantGroup({
     id: "tenant-1",
     groupJid: "group-1@g.us",
     tenantCode: "GRP1",
@@ -137,7 +138,7 @@ test("ReminderService: sendDueReminder marks sent on 403 / forbidden error witho
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   const mockTenantRepo: any = {
     findByGroupJid: async () => activeTenant,

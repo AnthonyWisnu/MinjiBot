@@ -99,7 +99,7 @@ export class TenantGuard {
       };
     }
 
-    if (!tenantGroup.expiresAt || tenantGroup.expiresAt.getTime() <= Date.now()) {
+    if (tenantGroup.expiresAt && tenantGroup.expiresAt.getTime() <= Date.now()) {
       const expiredTenant = await this.markExpired(tenantGroup, context.senderUserJid);
       context.tenantGroup = expiredTenant;
 
@@ -124,6 +124,10 @@ export class TenantGuard {
 
   invalidateCache(groupJid: string): void {
     this.tenantCache.delete(groupJid);
+  }
+
+  clearCacheForSeasonReset(): void {
+    this.tenantCache.clear();
   }
 
   isInfoCommand(commandName: string): boolean {

@@ -1,0 +1,47 @@
+import { tenantGuard } from "../../../guards/tenantGuard";
+import { coupleService } from "../../fun/couple.service";
+import { socialEconomyService } from "../../fun/socialEconomy.service";
+import { casinoPackService } from "../../game/casinoPack.service";
+import { gameService } from "../../game/game.service";
+import { quickQuizService } from "../../game/quickQuiz.service";
+import { clearTicTacToeSuppressedRounds } from "../../game/rewards/ticTacToeRewardGuard";
+import { sambungKataService } from "../../game/sambungKata.service";
+import { teamWarService } from "../../game/teamWar.service";
+import { undercoverService } from "../../game/undercover.service";
+import { werewolfService } from "../../game/werewolf.service";
+import { flashWeatherService } from "../../group/flashWeather.service";
+import { clearCacheForSeasonReset as clearFlashCache } from "../../group/groupFlashEvent.cache";
+import { clearCacheForSeasonReset as clearXpCache } from "../../group/groupXpEvent.cache";
+import { arenaGiveawayShopService } from "../../rpg/arenaGiveawayShop.service";
+import { duelService } from "../../rpg/duel.service";
+import { clearDynamicMarketCacheForSeason } from "../../rpg/dynamicMarket.engine";
+import { clearMarketRegimeCacheForSeason } from "../../rpg/market/marketRegime.helper";
+import { politicsClanAnalyticsService } from "../../rpg/politicsClanAnalytics.service";
+import { raidFarmBuffBountyService } from "../../rpg/raidFarmBuffBounty.service";
+import { rpgGroupInteractionService } from "../../rpg/rpgGroupInteraction.service";
+import { tenantRuntimeCacheService } from "../../tenant/tenantRuntimeCache.service";
+
+export function purgeSeasonCaches(): void {
+  tenantGuard.clearCacheForSeasonReset();
+  tenantRuntimeCacheService.clear();
+  politicsClanAnalyticsService.clearCacheForSeasonReset();
+  arenaGiveawayShopService.clearCacheForSeasonReset();
+  raidFarmBuffBountyService.clearCacheForSeasonReset();
+  socialEconomyService.clearCacheForSeasonReset();
+  clearXpCache();
+  clearFlashCache();
+  flashWeatherService.clearCacheForSeasonReset();
+  casinoPackService.clearCacheForSeasonReset();
+  duelService.clearCacheForSeasonReset();
+  rpgGroupInteractionService.clearCacheForSeasonReset();
+  gameService.clearCacheForSeasonReset();
+  quickQuizService.clearCacheForSeasonReset();
+  sambungKataService.clearCacheForSeasonReset();
+  teamWarService.clearCacheForSeasonReset();
+  undercoverService.clearCacheForSeasonReset();
+  werewolfService.clearCacheForSeasonReset();
+  clearTicTacToeSuppressedRounds();
+  coupleService.clearCacheForSeasonReset();
+  clearDynamicMarketCacheForSeason();
+  clearMarketRegimeCacheForSeason();
+}

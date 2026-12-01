@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { GroupMemberProfile } from "@prisma/client";
-import type { WASocket } from "@whiskeysockets/baileys";
+import { proto, type WASocket } from "@whiskeysockets/baileys";
 
 import { commandRouter } from "../src/commands";
 import { AppUserError } from "../src/errors/appUserError";
@@ -14,7 +14,7 @@ void test("GroupStatusService: wraps content in groupStatusMessageV2, relays, an
   const relayed: { jid: string; msg: unknown }[] = [];
   const service = new GroupStatusService({
     buildContent: (content) =>
-      Promise.resolve({ extendedTextMessage: { text: (content as { text?: string }).text ?? "" } }),
+      Promise.resolve(proto.Message.create({ extendedTextMessage: { text: (content as { text?: string }).text ?? "" } })),
     buildFromContent: (jid, message) => ({
       key: { remoteJid: jid, fromMe: true, id: "SW-MSG-1" },
       message,
@@ -137,12 +137,13 @@ void test("CoupleService: propose, accept, checkPartner, breakUp, and pickRandom
           },
         } as never),
     },
+    { create: () => Promise.resolve({}) },
   );
 
   await service.propose("120@g.us", "628111@s.whatsapp.net", "628222@s.whatsapp.net");
   const accepted = await service.acceptProposal("120@g.us", "628222@s.whatsapp.net");
   assert.equal(accepted.proposerJid, "628111@s.whatsapp.net");
-  assert.equal(accepted.bonusMoney, 1_500_000n);
+  assert.equal(accepted.bonusMoney, 150_000n);
 
   const status = await service.checkPartner("120@g.us", "628111@s.whatsapp.net");
   assert.equal(status.partnerJid, "628222@s.whatsapp.net");

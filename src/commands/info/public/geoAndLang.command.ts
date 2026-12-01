@@ -1,0 +1,69 @@
+import { publicInfoService } from "../../../services/info/publicInfo.service";
+import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { formatUserSafeError } from "../../../utils/userSafeError";
+
+async function handleTranslate(context: CommandContext): Promise<void> {
+  try {
+    const lang = context.args[0]?.trim() ?? "";
+    const argBody = context.args.slice(1).join(" ").trim();
+    const body = argBody.length > 0 ? argBody : (context.quoted?.text?.trim() ?? "");
+    if (!lang || !body) {
+      await context.reply(
+        "Format salah.\nGunakan: *.translate <kode_bahasa> <teks>* (atau reply pesan)\nContoh: *.translate en Selamat pagi semua*",
+      );
+      return;
+    }
+
+    const translated = await publicInfoService.translateText(lang, body);
+    await context.reply([`*── [ TERJEMAHAN (${lang.toUpperCase()}) ] ──*`, translated].join("\n"));
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal menerjemahkan teks."));
+  }
+}
+
+async function handleKbbi(context: CommandContext): Promise<void> {
+  try {
+    const word = context.argsText.trim();
+    if (!word) {
+      await context.reply("Format salah.\nGunakan: *.kbbi <kata>*\nContoh: *.kbbi merdeka*");
+      return;
+    }
+
+    const def = await publicInfoService.getKbbiDefinition(word);
+    await context.reply([`*── [ KAMUS: ${word.toUpperCase()} ] ──*`, def].join("\n"));
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal mencari arti kata."));
+  }
+}
+
+async function handleJarak(context: CommandContext): Promise<void> {
+  try {
+    const raw = context.argsText.trim();
+    const sep = raw.includes("|") ? "|" : raw.includes("-") ? "-" : "";
+    const parts = sep ? raw.split(sep).map((s) => s.trim()).filter(Boolean) : [];
+    if (parts.length < 2 || !parts[0] || !parts[1]) {
+      await context.reply("Format salah.\nGunakan: *.jarak <kota1> | <kota2>*\nContoh: *.jarak Jakarta | Bali*");
+      return;
+    }
+
+    const info = await publicInfoService.calculateCityDistance(parts[0], parts[1]);
+    await context.reply(
+      [
+        "*── [ JARAK ANTAR KOTA ] ──*",
+        `Dari   : ${info.fromName}`,
+        `Tujuan : ${info.toName}`,
+        `Jarak  : *${info.distanceKm.toFixed(1)} km* (${info.distanceMiles.toFixed(1)} mil)`,
+        `Est. Mobil   : ~${info.estCarHours.toFixed(1)} jam`,
+        `Est. Pesawat : ~${info.estFlightHours.toFixed(1)} jam`,
+      ].join("\n"),
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal menghitung jarak antar kota."));
+  }
+}
+
+export const geoAndLangCommands: CommandDefinition[] = [
+  { name: "translate", aliases: ["tr"], execute: handleTranslate },
+  { name: "kbbi", execute: handleKbbi },
+  { name: "jarak", execute: handleJarak },
+];

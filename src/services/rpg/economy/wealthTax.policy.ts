@@ -1,0 +1,13 @@
+export const AUTO_WEALTH_TAX_THRESHOLD = 200_000_000n;
+
+export const AUTO_WEALTH_TAX_TIER1_MAX = 400_000_000n;
+
+export const AUTO_WEALTH_TAX_TIER2_MAX = 650_000_000n;
+
+export const AUTO_WEALTH_TAX_TIER1_BPS = 35n;
+
+export const AUTO_WEALTH_TAX_TIER2_BPS = 75n;
+
+export const AUTO_WEALTH_TAX_TIER3_BPS = 135n;
+
+export const AUTO_WEALTH_TAX_DAILY_CAP = 30_000_000n;

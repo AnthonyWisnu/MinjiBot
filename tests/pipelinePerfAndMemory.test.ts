@@ -7,9 +7,10 @@ import { tenantRuntimeCacheService } from "../src/services/tenant/tenantRuntimeC
 import { AntiDeleteService } from "../src/services/moderation/antiDelete.service";
 import { ActivityBufferService } from "../src/services/stats/activityBuffer.service";
 import type { IncomingPipelineContext } from "../src/bot/pipeline/types";
+import { buildTenantGroup } from "./helpers/factories";
 
 void test("TenantContextInterceptor: halts non-command message on EXPIRED tenant group", async () => {
-  const expiredTenant: TenantGroup = {
+  const expiredTenant: TenantGroup = buildTenantGroup({
     id: "tg_exp",
     groupJid: "123_expired@g.us",
     tenantCode: "EXP1",
@@ -22,7 +23,7 @@ void test("TenantContextInterceptor: halts non-command message on EXPIRED tenant
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   // Seed the runtime cache with expired snapshot
   tenantRuntimeCacheService.set("123_expired@g.us", {
@@ -53,7 +54,7 @@ void test("TenantContextInterceptor: halts non-command message on EXPIRED tenant
 });
 
 void test("TenantContextInterceptor: allows valid command on EXPIRED tenant group for renew info", async () => {
-  const expiredTenant: TenantGroup = {
+  const expiredTenant: TenantGroup = buildTenantGroup({
     id: "tg_exp",
     groupJid: "123_expired@g.us",
     tenantCode: "EXP1",
@@ -66,7 +67,7 @@ void test("TenantContextInterceptor: allows valid command on EXPIRED tenant grou
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   tenantRuntimeCacheService.set("123_expired@g.us", {
     tenant: expiredTenant,

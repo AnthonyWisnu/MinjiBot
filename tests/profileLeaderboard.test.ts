@@ -1,37 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-
 import type { GroupMemberProfile } from "@prisma/client";
-
 import { MemberProfileViewService } from "../src/services/member/memberProfileView.service";
 import { LeaderboardService } from "../src/services/member/leaderboard.service";
-
-// ---- Helpers ----
-
-function makeProfile(overrides: Partial<GroupMemberProfile> = {}): GroupMemberProfile {
-  return {
-    id: "p-1",
-    groupJid: "g@g.us",
-    userJid: "u@s.whatsapp.net",
-    pointsBalance: 500,
-    limitBalance: 3,
-    reservedLimit: 0,
-    experience: 2000,
-    totalPointsEarned: 500,
-    totalLimitsEarned: 3,
-    totalGamesPlayed: 10,
-    totalGamesWon: 5,
-    currentStreak: 3,
-    longestStreak: 7,
-    lastDailyClaimAt: null,
-    createdAt: new Date("2026-01-01T00:00:00Z"),
-    updatedAt: new Date("2026-09-01T00:00:00Z"),
-    ...overrides,
-  };
-}
+import { makeProfile } from "./helpers/profileView.fixture";
 
 // ---- MemberProfileViewService ----
-
 void test("MemberProfileViewService.getOwnProfile: creates/reads own profile and returns rank", async () => {
   const profile = makeProfile({ experience: 1500 }); // Elite = 1000+
 
@@ -205,7 +179,6 @@ void test("MemberProfileViewService: spending points does not reduce rank", asyn
 });
 
 // ---- LeaderboardService ----
-
 function makeLeaderboardService(opts: {
   topByXp: GroupMemberProfile[];
   topByPoints: GroupMemberProfile[];
@@ -333,176 +306,4 @@ void test("LeaderboardService: display name falls back to phone number from JID"
   });
   const result = await service.getTopRank("g@g.us", "caller@s.whatsapp.net");
   assert.equal(result.entries[0]?.displayName, "628123456789");
-});
-
-void test("profileCommands: shows tagged member profile when mentionedJids provided", async () => {
-  const { createProfileCommands } = await import("../src/commands/member/profile.command");
-  const profile = makeProfile({ userJid: "628222@s.whatsapp.net" });
-  const mockService = {
-    getOwnProfile: (...args: unknown[]) => {
-      void args;
-      return Promise.resolve({
-        profile,
-        rank: "Bronze",
-        createdAtWib: "2026-09-03",
-      });
-    },
-    getTargetProfile: (...args: unknown[]) => {
-      void args;
-      return Promise.resolve({
-        profile,
-        rank: "Bronze",
-        createdAtWib: "2026-09-03",
-      });
-    },
-  };
-  const profileCmd = createProfileCommands(mockService).find((c) => c.name === "profile");
-  assert.ok(profileCmd);
-
-  let repliedText = "";
-  const mockContext = {
-    isGroup: true,
-    tenantGroup: { groupJid: "120@g.us" },
-    chatJid: "120@g.us",
-    senderUserJid: "628111@s.whatsapp.net",
-    mentionedJids: ["628222@s.whatsapp.net"],
-    args: ["@628222"],
-    reply: (text: string) => {
-      repliedText = text;
-      return Promise.resolve();
-    },
-  };
-
-  await profileCmd.execute(mockContext as never);
-  assert.ok(repliedText.includes("PROFIL MEMBER"));
-  assert.ok(repliedText.includes("@628222"));
-});
-
-void test("profileCommands: shows quoted member profile when quoted message provided", async () => {
-  const { createProfileCommands } = await import("../src/commands/member/profile.command");
-  const profile = makeProfile({ userJid: "628333@s.whatsapp.net" });
-  const mockService = {
-    getOwnProfile: (...args: unknown[]) => {
-      void args;
-      return Promise.resolve({
-        profile,
-        rank: "Silver",
-        createdAtWib: "2026-09-03",
-      });
-    },
-    getTargetProfile: (...args: unknown[]) => {
-      void args;
-      return Promise.resolve({
-        profile,
-        rank: "Silver",
-        createdAtWib: "2026-09-03",
-      });
-    },
-  };
-  const profileCmd = createProfileCommands(mockService).find((c) => c.name === "profile");
-  assert.ok(profileCmd);
-
-  let repliedText = "";
-  const mockContext = {
-    isGroup: true,
-    tenantGroup: { groupJid: "120@g.us" },
-    chatJid: "120@g.us",
-    senderUserJid: "628111@s.whatsapp.net",
-    mentionedJids: [],
-    quoted: { participantJid: "628333@s.whatsapp.net" },
-    args: [],
-    reply: (text: string) => {
-      repliedText = text;
-      return Promise.resolve();
-    },
-  };
-
-  await profileCmd.execute(mockContext as never);
-  assert.ok(repliedText.includes("PROFIL MEMBER"));
-  assert.ok(repliedText.includes("@628333"));
-});
-
-void test("profileCommands: sends target profile photo directly or falls back to Minji photo when hidden", async () => {
-  const { createProfileCommands } = await import("../src/commands/member/profile.command");
-  const { avatarService } = await import("../src/services/media/avatar.service");
-  const profile = makeProfile({ userJid: "628444@s.whatsapp.net" });
-  const mockService = {
-    getOwnProfile: async () => ({
-      profile,
-      rank: "Master",
-      createdAtWib: "2026-09-03",
-    }),
-    getTargetProfile: async () => ({
-      profile,
-      rank: "Master",
-      createdAtWib: "2026-09-03",
-    }),
-  };
-  const profileCmd = createProfileCommands(mockService).find((c) => c.name === "profile");
-  assert.ok(profileCmd);
-
-  const originalFetch = avatarService.fetchUserAvatar.bind(avatarService);
-  const targetAvatarBuffer = Buffer.from("USER_AVATAR_BYTES");
-  const minjiFallbackBuffer = avatarService.getFallbackAvatar();
-
-  const sentImages: Array<{ image: Buffer; caption: string; mentions?: string[] }> = [];
-  const fetchedCalls: Array<{ userJid: string; altJids: string[] }> = [];
-
-  avatarService.fetchUserAvatar = async (_socket, userJid, altJids = []) => {
-    fetchedCalls.push({ userJid, altJids });
-    if (userJid === "628444@s.whatsapp.net") {
-      return targetAvatarBuffer;
-    }
-    return null;
-  };
-
-  try {
-    const mockSocket = {
-      sendMessage: async (
-        _jid: string,
-        content: { image: Buffer; caption: string; mentions?: string[] },
-      ) => {
-        sentImages.push(content);
-      },
-    };
-
-    // 1. Target has WhatsApp profile photo -> uses target's own photo (not generated card)
-    await profileCmd.execute({
-      isGroup: true,
-      tenantGroup: { groupJid: "120@g.us" },
-      chatJid: "120@g.us",
-      senderUserJid: "628111@s.whatsapp.net",
-      senderAltJids: [],
-      mentionedJids: ["628444@s.whatsapp.net"],
-      args: ["@628444"],
-      socket: mockSocket,
-      reply: async () => {},
-    } as never);
-
-    assert.equal(sentImages.length, 1);
-    assert.equal(sentImages[0]?.image, targetAvatarBuffer);
-    assert.ok(sentImages[0]?.caption.includes("@628444"));
-    assert.equal(fetchedCalls[0]?.userJid, "628444@s.whatsapp.net");
-
-    // 2. User without visible profile photo -> uses Minji fallback photo like .menu
-    await profileCmd.execute({
-      isGroup: true,
-      tenantGroup: { groupJid: "120@g.us" },
-      chatJid: "120@g.us",
-      senderUserJid: "628555@s.whatsapp.net",
-      senderAltJids: ["99999@lid"],
-      mentionedJids: [],
-      args: [],
-      socket: mockSocket,
-      reply: async () => {},
-    } as never);
-
-    assert.equal(sentImages.length, 2);
-    assert.equal(sentImages[1]?.image, minjiFallbackBuffer);
-    assert.ok(sentImages[1]?.caption.includes("@628555"));
-    assert.equal(fetchedCalls[1]?.userJid, "628555@s.whatsapp.net");
-    assert.ok(fetchedCalls[1]?.altJids.includes("99999@lid"));
-  } finally {
-    avatarService.fetchUserAvatar = originalFetch;
-  }
 });

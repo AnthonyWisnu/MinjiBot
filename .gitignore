@@ -32,3 +32,9 @@ qris*
 qr-session*
 scratch/
 backups/
+PLAN.md
+PRD.md
+architecture.md
+audit/AUDIT_V3.md
+.DS_Store
+Thumbs.db

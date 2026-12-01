@@ -46,6 +46,17 @@ export class GroupRedeemCodeRepository {
     });
   }
 
+  countByCreatorSince(
+    groupJid: string,
+    actorJid: string,
+    since: Date,
+    tx?: PrismaTransactionClient,
+  ): Promise<number> {
+    return (tx ?? this.client).groupRedeemCode.count({
+      where: { groupJid, createdBy: actorJid, createdAt: { gte: since } },
+    });
+  }
+
   create(
     data: {
       groupJid: string;
@@ -53,9 +64,11 @@ export class GroupRedeemCodeRepository {
       rewardLimit: number;
       rewardMoney: bigint;
       rewardPoints?: number;
+      nonGlobalEvent?: boolean;
       maxClaims: number;
       createdBy: string;
       expiresAt?: Date | null;
+      createdAt?: Date;
     },
     tx?: PrismaTransactionClient,
   ): Promise<GroupRedeemCode> {
@@ -67,10 +80,12 @@ export class GroupRedeemCodeRepository {
         rewardLimit: data.rewardLimit,
         rewardMoney: data.rewardMoney,
         rewardPoints: data.rewardPoints ?? 0,
+        nonGlobalEvent: data.nonGlobalEvent ?? false,
         maxClaims: data.maxClaims,
         claimedByJids: [],
         createdBy: data.createdBy,
         expiresAt: data.expiresAt ?? null,
+        createdAt: data.createdAt,
       },
     });
   }

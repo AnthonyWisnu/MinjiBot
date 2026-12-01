@@ -105,8 +105,8 @@ test("SocialEconomyService - Gelar Sultan, Nikah atomic dowry, Geng/Clan, and Le
   const u2 = "628500000002@s.whatsapp.net";
 
   const profiles = new Map<string, GroupMemberProfile>([
-    [u1, buildMemberProfile({ id: "p1", groupJid, userJid: u1, moneyBalance: 1_000_000_000n })],
-    [u2, buildMemberProfile({ id: "p2", groupJid, userJid: u2, moneyBalance: 300_000_000n })],
+    [u1, buildMemberProfile({ id: "p1", groupJid, createdAt: new Date("1969-12-01T00:00:00Z"), level: 15, userJid: u1, moneyBalance: 1_000_000_000n })],
+    [u2, buildMemberProfile({ id: "p2", groupJid, createdAt: new Date("1969-12-01T00:00:00Z"), level: 15, userJid: u2, moneyBalance: 300_000_000n })],
   ]);
 
   const clans = new Map<string, GroupClan>();
@@ -137,6 +137,8 @@ test("SocialEconomyService - Gelar Sultan, Nikah atomic dowry, Geng/Clan, and Le
         slug: data.slug,
         leaderJid: data.leaderJid,
         treasuryBalance: 0n,
+        level: 1,
+        warWins: 0,
         memberJids: data.memberJids,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -222,7 +224,7 @@ test("SocialEconomyService - Gelar Sultan, Nikah atomic dowry, Geng/Clan, and Le
   assert.equal(married.spouseJid, u2);
   const u1AfterMarriage = 1_000_000_000n - CUSTOM_TITLE_PRICE - 50_000_000n;
   assert.equal(profiles.get(u1)?.moneyBalance, u1AfterMarriage);
-  assert.equal(profiles.get(u2)?.moneyBalance, 350_000_000n);
+  assert.equal(profiles.get(u2)?.moneyBalance, 347_500_000n);
   assert.equal(parseRpgState(profiles.get(u1)?.rpgState).spouseJid, u2);
 
   await svc.divorce(groupJid, u1);
@@ -239,13 +241,13 @@ test("SocialEconomyService - Gelar Sultan, Nikah atomic dowry, Geng/Clan, and Le
   const donated = await svc.donateToClan(groupJid, u2, 10_000_000n);
   assert.equal(donated.newTreasury, 10_000_000n);
 
-  // 4. Lelang & Bid
+  // 4. Lelang & Bid (pajak kas 5% pada settlement)
   svc.openAuction(groupJid, u1, "Pedang Naga", 5_000_000n, 10_000);
   await svc.placeBid(groupJid, u2, 20_000_000n, 11_000);
   const closed = await svc.closeAuction(groupJid, u1, false, 12_000);
   assert.equal(closed.settled, true);
-  assert.equal(profiles.get(u1)?.moneyBalance, u1AfterClan + 20_000_000n);
-  assert.equal(profiles.get(u2)?.moneyBalance, 320_000_000n);
+  assert.equal(profiles.get(u1)?.moneyBalance, u1AfterClan + 19_000_000n);
+  assert.equal(profiles.get(u2)?.moneyBalance, 317_500_000n);
 });
 
 test("PhotoMemeService & AnimeRoleplayService - renders meme overlays, filters, circle sticker, ship/marriage cards, and mocked nekos.best", async () => {

@@ -1,5 +1,6 @@
 import type { GroupMetadata, WASocket } from "@whiskeysockets/baileys";
 
+import { roleGuard } from "../../guards/roleGuard";
 import {
   extractContactCandidateJids,
   getBotCanonicalJids,
@@ -41,6 +42,11 @@ export class IdentityResolverService {
       }
 
       const metadata = await socket.groupMetadata(normalizedGroupJid);
+      for (const p of metadata.participants) {
+        roleGuard.registerSuperOwnerAliases(
+          extractContactCandidateJids(p),
+        );
+      }
       this.metadataCache.set(normalizedGroupJid, {
         metadata,
         expiresAt: now + this.cacheTtlMs,

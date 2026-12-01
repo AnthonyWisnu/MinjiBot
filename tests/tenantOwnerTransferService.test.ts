@@ -6,6 +6,7 @@ import type { WASocket } from "@whiskeysockets/baileys";
 
 import type { CommandContext } from "../src/types/command";
 import type { Role } from "../src/types/role";
+import { buildTenantGroup } from "./helpers/factories";
 
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/minjibot_test";
@@ -374,7 +375,7 @@ function createContext(
 function createTenantGroup(ownerJid: string): TenantGroup {
   const now = new Date();
 
-  return {
+  return buildTenantGroup({
     id: "tenant-1",
     groupJid: "120@g.us",
     tenantCode: "MNJ001",
@@ -387,5 +388,5 @@ function createTenantGroup(ownerJid: string): TenantGroup {
     activatedAt: now,
     createdAt: now,
     updatedAt: now,
-  };
+  });
 }

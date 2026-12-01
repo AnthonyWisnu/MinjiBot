@@ -1,136 +1,54 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GroupMemberProfile, TenantGroup } from "@prisma/client";
-
 import { commandRouter } from "../src/commands";
 import { AppUserError } from "../src/errors/appUserError";
-import {
-  CRYPTO_COINS,
-  CryptoMarketService,
-  getCryptoMarketOverviewAt,
-} from "../src/services/rpg/cryptoMarket.service";
+import { CRYPTO_COINS, CryptoMarketService, getCryptoMarketOverviewAt } from "../src/services/rpg/cryptoMarket.service";
 import { resetDynamicMarketsForTests } from "../src/services/rpg/dynamicMarket.engine";
 import { DuelService } from "../src/services/rpg/duel.service";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
-import {
-  getRemainingCooldownMs,
-  getRemainingJailMs,
-  parseRpgState,
-  withJailUntil,
-  withUpdatedCooldown,
-  withUpdatedCryptoHolding,
-} from "../src/services/rpg/rpgState";
-import { buildMemberProfile, buildTenantGroup } from "./helpers/factories";
+import { getRemainingCooldownMs, getRemainingJailMs, parseRpgState, withJailUntil, withUpdatedCooldown, withUpdatedCryptoHolding } from "../src/services/rpg/rpgState";
+import { buildMemberProfile } from "./helpers/factories";
+import { createInMemoryRpgHarness } from "./helpers/phase2Rpg.fixture";
 
-function createInMemoryRpgHarness(
-  initialProfiles: GroupMemberProfile[],
-  initialTreasury = 50_000_000n,
-) {
-  const profiles = new Map<string, GroupMemberProfile>();
-  for (const p of initialProfiles) {
-    profiles.set(`${p.groupJid}:${p.userJid}`, { ...p });
-  }
-  let tenant: TenantGroup = buildTenantGroup({
-    groupJid: "120@g.us",
-    treasuryBalance: initialTreasury,
-  });
-  const txLogs: unknown[] = [];
-
-  const profileRepo = {
-    findOrCreate: (groupJid: string, userJid: string) => {
-      const key = `${groupJid}:${userJid}`;
-      let found = profiles.get(key);
-      if (!found) {
-        found = buildMemberProfile({
-          id: `prof_${userJid}`,
-          groupJid,
-          userJid,
-          moneyBalance: 500_000n,
-        });
-        profiles.set(key, found);
-      }
-      return Promise.resolve({ ...found });
-    },
-    findByGroupAndUser: (groupJid: string, userJid: string) => {
-      const found = profiles.get(`${groupJid}:${userJid}`);
-      return Promise.resolve(found ? { ...found } : null);
-    },
-  };
-
-  const txRepo = {
-    create: (data: unknown) => {
-      txLogs.push(data);
-      return Promise.resolve(data);
-    },
-  };
-
-  const findById = (id: string): [string, GroupMemberProfile] => {
-    for (const [key, prof] of profiles.entries()) {
-      if (prof.id === id) return [key, prof];
-    }
-    throw new Error(`Profile ${id} not found`);
-  };
-
-  const applyData = (
-    prof: GroupMemberProfile,
-    data: Record<string, unknown>,
-  ): GroupMemberProfile => {
-    const next = { ...prof };
-    const moneyOp = data.moneyBalance as { increment?: bigint; decrement?: bigint } | undefined;
-    if (moneyOp?.increment) next.moneyBalance += moneyOp.increment;
-    if (moneyOp?.decrement) next.moneyBalance -= moneyOp.decrement;
-    const totalMoneyOp = data.totalMoneyEarned as { increment?: bigint } | undefined;
-    if (totalMoneyOp?.increment) next.totalMoneyEarned += totalMoneyOp.increment;
-    const xpOp = data.experience as { increment?: number } | undefined;
-    if (xpOp?.increment) next.experience += xpOp.increment;
-    if ("rpgState" in data) {
-      next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
-    }
-    return next;
-  };
-
-  const db = {
-    tenantGroup: {
-      findUnique: () => Promise.resolve({ ...tenant }),
-    },
-    $transaction: <T>(fn: (tx: never) => Promise<T>) =>
-      fn({
-        tenantGroup: {
-          findUnique: () => Promise.resolve({ ...tenant }),
-          update: (args: { data: { treasuryBalance?: bigint } }) => {
-            if (typeof args.data.treasuryBalance === "bigint") {
-              tenant = { ...tenant, treasuryBalance: args.data.treasuryBalance };
-            }
-            return Promise.resolve({ ...tenant });
-          },
+void test("Komisi penarikan pajak melunasi pinjol yang jatuh tempo", async () => {
+  const now = new Date("2026-11-27T05:00:00Z");
+  const groupJid = "120@g.us";
+  const collectorJid = "628111@s.whatsapp.net";
+  const targetJid = "628222@s.whatsapp.net";
+  const harness = createInMemoryRpgHarness([
+    buildMemberProfile({
+      id: "debtor",
+      groupJid,
+      userJid: collectorJid,
+      moneyBalance: 2_000_000n,
+      rpgState: {
+        loan: {
+          principal: "2000000",
+          interest: "0",
+          borrowedAt: now.getTime() - 86_400_000,
+          dueAt: now.getTime() - 1,
         },
-        groupMemberProfile: {
-          update: (args: { where: { id: string }; data: Record<string, unknown> }) => {
-            const [key, prof] = findById(args.where.id);
-            const updated = applyData(prof, args.data);
-            profiles.set(key, updated);
-            return Promise.resolve({ ...updated });
-          },
-          updateMany: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-            const [key, prof] = findById(String(args.where.id));
-            const moneyGuard = args.where.moneyBalance as { gte?: bigint } | undefined;
-            if (moneyGuard?.gte !== undefined && prof.moneyBalance < moneyGuard.gte) {
-              return Promise.resolve({ count: 0 });
-            }
-            const updated = applyData(prof, args.data);
-            profiles.set(key, updated);
-            return Promise.resolve({ count: 1 });
-          },
-          findUniqueOrThrow: (args: { where: { id: string } }) => {
-            const [, prof] = findById(args.where.id);
-            return Promise.resolve({ ...prof });
-          },
-        },
-      } as never),
-  };
-
-  return { profiles, getTenant: () => tenant, profileRepo, txRepo, db, txLogs };
-}
+      },
+    }),
+    buildMemberProfile({ id: "target", groupJid, userJid: targetJid, moneyBalance: 10_000_000n }),
+  ]);
+  const service = new RpgEconomyService(
+    harness.profileRepo,
+    harness.txRepo,
+    { intBetween: (min) => min, chance: () => true },
+    harness.db,
+  );
+  const result = await service.collectTax(groupJid, collectorJid, targetJid, now);
+  assert.equal(result.collectorShare, 240_000n);
+  assert.equal(result.collectorMoney, 2_120_000n);
+  const saved = harness.profiles.get(`${groupJid}:${collectorJid}`);
+  assert.equal(parseRpgState(saved?.rpgState).loan?.principal, "1880000");
+  assert.ok(
+    harness.txLogs.some(
+      (entry) => (entry as { note?: string }).note === "pinjol_pelunasan_otomatis",
+    ),
+  );
+});
 
 void test("rpgState helpers parse, cooldown, jail, and update crypto holdings safely", () => {
   const empty = parseRpgState(null);
@@ -178,8 +96,8 @@ void test("RpgEconomyService: job run credits Sultan money & XP and enforces coo
   );
 
   const res = await service.runJob("120@g.us", "u1@s.whatsapp.net", "mulung", now);
-  assert.equal(res.moneyGained, 120_000n);
-  assert.equal(res.currentMoney, 1_120_000n);
+  assert.equal(res.moneyGained, 8_000n);
+  assert.equal(res.currentMoney, 1_008_000n);
 
   await assert.rejects(
     () => service.runJob("120@g.us", "u1@s.whatsapp.net", "mulung", new Date(now.getTime() + 10_000)),
@@ -212,6 +130,7 @@ void test("RpgEconomyService: korupsi OTT fines wallet into group treasury and j
         id: "p1",
         groupJid: "120@g.us",
         userJid: "u1@s.whatsapp.net",
+        level: 25,
         moneyBalance: 10_000_000n,
       }),
     ],
@@ -228,10 +147,10 @@ void test("RpgEconomyService: korupsi OTT fines wallet into group treasury and j
   const now = new Date("2026-11-28T05:00:00Z");
   const res = await failService.runCorruption("120@g.us", "u1@s.whatsapp.net", false, now);
   assert.equal(res.success, false);
-  assert.equal(res.amountDelta, -1_200_000n);
-  assert.equal(res.currentMoney, 8_800_000n);
+  assert.equal(res.amountDelta, -1_500_000n);
+  assert.equal(res.currentMoney, 8_500_000n);
   assert.equal(res.jailMinutes, 8);
-  assert.equal(harness.getTenant().treasuryBalance, 51_200_000n);
+  assert.equal(harness.getTenant().treasuryBalance, 51_500_000n);
 
   // While jailed, cannot rob
   await assert.rejects(
@@ -280,11 +199,22 @@ void test("RpgEconomyService: pajak splits tax between collector and treasury; m
   assert.equal(tax.treasuryShare, 360_000n);
   assert.equal(tax.targetMoney, 9_400_000n);
 
+  await assert.rejects(
+    () =>
+      successService.robMember(
+        "120@g.us",
+        "628111@s.whatsapp.net",
+        "628222@s.whatsapp.net",
+        now,
+      ),
+    /dilindungi/,
+  );
+
   const rob = await successService.robMember(
     "120@g.us",
     "628111@s.whatsapp.net",
     "628222@s.whatsapp.net",
-    now,
+    new Date(now.getTime() + 91 * 60_000),
   );
   assert.equal(rob.success, true);
   assert.equal(rob.amountMoved, 940_000n); // 10% of remaining 9_400_000 wallet (bank untouched!)
@@ -298,7 +228,7 @@ void test("RpgEconomyService: bansos gives poverty bonus and casino settles dice
       id: "p1",
       groupJid: "120@g.us",
       userJid: "628111@s.whatsapp.net",
-      moneyBalance: 1_000_000n,
+      moneyBalance: 400_000n,
       bankBalance: 0n,
     }),
   ]);
@@ -326,12 +256,12 @@ void test("RpgEconomyService: bansos gives poverty bonus and casino settles dice
   const bansos = await service.claimBansos("120@g.us", "628111@s.whatsapp.net", now);
   assert.equal(bansos.povertyBonus, true);
   assert.equal(bansos.wasSkimmed, false);
-  assert.equal(bansos.moneyGained, 1_200_000n); // 600rb base + 600rb poverty bonus
+  assert.equal(bansos.moneyGained, 100_000n); // 50rb base + 50rb poverty bonus
 
-  const casino = await service.playCasino("120@g.us", "628111@s.whatsapp.net", 1_000_000n, now);
+  const casino = await service.playCasino("120@g.us", "628111@s.whatsapp.net", 100_000n, now);
   assert.equal(casino.outcome, "jackpot");
-  assert.equal(casino.netDelta, 1_500_000n);
-  assert.equal(casino.currentMoney, 3_700_000n);
+  assert.equal(casino.netDelta, 150_000n);
+  assert.equal(casino.currentMoney, 650_000n);
 });
 
 void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and sell with exchange fees", async () => {
@@ -366,12 +296,17 @@ void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and
   assert.equal(porto.items.length, 1);
   assert.equal(porto.totalValue, bought.grossMoney);
 
-  // Instant flip (< 3 jam) kena pajak scalping 12% (1.200 bps)
-  const sold = await crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", "all", now);
+  // Instant flip sebelum 5 menit ditolak cooldown; setelah 6 menit (< 2 jam) kena pajak scalping 15% (1.500 bps)
+  await assert.rejects(
+    () => crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", "all", now),
+    /5 menit/,
+  );
+  const sellTime = new Date(now.getTime() + 6 * 60_000);
+  const sold = await crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", "all", sellTime);
   assert.equal(sold.units, 3);
   assert.equal(sold.newHolding, 0);
-  assert.equal(sold.sellTaxBps, 1200);
-  assert.equal(sold.exchangeFee, (sold.grossMoney * 1200n) / 10_000n);
+  assert.equal(sold.sellTaxBps, 1500);
+  assert.equal(sold.exchangeFee, (sold.grossMoney * 1500n) / 10_000n);
   assert.equal(sold.totalMoney, sold.grossMoney - sold.feeAmount);
   assert.equal(sold.currentMoney, 200_000_000n - bought.feeAmount - sold.feeAmount);
   assert.equal(harness.getTenant().treasuryBalance, 50_000_000n + bought.feeAmount + sold.feeAmount);
@@ -384,12 +319,16 @@ void test("DuelService: challenge creation, acceptance, and atomic pot transfer 
       groupJid: "120@g.us",
       userJid: "628111@s.whatsapp.net",
       moneyBalance: 5_000_000n,
+      level: 15,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
     }),
     buildMemberProfile({
       id: "p2",
       groupJid: "120@g.us",
       userJid: "628222@s.whatsapp.net",
       moneyBalance: 5_000_000n,
+      level: 15,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
     }),
   ]);
 
@@ -408,7 +347,7 @@ void test("DuelService: challenge creation, acceptance, and atomic pot transfer 
   await duel.createChallenge("120@g.us", "628111@s.whatsapp.net", "628222@s.whatsapp.net", 1_500_000n);
   const res = await duel.acceptChallenge("120@g.us", "628222@s.whatsapp.net");
   assert.equal(res.winnerJid, "628111@s.whatsapp.net");
-  assert.equal(res.winnerMoney, 6_500_000n);
+  assert.equal(res.winnerMoney, 6_425_000n);
   assert.equal(res.loserMoney, 3_500_000n);
 });
 

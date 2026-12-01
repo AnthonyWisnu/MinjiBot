@@ -4,6 +4,7 @@ import { logger } from "../../config/logger";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { reminderScheduler } from "../../services/reminder/reminderScheduler";
 import { levelUpNotifierService } from "../../services/member/levelUpNotifier.service";
+import { seasonScheduler } from "../../services/member/season/seasonScheduler";
 import { groupMetadataCacheManager } from "../connection";
 import { handleMessagesUpsert } from "../messageHandler";
 import { cacheMessageForRetry } from "../messageRetryStore";
@@ -75,6 +76,7 @@ export function registerEventSubscribers(socket: WASocket, options: EventSubscri
   });
 
   socket.ev.on("connection.update", (update) => {
+    if (update.connection === "open") seasonScheduler.onSocketOpen(socket);
     options.onConnectionUpdate(update);
   });
 
@@ -125,5 +127,6 @@ export function registerEventSubscribers(socket: WASocket, options: EventSubscri
   });
 
   reminderScheduler.start(socket);
+  seasonScheduler.start(socket);
   levelUpNotifierService.setSocket(socket);
 }

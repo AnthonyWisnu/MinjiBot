@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GroupMemberProfile, GroupRedeemCode, TenantGroup } from "@prisma/client";
-
 import { arenaGiveawayShopCommands } from "../src/commands/rpg/arenaGiveawayShop.command";
+import { pointShopCommand } from "../src/commands/rpg/arena/pointShop.command";
 import { teamWarCommands } from "../src/commands/game/teamWar.command";
 import { CasinoPackService } from "../src/services/game/casinoPack.service";
 import { TeamWarService, WAR_VICTORY_BONUS_PER_WINNER, WAR_WIN_XP } from "../src/services/game/teamWar.service";
-import {
-  clearGroupXpEventCacheForTests,
-  setCachedGroupXpEvent,
-} from "../src/services/group/groupXpEvent.cache";
+import { clearGroupXpEventCacheForTests, setCachedGroupXpEvent } from "../src/services/group/groupXpEvent.cache";
 import { LIMIT_PRICE_POINTS } from "../src/services/member/limitPurchase.service";
 import { ArenaGiveawayShopService } from "../src/services/rpg/arenaGiveawayShop.service";
 import { CareerPrestigeService } from "../src/services/rpg/careerPrestige.service";
@@ -19,208 +15,17 @@ import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
 import { ACHIEVEMENT_SPECS } from "../src/services/rpg/rpgExpansionCatalog";
 import { RpgGroupInteractionService } from "../src/services/rpg/rpgGroupInteraction.service";
 import { RpgInfiniteService } from "../src/services/rpg/rpgInfinite.service";
-import {
-  createDefaultRpgState,
-  parseRpgState,
-  serializeRpgState,
-  withDeposito,
-  withJailUntil,
-  withPetState,
-  withStartup,
-  withToolState,
-} from "../src/services/rpg/rpgState";
-import type { CommandContext } from "../src/types/command";
-import { buildMemberProfile, buildTenantGroup } from "./helpers/factories";
-
-const GID = "1203630777@g.us";
-const U1 = "6283330001@s.whatsapp.net";
-const U2 = "6283330002@s.whatsapp.net";
-const U3 = "6283330003@s.whatsapp.net";
-
-function applyNumeric(cur: bigint | number, op: unknown): bigint | number {
-  if (typeof op === "bigint" || typeof op === "number") return op;
-  if (op && typeof op === "object") {
-    const rec = op as Record<string, unknown>;
-    if ("increment" in rec && rec.increment !== undefined) {
-      return typeof cur === "bigint"
-        ? cur + BigInt(rec.increment as bigint)
-        : cur + Number(rec.increment);
-    }
-    if ("decrement" in rec && rec.decrement !== undefined) {
-      return typeof cur === "bigint"
-        ? cur - BigInt(rec.decrement as bigint)
-        : cur - Number(rec.decrement);
-    }
-  }
-  return cur;
-}
-
-function createPhaseCHarness(
-  seeds: Partial<GroupMemberProfile>[],
-  opts: { fixedInt?: (min: number, max: number) => number; fixedChance?: boolean } = {},
-) {
-  const profiles = new Map<string, GroupMemberProfile>();
-  let tenant: TenantGroup = buildTenantGroup({ groupJid: GID, treasuryBalance: 500_000_000n });
-  let seq = 1;
-
-  for (const s of seeds) {
-    const userJid = s.userJid ?? U1;
-    const built = buildMemberProfile({
-      id: s.id ?? `pc_${String(seq++)}`,
-      groupJid: GID,
-      userJid,
-      moneyBalance: s.moneyBalance ?? 100_000_000n,
-      bankBalance: s.bankBalance ?? 0n,
-      pointsBalance: s.pointsBalance ?? 500,
-      limitBalance: s.limitBalance ?? 100,
-      level: s.level ?? 30,
-      experience: s.experience ?? 0,
-      ...s,
-    });
-    profiles.set(userJid, built);
-  }
-
-  const updateProfile = ({
-    where,
-    data,
-  }: {
-    where: Record<string, unknown>;
-    data: Record<string, unknown>;
-  }) => {
-    const target = [...profiles.values()].find((p) => p.id === where.id);
-    if (!target) throw new Error("Profile missing");
-    const next: GroupMemberProfile = { ...target };
-    for (const k of [
-      "moneyBalance",
-      "bankBalance",
-      "totalMoneyEarned",
-      "experience",
-      "pointsBalance",
-      "totalPointsEarned",
-      "limitBalance",
-      "totalLimitsEarned",
-    ] as const) {
-      if (k in data) {
-        (next as Record<string, unknown>)[k] = applyNumeric(target[k], data[k]);
-      }
-    }
-    if ("rpgState" in data) {
-      next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
-    }
-    profiles.set(next.userJid, next);
-    return Promise.resolve({ ...next });
-  };
-
-  const tx = {
-    groupMemberProfile: {
-      update: updateProfile,
-      updateMany: async (args: {
-        where: Record<string, unknown>;
-        data: Record<string, unknown>;
-      }) => {
-        const target = [...profiles.values()].find((p) => p.id === args.where.id);
-        if (!target) return { count: 0 };
-        const minMoney = (args.where.moneyBalance as { gte?: bigint } | undefined)?.gte;
-        if (minMoney !== undefined && target.moneyBalance < minMoney) return { count: 0 };
-        const minBank = (args.where.bankBalance as { gte?: bigint } | undefined)?.gte;
-        if (minBank !== undefined && target.bankBalance < minBank) return { count: 0 };
-        const minPts = (args.where.pointsBalance as { gte?: number } | undefined)?.gte;
-        if (minPts !== undefined && target.pointsBalance < minPts) return { count: 0 };
-        await updateProfile({ where: { id: target.id }, data: args.data });
-        return { count: 1 };
-      },
-      findUniqueOrThrow: (args: { where: { id: string } }) => {
-        const found = [...profiles.values()].find((p) => p.id === args.where.id);
-        if (!found) throw new Error("Missing profile");
-        return Promise.resolve({ ...found });
-      },
-    },
-    tenantGroup: {
-      findUnique: () => Promise.resolve({ ...tenant }),
-      update: (args: { data: Record<string, unknown> }) => {
-        if ("treasuryBalance" in args.data) {
-          tenant = {
-            ...tenant,
-            treasuryBalance: applyNumeric(tenant.treasuryBalance, args.data.treasuryBalance) as bigint,
-          };
-        }
-        return Promise.resolve({ ...tenant });
-      },
-    },
-  };
-
-  return {
-    profiles,
-    profileRepo: {
-      findOrCreate: (groupJid: string, userJid: string) => {
-        const existing = profiles.get(userJid);
-        if (existing) return Promise.resolve({ ...existing });
-        const created = buildMemberProfile({
-          id: `pc_${String(seq++)}`,
-          groupJid,
-          userJid,
-        });
-        profiles.set(userJid, created);
-        return Promise.resolve({ ...created });
-      },
-      findByGroupAndUser: (_groupJid: string, userJid: string) => {
-        const existing = profiles.get(userJid);
-        return Promise.resolve(existing ? { ...existing } : null);
-      },
-      listRecentActiveProfiles: (_groupJid: string, excludeJid: string) =>
-        Promise.resolve([...profiles.values()].filter((p) => p.userJid !== excludeJid)),
-    },
-    txRepo: {
-      create: () => Promise.resolve({}),
-    },
-    redeemRepo: {
-      findByGroupAndCode: () => Promise.resolve(null as GroupRedeemCode | null),
-      tryMarkRedeemed: () => Promise.resolve(false),
-      listActiveByGroup: () => Promise.resolve([] as GroupRedeemCode[]),
-    },
-    random: {
-      intBetween: (min: number, max: number) => (opts.fixedInt ? opts.fixedInt(min, max) : min),
-      chance: () => opts.fixedChance ?? false,
-    },
-    db: {
-      $transaction: <T>(fn: (argTx: typeof tx) => Promise<T>): Promise<T> => fn(tx),
-      tenantGroup: tx.tenantGroup,
-    },
-  };
-}
-
-function makeFakeContext(commandName: string, args: string[], replies: string[]): CommandContext {
-  return {
-    socket: {} as never,
-    message: {} as never,
-    chatJid: GID,
-    senderJid: U1,
-    senderUserJid: U1,
-    senderAltJids: [],
-    isGroup: true,
-    commandName,
-    args,
-    argsText: args.join(" "),
-    text: `.${commandName}`,
-    mentionedJids: [],
-    role: "MEMBER",
-    tenantGroup: buildTenantGroup({ groupJid: GID }),
-    reply: (text: string) => {
-      replies.push(text);
-      return Promise.resolve();
-    },
-  };
-}
+import { createDefaultRpgState, parseRpgState, serializeRpgState, withDeposito, withJailUntil, withPetState, withStartup, withToolState } from "../src/services/rpg/rpgState";
+import { GID, U1, U2, U3, createPhaseCHarness, makeFakeContext } from "./helpers/phaseCPolish.fixture";
 
 void test("Phase C1: .tokopoin and .war guides match actual constants and achievement jutawan includes Deposito at 25M", async () => {
-  // 1. .tokopoin shows LIMIT_PRICE_POINTS (100 Poin), NOT 1.000 Poin
+  // 1. .tokopoin shows LIMIT_PRICE_POINTS (100 Poin), NOT 1.000 Poin, and .belixp dead command is gone
   const tokoReplies: string[] = [];
-  const tokoCmd = arenaGiveawayShopCommands.find((c) => c.name === "tokopoin");
-  assert.ok(tokoCmd);
-  await tokoCmd.execute(makeFakeContext("tokopoin", [], tokoReplies));
+  await pointShopCommand.execute(makeFakeContext("tokopoin", [], tokoReplies));
   assert.equal(tokoReplies.length, 1);
-  assert.ok(tokoReplies[0]?.includes(`*${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} Poin* / Limit`));
-  assert.equal(tokoReplies[0]?.includes("1.000 Poin"), false);
+  assert.ok(tokoReplies[0]?.includes(`${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} poin per limit`));
+  assert.equal(tokoReplies[0]?.includes("1.000 poin"), false);
+  assert.equal(arenaGiveawayShopCommands.some((c) => c.name === "belixp" || c.name === "tokopoin"), false);
 
   // 2. .war guide shows exact WAR_VICTORY_BONUS_PER_WINNER (Rp 500.000), NOT Rp 15.000.000
   const warReplies: string[] = [];
@@ -270,9 +75,10 @@ void test("Phase C1: .tokopoin and .war guides match actual constants and achiev
   assert.equal(ach2.unlocked.some((a) => a.id === "jutawan"), false);
 });
 
-void test("Phase C2: active .eventxp 2x consistently scales XP across daily quests, dividend, casino, war, duel, arena & dungeon", async () => {
-  const tNow = new Date();
+void test("Phase C2: active .eventxp 2x consistently scales XP across daily quests, dividend, casino, war, duel, arena & dungeon", async ({ mock }) => {
+  const tNow = new Date("2026-11-27T05:00:00Z");
   const nowMs = tNow.getTime();
+  mock.method(Date, "now", () => nowMs);
 
   try {
     setCachedGroupXpEvent(GID, {
@@ -338,8 +144,8 @@ void test("Phase C2: active .eventxp 2x consistently scales XP across daily ques
       h.db as never,
     );
     const questRes = await expansion.claimDailyQuests(GID, U1, tNow);
-    // Base all 4 daily quests XP = 100 + 150 + 120 + 300 = 670 -> 2x = 1_340
-    assert.equal(questRes.totalXp, 1_340);
+    // Base all 4 daily quests XP = 250 + 350 + 300 + 700 = 1_600 -> 2x = 3_200
+    assert.equal(questRes.totalXp, 3_200);
 
     const career = new CareerPrestigeService(h.profileRepo, h.txRepo, expansion, h.db as never);
     const divRes = await career.claimDividend(GID, U2, tNow);
@@ -355,7 +161,7 @@ void test("Phase C2: active .eventxp 2x consistently scales XP across daily ques
     assert.ok(coinText.includes("+90 XP"));
 
     const rpgEco = new RpgEconomyService(h.profileRepo, h.txRepo, h.random, h.db as never);
-    const casRes = await rpgEco.playCasino(GID, U1, 500_000n, tNow);
+    const casRes = await rpgEco.playCasino(GID, U1, 500_000n, new Date(tNow.getTime() + 20_000));
     assert.equal(casRes.xpGained, 20); // tie 2 vs 2 (< 8) draw base 10 XP -> 2x = 20
 
     const duel = new DuelService(h.profileRepo, h.txRepo, h.random, h.db as never);
@@ -370,7 +176,7 @@ void test("Phase C2: active .eventxp 2x consistently scales XP across daily ques
 
     const grp = new RpgGroupInteractionService(h.profileRepo, h.txRepo, h.random, h.db as never);
     const bizRes = await grp.runGroupBusiness(GID, U1, [U2], tNow);
-    assert.equal(bizRes.xpGained, 290); // win 120 + 25 = 145 -> 2x = 290
+    assert.equal(bizRes.xpGained, 190); // win 80 + 15 = 95 -> 2x = 190
 
     const teamWar = new TeamWarService(h.profileRepo, h.txRepo, h.random, h.db as never);
     await teamWar.createLobby(GID, U1, 500_000n, nowMs);

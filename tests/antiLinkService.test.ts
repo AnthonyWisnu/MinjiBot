@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { AntiSpamMode, TenantStatus, type TenantGroup } from "@prisma/client";
 import type { WAMessage, WASocket } from "@whiskeysockets/baileys";
+import { buildTenantGroup } from "./helpers/factories";
 
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/minjibot_test";
@@ -271,7 +272,7 @@ function createGroupSetting() {
 function createTenantGroup(ownerJid: string): TenantGroup {
   const now = new Date();
 
-  return {
+  return buildTenantGroup({
     id: "tenant-1",
     groupJid: "120@g.us",
     tenantCode: "MNJ001",
@@ -284,5 +285,5 @@ function createTenantGroup(ownerJid: string): TenantGroup {
     activatedAt: now,
     createdAt: now,
     updatedAt: now,
-  };
+  });
 }

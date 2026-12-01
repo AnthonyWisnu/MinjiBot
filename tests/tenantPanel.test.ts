@@ -9,11 +9,12 @@ import type {
   TenantGroupSetting,
 } from "@prisma/client";
 import type { CommandContext } from "../src/types/command";
+import { buildTenantGroup } from "./helpers/factories";
 
 function createMockPanelService(options?: { isRegisteredTenant?: boolean; botIsAdmin?: boolean }) {
   const isRegistered = options?.isRegisteredTenant ?? true;
 
-  const tenantGroup: TenantGroup = {
+  const tenantGroup: TenantGroup = buildTenantGroup({
     id: "tg_1",
     groupJid: "12345@g.us",
     tenantCode: "VIP001",
@@ -26,7 +27,7 @@ function createMockPanelService(options?: { isRegisteredTenant?: boolean; botIsA
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   const feature: TenantFeatureSetting = {
     id: "fs_1",

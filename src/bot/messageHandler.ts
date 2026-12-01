@@ -140,18 +140,18 @@ async function handleIncomingMessage(
       isGroup: context.isGroup,
     });
 
-    const rateLimit = rateLimitGuard.check(context);
-    if (!rateLimit.allowed) {
-      if (rateLimit.warnUser && rateLimit.message) {
-        await context.reply(rateLimit.message);
-      }
-      return;
-    }
-
     const tenantAccess = await tenantGuard.checkGroupCommandAccess(context);
     if (!tenantAccess.allowed) {
       if (tenantAccess.message) {
         await context.reply(tenantAccess.message);
+      }
+      return;
+    }
+
+    const rateLimit = rateLimitGuard.check(context);
+    if (!rateLimit.allowed) {
+      if (rateLimit.warnUser && rateLimit.message) {
+        await context.reply(rateLimit.message);
       }
       return;
     }

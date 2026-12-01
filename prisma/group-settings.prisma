@@ -1,0 +1,161 @@
+model TenantAdmin {
+  id        String   @id @default(cuid())
+  groupJid  String
+  userJid   String
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+
+  @@unique([groupJid, userJid])
+  @@index([groupJid])
+  @@index([userJid])
+}
+
+model TenantFeatureSetting {
+  id                  String   @id @default(cuid())
+  groupJid            String   @unique
+  downloaderEnabled   Boolean  @default(true)
+  hdEnabled           Boolean  @default(true)
+  gameEnabled         Boolean  @default(true)
+  welcomeEnabled      Boolean  @default(true)
+  antiLinkEnabled     Boolean  @default(true)
+  antiSpamEnabled     Boolean  @default(true)
+  reminderEnabled     Boolean  @default(true)
+  tagAllEnabled       Boolean  @default(true)
+  antiDeleteEnabled   Boolean  @default(true)
+  goodbyeEnabled      Boolean  @default(true)
+  antiRaidEnabled     Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+}
+
+model TenantGroupSetting {
+  id                   String       @id @default(cuid())
+  groupJid             String       @unique
+  welcomeMessage       String?
+  goodbyeMessage       String?
+  antiLinkAutoKick     Boolean      @default(false)
+  antiSpamMode         AntiSpamMode @default(NORMAL)
+  tagAllCooldownSec    Int          @default(600)
+  remindAllCooldownSec Int          @default(600)
+  warnThreshold        Int          @default(3)
+  warnAction           String       @default("KICK")
+  antiRaidThreshold    Int          @default(4)
+  antiRaidWindowSec    Int          @default(10)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+}
+
+model TenantPrivateSession {
+  id        String    @id @default(cuid())
+  userJid   String    @unique
+  groupJid  String
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+
+  @@index([groupJid])
+  @@index([expiresAt])
+}
+
+model Reminder {
+  id         String    @id @default(cuid())
+  groupJid   String
+  message    String
+  remindAt   DateTime
+  createdBy  String
+  mentionAll Boolean   @default(false)
+  isSent     Boolean   @default(false)
+  sentAt     DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+
+  @@index([groupJid, remindAt])
+  @@index([isSent, remindAt])
+  @@index([createdBy, groupJid])
+}
+
+model AfkStatus {
+  id        String   @id @default(cuid())
+  groupJid  String
+  userJid   String
+  reason    String
+  startedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+
+  @@unique([groupJid, userJid])
+  @@index([groupJid])
+  @@index([userJid])
+}
+
+model TenantAuditLog {
+  id        String            @id @default(cuid())
+  groupJid  String?
+  actorJid  String?
+  action    TenantAuditAction
+  metadata  Json?
+  createdAt DateTime          @default(now())
+
+  tenantGroup TenantGroup? @relation(fields: [groupJid], references: [groupJid], onDelete: SetNull)
+
+  @@index([groupJid])
+  @@index([actorJid])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model GroupMemberWarning {
+  id        String   @id @default(cuid())
+  groupJid  String
+  userJid   String
+  issuerJid String
+  reason    String
+  createdAt DateTime @default(now())
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+
+  @@index([groupJid, userJid])
+  @@index([groupJid, createdAt])
+}
+
+model GroupNote {
+  id        String   @id @default(cuid())
+  groupJid  String
+  title     String
+  content   String
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+
+  @@unique([groupJid, title])
+  @@index([groupJid])
+}
+
+model GroupStickerCommand {
+  id          String   @id @default(cuid())
+  groupJid    String
+  stickerHash String
+  commandText String
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
+
+  @@unique([groupJid, stickerHash])
+  @@index([groupJid])
+}

@@ -31,7 +31,7 @@ import {
 } from "../src/services/rpg/cooldownCatalog";
 import { RpgEconomyService, rpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
 import { createDefaultRpgState, serializeRpgState } from "../src/services/rpg/rpgState";
-import { buildCommandContext } from "./helpers/factories";
+import { buildMemberProfile, buildCommandContext } from "./helpers/factories";
 
 void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durations", () => {
   assert.equal(RPG_COOLDOWNS_MS.mulung, 60 * 60 * 1000);
@@ -45,17 +45,19 @@ void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durati
   assert.equal(RPG_COOLDOWNS_MS.pajak, 3 * 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.maling, 2 * 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.bansos, 18 * 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.casino, 30 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.casino, 15 * 1000);
 
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_griffin, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 3 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 4 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 5 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_griffin, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 7 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 8 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_chrono_warden, 14 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_celestial_sovereign, 16 * 60 * 60 * 1000);
 
   assert.equal(PET_EXPEDITION_DURATION_MS, 90 * 60 * 1000);
   assert.equal(CAREER_SHIFT_COOLDOWN_MS, 3 * 60 * 60 * 1000);
@@ -67,7 +69,7 @@ void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durati
   assert.equal(WORLD_BOSS_ATTACK_COOLDOWN_MS, 60 * 60 * 1000);
   assert.equal(WORLD_BOSS_RESPAWN_COOLDOWN_MS, 3 * 60 * 60 * 1000);
   assert.equal(BOUNTY_HUNT_COOLDOWN_MS, 60 * 60 * 1000);
-  assert.equal(ARENA_COOLDOWN_MS, 30 * 1000);
+  assert.equal(ARENA_COOLDOWN_MS, 15 * 1000);
   assert.equal(PET_ARENA_COOLDOWN_MS, 12 * 60 * 1000);
   assert.equal(SEDEKAH_COOLDOWN_MS, 60 * 60 * 1000);
   assert.equal(BUDGET_COOLDOWN_MS, 36 * 60 * 60 * 1000);
@@ -86,7 +88,7 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
   const nowMs = now.getTime();
   const state = createDefaultRpgState();
   state.cooldowns.kerja = nowMs - 5 * 60 * 1000; // 55m remaining on 60m CD
-  state.cooldowns.casino = nowMs - 10 * 1000; // 20s remaining
+  state.cooldowns.casino = nowMs - 10 * 1000; // tersisa 5 detik
   state.cooldowns.spin_day = 20261128; // claimed today WIB
   state.lastSalaryDateKey = "2026-11-28"; // claimed today WIB
   state.properties.warung = 2;
@@ -112,7 +114,7 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
   ];
   state.npcRomance.primaryKey = "hutao";
 
-  const mockProfile: GroupMemberProfile = {
+  const mockProfile: GroupMemberProfile = buildMemberProfile({
     id: "p1",
     groupJid: "120@g.us",
     userJid: "628111@s.whatsapp.net",
@@ -136,13 +138,13 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
     lastActiveAt: now,
     createdAt: now,
     updatedAt: now,
-  };
+  });
 
   const service = new RpgEconomyService(
-    { findOrCreate: async () => mockProfile },
+    { findOrCreate: async () => mockProfile, findByGroupAndUser: async () => mockProfile },
     { create: async () => ({}) },
     { intBetween: (min) => min, chance: () => false },
-    { $transaction: async (fn) => fn({} as never) },
+    { $transaction: async (fn) => fn({} as never), tenantGroup: { findUnique: async () => null } },
   );
 
   const summary = await service.getCooldownSummary("120@g.us", "628111@s.whatsapp.net", now, {
@@ -150,12 +152,12 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
     ai: 30 * 1000,
   });
 
-  assert.equal(summary.entries.length, 51);
+  assert.equal(summary.entries.length, 53);
   const byKey = new Map(summary.entries.map((e) => [e.key, e]));
   assert.ok(byKey.has("stock_dividend"));
 
   assert.equal(byKey.get("kerja")?.remainingMs, 55 * 60 * 1000);
-  assert.equal(byKey.get("casino")?.remainingMs, 20 * 1000);
+  assert.equal(byKey.get("casino")?.remainingMs, 5 * 1000);
   assert.equal(byKey.get("daily")?.remainingMs, 12 * 60 * 60 * 1000);
   assert.equal(byKey.get("gaji")?.remainingMs, 12 * 60 * 60 * 1000);
   assert.equal(byKey.get("spin_day")?.remainingMs, 12 * 60 * 60 * 1000);
@@ -180,41 +182,39 @@ void test(".cooldown and .cd command render complete summary and support targeti
   const originalGetCooldownSummary = rpgEconomyService.getCooldownSummary.bind(rpgEconomyService);
   rpgEconomyService.getCooldownSummary = async (groupJid, userJid) => {
     capturedTargetUser = userJid;
+    const profile = buildMemberProfile({
+      id: "mock-p2",
+      groupJid,
+      userJid,
+      pointsBalance: 100,
+      limitBalance: 100,
+      reservedLimit: 0,
+      experience: 0,
+      level: 1,
+      moneyBalance: 500_000n,
+      bankBalance: 0n,
+      totalMoneyEarned: 500_000n,
+      totalPointsEarned: 100,
+      totalLimitsEarned: 100,
+      currentStreak: 0,
+      longestStreak: 0,
+      lastDailyClaimAt: new Date(),
+      lastWeeklyClaimAt: null,
+      lastMonthlyClaimAt: null,
+      rpgState: serializeRpgState({
+        ...createDefaultRpgState(),
+        cooldowns: { kerja: Date.now() - 60_000 },
+      }) as never,
+      messageCount: 1,
+      lastActiveAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     const svc = new RpgEconomyService(
-      {
-        findOrCreate: async () =>
-          ({
-            id: "mock-p2",
-            groupJid,
-            userJid,
-            pointsBalance: 100,
-            limitBalance: 100,
-            reservedLimit: 0,
-            experience: 0,
-            level: 1,
-            moneyBalance: 500_000n,
-            bankBalance: 0n,
-            totalMoneyEarned: 500_000n,
-            totalPointsEarned: 100,
-            totalLimitsEarned: 100,
-            currentStreak: 0,
-            longestStreak: 0,
-            lastDailyClaimAt: new Date(),
-            lastWeeklyClaimAt: null,
-            lastMonthlyClaimAt: null,
-            rpgState: serializeRpgState({
-              ...createDefaultRpgState(),
-              cooldowns: { kerja: Date.now() - 60_000 },
-            }) as never,
-            messageCount: 1,
-            lastActiveAt: new Date(),
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          }) as GroupMemberProfile,
-      },
+      { findOrCreate: async () => profile, findByGroupAndUser: async () => profile },
       { create: async () => ({}) },
       { intBetween: (min) => min, chance: () => false },
-      { $transaction: async (fn) => fn({} as never) },
+      { $transaction: async (fn) => fn({} as never), tenantGroup: { findUnique: async () => null } },
     );
     return svc.getCooldownSummary(groupJid, userJid, new Date(), { menfess: 0, ai: 0 });
   };

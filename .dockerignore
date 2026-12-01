@@ -13,3 +13,8 @@ tests
 .env
 .env.*
 !.env.example
+PLAN.md
+PRD.md
+architecture.md
+scratch
+backups

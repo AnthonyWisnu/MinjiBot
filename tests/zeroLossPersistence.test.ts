@@ -1,14 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-
-import {
-  MemberTransactionAsset,
-  MemberTransactionType,
-  type GroupClan,
-  type GroupMemberProfile,
-  type TenantGroup,
-} from "@prisma/client";
-
 import { OpenRouterService } from "../src/services/ai/openRouter.service";
 import { SocialEconomyService } from "../src/services/fun/socialEconomy.service";
 import { GroupToolsService } from "../src/services/group/groupTools.service";
@@ -17,279 +8,44 @@ import {
   DANA_KAGET_TTL_MS,
 } from "../src/services/rpg/arenaGiveawayShop.service";
 import { PoliticsClanAnalyticsService } from "../src/services/rpg/politicsClanAnalytics.service";
-import { createDefaultRpgState, serializeRpgState } from "../src/services/rpg/rpgState";
-import { buildMemberProfile, buildTenantGroup } from "./helpers/factories";
-
-const GROUP_JID = "120363888777666555@g.us";
-const USER_A = "628222200001@s.whatsapp.net";
-const USER_B = "628222200002@s.whatsapp.net";
-const USER_C = "628222200003@s.whatsapp.net";
-
-function createZeroLossHarness() {
-  const profiles = new Map<string, GroupMemberProfile>();
-  const clans = new Map<string, GroupClan>();
-  const idempotencyKeys = new Set<string>();
-  const ledger: {
-    asset: MemberTransactionAsset;
-    type: MemberTransactionType;
-    amount: bigint;
-    idempotencyKey?: string;
-    note?: string;
-  }[] = [];
-
-  let tenant: TenantGroup = buildTenantGroup({
-    groupJid: GROUP_JID,
-    treasuryBalance: 5_000_000_000n,
-    groupEventState: null,
-  });
-
-  const seedProfile = (
-    userJid: string,
-    overrides: Partial<GroupMemberProfile> = {},
-  ): GroupMemberProfile => {
-    const p = buildMemberProfile({
-      id: `prof-${userJid}`,
-      groupJid: GROUP_JID,
-      userJid,
-      level: 15,
-      experience: 5_000,
-      pointsBalance: 500,
-      moneyBalance: 100_000_000n,
-      bankBalance: 0n,
-      totalMoneyEarned: 100_000_000n,
-      rpgState: serializeRpgState(createDefaultRpgState()),
-      ...overrides,
-    });
-    profiles.set(userJid, p);
-    return p;
-  };
-
-  const applyProfileData = (
-    target: GroupMemberProfile,
-    data: Record<string, unknown>,
-  ): GroupMemberProfile => {
-    const next = { ...target };
-    for (const k of ["moneyBalance", "bankBalance", "totalMoneyEarned"] as const) {
-      const val = data[k] as { increment?: bigint; decrement?: bigint } | bigint | undefined;
-      if (typeof val === "bigint") next[k] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[k] = next[k] + val.increment;
-        if (val.decrement !== undefined) next[k] = next[k] - val.decrement;
-      }
-    }
-    for (const k of ["experience", "pointsBalance", "limitBalance"] as const) {
-      const val = data[k] as { increment?: number; decrement?: number } | number | undefined;
-      if (typeof val === "number") next[k] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[k] = next[k] + val.increment;
-        if (val.decrement !== undefined) next[k] = next[k] - val.decrement;
-      }
-    }
-    if ("rpgState" in data) {
-      next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
-    }
-    profiles.set(next.userJid, next);
-    return next;
-  };
-
-  const tenantGroupMock = {
-    findUnique: (args: { where: { groupJid: string } }) =>
-      Promise.resolve(args.where.groupJid === GROUP_JID ? { ...tenant } : null),
-    findMany: () =>
-      Promise.resolve(
-        tenant.groupEventState !== null
-          ? [{ groupJid: tenant.groupJid, groupEventState: tenant.groupEventState }]
-          : [],
-      ),
-    update: (args: { where: { groupJid: string }; data: Record<string, unknown> }) => {
-      if (args.where.groupJid !== GROUP_JID) {
-        return Promise.reject(new Error("Tenant not found"));
-      }
-      const next = { ...tenant };
-      if ("groupEventState" in args.data) {
-        next.groupEventState = args.data.groupEventState as TenantGroup["groupEventState"];
-      }
-      tenant = next;
-      return Promise.resolve({ ...tenant });
-    },
-  };
-
-  const tx = {
-    groupMemberProfile: {
-      update: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = Array.from(profiles.values()).find((p) => p.id === args.where.id);
-        if (!found) return Promise.reject(new Error("Profile not found"));
-        return Promise.resolve(applyProfileData(found, args.data));
-      },
-      updateMany: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = Array.from(profiles.values()).find((p) => p.id === args.where.id);
-        if (!found) return Promise.resolve({ count: 0 });
-        const moneyCond = args.where.moneyBalance as { gte?: bigint } | undefined;
-        if (moneyCond?.gte !== undefined && found.moneyBalance < moneyCond.gte) {
-          return Promise.resolve({ count: 0 });
-        }
-        const ptsCond = args.where.pointsBalance as { gte?: number } | undefined;
-        if (ptsCond?.gte !== undefined && found.pointsBalance < ptsCond.gte) {
-          return Promise.resolve({ count: 0 });
-        }
-        applyProfileData(found, args.data);
-        return Promise.resolve({ count: 1 });
-      },
-      findUniqueOrThrow: (args: { where: Record<string, unknown> }) => {
-        const found = Array.from(profiles.values()).find((p) => p.id === args.where.id);
-        if (!found) return Promise.reject(new Error("Profile not found"));
-        return Promise.resolve(found);
-      },
-    },
-    tenantGroup: tenantGroupMock,
-  };
-
-  const db = {
-    $transaction: <T>(fn: (txArg: typeof tx) => Promise<T>): Promise<T> => fn(tx),
-    tenantGroup: tenantGroupMock,
-  };
-
-  const profileRepo = {
-    findOrCreate: (groupJid: string, userJid: string) => {
-      const existing = profiles.get(userJid);
-      if (existing) return Promise.resolve(existing);
-      return Promise.resolve(seedProfile(userJid, { groupJid }));
-    },
-    findByGroupAndUser: (_g: string, u: string) => Promise.resolve(profiles.get(u) ?? null),
-    listRecentActiveProfiles: (_g: string, exclude: string, limit = 10) =>
-      Promise.resolve(
-        Array.from(profiles.values())
-          .filter((p) => p.userJid !== exclude)
-          .slice(0, limit),
-      ),
-    listByGroupAndUsers: (_g: string, users: string[]) =>
-      Promise.resolve(Array.from(profiles.values()).filter((p) => users.includes(p.userJid))),
-    listTopByWealth: () => Promise.resolve(Array.from(profiles.values())),
-    listTopByExperience: () => Promise.resolve(Array.from(profiles.values())),
-    listTopByLevel: () => Promise.resolve(Array.from(profiles.values())),
-    listTopByGamesWon: () => Promise.resolve(Array.from(profiles.values())),
-    listTopByDonated: () => Promise.resolve([]),
-    listTopByStreak: () => Promise.resolve(Array.from(profiles.values())),
-    getPositionByWealth: () => Promise.resolve(1),
-    getPositionByExperience: () => Promise.resolve(1),
-    getPositionByLevel: () => Promise.resolve(1),
-  };
-
-  const txRepo = {
-    create: (data: {
-      asset: MemberTransactionAsset;
-      type: MemberTransactionType;
-      amount: number | bigint;
-      idempotencyKey?: string;
-      note?: string;
-    }) => {
-      if (data.idempotencyKey) {
-        idempotencyKeys.add(data.idempotencyKey);
-      }
-      ledger.push({
-        asset: data.asset,
-        type: data.type,
-        amount: typeof data.amount === "bigint" ? data.amount : BigInt(data.amount),
-        idempotencyKey: data.idempotencyKey,
-        note: data.note,
-      });
-      return Promise.resolve({});
-    },
-    findByIdempotencyKey: (key: string) =>
-      Promise.resolve(idempotencyKeys.has(key) ? { idempotencyKey: key } : null),
-    listByProfile: () => Promise.resolve([]),
-  };
-
-  const clanRepo = {
-    findBySlug: (_g: string, slug: string) =>
-      Promise.resolve(Array.from(clans.values()).find((c) => c.slug === slug) ?? null),
-    listByGroup: () => Promise.resolve(Array.from(clans.values())),
-    countByGroup: () => Promise.resolve(clans.size),
-    findByMember: (_g: string, u: string) =>
-      Promise.resolve(
-        Array.from(clans.values()).find(
-          (c) => Array.isArray(c.memberJids) && c.memberJids.includes(u),
-        ) ?? null,
-      ),
-    create: (data: {
-      groupJid: string;
-      name: string;
-      slug: string;
-      leaderJid: string;
-      memberJids: string[];
-    }) => {
-      const c: GroupClan = {
-        id: `clan-${data.slug}`,
-        groupJid: data.groupJid,
-        name: data.name,
-        slug: data.slug,
-        leaderJid: data.leaderJid,
-        memberJids: data.memberJids,
-        treasuryBalance: 50_000_000n,
-        level: 1,
-        warWins: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      clans.set(c.id, c);
-      return Promise.resolve(c);
-    },
-    update: (
-      id: string,
-      data: {
-        leaderJid?: string;
-        memberJids?: string[];
-        treasuryBalance?: bigint | { increment?: bigint; decrement?: bigint };
-        level?: number | { increment: number };
-        warWins?: number | { increment: number };
-      },
-    ) => {
-      const existing = clans.get(id);
-      if (!existing) return Promise.reject(new Error("Clan not found"));
-      const next = { ...existing };
-      if (data.leaderJid !== undefined) next.leaderJid = data.leaderJid;
-      if (data.memberJids !== undefined) next.memberJids = data.memberJids;
-      if (typeof data.treasuryBalance === "bigint") next.treasuryBalance = data.treasuryBalance;
-      else if (data.treasuryBalance) {
-        if (data.treasuryBalance.increment !== undefined) {
-          next.treasuryBalance += data.treasuryBalance.increment;
-        }
-        if (data.treasuryBalance.decrement !== undefined) {
-          next.treasuryBalance -= data.treasuryBalance.decrement;
-        }
-      }
-      if (typeof data.warWins === "number") next.warWins = data.warWins;
-      else if (data.warWins) next.warWins += data.warWins.increment;
-      clans.set(id, next);
-      return Promise.resolve(next);
-    },
-    deleteById: (id: string) => {
-      clans.delete(id);
-      return Promise.resolve();
-    },
-  };
-
-  const deterministicRandom = {
-    intBetween: (min: number, _max: number) => min,
-    chance: () => true,
-  };
-
-  return {
-    profiles,
-    clans,
-    ledger,
-    seedProfile,
-    getTenant: () => tenant,
-    tenantGroupMock,
-    db,
-    profileRepo,
-    txRepo,
-    clanRepo,
-    deterministicRandom,
-  };
-}
+import { parseRpgState } from "../src/services/rpg/rpgState";
+import { MAX_SAFE_MONEY_BIGINT } from "../src/utils/currency";
+import {
+  GROUP_JID,
+  USER_A,
+  USER_B,
+  USER_C,
+  createZeroLossHarness,
+} from "./helpers/zeroLossPersistence.fixture";
 
 void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)", () => {
+  void it("menyimpan refund sampai saldo pembuat memiliki ruang yang cukup", async () => {
+    const h = createZeroLossHarness();
+    h.seedProfile(USER_A, { moneyBalance: 100_000_000n });
+    const arena = new ArenaGiveawayShopService(
+      h.profileRepo,
+      h.txRepo,
+      h.deterministicRandom,
+      h.db,
+    );
+    const t0 = 1_795_830_000_000;
+    await arena.createDanaKaget(GROUP_JID, USER_A, 10_000_000n, 2, t0);
+    const creator = h.profiles.get(USER_A);
+    assert.ok(creator);
+    creator.moneyBalance = MAX_SAFE_MONEY_BIGINT;
+
+    await assert.rejects(
+      () => arena.refundExpiredDropsForGroup(GROUP_JID, t0 + DANA_KAGET_TTL_MS + 1),
+      /terlalu penuh/,
+    );
+    assert.equal(BigInt(parseRpgState(creator.rpgState).totalDonated), 10_000_000n);
+
+    creator.moneyBalance = MAX_SAFE_MONEY_BIGINT - 10_000_000n;
+    const refund = await arena.refundExpiredDropsForGroup(GROUP_JID, t0 + DANA_KAGET_TTL_MS + 2);
+    assert.equal(refund.moneyRefunded, 10_000_000n);
+    assert.equal(BigInt(parseRpgState(h.profiles.get(USER_A)?.rpgState).totalDonated), 0n);
+  });
+
   void it("Dana Kaget & Poin Kaget bertahan setelah restart, bisa diklaim, dan auto-refund sisa secara idempoten saat kedaluwarsa", async () => {
     const h = createZeroLossHarness();
     h.seedProfile(USER_A, { moneyBalance: 100_000_000n, pointsBalance: 500 });
@@ -297,7 +53,12 @@ void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)",
     h.seedProfile(USER_C, { moneyBalance: 10_000_000n, pointsBalance: 100 });
 
     const t0 = 1_795_830_000_000;
-    const arena1 = new ArenaGiveawayShopService(h.profileRepo, h.txRepo, h.deterministicRandom, h.db);
+    const arena1 = new ArenaGiveawayShopService(
+      h.profileRepo,
+      h.txRepo,
+      h.deterministicRandom,
+      h.db,
+    );
 
     // USER_A buat Dana Kaget 10jt untuk 3 orang & Poin Kaget 300 poin untuk 3 orang
     await arena1.createDanaKaget(GROUP_JID, USER_A, 10_000_000n, 3, t0);
@@ -307,7 +68,12 @@ void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)",
     assert.equal(h.profiles.get(USER_A)?.pointsBalance, 200);
 
     // ---- SIMULASI RESTART BOT ----
-    const arena2 = new ArenaGiveawayShopService(h.profileRepo, h.txRepo, h.deterministicRandom, h.db);
+    const arena2 = new ArenaGiveawayShopService(
+      h.profileRepo,
+      h.txRepo,
+      h.deterministicRandom,
+      h.db,
+    );
 
     // USER_B klaim setelah restart -> tetap bisa ambil sisa drop yang tersimpan di PostgreSQL!
     const claimedDana = await arena2.claimDanaKaget(GROUP_JID, USER_B, t0 + 60_000);
@@ -322,7 +88,12 @@ void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)",
     assert.ok(expectedPointsRefund > 0);
 
     // ---- SIMULASI RESTART LAGI SETELAH 30 MENIT (EXPIRED) ----
-    const arena3 = new ArenaGiveawayShopService(h.profileRepo, h.txRepo, h.deterministicRandom, h.db);
+    const arena3 = new ArenaGiveawayShopService(
+      h.profileRepo,
+      h.txRepo,
+      h.deterministicRandom,
+      h.db,
+    );
     const expiredAt = t0 + DANA_KAGET_TTL_MS + 1_000;
 
     // Sweeper startup/periodik otomatis mengembalikan sisa ke pembuat!
@@ -331,6 +102,10 @@ void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)",
     assert.equal(sweep1.refundedDrops, 2);
     assert.equal(h.profiles.get(USER_A)?.moneyBalance, 90_000_000n + expectedMoneyRefund);
     assert.equal(h.profiles.get(USER_A)?.pointsBalance, 200 + expectedPointsRefund);
+    assert.equal(
+      BigInt(parseRpgState(h.profiles.get(USER_A)?.rpgState).totalDonated),
+      claimedDana.amountWon,
+    );
 
     // Pastikan total uang konservasi 100% (tidak ada uang hilang):
     // USER_A awal 100jt + USER_B awal 10jt = 110jt
@@ -365,7 +140,12 @@ void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)",
     assert.equal(markB.session.title, "Rapat Malam");
     assert.equal(markB.session.entries.length, 2);
 
-    const voteAfter = await tools2.castVotePersisted(GROUP_JID, USER_B, "down", now.getTime() + 1_000);
+    const voteAfter = await tools2.castVotePersisted(
+      GROUP_JID,
+      USER_B,
+      "down",
+      now.getTime() + 1_000,
+    );
     assert.equal(voteAfter.topic, "Nobar Akhir Pekan?");
     assert.equal(voteAfter.upvoters.size, 1);
     assert.equal(voteAfter.downvoters.size, 1);
@@ -393,7 +173,7 @@ void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)",
     assert.equal(closed.settled, true);
     assert.equal(closed.session.highestBidderJid, USER_B);
     assert.equal(closed.session.currentBid, 10_000_000n);
-    assert.equal(h.profiles.get(USER_A)?.moneyBalance, 60_000_000n);
+    assert.equal(h.profiles.get(USER_A)?.moneyBalance, 59_500_000n);
     assert.equal(h.profiles.get(USER_B)?.moneyBalance, 40_000_000n);
 
     // Setelah selesai, tidak muncul lagi pada restart berikutnya
@@ -405,19 +185,26 @@ void describe("Zero-Loss Persistence Hardening (Anti Hilang Data Saat Restart)",
     const h = createZeroLossHarness();
     h.seedProfile(USER_A);
     h.seedProfile(USER_B);
+    for (const member of [
+      USER_C,
+      "6284444401@s.whatsapp.net",
+      "6284444402@s.whatsapp.net",
+      "6284444403@s.whatsapp.net",
+    ])
+      h.seedProfile(member);
     await h.clanRepo.create({
       groupJid: GROUP_JID,
       name: "Elang",
       slug: "elang",
       leaderJid: USER_A,
-      memberJids: [USER_A],
+      memberJids: [USER_A, USER_C, "6284444401@s.whatsapp.net"],
     });
     await h.clanRepo.create({
       groupJid: GROUP_JID,
       name: "Harimau",
       slug: "harimau",
       leaderJid: USER_B,
-      memberJids: [USER_B],
+      memberJids: [USER_B, "6284444402@s.whatsapp.net", "6284444403@s.whatsapp.net"],
     });
 
     const t0 = new Date("2026-11-28T10:00:00Z");

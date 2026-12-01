@@ -124,7 +124,7 @@ void test("Tahap 2 RpgInfinite: gather, cook, shop buy/sell, craft, upgrade, hea
       groupJid: "120@g.us",
       userJid: "628111@s.whatsapp.net",
       moneyBalance: 150_000_000n,
-      level: 1,
+      level: 10,
       rpgState: serializeRpgState(initialState),
     }),
   ]);
@@ -136,9 +136,9 @@ void test("Tahap 2 RpgInfinite: gather, cook, shop buy/sell, craft, upgrade, hea
     harness.db,
   );
 
-  // 1. Shop buy potion & heal
+  // 1. Shop buy potion & heal (V3 potion 15k)
   const buyRes = await service.shopBuy("120@g.us", "628111@s.whatsapp.net", "potion", 2);
-  assert.equal(buyRes.totalMoney, 800_000n);
+  assert.equal(buyRes.totalMoney, 30_000n);
   const healRes = await service.healPlayer("120@g.us", "628111@s.whatsapp.net");
   assert.equal(healRes.hpBefore, 50);
   assert.equal(healRes.hpAfter, 100);
@@ -148,7 +148,7 @@ void test("Tahap 2 RpgInfinite: gather, cook, shop buy/sell, craft, upgrade, hea
   const cookRes = await service.cookFood("120@g.us", "628111@s.whatsapp.net", "salad", 2);
   assert.equal(cookRes.quantity, 2);
   const sellRes = await service.shopSell("120@g.us", "628111@s.whatsapp.net", "salad", "all");
-  assert.equal(sellRes.totalMoney, 900_000n);
+  assert.equal(sellRes.totalMoney, 90_000n);
 
   // 3. Craft & upgrade sword
   const craftRes = await service.craftTool("120@g.us", "628111@s.whatsapp.net", "sword");
@@ -159,7 +159,7 @@ void test("Tahap 2 RpgInfinite: gather, cook, shop buy/sell, craft, upgrade, hea
   // 4. Adventure & gathering (.nebang, .berkebon)
   const now = new Date("2026-11-28T06:00:00Z");
   const adv = await service.runAdventure("120@g.us", "628111@s.whatsapp.net", now);
-  assert.ok(adv.moneyGained >= 450_000n);
+  assert.ok(adv.moneyGained >= 55_000n);
   assert.ok(adv.crateFound !== null);
 
   const wood = await service.runGathering("120@g.us", "628111@s.whatsapp.net", "nebang", now);
@@ -196,9 +196,9 @@ void test("Tahap 2 RpgInfinite: gacha crate unlocks pet, feed/ramuan levels pet,
     harness.db,
   );
 
-  // Open mythic crate -> guaranteed pet (chance=true) & Sultan Rupiah
+  // Open mythic crate -> guaranteed pet (chance=true) & Season V3 money
   const gacha = await service.openCrate("120@g.us", "628111@s.whatsapp.net", "mythic", 1);
-  assert.ok(gacha.moneyGained >= 10_000_000n);
+  assert.ok(gacha.moneyGained >= 1_000_000n);
   assert.equal(gacha.petsGained.length, 1);
   const unlockedPet = gacha.petsGained[0]?.pet;
   assert.ok(unlockedPet);
@@ -213,7 +213,7 @@ void test("Tahap 2 RpgInfinite: gacha crate unlocks pet, feed/ramuan levels pet,
   const now = new Date("2026-11-28T06:00:00Z");
   const boss = await service.fightBoss("120@g.us", "628111@s.whatsapp.net", "kucing", now);
   assert.equal(boss.won, true);
-  assert.ok(boss.moneyGained >= 600_000n);
+  assert.ok(boss.moneyGained >= 75_000n);
   assert.equal(boss.crateGained, "common");
   assert.equal(boss.swordDurabilityAfter, 96);
 });
@@ -232,7 +232,8 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
       groupJid: "120@g.us",
       userJid: "628111@s.whatsapp.net",
       moneyBalance: 20_000_000n,
-      level: 8,
+      level: 15,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
       rpgState: serializeRpgState(strongAttackerState),
     }),
     buildMemberProfile({
@@ -240,7 +241,8 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
       groupJid: "120@g.us",
       userJid: "628222@s.whatsapp.net",
       moneyBalance: 15_000_000n,
-      level: 1,
+      level: 15,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
       rpgState: serializeRpgState(weakVictimState),
     }),
   ]);
@@ -263,7 +265,7 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
   );
   assert.equal(biz.profitable, true);
   assert.equal(biz.participants.length, 2);
-  assert.ok(biz.netDeltaPerPerson >= 1_200_000n);
+  assert.ok(biz.netDeltaPerPerson >= 280_000n);
 
   // 2. Co-op dungeon create -> join -> start -> win
   const created = await groupRpg.createOrInspectDungeonLobby(
@@ -276,7 +278,7 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
   const raid = await groupRpg.startDungeonRaid("120@g.us", "628111@s.whatsapp.net", now);
   assert.equal(raid.won, true);
   assert.equal(raid.members.length, 2);
-  assert.ok((raid.members[0]?.moneyGained ?? 0n) >= 1_800_000n);
+  assert.ok((raid.members[0]?.moneyGained ?? 0n) >= 250_000n);
 
   // 3. Serang -> victim HP drops to 0 -> sent to UGD 15m -> second attack blocked by UGD anti-bully
   const atk = await groupRpg.attackPlayer(
@@ -288,7 +290,7 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
   assert.equal(atk.success, true);
   assert.equal(atk.sentToUgd, true);
   assert.equal(atk.ugdMinutes, 15);
-  assert.ok(atk.moneyLooted >= 1_000_000n);
+  assert.ok(atk.moneyLooted >= 500_000n);
 
   const victimProfile = harness.profiles.get("120@g.us:628222@s.whatsapp.net");
   assert.ok(victimProfile);
@@ -305,6 +307,47 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
       ),
     AppUserError,
   );
+});
+
+void test("RpgGroupInteraction: alur undangan .berbisnis -> .terimabisnis & .tolakbisnis berjalan atomik", async () => {
+  const bizHarness = createInfiniteHarness([
+    buildMemberProfile({
+      id: "biz1",
+      groupJid: "120@g.us",
+      userJid: "628111@s.whatsapp.net",
+      level: 15,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
+      moneyBalance: 10_000_000n,
+    }),
+    buildMemberProfile({
+      id: "biz2",
+      groupJid: "120@g.us",
+      userJid: "628222@s.whatsapp.net",
+      level: 15,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
+      moneyBalance: 10_000_000n,
+    }),
+  ]);
+  const svc = new RpgGroupInteractionService(
+    bizHarness.profileRepo,
+    bizHarness.txRepo,
+    { intBetween: (min) => min, chance: () => true },
+    bizHarness.db,
+  );
+  const t0 = new Date("2026-12-01T10:00:00Z");
+
+  // 1. Tolak undangan bisnis membatalkan sesi tanpa mutasi saldo
+  await svc.initiateGroupBusiness("120@g.us", "628111@s.whatsapp.net", ["628222@s.whatsapp.net"], t0);
+  const rejected = svc.rejectGroupBusiness("120@g.us", "628222@s.whatsapp.net", t0);
+  assert.equal(rejected.initiatorJid, "628111@s.whatsapp.net");
+  assert.equal(bizHarness.profiles.get("120@g.us:628111@s.whatsapp.net")?.moneyBalance, 10_000_000n);
+
+  // 2. Undang ulang -> terima seluruh mitra -> langsung mengeksekusi bisnis grup
+  await svc.initiateGroupBusiness("120@g.us", "628111@s.whatsapp.net", ["628222@s.whatsapp.net"], t0);
+  const accepted = await svc.acceptGroupBusiness("120@g.us", "628222@s.whatsapp.net", t0);
+  assert.equal(accepted.completed, true);
+  assert.equal(accepted.result?.profitable, true);
+  assert.ok((accepted.result?.netDeltaPerPerson ?? 0n) >= 280_000n);
 });
 
 void test("Tahap 2 commands are all registered in commandRouter", () => {

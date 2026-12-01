@@ -2,21 +2,28 @@ import {
   MemberTransactionAsset,
   MemberTransactionType,
   type GroupMemberProfile,
+  type TenantGroup,
 } from "@prisma/client";
-
 import { AppUserError } from "../../errors/appUserError";
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
-import { clampMoneyCredit, formatRupiah } from "../../utils/currency";
+import { clampMoneyCredit, formatRemainingDuration, formatRupiah, percentOfBigInt } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { reserveCasinoXp } from "../game/casino/casinoXp.policy";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
+import { creditTreasuryInTx } from "./autoWealthTax";
+import { lockMemberProfilesInTx } from "./economy/concurrencyLock.helper";
+import { applyIncomePolicyInTx } from "./economy/incomePolicy.service";
+import { assertEligibleForP2pEconomy } from "./economy/p2pSecurity.guard";
+import { getRemainingCooldownMs, serializeRpgState, withUpdatedCooldown } from "./rpgState";
 
 export const DUEL_MIN_BET = 250_000n;
 export const DUEL_MAX_BET = 25_000_000n;
 const DUEL_TTL_MS = 3 * 60 * 1000;
+const DUEL_COOLDOWN_MS = 3 * 60 * 1000;
 
 export interface PendingDuel {
   groupJid: string;
@@ -71,6 +78,10 @@ interface DuelTx {
     }): Promise<{ count: number }>;
     findUniqueOrThrow(args: { where: Record<string, unknown> }): Promise<GroupMemberProfile>;
   };
+  tenantGroup?: {
+    findUnique(args: { where: { groupJid: string } }): Promise<TenantGroup | null>;
+    update(args: { where: { groupJid: string }; data: Record<string, unknown> }): Promise<TenantGroup>;
+  };
 }
 
 interface DuelDb {
@@ -114,6 +125,11 @@ export class DuelService {
     }
 
     const challengerProfile = await this.profileRepo.findOrCreate(groupJid, normChallenger);
+    const challengerState = assertEligibleForP2pEconomy(challengerProfile, nowMs);
+    const cCd = getRemainingCooldownMs(challengerState, "duel", DUEL_COOLDOWN_MS, nowMs);
+    if (cCd > 0) {
+      throw new AppUserError(`Tunggu ${formatRemainingDuration(cCd)} sebelum menantang duel lagi.`);
+    }
     if (challengerProfile.moneyBalance < betAmount) {
       throw new AppUserError(
         `Uang dompetmu tidak cukup untuk taruhan ${formatRupiah(betAmount)} (dompet: ${formatRupiah(challengerProfile.moneyBalance)}).`,
@@ -121,6 +137,11 @@ export class DuelService {
     }
 
     const opponentProfile = await this.profileRepo.findOrCreate(groupJid, normOpponent);
+    const opponentState = assertEligibleForP2pEconomy(opponentProfile, nowMs);
+    const oCd = getRemainingCooldownMs(opponentState, "duel", DUEL_COOLDOWN_MS, nowMs);
+    if (oCd > 0) {
+      throw new AppUserError(`Lawan masih cooldown duel (${formatRemainingDuration(oCd)}).`);
+    }
     if (opponentProfile.moneyBalance < betAmount) {
       throw new AppUserError(
         `Uang dompet lawan tidak cukup untuk taruhan ${formatRupiah(betAmount)}.`,
@@ -147,11 +168,17 @@ export class DuelService {
 
     const normActor = normalizeUserJid(actorJid);
     if (normActor !== pending.opponentJid && normActor !== pending.challengerJid) {
-      throw new AppUserError("Hanya penantang atau pihak yang ditantang yang dapat membatalkan duel.");
+      throw new AppUserError(
+        "Hanya penantang atau pihak yang ditantang yang dapat membatalkan duel.",
+      );
     }
 
     this.pendingByGroup.delete(groupJid);
     return pending;
+  }
+
+  clearCacheForSeasonReset(): void {
+    this.pendingByGroup.clear();
   }
 
   async acceptChallenge(
@@ -182,41 +209,60 @@ export class DuelService {
     const winnerJid = challengerWon ? pending.challengerJid : pending.opponentJid;
     const loserJid = challengerWon ? pending.opponentJid : pending.challengerJid;
     const bet = pending.betAmount;
-    const winnerXp = applyGroupXpEvent(groupJid, 60, nowMs);
-    const loserXp = applyGroupXpEvent(groupJid, 20, nowMs);
+    const fee = percentOfBigInt(bet, 5);
+    const netWin = bet - fee;
+    const rawWinnerXp = applyGroupXpEvent(groupJid, 60, nowMs);
+    const rawLoserXp = applyGroupXpEvent(groupJid, 20, nowMs);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, groupJid, winnerJid, loserJid);
       const winnerProfile = await this.profileRepo.findOrCreate(groupJid, winnerJid, tx);
       const loserProfile = await this.profileRepo.findOrCreate(groupJid, loserJid, tx);
+
+      const wState0 = assertEligibleForP2pEconomy(winnerProfile, nowMs);
+      const lState0 = assertEligibleForP2pEconomy(loserProfile, nowMs);
+      const wCd = getRemainingCooldownMs(wState0, "duel", DUEL_COOLDOWN_MS, nowMs);
+      if (wCd > 0) throw new AppUserError(`Tunggu ${formatRemainingDuration(wCd)} sebelum duel lagi.`);
+      const lCd = getRemainingCooldownMs(lState0, "duel", DUEL_COOLDOWN_MS, nowMs);
+      if (lCd > 0) throw new AppUserError(`Lawan masih cooldown duel (${formatRemainingDuration(lCd)}).`);
 
       if (winnerProfile.moneyBalance < bet || loserProfile.moneyBalance < bet) {
         throw new AppUserError("Saldo dompet salah satu pemain sudah tidak mencukupi untuk duel.");
       }
+
+      const wXpRes = reserveCasinoXp(withUpdatedCooldown(wState0, "duel", nowMs), rawWinnerXp, nowMs);
+      const lXpRes = reserveCasinoXp(withUpdatedCooldown(lState0, "duel", nowMs), rawLoserXp, nowMs);
+      const winnerXp = wXpRes.xp;
+      const loserXp = lXpRes.xp;
 
       const debitLoser = await tx.groupMemberProfile.updateMany({
         where: { id: loserProfile.id, moneyBalance: { gte: bet } },
         data: {
           moneyBalance: { decrement: bet },
           experience: { increment: loserXp },
+          rpgState: serializeRpgState(lXpRes.nextState),
         },
       });
       if (debitLoser.count === 0) {
         throw new AppUserError("Saldo lawan tidak cukup saat memproses duel.");
       }
 
-      const creditAmount = clampMoneyCredit(winnerProfile.moneyBalance, bet);
+      const creditAmount = clampMoneyCredit(winnerProfile.moneyBalance, netWin);
       const creditWinner = await tx.groupMemberProfile.updateMany({
         where: { id: winnerProfile.id, moneyBalance: { gte: bet } },
         data: {
           moneyBalance: { increment: creditAmount },
           totalMoneyEarned: { increment: creditAmount },
           experience: { increment: winnerXp },
+          rpgState: serializeRpgState(wXpRes.nextState),
         },
       });
       if (creditWinner.count === 0) {
         throw new AppUserError("Saldo pemenang tidak memenuhi syarat taruhan saat memproses duel.");
       }
+
+      if (fee > 0n) await creditTreasuryInTx(tx, groupJid, fee);
 
       const updatedWinner = await tx.groupMemberProfile.findUniqueOrThrow({
         where: { id: winnerProfile.id },
@@ -257,6 +303,14 @@ export class DuelService {
         tx,
       );
 
+      const settledWinner = await applyIncomePolicyInTx({
+        tx,
+        profile: updatedWinner,
+        grossIncome: creditAmount,
+        correlationId,
+        txRepo: this.txRepo,
+        now: new Date(nowMs),
+      });
       return {
         challengerJid: pending.challengerJid,
         opponentJid: pending.opponentJid,
@@ -265,7 +319,7 @@ export class DuelService {
         challengerRoll,
         opponentRoll,
         betAmount: bet,
-        winnerMoney: updatedWinner.moneyBalance,
+        winnerMoney: settledWinner.moneyBalance,
         loserMoney: updatedLoser.moneyBalance,
         winnerXpGained: winnerXp,
         loserXpGained: loserXp,

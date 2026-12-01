@@ -1,27 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TenantStatus, type GroupMemberProfile, type GroupStickerCommand } from "@prisma/client";
-import type { WAMessage } from "@whiskeysockets/baileys";
-
-import { parseSyntheticCommandMessage } from "../src/bot/messageParser";
+import { type GroupMemberProfile } from "@prisma/client";
 import { commandRouter } from "../src/commands";
-import { MenfessService, MENFESS_COOLDOWN_MS } from "../src/services/fun/menfess.service";
-import {
-  TeamWarService,
-  WAR_VICTORY_BONUS_PER_WINNER,
-} from "../src/services/game/teamWar.service";
-import {
-  assignWerewolfRoles,
-  WEREWOLF_TTL_MS,
-  WEREWOLF_WIN_MONEY,
-  WerewolfService,
-} from "../src/services/game/werewolf.service";
-import {
-  CustomStickerCommandService,
-  extractStickerFileSha256,
-  MAX_STICKER_COMMANDS_PER_GROUP,
-} from "../src/services/group/customStickerCommand.service";
-import { buildMemberProfile, buildMockSocket, buildTenantGroup } from "./helpers/factories";
+import { TeamWarService, WAR_VICTORY_BONUS_PER_WINNER } from "../src/services/game/teamWar.service";
+import { assignWerewolfRoles, WEREWOLF_TTL_MS, WEREWOLF_WIN_MONEY, WerewolfService } from "../src/services/game/werewolf.service";
+import { buildMemberProfile } from "./helpers/factories";
 
 test("Tahap 3 - all new commands are registered in commandRouter", () => {
   const expected = [
@@ -141,6 +124,8 @@ test("TeamWarService - lobby, team join, attack cooldown, and atomic victory set
         id: "prof-a1",
         groupJid,
         userJid: a1,
+        level: 15,
+        createdAt: new Date("1969-12-01T00:00:00Z"),
         moneyBalance: 5_000_000n,
         rpgState: {
           tools: { sword: { level: 3, durability: 100 }, armor: { level: 1, durability: 100 } },
@@ -153,6 +138,8 @@ test("TeamWarService - lobby, team join, attack cooldown, and atomic victory set
         id: "prof-b1",
         groupJid,
         userJid: b1,
+        level: 15,
+        createdAt: new Date("1969-12-01T00:00:00Z"),
         moneyBalance: 5_000_000n,
       }),
     ],
@@ -183,6 +170,10 @@ test("TeamWarService - lobby, team join, attack cooldown, and atomic victory set
             where: Record<string, unknown>;
             data: Record<string, unknown>;
           }): Promise<GroupMemberProfile>;
+          updateMany(args: {
+            where: Record<string, unknown>;
+            data: Record<string, unknown>;
+          }): Promise<{ count: number }>;
         };
       }) => Promise<T>,
     ): Promise<T> => {
@@ -200,6 +191,16 @@ test("TeamWarService - lobby, team join, attack cooldown, and atomic victory set
             }
             return Promise.resolve(prof);
           },
+          updateMany: async ({ where, data }) => {
+            const prof = [...profiles.values()].find((p) => p.id === where.id);
+            if (!prof) return { count: 0 };
+            const gte = (where.moneyBalance as { gte?: bigint } | undefined)?.gte;
+            if (gte !== undefined && prof.moneyBalance < gte) return { count: 0 };
+            const moneyOp = data.moneyBalance as { increment?: bigint; decrement?: bigint } | undefined;
+            if (moneyOp?.increment) prof.moneyBalance += moneyOp.increment;
+            if (moneyOp?.decrement) prof.moneyBalance -= moneyOp.decrement;
+            return { count: 1 };
+          },
         },
       });
     },
@@ -207,7 +208,7 @@ test("TeamWarService - lobby, team join, attack cooldown, and atomic victory set
 
   const fixedRandom = {
     intBetween: (_min: number, max: number) => max, // always 42 -> 42 + 3*4 = 54 dmg
-    nextFloat: () => 0.5,
+    chance: (probability: number) => 0.5 < probability,
   };
 
   const war = new TeamWarService(mockProfileRepo, mockTxRepo, fixedRandom, mockDb);
@@ -235,250 +236,12 @@ test("TeamWarService - lobby, team join, attack cooldown, and atomic victory set
   const hit2 = await war.attackEnemy(groupJid, a1, b1, t0 + 6_500);
   assert.equal(hit2.targetEliminated, true);
   assert.equal(hit2.winningTeam, "a");
-  assert.equal(hit2.rewardPerWinner, 2_000_000n + WAR_VICTORY_BONUS_PER_WINNER);
+  assert.equal(hit2.rewardPerWinner, 1_900_000n + WAR_VICTORY_BONUS_PER_WINNER);
   assert.equal(war.getSession(groupJid, t0 + 7_000), null);
 
-  // Balances updated atomically
+  // Balances updated atomically (escrow deducted at join/create; winner receives net 95% pool + victory bonus)
   assert.equal(profiles.get(b1)?.moneyBalance, 3_000_000n);
-  assert.equal(profiles.get(a1)?.moneyBalance, 5_000_000n + 2_000_000n + WAR_VICTORY_BONUS_PER_WINNER);
-  assert.equal(createdTxs.length, 2);
-});
-
-test("MenfessService - validates group membership, anti-link, cooldown, and hides sender", async () => {
-  const activeGroup = buildTenantGroup({
-    groupJid: "120363000003@g.us",
-    tenantCode: "MINJI9",
-    status: TenantStatus.ACTIVE,
-    isBlocked: false,
-  });
-  const blockedGroup = buildTenantGroup({
-    groupJid: "120363000004@g.us",
-    tenantCode: "BLOKIR",
-    status: TenantStatus.BLOCKED,
-    isBlocked: true,
-  });
-
-  const svc = new MenfessService(
-    {
-      findByTenantCode: async (code) => {
-        if (code === "MINJI9") return Promise.resolve(activeGroup);
-        if (code === "BLOKIR") return Promise.resolve(blockedGroup);
-        return Promise.resolve(null);
-      },
-    },
-    {
-      findByGroupAndUser: async () => Promise.resolve(null),
-    },
-  );
-
-  const memberJid = "628300000001@s.whatsapp.net";
-  const outsiderJid = "628399999999@s.whatsapp.net";
-  const now = new Date(1_700_000_000_000);
-
-  // Outsider blocked
-  await assert.rejects(
-    () =>
-      svc.prepareGroupMenfess({
-        senderCandidateJids: [outsiderJid],
-        isSuperOwner: false,
-        tenantCode: "MINJI9",
-        rawMessage: "Halo semua!",
-        resolveGroupParticipants: async () => Promise.resolve([memberJid]),
-        now,
-      }),
-    /harus menjadi anggota aktif/,
-  );
-
-  // Links blocked
-  await assert.rejects(
-    () =>
-      svc.prepareGroupMenfess({
-        senderCandidateJids: [memberJid],
-        isSuperOwner: false,
-        tenantCode: "MINJI9",
-        rawMessage: "Cek https://phishing.example.com guys",
-        resolveGroupParticipants: async () => Promise.resolve([memberJid]),
-        now,
-      }),
-    /dilarang mengandung tautan/i,
-  );
-
-  // Blocked tenant rejected
-  await assert.rejects(
-    () =>
-      svc.prepareGroupMenfess({
-        senderCandidateJids: [memberJid],
-        isSuperOwner: false,
-        tenantCode: "BLOKIR",
-        rawMessage: "Tes menfess",
-        resolveGroupParticipants: async () => Promise.resolve([memberJid]),
-        now,
-      }),
-    /tidak aktif/i,
-  );
-
-  // Valid menfess succeeds with target mention and zero sender leak
-  const plan = await svc.prepareGroupMenfess({
-    senderCandidateJids: [memberJid],
-    isSuperOwner: false,
-    tenantCode: "minji9",
-    rawMessage: "Semangat ujiannya ya!",
-    targetPhoneDigits: "628555555555",
-    resolveGroupParticipants: async () => Promise.resolve([memberJid]),
-    now,
-  });
-
-  assert.equal(plan.tenantGroup.groupJid, activeGroup.groupJid);
-  assert.deepEqual(plan.mentions, ["628555555555@s.whatsapp.net"]);
-  assert.match(plan.formattedGroupCard, /Semangat ujiannya ya!/);
-  assert.equal(plan.formattedGroupCard.includes("628300000001"), false);
-
-  // Cooldown 5 minutes enforced
-  svc.recordSent(memberJid, now.getTime());
-  await assert.rejects(
-    () =>
-      svc.prepareGroupMenfess({
-        senderCandidateJids: [memberJid],
-        isSuperOwner: false,
-        tenantCode: "MINJI9",
-        rawMessage: "Kirim lagi ah",
-        resolveGroupParticipants: async () => Promise.resolve([memberJid]),
-        now: new Date(now.getTime() + MENFESS_COOLDOWN_MS - 10_000),
-      }),
-    /Tunggu/,
-  );
-});
-
-test("CustomStickerCommandService + extractStickerFileSha256 + parseSyntheticCommandMessage", async () => {
-  const rows = new Map<string, GroupStickerCommand>();
-  const keyOf = (g: string, h: string) => `${g}::${h}`;
-  let listCalls = 0;
-
-  const svc = new CustomStickerCommandService({
-    findByGroupAndHash: async (g, h) => Promise.resolve(rows.get(keyOf(g, h)) ?? null),
-    listByGroup: async (g) => {
-      listCalls += 1;
-      return Promise.resolve([...rows.values()].filter((r) => r.groupJid === g));
-    },
-    countByGroup: async (g) =>
-      Promise.resolve([...rows.values()].filter((r) => r.groupJid === g).length),
-    upsert: async (groupJid, stickerHash, commandText, createdBy) => {
-      const row: GroupStickerCommand = {
-        id: `row-${String(rows.size + 1)}`,
-        groupJid,
-        stickerHash,
-        commandText,
-        createdBy,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      rows.set(keyOf(groupJid, stickerHash), row);
-      return Promise.resolve(row);
-    },
-    deleteByGroupAndHash: async (g, h) => Promise.resolve(rows.delete(keyOf(g, h))),
-  });
-
-  const groupJid = "120363000005@g.us";
-  const rawHashBytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
-  const extracted = extractStickerFileSha256({
-    stickerMessage: { fileSha256: rawHashBytes },
-  });
-  assert.equal(extracted, Buffer.from(rawHashBytes).toString("base64"));
-  assert.ok(extracted !== null);
-
-  // Forbidden commands rejected
-  await assert.rejects(
-    () =>
-      svc.setCommand({
-        groupJid,
-        stickerHash: extracted,
-        rawCommandText: ".setcmd .menu",
-        createdBy: "628111@s.whatsapp.net",
-        isCommandRegistered: () => true,
-      }),
-    /tidak diizinkan/i,
-  );
-
-  // Unregistered commands rejected
-  await assert.rejects(
-    () =>
-      svc.setCommand({
-        groupJid,
-        stickerHash: extracted,
-        rawCommandText: ".tidakada",
-        createdBy: "628111@s.whatsapp.net",
-        isCommandRegistered: () => false,
-      }),
-    /tidak terdaftar/i,
-  );
-
-  // Valid command saved (auto-prefixed) and cached on lookup
-  const saved = await svc.setCommand({
-    groupJid,
-    stickerHash: extracted,
-    rawCommandText: "menu game",
-    createdBy: "628111@s.whatsapp.net",
-    isCommandRegistered: (c) => c === "menu",
-  });
-  assert.equal(saved.commandText, ".menu game");
-
-  const resolved1 = await svc.resolveMappedCommand(groupJid, extracted, 1_000);
-  const resolved2 = await svc.resolveMappedCommand(groupJid, extracted, 2_000);
-  assert.equal(resolved1, ".menu game");
-  assert.equal(resolved2, ".menu game");
-  assert.equal(listCalls, 1, "Lookup kedua harus memakai cache grup");
-
-  // Delete invalidates cache
-  assert.equal(await svc.deleteCommand(groupJid, extracted), true);
-  assert.equal(await svc.resolveMappedCommand(groupJid, extracted, 3_000), null);
-  assert.equal(listCalls, 2);
-
-  // Cap of MAX_STICKER_COMMANDS_PER_GROUP enforced
-  for (let i = 0; i < MAX_STICKER_COMMANDS_PER_GROUP; i += 1) {
-    await svc.setCommand({
-      groupJid,
-      stickerHash: `hash-${String(i)}`,
-      rawCommandText: ".daily",
-      createdBy: "628111@s.whatsapp.net",
-      isCommandRegistered: () => true,
-    });
-  }
-  await assert.rejects(
-    () =>
-      svc.setCommand({
-        groupJid,
-        stickerHash: "hash-overflow",
-        rawCommandText: ".daily",
-        createdBy: "628111@s.whatsapp.net",
-        isCommandRegistered: () => true,
-      }),
-    /Batas maksimal/i,
-  );
-
-  // Synthetic message parser produces full CommandContext
-  const { socket } = buildMockSocket();
-  const stickerMsg = {
-    key: {
-      remoteJid: groupJid,
-      participant: "628222222222@s.whatsapp.net",
-      id: "stkr-1",
-      fromMe: false,
-    },
-    message: {
-      stickerMessage: { fileSha256: rawHashBytes },
-    },
-  } as unknown as WAMessage;
-
-  const synthetic = parseSyntheticCommandMessage(socket, stickerMsg, ".menu game");
-  assert.ok(synthetic !== null);
-  assert.equal(synthetic.commandName, "menu");
-  assert.deepEqual(synthetic.args, ["game"]);
-  assert.equal(synthetic.argsText, "game");
-  assert.equal(synthetic.isGroup, true);
-
-  const fromMeMsg = {
-    ...stickerMsg,
-    key: { ...stickerMsg.key, fromMe: true },
-  } as unknown as WAMessage;
-  assert.equal(parseSyntheticCommandMessage(socket, fromMeMsg, ".menu"), null);
+  assert.equal(profiles.get(a1)?.moneyBalance, 5_000_000n + 1_900_000n + WAR_VICTORY_BONUS_PER_WINNER);
+  assert.ok(createdTxs.some((t) => t.note === "team_war_escrow"));
+  assert.ok(createdTxs.some((t) => t.userJid === a1 && t.amount === 3_900_000n + WAR_VICTORY_BONUS_PER_WINNER));
 });

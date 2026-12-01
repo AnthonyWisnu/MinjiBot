@@ -11,6 +11,10 @@ import {
   InvalidAmountError,
 } from "../../types/memberEconomy";
 import { normalizeUserJid } from "../../utils/jid";
+import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
+import { recordDailyGift } from "../rpg/economy/p2pDailyUsage";
+import { assertEligibleForP2pEconomy } from "../rpg/economy/p2pSecurity.guard";
+import { serializeRpgState } from "../rpg/rpgState";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
 
 const SELF_TRANSFER_ERROR = "Tidak bisa mengirim ke diri sendiri.";
@@ -24,6 +28,7 @@ export interface GiftInput {
   recipientJid: string;
   amount: number;
   idempotencyKey?: string;
+  now?: Date;
   /** Current participant JIDs from Baileys group metadata. */
   participantJids: readonly string[];
   botJid?: string;
@@ -95,7 +100,7 @@ export class GiftService {
 
   private async transfer(
     input: GiftInput,
-    asset: MemberTransactionAsset,
+    asset: "POINT" | "LIMIT",
     balanceField: "pointsBalance" | "limitBalance",
   ): Promise<GiftResult> {
     const {
@@ -105,6 +110,7 @@ export class GiftService {
       recipientJid,
       amount,
       idempotencyKey,
+      now = new Date(),
       participantJids,
       botJid = "",
       botJids,
@@ -139,10 +145,7 @@ export class GiftService {
     }
 
     const normalizedParticipants = participantJids.map((jid) => normalizeUserJid(jid));
-    if (
-      normalizedParticipants.length > 0 &&
-      !normalizedParticipants.includes(normalizedRecipient)
-    ) {
+    if (!normalizedParticipants.includes(normalizedRecipient)) {
       throw new InvalidAmountError(NON_PARTICIPANT_ERROR);
     }
 
@@ -155,27 +158,28 @@ export class GiftService {
     }
 
     const correlationId = generateCorrelationId();
-    const sentType =
-      asset === MemberTransactionAsset.POINT
-        ? MemberTransactionType.GIFT_SENT
-        : MemberTransactionType.GIFT_SENT;
-    const receivedType =
-      asset === MemberTransactionAsset.POINT
-        ? MemberTransactionType.GIFT_RECEIVED
-        : MemberTransactionType.GIFT_RECEIVED;
-
     return this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, groupJid, normalizedSender, normalizedRecipient);
       const senderProfile = await this.profileRepo.findOrCreate(groupJid, normalizedSender, tx);
       const recipientProfile = await this.profileRepo.findOrCreate(
         groupJid,
         normalizedRecipient,
         tx,
       );
+      const state = assertEligibleForP2pEconomy(senderProfile, now.getTime());
+      const dailyGiftOut = recordDailyGift(state.dailyGiftOut, asset, amount, now);
+      const totalField = asset === "POINT" ? "totalPointsEarned" : "totalLimitsEarned";
+      if (Math.max(recipientProfile[balanceField], recipientProfile[totalField]) + amount > MAX_SAFE_ECONOMY_INT) {
+        throw new InvalidAmountError("Kredit akan melebihi batas saldo penerima.");
+      }
 
       // Atomic debit with balance predicate.
       const debitResult = await tx.groupMemberProfile.updateMany({
         where: { id: senderProfile.id, [balanceField]: { gte: amount } },
-        data: { [balanceField]: { decrement: amount } },
+        data: {
+          [balanceField]: { decrement: amount },
+          rpgState: serializeRpgState({ ...state, dailyGiftOut }),
+        },
       });
 
       if (debitResult.count === 0) {
@@ -188,7 +192,7 @@ export class GiftService {
       // Credit recipient.
       const updatedRecipient = await tx.groupMemberProfile.update({
         where: { id: recipientProfile.id },
-        data: { [balanceField]: { increment: amount } },
+        data: { [balanceField]: { increment: amount }, [totalField]: { increment: amount } },
       });
 
       const updatedSender = await tx.groupMemberProfile.findUniqueOrThrow({
@@ -202,8 +206,8 @@ export class GiftService {
           groupJid,
           userJid: normalizedSender,
           asset,
-          type: sentType,
-          amount,
+          type: MemberTransactionType.GIFT_SENT,
+          amount: -amount,
           balanceBefore: senderProfile[balanceField],
           balanceAfter: updatedSender[balanceField],
           correlationId,
@@ -219,7 +223,7 @@ export class GiftService {
           groupJid,
           userJid: normalizedRecipient,
           asset,
-          type: receivedType,
+          type: MemberTransactionType.GIFT_RECEIVED,
           amount,
           balanceBefore: recipientProfile[balanceField],
           balanceAfter: updatedRecipient[balanceField],

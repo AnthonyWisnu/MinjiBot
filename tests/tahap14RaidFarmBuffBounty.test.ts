@@ -1,165 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GroupMemberProfile, TenantGroup } from "@prisma/client";
-
 import { commandRouter } from "../src/commands";
 import { KUIS_REWARD } from "../src/services/game/gameReward.constants";
 import { menuService } from "../src/services/menu/menu.service";
-import {
-  BLACK_MARKET_CATALOG,
-  BOUNTY_MIN_AMOUNT,
-  FARM_CROP_CATALOG,
-  getCommodityMarketQuotesAt,
-  RaidFarmBuffBountyService,
-  SKILL_RESET_COST,
-  WORLD_BOSS_CATALOG,
-} from "../src/services/rpg/raidFarmBuffBounty.service";
+import { BLACK_MARKET_CATALOG, BOUNTY_MIN_AMOUNT, FARM_CROP_CATALOG, getCommodityMarketQuotesAt, SKILL_RESET_COST, WORLD_BOSS_CATALOG } from "../src/services/rpg/raidFarmBuffBounty.service";
 import { DEFAULT_GROUP_TREASURY } from "../src/services/rpg/rpgEconomy.service";
 import { calculatePlayerCombatPower } from "../src/services/rpg/rpgInfinite.service";
 import { createDefaultRpgState, parseRpgState, serializeRpgState } from "../src/services/rpg/rpgState";
-
-function createHarness(
-  initial: Partial<GroupMemberProfile>[] = [],
-  opts: { fixedInt?: (min: number, max: number) => number; fixedChance?: boolean } = {},
-) {
-  const profiles = new Map<string, GroupMemberProfile>();
-  let seq = 1;
-  let treasuryBalance = DEFAULT_GROUP_TREASURY;
-
-  const makeProfile = (p: Partial<GroupMemberProfile>): GroupMemberProfile => ({
-    id: p.id ?? `p_${String(seq++)}`,
-    groupJid: p.groupJid ?? "120@g.us",
-    userJid: p.userJid ?? "6281@s.whatsapp.net",
-    pointsBalance: p.pointsBalance ?? 100,
-    limitBalance: p.limitBalance ?? 100,
-    reservedLimit: p.reservedLimit ?? 0,
-    experience: p.experience ?? 5_000,
-    moneyBalance: p.moneyBalance ?? 100_000_000n,
-    bankBalance: p.bankBalance ?? 0n,
-    totalMoneyEarned: p.totalMoneyEarned ?? 100_000_000n,
-    level: p.level ?? 10,
-    totalPointsEarned: p.totalPointsEarned ?? 100,
-    totalLimitsEarned: p.totalLimitsEarned ?? 100,
-    totalGamesPlayed: p.totalGamesPlayed ?? 0,
-    totalGamesWon: p.totalGamesWon ?? 0,
-    currentStreak: p.currentStreak ?? 0,
-    longestStreak: p.longestStreak ?? 0,
-    lastDailyClaimAt: null,
-    lastWeeklyClaimAt: null,
-    lastMonthlyClaimAt: null,
-    rpgState: p.rpgState ?? null,
-    partnerJid: null,
-    partnerSince: null,
-    messageCount: p.messageCount ?? 0,
-    lastActiveAt: new Date(),
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  });
-
-  for (const item of initial) {
-    const built = makeProfile(item);
-    profiles.set(built.id, built);
-  }
-
-  const findOrCreate = (groupJid: string, userJid: string): Promise<GroupMemberProfile> => {
-    for (const p of profiles.values()) {
-      if (p.groupJid === groupJid && p.userJid === userJid) return Promise.resolve(p);
-    }
-    const built = makeProfile({ groupJid, userJid });
-    profiles.set(built.id, built);
-    return Promise.resolve(built);
-  };
-
-  const findByGroupAndUser = (
-    groupJid: string,
-    userJid: string,
-  ): Promise<GroupMemberProfile | null> => {
-    for (const p of profiles.values()) {
-      if (p.groupJid === groupJid && p.userJid === userJid) return Promise.resolve(p);
-    }
-    return Promise.resolve(null);
-  };
-
-  const applyData = (target: GroupMemberProfile, data: Record<string, unknown>) => {
-    const next = { ...target };
-    for (const k of ["moneyBalance", "bankBalance", "totalMoneyEarned"] as const) {
-      const val = data[k] as { increment?: bigint; decrement?: bigint } | bigint | undefined;
-      if (typeof val === "bigint") next[k] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[k] = next[k] + val.increment;
-        if (val.decrement !== undefined) next[k] = next[k] - val.decrement;
-      }
-    }
-    for (const k of ["experience", "pointsBalance", "limitBalance"] as const) {
-      const val = data[k] as { increment?: number; decrement?: number } | number | undefined;
-      if (typeof val === "number") next[k] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[k] = next[k] + val.increment;
-        if (val.decrement !== undefined) next[k] = next[k] - val.decrement;
-      }
-    }
-    if ("rpgState" in data) {
-      next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
-    }
-    profiles.set(next.id, next);
-    return next;
-  };
-
-  const tx = {
-    groupMemberProfile: {
-      updateMany: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) return Promise.resolve({ count: 0 });
-        const cond = args.where.moneyBalance as { gte?: bigint } | undefined;
-        if (cond?.gte !== undefined && found.moneyBalance < cond.gte) {
-          return Promise.resolve({ count: 0 });
-        }
-        applyData(found, args.data);
-        return Promise.resolve({ count: 1 });
-      },
-      findUniqueOrThrow: (args: { where: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) throw new Error("Not found");
-        return Promise.resolve(found);
-      },
-      update: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) throw new Error("Not found");
-        return Promise.resolve(applyData(found, args.data));
-      },
-    },
-    tenantGroup: {
-      findUnique: () =>
-        Promise.resolve({
-          groupJid: "120@g.us",
-          treasuryBalance,
-        } as unknown as TenantGroup),
-      update: (args: { data: Record<string, unknown> }) => {
-        if (typeof args.data.treasuryBalance === "bigint") {
-          treasuryBalance = args.data.treasuryBalance;
-        }
-        return Promise.resolve({
-          groupJid: "120@g.us",
-          treasuryBalance,
-        } as unknown as TenantGroup);
-      },
-    },
-  };
-
-  const service = new RaidFarmBuffBountyService(
-    { findOrCreate, findByGroupAndUser },
-    { create: () => Promise.resolve({}) },
-    {
-      intBetween: (min, max) => (opts.fixedInt ? opts.fixedInt(min, max) : min),
-      chance: () => opts.fixedChance ?? true,
-    },
-    {
-      $transaction: async <T>(fn: (txArg: typeof tx) => Promise<T>): Promise<T> => fn(tx),
-    },
-  );
-
-  return { service, profiles, getTreasury: () => treasuryBalance };
-}
+import { createHarness } from "./helpers/raidFarmBounties.fixture";
 
 void test("Tahap 14: all 20 primary commands + aliases registered, 20T default treasury, and 60% money / 100% points-XP policy", () => {
   const expected = [
@@ -215,12 +63,12 @@ void test("Tahap 14: all 20 primary commands + aliases registered, 20T default t
     assert.equal(commandRouter.has(cmd), true, `Command .${cmd} harus terdaftar`);
   }
 
-  // Verify default Kas Negara = 20 Triliun
-  assert.equal(DEFAULT_GROUP_TREASURY, 20_000_000_000_000n);
-  // Verify Money scaled down cleanly while Points/XP stay 100% (10 pts / 40 XP)
-  assert.equal(KUIS_REWARD.CORRECT_MONEY, 120_000n);
-  assert.equal(KUIS_REWARD.CORRECT_POINTS, 10);
-  assert.equal(KUIS_REWARD.CORRECT_XP, 40);
+  // Verify default Kas Negara Season V3 = Rp 500 Juta
+  assert.equal(DEFAULT_GROUP_TREASURY, 500_000_000n);
+  // Verify Kuis Season V3 rewards (7k / 5 pts / 25 XP)
+  assert.equal(KUIS_REWARD.CORRECT_MONEY, 7_000n);
+  assert.equal(KUIS_REWARD.CORRECT_POINTS, 5);
+  assert.equal(KUIS_REWARD.CORRECT_XP, 25);
 
   // Verify searchable catalog includes Tahap 14 section
   const catalog = menuService.getSearchableCatalog();
@@ -316,9 +164,9 @@ void test("Tahap 14: Ladang plant, water speedup, harvest, deterministic market,
   const m2 = getCommodityMarketQuotesAt(tReady);
   assert.equal(m1.quotes[0]?.price, m2.quotes[0]?.price);
 
-  // Sell all with CHA (+6%) and Jimat Cuan (+25%), net after 1% market tax
+  // Sell all with CHA 5 (+2%) and Jimat Cuan (+25%), net after 1% market tax
   const sold = await service.sellAllHarvest("120@g.us", "6281@s.whatsapp.net", tReady);
-  assert.equal(sold.chaBonusPercent, 6);
+  assert.equal(sold.chaBonusPercent, 2);
   assert.equal(sold.buffBonusPercent, 25);
   assert.ok(sold.marketTaxAmount > 0n);
   assert.ok(sold.totalReceived > sold.baseTotal);
@@ -463,6 +311,7 @@ void test("Tahap 14: Bounty board escrow, stacking, hunt victory with 5% treasur
       {
         groupJid: "120@g.us",
         userJid: "6281@s.whatsapp.net", // poster
+        level: 15,
         moneyBalance: 50_000_000n,
       },
       {
@@ -530,4 +379,21 @@ void test("Tahap 14: Bounty board escrow, stacking, hunt victory with 5% treasur
 
   const targetProf = Array.from(profiles.values()).find((p) => p.userJid === "6282@s.whatsapp.net");
   assert.ok(targetProf && parseRpgState(targetProf.rpgState).ugdUntil > t0 + 5_000);
+});
+
+void test("Tahap 14: .bounty dan .burubounty tetap aman saat Kas Negara kosong (Rp 0)", async () => {
+  const t0 = 1_760_050_000_000;
+  const { service, getTreasury } = createHarness(
+    [
+      { groupJid: "120@g.us", userJid: "6281@s.whatsapp.net", level: 15, moneyBalance: 10_000_000n },
+      { groupJid: "120@g.us", userJid: "6282@s.whatsapp.net", level: 15, moneyBalance: 1_000_000n },
+      { groupJid: "120@g.us", userJid: "6283@s.whatsapp.net", level: 30, moneyBalance: 5_000_000n },
+    ],
+    { fixedInt: (min) => min, fixedChance: true, treasuryBalance: 0n },
+  );
+  await service.postBounty("120@g.us", "6281@s.whatsapp.net", "6282@s.whatsapp.net", 2_000_000n, t0);
+  const hunt = await service.huntBounty("120@g.us", "6283@s.whatsapp.net", "6282@s.whatsapp.net", t0 + 1_000);
+  assert.equal(hunt.won, true);
+  assert.equal(hunt.taxPaid, 100_000n);
+  assert.equal(getTreasury(), 100_000n);
 });

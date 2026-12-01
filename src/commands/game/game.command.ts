@@ -2,6 +2,7 @@ import { type GameMessageResponse, gameService } from "../../services/game/game.
 import { quickQuizService } from "../../services/game/quickQuiz.service";
 import { sambungKataService } from "../../services/game/sambungKata.service";
 import { slotGameService } from "../../services/game/slotGame.service";
+import { startNumberGuessV3, surrenderGameV3 } from "../../services/game/quizRulesV3.service";
 import { sendLiveEditedText } from "../../services/group/baileysNative.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatUserSafeError } from "../../utils/userSafeError";
@@ -30,7 +31,7 @@ export const gameCommands: CommandDefinition[] = [
   {
     name: "tebakangka",
     execute: (context) =>
-      replyGame(context, () => gameService.startOrAnswerQuizRich(context, "tebakangka")),
+      replyGame(context, () => startNumberGuessV3(context)),
   },
   {
     name: "mtk",
@@ -64,11 +65,15 @@ export const gameCommands: CommandDefinition[] = [
     execute: async (context) => {
       try {
         const finalResult = await slotGameService.play(context);
+        if (!finalResult.includes("MINJI SLOT")) {
+          await context.reply(finalResult);
+          return;
+        }
         await sendLiveEditedText(
           context,
           [
-            "*── [ MESIN SLOT BERPUTAR ] ──*\n\n[ 🍒 | 🍇 | 🍋 ]\n_Memutar gulungan..._",
-            "*── [ MESIN SLOT BERPUTAR ] ──*\n\n[ 🍉 | 7️⃣ | 🍊 ]\n_Hampir berhenti..._",
+            "*[ MESIN SLOT BERPUTAR ]*\n[ Ceri | Anggur | Lemon ]\nMemutar gulungan...",
+            "*[ MESIN SLOT BERPUTAR ]*\n[ Semangka | 7 | Jeruk ]\nHampir berhenti...",
           ],
           finalResult,
           550,
@@ -96,7 +101,7 @@ export const gameCommands: CommandDefinition[] = [
             return { text: "Sesi Sambung Kata dihentikan." };
           }
         }
-        return gameService.surrenderRich(context);
+        return surrenderGameV3(context);
       }),
   },
 ];

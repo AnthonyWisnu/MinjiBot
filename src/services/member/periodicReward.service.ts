@@ -1,3 +1,5 @@
+import { applyIncomePolicyInTx } from "../rpg/economy/incomePolicy.service";
+import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
 import {
   MemberTransactionAsset,
   MemberTransactionType,
@@ -6,11 +8,12 @@ import {
 
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { prisma } from "../../repositories/prismaClient";
+import { AppUserError } from "../../errors/appUserError";
 import { clampMoneyCredit } from "../../utils/currency";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { MONTHLY_COOLDOWN_MS, WEEKLY_COOLDOWN_MS } from "../rpg/cooldownCatalog";
-import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../rpg/careerPrestigeCatalog";
-import { parseRpgState } from "../rpg/rpgState";
+import { applyPrestigeXpBoost } from "../rpg/careerPrestigeCatalog";
+import { getLegacyStarXpBonusPercent, parseRpgState } from "../rpg/rpgState";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
 import { resolveRank, type MemberRank } from "./rank.service";
 import { defaultRandom, type RandomProvider } from "./randomProvider";
@@ -18,21 +21,21 @@ import { defaultRandom, type RandomProvider } from "./randomProvider";
 export { MONTHLY_COOLDOWN_MS, WEEKLY_COOLDOWN_MS };
 
 export const WEEKLY_REWARD_CONFIG = {
-  MONEY_MIN: 5_000_000,
-  MONEY_MAX: 8_000_000,
-  POINTS_MIN: 350,
-  POINTS_MAX: 650,
+  MONEY_MIN: 250_000,
+  MONEY_MAX: 300_000,
+  POINTS_MIN: 120,
+  POINTS_MAX: 240,
   XP: 800,
-  LIMIT: 8,
+  LIMIT: 4,
 } as const;
 
 export const MONTHLY_REWARD_CONFIG = {
-  MONEY_MIN: 20_000_000,
-  MONEY_MAX: 32_000_000,
-  POINTS_MIN: 1_200,
-  POINTS_MAX: 2_400,
-  XP: 3_000,
-  LIMIT: 25,
+  MONEY_MIN: 1_000_000,
+  MONEY_MAX: 1_200_000,
+  POINTS_MIN: 250,
+  POINTS_MAX: 400,
+  XP: 2_500,
+  LIMIT: 10,
 } as const;
 
 export const PERIODIC_RANK_MULTIPLIERS: Record<
@@ -40,15 +43,15 @@ export const PERIODIC_RANK_MULTIPLIERS: Record<
   { moneyMultPct: number; xpMultPct: number; extraLimit: number }
 > = {
   Warrior: { moneyMultPct: 100, xpMultPct: 100, extraLimit: 0 },
-  Elite: { moneyMultPct: 150, xpMultPct: 150, extraLimit: 2 },
-  Master: { moneyMultPct: 220, xpMultPct: 200, extraLimit: 4 },
-  Grandmaster: { moneyMultPct: 320, xpMultPct: 280, extraLimit: 6 },
-  Epic: { moneyMultPct: 450, xpMultPct: 380, extraLimit: 10 },
-  Legend: { moneyMultPct: 650, xpMultPct: 550, extraLimit: 15 },
-  Mythic: { moneyMultPct: 900, xpMultPct: 800, extraLimit: 22 },
-  "Mythical Honor": { moneyMultPct: 1_400, xpMultPct: 1_200, extraLimit: 30 },
-  "Mythical Glory": { moneyMultPct: 2_000, xpMultPct: 1_800, extraLimit: 40 },
-  "Immortal [MAX]": { moneyMultPct: 3_000, xpMultPct: 2_800, extraLimit: 55 },
+  Elite: { moneyMultPct: 150, xpMultPct: 110, extraLimit: 1 },
+  Master: { moneyMultPct: 200, xpMultPct: 120, extraLimit: 1 },
+  Grandmaster: { moneyMultPct: 250, xpMultPct: 130, extraLimit: 2 },
+  Epic: { moneyMultPct: 300, xpMultPct: 140, extraLimit: 2 },
+  Legend: { moneyMultPct: 350, xpMultPct: 150, extraLimit: 3 },
+  Mythic: { moneyMultPct: 400, xpMultPct: 160, extraLimit: 4 },
+  "Mythical Honor": { moneyMultPct: 440, xpMultPct: 170, extraLimit: 5 },
+  "Mythical Glory": { moneyMultPct: 470, xpMultPct: 180, extraLimit: 6 },
+  "Immortal [MAX]": { moneyMultPct: 500, xpMultPct: 200, extraLimit: 8 },
 };
 
 export class PeriodicCooldownError extends Error {
@@ -150,7 +153,14 @@ export class PeriodicRewardService {
     const cutoff = new Date(now.getTime() - cooldownMs);
 
     return this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      if (isWeekly && now.getTime() - profile.createdAt.getTime() < 7 * 24 * 60 * 60 * 1000) {
+        throw new AppUserError("Bonus mingguan tersedia setelah akun berusia 7 hari di grup ini.");
+      }
+      if (!isWeekly && now.getTime() - profile.createdAt.getTime() < 14 * 24 * 60 * 60 * 1000) {
+        throw new AppUserError("Bonus bulanan tersedia setelah akun berusia 14 hari di grup ini.");
+      }
       const lastClaim = isWeekly ? profile.lastWeeklyClaimAt : profile.lastMonthlyClaimAt;
 
       if (lastClaim !== null) {
@@ -165,23 +175,26 @@ export class PeriodicRewardService {
       const state = parseRpgState(profile.rpgState);
 
       const rankScaledMoney = (baseMoneyRaw * BigInt(mult.moneyMultPct)) / 100n;
-      const prestigeMoney = applyPrestigeMoneyBoost(rankScaledMoney, state.prestige);
-      const moneyGained = clampMoneyCredit(profile.moneyBalance, prestigeMoney);
+      const moneyGained = clampMoneyCredit(profile.moneyBalance, rankScaledMoney);
 
-      const scaledPoints = Math.round((basePointsRaw * Math.min(400, mult.moneyMultPct)) / 100);
+      const scaledPoints = isWeekly
+        ? Math.round((basePointsRaw * Math.min(200, mult.moneyMultPct)) / 100)
+        : basePointsRaw;
       const pointsGained = Math.min(
         scaledPoints,
         Math.max(0, MAX_SAFE_ECONOMY_INT - profile.pointsBalance),
       );
 
       const rankScaledXp = Math.round((config.XP * mult.xpMultPct) / 100);
-      const xpGained = applyGroupXpEvent(
+      const prestigeXp = applyPrestigeXpBoost(rankScaledXp, state.prestige);
+      const legacyXp = Math.round(prestigeXp * (1 + getLegacyStarXpBonusPercent(state) / 100));
+      const xpGained = Math.min(config.XP * 2, applyGroupXpEvent(
         groupJid,
-        applyPrestigeXpBoost(rankScaledXp, state.prestige),
+        legacyXp,
         now.getTime(),
-      );
+      ));
 
-      const limitGained = config.LIMIT + mult.extraLimit * (isWeekly ? 1 : 3);
+      const limitGained = config.LIMIT + (isWeekly ? Math.min(4, mult.extraLimit) : Math.min(10, mult.extraLimit * 2));
 
       const updateResult = await tx.groupMemberProfile.updateMany({
         where: {
@@ -259,6 +272,10 @@ export class PeriodicRewardService {
         });
       }
 
+      const settledProfile = await applyIncomePolicyInTx({
+        tx, profile: updated, grossIncome: moneyGained, correlationId: correlationId,
+        txRepo: undefined, now: now,
+      });
       return {
         period,
         rank,
@@ -266,7 +283,7 @@ export class PeriodicRewardService {
         pointsGained,
         xpGained,
         limitGained,
-        currentMoney: updated.moneyBalance,
+        currentMoney: settledProfile.moneyBalance,
         currentPoints: updated.pointsBalance,
         currentLimit: updated.limitBalance,
         currentXp: updated.experience,

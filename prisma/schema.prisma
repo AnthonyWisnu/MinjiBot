@@ -113,7 +113,8 @@ model TenantGroup {
   ownerJid        String?
   expiresAt       DateTime?
   isBlocked       Boolean      @default(false)
-  treasuryBalance BigInt       @default(20000000000000)
+  excludedFromGlobal Boolean   @default(false)
+  treasuryBalance BigInt       @default(500000000)
   worldBossState  Json?
   groupEventState Json?
   approvedAt      DateTime?
@@ -140,124 +141,6 @@ model TenantGroup {
   @@index([expiresAt])
 }
 
-model TenantAdmin {
-  id        String   @id @default(cuid())
-  groupJid  String
-  userJid   String
-  createdBy String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-
-  @@unique([groupJid, userJid])
-  @@index([groupJid])
-  @@index([userJid])
-}
-
-model TenantFeatureSetting {
-  id                  String   @id @default(cuid())
-  groupJid            String   @unique
-  downloaderEnabled   Boolean  @default(true)
-  hdEnabled           Boolean  @default(true)
-  gameEnabled         Boolean  @default(true)
-  welcomeEnabled      Boolean  @default(true)
-  antiLinkEnabled     Boolean  @default(true)
-  antiSpamEnabled     Boolean  @default(true)
-  reminderEnabled     Boolean  @default(true)
-  tagAllEnabled       Boolean  @default(true)
-  antiDeleteEnabled   Boolean  @default(true)
-  goodbyeEnabled      Boolean  @default(true)
-  antiRaidEnabled     Boolean  @default(true)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-}
-
-model TenantGroupSetting {
-  id                   String       @id @default(cuid())
-  groupJid             String       @unique
-  welcomeMessage       String?
-  goodbyeMessage       String?
-  antiLinkAutoKick     Boolean      @default(false)
-  antiSpamMode         AntiSpamMode @default(NORMAL)
-  tagAllCooldownSec    Int          @default(600)
-  remindAllCooldownSec Int          @default(600)
-  warnThreshold        Int          @default(3)
-  warnAction           String       @default("KICK")
-  antiRaidThreshold    Int          @default(4)
-  antiRaidWindowSec    Int          @default(10)
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-}
-
-
-model TenantPrivateSession {
-  id        String    @id @default(cuid())
-  userJid   String    @unique
-  groupJid  String
-  expiresAt DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-
-  @@index([groupJid])
-  @@index([expiresAt])
-}
-
-model Reminder {
-  id         String    @id @default(cuid())
-  groupJid   String
-  message    String
-  remindAt   DateTime
-  createdBy  String
-  mentionAll Boolean   @default(false)
-  isSent     Boolean   @default(false)
-  sentAt     DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-
-  @@index([groupJid, remindAt])
-  @@index([isSent, remindAt])
-  @@index([createdBy, groupJid])
-}
-
-model AfkStatus {
-  id        String   @id @default(cuid())
-  groupJid  String
-  userJid   String
-  reason    String
-  startedAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-
-  @@unique([groupJid, userJid])
-  @@index([groupJid])
-  @@index([userJid])
-}
-
-model TenantAuditLog {
-  id        String            @id @default(cuid())
-  groupJid  String?
-  actorJid  String?
-  action    TenantAuditAction
-  metadata  Json?
-  createdAt DateTime          @default(now())
-
-  tenantGroup TenantGroup? @relation(fields: [groupJid], references: [groupJid], onDelete: SetNull)
-
-  @@index([groupJid])
-  @@index([actorJid])
-  @@index([action])
-  @@index([createdAt])
-}
 
 model GroupMemberProfile {
   id                 String    @id @default(cuid())
@@ -267,9 +150,9 @@ model GroupMemberProfile {
   limitBalance       Int       @default(100)
   reservedLimit      Int       @default(0)
   experience         Int       @default(0)
-  moneyBalance       BigInt    @default(500000)
+  moneyBalance       BigInt    @default(25000)
   bankBalance        BigInt    @default(0)
-  totalMoneyEarned   BigInt    @default(500000)
+  totalMoneyEarned   BigInt    @default(25000)
   level              Int       @default(1)
   totalPointsEarned  Int       @default(0)
   totalLimitsEarned  Int       @default(100)
@@ -328,50 +211,6 @@ model GroupMemberTransaction {
   @@index([createdAt])
 }
 
-model GroupMemberWarning {
-  id        String   @id @default(cuid())
-  groupJid  String
-  userJid   String
-  issuerJid String
-  reason    String
-  createdAt DateTime @default(now())
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-
-  @@index([groupJid, userJid])
-  @@index([groupJid, createdAt])
-}
-
-model GroupNote {
-  id        String   @id @default(cuid())
-  groupJid  String
-  title     String
-  content   String
-  createdBy String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-
-  @@unique([groupJid, title])
-  @@index([groupJid])
-}
-
-model GroupStickerCommand {
-  id          String   @id @default(cuid())
-  groupJid    String
-  stickerHash String
-  commandText String
-  createdBy   String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  tenantGroup TenantGroup @relation(fields: [groupJid], references: [groupJid], onDelete: Cascade)
-
-  @@unique([groupJid, stickerHash])
-  @@index([groupJid])
-}
-
 model GroupClan {
   id              String   @id @default(cuid())
   groupJid        String
@@ -399,6 +238,7 @@ model GroupRedeemCode {
   rewardLimit   Int       @default(0)
   rewardMoney   BigInt    @default(0)
   rewardPoints  Int       @default(0)
+  nonGlobalEvent Boolean  @default(false)
   maxClaims     Int       @default(20)
   claimedByJids Json      @default("[]")
   createdBy     String
@@ -410,4 +250,48 @@ model GroupRedeemCode {
 
   @@unique([groupJid, code])
   @@index([groupJid])
+}
+
+model SeasonState {
+  id                  String    @id @default("global")
+  currentSeasonNumber Int       @default(0)
+  seasonName          String    @default("Pre-Season (Masa Percobaan)")
+  startedAt           DateTime  @default(now())
+  endsAt              DateTime?
+  durationDays        Int       @default(30)
+  autoResetEnabled    Boolean   @default(true)
+  lastResetAt         DateTime?
+  lastResetBy         String?
+  updatedAt           DateTime  @updatedAt
+}
+
+model SeasonArchive {
+  id           String   @id @default(cuid())
+  seasonNumber Int      @unique
+  seasonName   String
+  startedAt    DateTime
+  endedAt      DateTime
+  totalGroups  Int
+  totalPlayers Int
+  summaryStats Json
+  createdAt    DateTime @default(now())
+}
+
+model SeasonLeaderboardSnapshot {
+  id           String   @id @default(cuid())
+  seasonNumber Int
+  scope        String
+  scopeKey     String
+  groupJid     String?
+  groupName    String?
+  category     String
+  rank         Int
+  subjectId    String
+  displayLabel String
+  score        BigInt
+  metadata     Json
+  createdAt    DateTime @default(now())
+
+  @@unique([seasonNumber, scope, scopeKey, category, rank])
+  @@index([seasonNumber, scope, category, rank])
 }

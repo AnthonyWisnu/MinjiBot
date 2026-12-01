@@ -54,12 +54,12 @@ function makeProfile(overrides: Partial<GroupMemberProfile> = {}): GroupMemberPr
 }
 
 void test("Economy rebalance sinks: Jail Bail, UGD VIP, 3 Insurances, and Skill Reset scaled consistently", () => {
-  assert.equal(JAIL_BAIL_COST, 8_000_000n);
-  assert.equal(UGD_VIP_RELEASE_COST, 6_000_000n);
-  assert.equal(INSURANCE_MAP.get("brankas")?.price, 18_000_000n);
-  assert.equal(INSURANCE_MAP.get("bpjs")?.price, 12_000_000n);
-  assert.equal(INSURANCE_MAP.get("pengacara")?.price, 20_000_000n);
-  assert.equal(SKILL_RESET_COST, 5_000_000n);
+  assert.equal(JAIL_BAIL_COST, 1_500_000n);
+  assert.equal(UGD_VIP_RELEASE_COST, 800_000n);
+  assert.equal(INSURANCE_MAP.get("brankas")?.price, 1_500_000n);
+  assert.equal(INSURANCE_MAP.get("bpjs")?.price, 800_000n);
+  assert.equal(INSURANCE_MAP.get("pengacara")?.price, 1_800_000n);
+  assert.equal(SKILL_RESET_COST, 500_000n);
   assert.equal(commandRouter.has("pajaktop"), true);
   assert.equal(commandRouter.has("pajaksultan"), true);
   assert.equal(commandRouter.has("taxtop"), true);
@@ -74,8 +74,8 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
 
   let profile = makeProfile({
     id: "p_auto",
-    moneyBalance: 5_000_000n, // wallet only 5jt
-    bankBalance: 12_000_000n, // bank has 12jt
+    moneyBalance: 500_000n, // wallet only 500rb
+    bankBalance: 2_200_000n, // bank has 2.2jt
     rpgState: serializeRpgState(st) as never,
   });
   const txLogs: { amount: bigint; note?: string }[] = [];
@@ -83,7 +83,7 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
   const service = new CareerPrestigeService(
     {
       findOrCreate: () => Promise.resolve({ ...profile }),
-      findByGroupAndUser: () => Promise.resolve({ ...profile }),
+      getPositionByWealth: async () => 1,
     },
     {
       create: (data) => {
@@ -93,6 +93,7 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
     },
     undefined,
     {
+      groupMemberProfile: { findMany: async () => [{ ...profile }] },
       $transaction: async <T>(fn: (tx: never) => Promise<T>): Promise<T> =>
         fn({
           groupMemberProfile: {
@@ -141,30 +142,30 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
     },
   );
 
-  // 1. Jail bail = 8jt -> takes 5jt from wallet + 3jt auto-debit from bank!
+  // 1. Jail bail = 1.5jt -> takes 500rb from wallet + 1jt auto-debit from bank!
   const jailRes = await service.releaseFromJail("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(jailRes.coveredByInsurance, false);
-  assert.equal(jailRes.costPaid, 8_000_000n);
-  assert.equal(jailRes.walletPaid, 5_000_000n);
-  assert.equal(jailRes.bankPaid, 3_000_000n);
+  assert.equal(jailRes.costPaid, 1_500_000n);
+  assert.equal(jailRes.walletPaid, 500_000n);
+  assert.equal(jailRes.bankPaid, 1_000_000n);
   assert.equal(jailRes.currentMoney, 0n);
-  assert.equal(jailRes.currentBank, 9_000_000n);
+  assert.equal(jailRes.currentBank, 1_200_000n);
   assert.equal(parseRpgState(profile.rpgState).jailedUntil, 0);
 
-  // 2. UGD VIP = 6jt -> wallet is 0, takes full 6jt from bank!
+  // 2. UGD VIP = 800rb -> wallet is 0, takes full 800rb from bank!
   const ugdRes = await service.releaseFromUgd("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(ugdRes.coveredByInsurance, false);
-  assert.equal(ugdRes.costPaid, 6_000_000n);
+  assert.equal(ugdRes.costPaid, 800_000n);
   assert.equal(ugdRes.walletPaid, 0n);
-  assert.equal(ugdRes.bankPaid, 6_000_000n);
+  assert.equal(ugdRes.bankPaid, 800_000n);
   assert.equal(ugdRes.currentMoney, 0n);
-  assert.equal(ugdRes.currentBank, 3_000_000n);
+  assert.equal(ugdRes.currentBank, 400_000n);
   assert.equal(parseRpgState(profile.rpgState).ugdUntil, 0);
   assert.equal(parseRpgState(profile.rpgState).hp, 100);
-  assert.ok(txLogs.some((t) => t.note === "jail_bail_bank_autodebit" && t.amount === -3_000_000n));
-  assert.ok(txLogs.some((t) => t.note === "ugd_vip_release_bank_autodebit" && t.amount === -6_000_000n));
+  assert.ok(txLogs.some((t) => t.note === "jail_bail_bank_autodebit" && t.amount === -1_000_000n));
+  assert.ok(txLogs.some((t) => t.note === "ugd_vip_release_bank_autodebit" && t.amount === -800_000n));
 
-  // 3. Put back in jail with only 3jt combined -> must reject (< 8jt)
+  // 3. Put back in jail with only 400rb combined -> must reject (< 1.5jt)
   const st2 = parseRpgState(profile.rpgState);
   st2.jailedUntil = now.getTime() + 600_000;
   profile = { ...profile, rpgState: serializeRpgState(st2) as never };
@@ -288,11 +289,11 @@ void test("RpgEconomyService.collectTopWealthTax taxes Top 10 wallet+bank, bypas
   // #1 (with Brankas) had 120jt wallet + 240jt bank = 360jt -> 10% = 12jt wallet + 24jt bank = 36jt!
   const first = res.taxedMembers[0];
   assert.ok(first);
-  assert.equal(first.walletTax, 12_000_000n);
-  assert.equal(first.bankTax, 24_000_000n);
+  assert.equal(first.walletTax, 0n);
+  assert.equal(first.bankTax, 36_000_000n);
   assert.equal(first.totalTax, 36_000_000n);
-  assert.equal(profiles.get("p1")?.moneyBalance, 108_000_000n);
-  assert.equal(profiles.get("p1")?.bankBalance, 216_000_000n);
+  assert.equal(profiles.get("p1")?.moneyBalance, 120_000_000n);
+  assert.equal(profiles.get("p1")?.bankBalance, 204_000_000n);
 
   // #11 and #12 were NOT taxed!
   assert.equal(profiles.get("p11")?.moneyBalance, 20_000_000n);

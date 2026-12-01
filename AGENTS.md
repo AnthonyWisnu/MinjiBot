@@ -31,6 +31,14 @@ Before implementing any task related to audit remediation:
 Do not assume that an audit finding is automatically correct.
 Verify its evidence before making changes.
 
+## MinjiBot V3 Overhaul Workflow
+
+Saat mengerjakan perombakan **MinjiBot V3** (Season 30 Hari, Ekonomi Dunia Nyata, Anti-Exploit, & Endgame Expansion):
+
+1. Jika file lokal `PRD.md`, `architecture.md`, dan `PLAN.md` tersedia di root workspace, baca ketiganya secara berurutan sebelum mengubah kode (termasuk `audit/AUDIT_V3.md` sebagai acuan audit).
+2. Ikuti urutan tahap di `PLAN.md` (`Tahap 1` -> `Tahap 3` -> `Tahap 3.5` -> `Tahap 4` -> `Tahap 6`) secara ketat tanpa meloncati dependensi antar tahap.
+3. Jangan mengasumsikan isi file hanya dari ringkasan dokumen: verifikasi signature, path, dan test aktual sebelum mengedit, lalu centang `[x]` progres di `PLAN.md`, verifikasi batas baris modular pada Bagian 8.6, dan jalankan `npm run typecheck && npm run build && npm run lint && npm test` (0 error, 100% lulus) di akhir setiap tahap.
+
 ## 2. Hirarki Hak Akses & Peran (Role Hierarchy)
 
 Sistem otentikasi dan otorisasi menggunakan `roleGuard` yang menyelesaikan peran pengirim pesan berdasarkan JID WhatsApp:
@@ -211,22 +219,17 @@ Fitur kontrol grup eksklusif untuk penyewa bot (`TENANT_OWNER` & `TENANT_ADMIN`)
 
 Semua mini game dirancang interaktif, ramah pengguna di WhatsApp, dan memberikan reward Poin & XP.
 
-### 6.1. Mesin Slot Edukasi Anti-Judi (`.slot`)
+### 6.1. Mesin Slot Kasino & Edukasi Anti-Judi (`.slot`)
 
+- **Mata Uang**: Menggunakan **Rupiah (`moneyBalance`)** agar konsisten dengan seluruh ekosistem kasino V3 (`MIN_SLOT_BET = Rp 5.000`, batas atas mengikuti `getCasinoBetCap(level)` hingga `Rp 15.000.000`).
 - **Tiga Opsi Taruhan**:
-  - `.slot` ➔ Taruhan default (5 Poin).
-  - `.slot <jumlah>` ➔ Taruhan kustom sesuai saldo pengguna.
-  - `.slot allin` ➔ Mempertaruhkan seluruh saldo poin yang dimiliki.
-- **Simbol Murni Buah + Angka 7**: `🍒`, `🍇`, `🍉`, `🍊`, `🍋`, `7️⃣`.
-- **Weighted RNG Dinamis (The Reality Trap)**:
-  - Spin 1 – 3: Win Rate ~65% (sensasi _Beginner's Luck_).
-  - Spin 4 – 10: Win Rate ~35% (_House Edge_ mulai memangkas saldo).
-  - Spin 11+: Win Rate ~20% (kemungkinan kalah tinggi).
-  - Mode **ALL-IN**: Win Rate drop ke **~6%**. Jika kalah, bot menampilkan edukasi tegas mengenai bahaya kecanduan judi online.
-- **Payout**:
-  - Super Jackpot (`7️⃣ 7️⃣ 7️⃣`): 10x taruhan (+25 XP).
-  - Jackpot 3 Buah Sama: 5x taruhan (+15 XP).
-  - Match 2 Buah: 1.5x taruhan (+5 XP).
+  - `.slot` -> Taruhan minimal (`Rp 5.000`).
+  - `.slot <jumlah>` -> Taruhan kustom sesuai saldo dompet dan batas level.
+  - `.slot allin` / `.slot all` -> Mempertaruhkan saldo dompet (dibatasi `getCasinoBetCap(level)`).
+- **Keseimbangan Matematis (House Edge 5% / EV 95%)**:
+  - Peluang tetap adil dengan *House Edge* 5% (1% Super Jackpot `10x` / +25 XP, 4% Jackpot 3 Buah `5x` / +15 XP, 50% Match 2 Buah `1,3x` / +5 XP, 45% Kalah `0x` / +2 XP).
+  - Saat kalah taruhan besar atau mode `allin`, bot tetap menyertakan pesan edukasi mengenai bahaya kecanduan judi online.
+  - Terikat cooldown meja bersama (`15 detik`) dan kuota XP kasino harian (`450 XP/hari WIB`).
 
 ### 6.2. Family 100 Interaktif
 
@@ -300,3 +303,14 @@ Saat Anda (AI Agent) diminta memperbarui kode MinjiBot, patuhi aturan mutlak ber
    - Seluruh perubahan yang di-push ke branch `main` di GitHub akan otomatis di-deploy ke VPS oleh GitHub Actions (`.github/workflows/deploy.yml`).
    - **DILARANG KERAS** menjalankan script deploy manual via SSH paralel tepat setelah `git push origin main`, karena akan memicu benturan proses (_race condition_ / konflik kunci pada `.git/index.lock` dan `node_modules`). Cukup biarkan GitHub Actions mengeksekusi deployment secara otomatis dan pantau statusnya via API/web.
    - Script deployment di GitHub Actions dilindungi oleh antrean `concurrency` dan Linux `flock` (`/tmp/minjibot_deploy.lock`) serta pembersihan otomatis _stale git lock_.
+6. **Modularitas, SRP, & Batas Ukuran File (Wajib untuk File Baru & Hasil Refactor)**:
+   - **Single Responsibility Principle (SRP)**: satu file, satu tanggung jawab; kelompokkan secara modular per fitur (`game`, `ekonomi`, `season`, `admin`, `rpg`, dll.) dengan tetap mempertahankan layering `src/commands/index.ts` (Router) -> `src/commands/**` & `*.formatter.ts` (Command/UI) -> `src/services/**` (Service/Orchestrator) -> `src/repositories/**` (Repository) -> `src/utils/**`, `*.types.ts`, `*.catalog.ts`, `*.constants.ts` (Helper Murni & Tipe).
+   - **Command Handler & Formatter Pesan (padanan komponen UI)**: target maksimal **`<= 180 baris`** (idealnya 80 sampai 180 baris; facade tipis atau formatter tunggal `< 80 baris` diperbolehkan tanpa batas minimum kaku). Pecah jika menangani lebih dari satu tanggung jawab.
+   - **Service Orchestrator**: target ideal **`<= 250 sampai 300 baris`**, batas keras maksimal **`<= 350 baris`**.
+   - **State, Pipeline, & Guards (padanan Hook)**: target **`<= 200 sampai 300 baris`**.
+   - **Repository, Helper Murni, Catalog Statis, & Types**: tanpa batas baris ketat selama 100% murni/SRP (tetap dipecah per domain bila mulai sulit dibaca).
+   - **Dilarang menambah logika baru ke file monolith eksisting (`> 350 baris`)**: ekstrak modul baru ke sub-folder domain (mis. `src/services/rpg/<domain>/` atau `src/commands/rpg/<domain>/`), lalu gunakan file lama cukup sebagai *thin facade / barrel re-export* agar seluruh impor lama tetap kompatibel.
+7. **Standar Penulisan Kode & Balasan WhatsApp (Wajib untuk File Baru & Diperbarui)**:
+   - **Tanpa emoji** di kode, komentar, string balasan, log, dan dokumentasi.
+   - **Tanpa tanda pisah panjang (emdash/endash)**: gunakan koma, titik dua, tanda kurung, atau tanda hubung biasa (`-`).
+   - **Bahasa Indonesia natural & konsisten**: gunakan satuan mata uang Rupiah Bahasa Indonesia (`rb`/`ribu`, `jt`/`juta`, `m`/`miliar`, `t`/`triliun`) secara seragam pada tampilan maupun parser input.

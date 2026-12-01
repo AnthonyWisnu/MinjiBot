@@ -1,4 +1,7 @@
 import type { Prisma } from "@prisma/client";
+import { lockTenantRow } from "../../repositories/economyLocks.repository";
+import { updateStoredGroupEventSection } from "../../repositories/groupEventState.repository";
+import { prisma } from "../../repositories/prismaClient";
 
 export type GroupEventSectionKey =
   | "politics"
@@ -9,20 +12,37 @@ export type GroupEventSectionKey =
   | "drops"
   | "groupTools"
   | "auction"
+  | "redeem"
+  | "topWealthTax"
   | "aiDailyUsage"
   | "npcClaims";
 
 export interface GroupEventTenantClient {
   findUnique(args: {
     where: { groupJid: string };
-  }): Promise<{ groupEventState?: Prisma.JsonValue | null } | null>;
-  update?(args: {
-    where: { groupJid: string };
-    data: Record<string, unknown>;
-  }): Promise<unknown>;
+  }): Promise<{ groupEventState?: Prisma.JsonValue | null; treasuryBalance?: bigint } | null>;
+  update?(args: { where: { groupJid: string }; data: Record<string, unknown> }): Promise<unknown>;
 }
 
 const groupWriteQueues = new Map<string, Promise<void>>();
+
+export async function writeGroupEventSectionInTx(
+  tx: object,
+  client: GroupEventTenantClient | undefined,
+  groupJid: string,
+  key: GroupEventSectionKey,
+  value: Prisma.InputJsonValue | null,
+): Promise<boolean> {
+  if (!client?.update) return false;
+  await lockTenantRow(tx, groupJid);
+  const tenant = await client.findUnique({ where: { groupJid } });
+  if (!tenant) return false;
+  const state = extractGroupEventStateObject(tenant.groupEventState);
+  if (value === null) Reflect.deleteProperty(state, key);
+  else state[key] = value;
+  await client.update({ where: { groupJid }, data: { groupEventState: state } });
+  return true;
+}
 
 export function extractGroupEventStateObject(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -52,8 +72,19 @@ export async function writeGroupEventSection(
   groupJid: string,
   sectionKey: GroupEventSectionKey,
   value: Prisma.InputJsonValue | null,
+  strict = false,
 ): Promise<void> {
   if (!client?.update) return;
+
+  if (Object.is(client, prisma.tenantGroup)) {
+    try {
+      const saved = await updateStoredGroupEventSection(groupJid, sectionKey, value);
+      if (!saved && strict) throw new Error("Grup tidak ditemukan ketika menyimpan status event");
+    } catch (error) {
+      if (strict) throw error;
+    }
+    return;
+  }
 
   const prev = groupWriteQueues.get(groupJid) ?? Promise.resolve();
   const next = prev
@@ -76,8 +107,8 @@ export async function writeGroupEventSection(
           where: { groupJid },
           data: { groupEventState: merged },
         });
-      } catch {
-        // Fallback aman jika tenant mock belum mendukung groupEventState di unit test
+      } catch (error) {
+        if (strict) throw error;
       }
     });
 

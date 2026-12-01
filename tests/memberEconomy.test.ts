@@ -86,11 +86,11 @@ void test("resolveRank returns Immortal [MAX] at Lv.1000 (5094900 XP)", () => {
   assert.equal(resolveRank(999_999_999), "Immortal [MAX]");
 });
 
-void test("RANK_SALARY_TABLE matches endgame salaries (17jt / 30jt / 50jt / 100jt)", () => {
-  assert.equal(RANK_SALARY_TABLE.Mythic.money, 17_000_000n);
-  assert.equal(RANK_SALARY_TABLE["Mythical Honor"].money, 30_000_000n);
-  assert.equal(RANK_SALARY_TABLE["Mythical Glory"].money, 50_000_000n);
-  assert.equal(RANK_SALARY_TABLE["Immortal [MAX]"].money, 100_000_000n);
+void test("RANK_SALARY_TABLE matches endgame salaries (650rb / 1jt / 1.5jt / 2.2jt)", () => {
+  assert.equal(RANK_SALARY_TABLE.Mythic.money, 650_000n);
+  assert.equal(RANK_SALARY_TABLE["Mythical Honor"].money, 1_000_000n);
+  assert.equal(RANK_SALARY_TABLE["Mythical Glory"].money, 1_500_000n);
+  assert.equal(RANK_SALARY_TABLE["Immortal [MAX]"].money, 2_200_000n);
 });
 
 void test("nextRankThreshold returns 500 for Warrior member", () => {

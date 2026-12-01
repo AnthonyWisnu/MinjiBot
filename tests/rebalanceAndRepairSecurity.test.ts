@@ -1,220 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-
-import type { GroupMemberProfile, TenantGroup } from "@prisma/client";
-
 import { commandRouter } from "../src/commands";
 import { DailyClaimService } from "../src/services/member/dailyClaim.service";
-import {
-  DAILY_TRANSFER_OUT_BASE,
-  DAILY_TRANSFER_OUT_PER_LEVEL,
-  getDailyTransferOutCap,
-  WalletBankService,
-} from "../src/services/member/walletBank.service";
-import {
-  AUTO_WEALTH_TAX_THRESHOLD,
-  computeAutoWealthTax,
-} from "../src/services/rpg/autoWealthTax";
-import {
-  RaidFarmBuffBountyService,
-  WORLD_BOSS_ATTACK_COOLDOWN_MS,
-  WORLD_BOSS_MAX_CRIT_DAMAGE_PER_HIT,
-  WORLD_BOSS_MAX_DAMAGE_PER_HIT,
-} from "../src/services/rpg/raidFarmBuffBounty.service";
+import { getDailyTransferOutCap, WalletBankService } from "../src/services/member/walletBank.service";
+import { AUTO_WEALTH_TAX_THRESHOLD, computeAutoWealthTax } from "../src/services/rpg/autoWealthTax";
+import { RaidFarmBuffBountyService, WORLD_BOSS_ATTACK_COOLDOWN_MS, WORLD_BOSS_MAX_CRIT_DAMAGE_PER_HIT, WORLD_BOSS_MAX_DAMAGE_PER_HIT } from "../src/services/rpg/raidFarmBuffBounty.service";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
 import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
-import { PROPERTY_HARVEST_TAX_PERCENT, PROPERTY_MAP } from "../src/services/rpg/rpgExpansionCatalog";
-import {
-  calculatePlayerCombatPower,
-  RpgInfiniteService,
-} from "../src/services/rpg/rpgInfinite.service";
-import {
-  createDefaultRpgState,
-  parseRpgState,
-  serializeRpgState,
-  withItemsDelta,
-  withPetState,
-  withToolState,
-} from "../src/services/rpg/rpgState";
+import { PROPERTY_MAP } from "../src/services/rpg/rpgExpansionCatalog";
+import { calculatePlayerCombatPower, RpgInfiniteService } from "../src/services/rpg/rpgInfinite.service";
+import { createDefaultRpgState, parseRpgState, serializeRpgState, withItemsDelta, withPetState, withToolState } from "../src/services/rpg/rpgState";
 import { InvalidAmountError } from "../src/types/memberEconomy";
-import { buildMemberProfile, buildTenantGroup } from "./helpers/factories";
-
-const GROUP_JID = "120363999000@g.us";
-const USER_A = "628111111111@s.whatsapp.net";
-const USER_B = "628222222222@s.whatsapp.net";
-
-function createFullHarness(
-  seedProfiles: Partial<GroupMemberProfile>[] = [],
-  initialTreasury = 20_000_000_000_000n,
-) {
-  const profiles = new Map<string, GroupMemberProfile>();
-  const txLogs: Array<Record<string, unknown>> = [];
-  let tenant: TenantGroup = buildTenantGroup({
-    groupJid: GROUP_JID,
-    treasuryBalance: initialTreasury,
-    worldBossState: null,
-    groupEventState: null,
-  });
-
-  for (let i = 0; i < seedProfiles.length; i += 1) {
-    const p = buildMemberProfile({
-      id: `prof-${String(i + 1)}`,
-      groupJid: GROUP_JID,
-      userJid: i === 0 ? USER_A : USER_B,
-      ...seedProfiles[i],
-    });
-    profiles.set(`${p.groupJid}:${p.userJid}`, p);
-  }
-
-  const findOrCreate = (groupJid: string, userJid: string): Promise<GroupMemberProfile> => {
-    const key = `${groupJid}:${userJid}`;
-    const existing = profiles.get(key);
-    if (existing) return Promise.resolve({ ...existing });
-    const created = buildMemberProfile({
-      id: `prof-${String(profiles.size + 1)}`,
-      groupJid,
-      userJid,
-    });
-    profiles.set(key, created);
-    return Promise.resolve({ ...created });
-  };
-
-  const applyUpdateData = (target: GroupMemberProfile, data: Record<string, unknown>): GroupMemberProfile => {
-    const next: GroupMemberProfile = { ...target };
-    for (const field of ["moneyBalance", "bankBalance", "totalMoneyEarned"] as const) {
-      const val = data[field] as { increment?: bigint; decrement?: bigint } | bigint | undefined;
-      if (typeof val === "bigint") next[field] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[field] += val.increment;
-        if (val.decrement !== undefined) next[field] -= val.decrement;
-      }
-    }
-    for (const field of [
-      "pointsBalance",
-      "totalPointsEarned",
-      "limitBalance",
-      "totalLimitsEarned",
-      "experience",
-    ] as const) {
-      const val = data[field] as { increment?: number; decrement?: number } | number | undefined;
-      if (typeof val === "number") next[field] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[field] += val.increment;
-        if (val.decrement !== undefined) next[field] -= val.decrement;
-      }
-    }
-    if (typeof data.currentStreak === "number") next.currentStreak = data.currentStreak;
-    if (typeof data.longestStreak === "number") next.longestStreak = data.longestStreak;
-    if (data.lastDailyClaimAt instanceof Date || data.lastDailyClaimAt === null) {
-      next.lastDailyClaimAt = data.lastDailyClaimAt;
-    }
-    if ("rpgState" in data) {
-      next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
-    }
-    profiles.set(`${next.groupJid}:${next.userJid}`, next);
-    return { ...next };
-  };
-
-  const matchesWhere = (p: GroupMemberProfile, where: Record<string, unknown>): boolean => {
-    if (typeof where.id === "string" && p.id !== where.id) return false;
-    const moneyCond = where.moneyBalance as { gte?: bigint } | undefined;
-    if (moneyCond?.gte !== undefined && p.moneyBalance < moneyCond.gte) return false;
-    const bankCond = where.bankBalance as { gte?: bigint } | undefined;
-    if (bankCond?.gte !== undefined && p.bankBalance < bankCond.gte) return false;
-    if (Array.isArray(where.OR)) {
-      const orMatched = where.OR.some((clause: Record<string, unknown>) => {
-        if ("lastDailyClaimAt" in clause) {
-          const cond = clause.lastDailyClaimAt as { lt?: Date } | null;
-          if (cond === null) return p.lastDailyClaimAt === null;
-          if (cond && typeof cond === "object" && cond.lt instanceof Date) {
-            return p.lastDailyClaimAt !== null && p.lastDailyClaimAt < cond.lt;
-          }
-        }
-        return false;
-      });
-      if (!orMatched) return false;
-    }
-    return true;
-  };
-
-  const findById = (id: unknown): GroupMemberProfile | undefined =>
-    Array.from(profiles.values()).find((p) => p.id === id);
-
-  const txObj = {
-    groupMemberProfile: {
-      findUniqueOrThrow: (args: { where: Record<string, unknown> }) => {
-        const found = findById(args.where.id);
-        if (!found) return Promise.reject(new Error("Profile not found"));
-        return Promise.resolve({ ...found });
-      },
-      update: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = findById(args.where.id);
-        if (!found) return Promise.reject(new Error("Profile not found"));
-        return Promise.resolve(applyUpdateData(found, args.data));
-      },
-      updateMany: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = findById(args.where.id);
-        if (!found || !matchesWhere(found, args.where)) {
-          return Promise.resolve({ count: 0 });
-        }
-        applyUpdateData(found, args.data);
-        return Promise.resolve({ count: 1 });
-      },
-    },
-    tenantGroup: {
-      findUnique: () => Promise.resolve({ ...tenant }),
-      update: (args: { data: Record<string, unknown> }) => {
-        if (typeof args.data.treasuryBalance === "bigint") {
-          tenant = { ...tenant, treasuryBalance: args.data.treasuryBalance };
-        }
-        if ("worldBossState" in args.data) {
-          tenant = {
-            ...tenant,
-            worldBossState: args.data.worldBossState as TenantGroup["worldBossState"],
-          };
-        }
-        return Promise.resolve({ ...tenant });
-      },
-    },
-    groupMemberTransaction: {
-      createMany: (args: { data: Record<string, unknown>[] }) => {
-        txLogs.push(...args.data);
-        return Promise.resolve({ count: args.data.length });
-      },
-    },
-  };
-
-  const profileRepo = {
-    findOrCreate: (g: string, u: string) => findOrCreate(g, u),
-    findByGroupAndUser: (g: string, u: string) => Promise.resolve(profiles.get(`${g}:${u}`) ?? null),
-    updateBalances: (id: string, data: Record<string, unknown>) => {
-      const found = findById(id);
-      if (!found) return Promise.reject(new Error("Profile not found"));
-      return Promise.resolve(applyUpdateData(found, data));
-    },
-  };
-
-  const txRepo = {
-    create: (data: Record<string, unknown>) => {
-      txLogs.push(data);
-      return Promise.resolve(data);
-    },
-  };
-
-  const db = {
-    $transaction: <T>(fn: (tx: typeof txObj) => Promise<T>): Promise<T> => fn(txObj),
-    tenantGroup: txObj.tenantGroup,
-  };
-
-  return {
-    profiles,
-    txLogs,
-    getTenant: () => tenant,
-    profileRepo,
-    txRepo,
-    db,
-  };
-}
+import { GROUP_JID, USER_A, USER_B, createFullHarness } from "./helpers/repairSecurity.fixture";
 
 void test("Durability & .repair: 0% durability disables combat/gathering bonuses and .repair restores them", async () => {
   assert.equal(commandRouter.has("repair"), true);
@@ -251,9 +48,9 @@ void test("Durability & .repair: 0% durability disables combat/gathering bonuses
     h.db as never,
   );
 
-  // Pickaxe at 0% durability grants zero tool bonus (280rb * 1.07 Lv.10 = 299.600n, without +60% Lv.4 bonus!)
+  // Pickaxe at 0% durability grants zero tool bonus (25rb * 1.04 Lv.10 = 26.000n, without +60% bonus!)
   const gatherRes = await rpg.runGathering(GROUP_JID, USER_A, "nebang", new Date("2026-11-28T06:00:00Z"));
-  assert.equal(gatherRes.moneyGained, 299_600n);
+  assert.equal(gatherRes.moneyGained, 26_000n);
 
   // Single tool repair (.repair sword) repairs only sword
   const repSword = await rpg.repairTools(GROUP_JID, USER_A, "sword");
@@ -313,14 +110,18 @@ void test("Boss evolution challenge, auto-win gear check, separate boss CD, and 
   assert.equal(phonixRes.swordDurabilityAfter, 96);
   assert.equal(phonixRes.armorDurabilityAfter, 96);
 
-  // Repeating same boss blocked by fight_phonix cooldown
+  // Repeating within 12 minutes triggers Global Boss Recovery, and repeating same boss after 13m hits fight_phonix CD
   await assert.rejects(
-    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 60_000)),
+    () => rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 60_000)),
+    /Global Recovery 12 menit/i,
+  );
+  await assert.rejects(
+    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 13 * 60_000)),
     /menantang lagi dalam/i,
   );
 
-  // Cooldown boss dipisah: .fightkucing langsung bisa & auto-win dengan Armor+Sword Lv.3+
-  const kucingRes = await rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 60_000));
+  // After 13m Global Recovery passes, separate boss .fightkucing auto-wins cleanly!
+  const kucingRes = await rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 13 * 60_000));
   assert.equal(kucingRes.won, true);
   assert.equal(kucingRes.autoWon, true);
   assert.ok(kucingRes.playerPower > kucingRes.bossPower);
@@ -367,7 +168,8 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   const h = createFullHarness([
     {
       userJid: USER_A,
-      level: 10, // transfer cap = 30M + 10*1M = 40M/hari WIB
+      level: 150,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
       moneyBalance: 0n, // wallet deliberately emptied via .atmall!
       bankBalance: 100_000_000n,
     },
@@ -389,10 +191,10 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   const now = new Date("2026-11-28T05:00:00.000Z");
   const kor = await econ.runCorruption(GROUP_JID, USER_A, true, now);
   assert.equal(kor.success, false);
-  // 18% of 100M = 18M (cap 18M) auto-debited from Bank when wallet=0!
-  assert.equal(kor.amountDelta, -18_000_000n);
+  // 15% of 100M capped at 12M (mega max fine) auto-debited from Bank when wallet=0!
+  assert.equal(kor.amountDelta, -12_000_000n);
   const afterKpk = h.profiles.get(`${GROUP_JID}:${USER_A}`);
-  assert.equal(afterKpk?.bankBalance, 82_000_000n);
+  assert.equal(afterKpk?.bankBalance, 88_000_000n);
   assert.ok(
     h.txLogs.some((l) => l.asset === "BANK" && l.note === "megakorupsi_ott_bank_autodebit"),
   );
@@ -402,35 +204,36 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
     afterKpk.moneyBalance = 50_000_000n;
   }
   const walletSvc = new WalletBankService(h.profileRepo as never, h.txRepo as never, h.db as never);
-  const expectedCap = DAILY_TRANSFER_OUT_BASE + 10n * DAILY_TRANSFER_OUT_PER_LEVEL; // 40M
-  assert.equal(getDailyTransferOutCap(10), 40_000_000n);
-  assert.equal(getDailyTransferOutCap(10), expectedCap);
-  await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, expectedCap - 5_000_000n, now);
+  const expectedCap = 25_000_000n;
+  assert.equal(getDailyTransferOutCap(150), expectedCap);
+  await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, expectedCap - 5_000_000n, now, { recipientIsMember: true });
 
   // Exceeding cap on same WIB day fails
   await assert.rejects(
-    () => walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 5_000_001n, now),
+    () => walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 5_000_001n, now, { recipientIsMember: true }),
     InvalidAmountError,
   );
 
   // Next WIB day resets transfer quota cleanly
   const nextDay = new Date("2026-11-29T05:00:00.000Z");
-  const nextDayTf = await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 10_000_000n, nextDay);
+  const nextDayTf = await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 10_000_000n, nextDay, { recipientIsMember: true });
   assert.equal(nextDayTf.amount, 10_000_000n);
 });
 
-void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2M 0.15%-0.25%/day Net Worth auto-wealth tax (cap Rp 1M)", async () => {
+void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 200 juta progressive Net Worth auto-wealth tax (maksimal Rp 30 juta)", async () => {
   assert.equal(computeAutoWealthTax(AUTO_WEALTH_TAX_THRESHOLD), 0n);
-  // Rp 4 Miliar total -> excess Rp 2 Miliar -> Tier 1 (0,15%) = Rp 3 Juta
-  assert.equal(computeAutoWealthTax(4_000_000_000n), 3_000_000n);
-  // Rp 20 Miliar total -> excess Rp 18 Miliar -> Tier 2 (0,20%) = Rp 36 Juta
-  assert.equal(computeAutoWealthTax(20_000_000_000n), 36_000_000n);
-  // Rp 60 Miliar total -> excess Rp 58 Miliar -> Tier 3 (0,25%) = Rp 145 Juta
-  assert.equal(computeAutoWealthTax(60_000_000_000n), 145_000_000n);
-  // Rp 150 Miliar total -> excess Rp 148 Miliar -> Tier 3 (0,25%) = Rp 370 Juta (< cap Rp 1M)
-  assert.equal(computeAutoWealthTax(150_000_000_000n), 370_000_000n);
-  // Rp 500 Miliar total -> excess Rp 498 Miliar -> Tier 3 (0,25%) = Rp 1,245 M -> Cap Rp 1 Miliar
-  assert.equal(computeAutoWealthTax(500_000_000_000n), 1_000_000_000n);
+  // Rp 300 juta: (100jt * 0.35%) = 350rb
+  assert.equal(computeAutoWealthTax(300_000_000n), 350_000n);
+  // Rp 500 juta: (200jt * 0.35%) + (100jt * 0.75%) = 700rb + 750rb = Rp 1,45 juta
+  assert.equal(computeAutoWealthTax(500_000_000n), 1_450_000n);
+  // Rp 1 miliar: 700rb + 1,875jt + (350jt * 1.35%) = Rp 7,3 juta
+  assert.equal(computeAutoWealthTax(1_000_000_000n), 7_300_000n);
+  // Rp 4 miliar+ dibatasi cap harian Rp 30 juta
+  assert.equal(computeAutoWealthTax(4_000_000_000n), 30_000_000n);
+  assert.equal(computeAutoWealthTax(20_000_000_000n), 30_000_000n);
+  assert.equal(computeAutoWealthTax(60_000_000_000n), 30_000_000n);
+  assert.equal(computeAutoWealthTax(150_000_000_000n), 30_000_000n);
+  assert.equal(computeAutoWealthTax(500_000_000_000n), 30_000_000n);
 
   const warung = PROPERTY_MAP.get("warung");
   assert.ok(warung);
@@ -455,7 +258,7 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
       userJid: USER_B,
       level: 10,
       moneyBalance: 50_000_000n,
-      bankBalance: 500_000_000n, // Total 550 Jt (< 2 Miliar -> 0% auto-tax!)
+      bankBalance: 100_000_000n, // Total aset di bawah Rp 200 juta
     },
   ]);
 
@@ -473,11 +276,11 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
     h.db as never,
   );
 
-  // Regular member (< Rp 2M) pays ZERO auto-wealth tax on .daily
+  // Regular member (< Rp 200 juta) pays ZERO auto-wealth tax on .daily
   const regDaily = await dailySvc.claimDaily(GROUP_JID, USER_B, day1);
   assert.equal(regDaily.autoWealthTaxPaid, 0n);
 
-  // Sultan (100M + daily + 3.9B bank + 2 warung) pays 0.15% Net Worth tax on excess over 2B, debited from Bank first!
+  // Sultan (100M + daily + 3.9B bank + 2 warung) pays 1.50% Net Worth tax on excess over Rp 200 juta, debited from Bank first!
   const treasuryBefore = h.getTenant().treasuryBalance;
   const sultanDaily = await dailySvc.claimDaily(GROUP_JID, USER_A, day1);
   assert.ok(sultanDaily.autoWealthTaxPaid > 3_000_000n);
@@ -488,14 +291,14 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
   assert.equal(profSultan1.moneyBalance + profSultan1.bankBalance, expectedAfterDailyTotal);
   assert.equal(h.getTenant().treasuryBalance, treasuryBefore + sultanDaily.autoWealthTaxPaid);
 
-  // Same WIB day .gaji & .panen do NOT double-charge auto-wealth tax, while .panen still charges 10% Property Ops Tax
+  // Same WIB day .gaji & .panen do NOT double-charge auto-wealth tax, while .panen still charges Warung 5% upkeep
   const sal = await expSvc.claimSalary(GROUP_JID, USER_A, day1);
   assert.equal(sal.autoWealthTaxPaid, 0n);
 
   const treasuryBeforePanen = h.getTenant().treasuryBalance;
   const panen = await expSvc.harvestProperties(GROUP_JID, USER_A, day1Plus2h);
   const expectedGross = warung.incomePerHour * 4n; // 2 warung * 2 jam
-  const expectedOpsTax = (expectedGross * BigInt(PROPERTY_HARVEST_TAX_PERCENT)) / 100n;
+  const expectedOpsTax = (expectedGross * BigInt(warung.upkeepPercent)) / 100n;
   assert.equal(panen.grossMoney, expectedGross);
   assert.equal(panen.operationalTax, expectedOpsTax);
   assert.equal(panen.harvestedMoney, expectedGross - expectedOpsTax);

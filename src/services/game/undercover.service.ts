@@ -1,121 +1,27 @@
 import { AppUserError } from "../../errors/appUserError";
+import { formatRemainingDuration } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
 import { generateCorrelationId, MemberEconomyService } from "../member/memberEconomy.service";
+import { settleSocialGameWinner } from "./rewards/socialGameRewards";
+import { UNDERCOVER_MIN_PLAYERS, UNDERCOVER_MAX_PLAYERS, UNDERCOVER_TTL_MS, UNDERCOVER_WARGA_REWARD, UNDERCOVER_SPY_REWARD, MAX_UNDERCOVER_ROOMS, WORD_PAIRS, shuffleArray } from "./undercover/undercover.models";
+import type { UndercoverRole, UndercoverSession, UndercoverPlayer, UndercoverEconomy, UndercoverVoteResolution, UndercoverWinnerSummary } from "./undercover/undercover.models";
+export * from "./undercover/undercover.models";
 
-export type UndercoverRole = "warga" | "undercover";
-export type UndercoverPhase = "lobby" | "voting";
-
-export interface UndercoverPlayer {
-  slot: number;
-  userJid: string;
-  role: UndercoverRole;
-  word: string;
-  alive: boolean;
-}
-
-export interface UndercoverSession {
-  groupJid: string;
-  hostJid: string;
-  phase: UndercoverPhase;
-  roundNumber: number;
-  citizenWord: string;
-  undercoverWord: string;
-  players: UndercoverPlayer[];
-  votes: Map<number, number>;
-  createdAt: number;
-  expiresAt: number;
-}
-
-export interface UndercoverWinnerSummary {
-  winningTeam: UndercoverRole;
-  winners: UndercoverPlayer[];
-  rewardMoneyBase: bigint;
-  rewardXp: number;
-  rewardPoints: number;
-}
-
-export interface UndercoverVoteResolution {
-  eliminatedPlayer: UndercoverPlayer | null;
-  wasTie: boolean;
-  winner: UndercoverWinnerSummary | null;
-  session: UndercoverSession;
-}
-
-export const UNDERCOVER_MIN_PLAYERS = 4;
-export const UNDERCOVER_MAX_PLAYERS = 10;
-export const UNDERCOVER_TTL_MS = 15 * 60 * 1000;
-export const UNDERCOVER_WARGA_REWARD = 3_500_000n;
-export const UNDERCOVER_SPY_REWARD = 5_000_000n;
-const MAX_UNDERCOVER_ROOMS = 50;
-
-const WORD_PAIRS: readonly [string, string][] = [
-  ["Kopi", "Teh"],
-  ["Indomie", "Mie Sedaap"],
-  ["Gojek", "Grab"],
-  ["Kucing", "Harimau"],
-  ["Bakso", "Cilok"],
-  ["Android", "iPhone"],
-  ["Nasi Goreng", "Mie Goreng"],
-  ["Pantai", "Kolam Renang"],
-  ["Sepeda", "Motor"],
-  ["Bantal", "Guling"],
-  ["WhatsApp", "Telegram"],
-  ["YouTube", "TikTok"],
-  ["Sate", "Rendang"],
-  ["Hujan", "Gerimis"],
-  ["Matahari", "Bulan"],
-  ["Kemeja", "Kaos"],
-  ["Sepatu", "Sandal"],
-  ["Dokter", "Perawat"],
-  ["Sekolah", "Kampus"],
-  ["Bioskop", "Teater"],
-  ["Pizza", "Burger"],
-  ["Es Krim", "Yogurt"],
-  ["Gitar", "Ukulele"],
-  ["Anjing", "Serigala"],
-  ["Buku", "Majalah"],
-  ["Pensil", "Pulpen"],
-  ["Bola Basket", "Bola Voli"],
-  ["Kereta Api", "Bus"],
-  ["Laptop", "Tablet"],
-  ["Cokelat", "Keju"],
-];
-
-interface UndercoverEconomy {
-  creditMoney(input: {
-    groupJid: string;
-    userJid: string;
-    amount: bigint;
-    type: "GAME_REWARD";
-    scaleByLevel?: boolean;
-    correlationId?: string;
-    note?: string;
-  }): Promise<unknown>;
-  creditPoints(input: {
-    groupJid: string;
-    userJid: string;
-    amount: number;
-    type: "GAME_REWARD";
-    correlationId?: string;
-    note?: string;
-  }): Promise<unknown>;
-  creditXp(input: {
-    groupJid: string;
-    userJid: string;
-    amount: number;
-    type: "GAME_REWARD";
-    correlationId?: string;
-    note?: string;
-  }): Promise<unknown>;
-}
+const UNDERCOVER_SESSION_COOLDOWN_MS = 15 * 60 * 1000;
 
 export class UndercoverService {
   private readonly sessions = new Map<string, UndercoverSession>();
+  private readonly lastSessionEndedAt = new Map<string, number>();
 
   constructor(
     private readonly economy: UndercoverEconomy = new MemberEconomyService(),
     private readonly shuffleFn: <T>(arr: T[]) => T[] = shuffleArray,
   ) {}
+
+  clearCacheForSeasonReset(): void {
+    this.sessions.clear();
+    this.lastSessionEndedAt.clear();
+  }
 
   getSession(groupJid: string, nowMs = Date.now()): UndercoverSession | null {
     this.sweepExpired(nowMs);
@@ -234,6 +140,11 @@ export class UndercoverService {
       throw new AppUserError(
         `Minimal butuh ${String(UNDERCOVER_MIN_PLAYERS)} pemain untuk Undercover (saat ini ${String(session.players.length)}).`,
       );
+    }
+    const endedAt = this.lastSessionEndedAt.get(groupJid) ?? 0;
+    if (endedAt > 0 && nowMs - endedAt < UNDERCOVER_SESSION_COOLDOWN_MS) {
+      const rem = UNDERCOVER_SESSION_COOLDOWN_MS - (nowMs - endedAt);
+      throw new AppUserError(`Ronde Undercover baru saja selesai! Bisa *.uc mulai* lagi dalam *${formatRemainingDuration(rem)}*.`);
     }
 
     const pair = WORD_PAIRS[Math.floor(Math.random() * WORD_PAIRS.length)] ?? ["Kopi", "Teh"];
@@ -359,6 +270,7 @@ export class UndercoverService {
     let winner: UndercoverWinnerSummary | null = null;
     if (winningTeam) {
       this.sessions.delete(groupJid);
+      this.lastSessionEndedAt.set(groupJid, nowMs);
       const winners = session.players.filter((p) => p.role === winningTeam);
       const rewardMoneyBase =
         winningTeam === "undercover" ? UNDERCOVER_SPY_REWARD : UNDERCOVER_WARGA_REWARD;
@@ -366,35 +278,11 @@ export class UndercoverService {
       const rewardPoints = winningTeam === "undercover" ? 50 : 40;
       const correlationId = generateCorrelationId();
 
-      await Promise.allSettled(
-        winners.flatMap((w) => [
-          this.economy.creditMoney({
-            groupJid,
-            userJid: w.userJid,
-            amount: rewardMoneyBase,
-            type: "GAME_REWARD",
-            scaleByLevel: true,
-            correlationId,
-            note: `undercover_win_${winningTeam}`,
-          }),
-          this.economy.creditPoints({
-            groupJid,
-            userJid: w.userJid,
-            amount: rewardPoints,
-            type: "GAME_REWARD",
-            correlationId,
-            note: "undercover_win_points",
-          }),
-          this.economy.creditXp({
-            groupJid,
-            userJid: w.userJid,
-            amount: rewardXp,
-            type: "GAME_REWARD",
-            correlationId,
-            note: "undercover_win_xp",
-          }),
-        ]),
-      );
+      await Promise.allSettled(winners.map((w) => settleSocialGameWinner(this.economy, {
+        groupJid, userJid: w.userJid, money: rewardMoneyBase, points: rewardPoints, xp: rewardXp,
+        idempotencyKey: `undercover:${groupJid}:${String(session.createdAt)}:${w.userJid}`,
+        correlationId, note: `undercover_win_${winningTeam}`,
+      })));
 
       winner = { winningTeam, winners, rewardMoneyBase, rewardXp, rewardPoints };
     }
@@ -407,20 +295,6 @@ export class UndercoverService {
       if (s.expiresAt <= nowMs) this.sessions.delete(k);
     }
   }
-}
-
-function shuffleArray<T>(items: T[]): T[] {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = arr[i];
-    const swp = arr[j];
-    if (tmp !== undefined && swp !== undefined) {
-      arr[i] = swp;
-      arr[j] = tmp;
-    }
-  }
-  return arr;
 }
 
 export const undercoverService = new UndercoverService();

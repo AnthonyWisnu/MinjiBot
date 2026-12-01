@@ -12,6 +12,7 @@ process.env.LOG_LEVEL = "silent";
 import { queueSaveCreds, flushCredsQueue } from "../src/bot/subscribers";
 import { ReminderService } from "../src/services/reminder/reminder.service";
 import { TenantStatus, type Reminder, type TenantGroup } from "@prisma/client";
+import { buildTenantGroup } from "./helpers/factories";
 
 void test("queueSaveCreds: serializes 10 concurrent creds.update triggers without overlap", async () => {
   let activeWrites = 0;
@@ -52,7 +53,7 @@ void test("ReminderService.sendDueReminder: suppresses retry and marks completed
     },
   };
 
-  const activeTenant: TenantGroup = {
+  const activeTenant: TenantGroup = buildTenantGroup({
     id: "tg_act",
     groupJid: "123_test@g.us",
     tenantCode: "ACT1",
@@ -65,7 +66,7 @@ void test("ReminderService.sendDueReminder: suppresses retry and marks completed
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   const mockTenantGroupRepo = {
     findByGroupJid: async () => activeTenant,

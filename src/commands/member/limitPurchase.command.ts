@@ -5,15 +5,14 @@ import {
   LIMIT_PRICE_POINTS,
 } from "../../services/member/limitPurchase.service";
 import type { LimitPurchaseResult } from "../../services/member/limitPurchase.service";
+import { formatUserSafeError } from "../../utils/userSafeError";
 
 function formatPurchaseResult(result: LimitPurchaseResult): string {
   return [
-    "Pembelian limit berhasil.",
-    "",
-    `Limit dibeli   : ${String(result.limitsBought)}`,
-    `Poin digunakan : ${result.pointsSpent.toLocaleString("id-ID")}`,
-    `Poin saat ini  : ${result.currentPoints.toLocaleString("id-ID")}`,
-    `Limit saat ini : ${String(result.currentLimit)}`,
+    "*[ BELI LIMIT BERHASIL ]*",
+    `Limit dibeli: ${String(result.limitsBought)} Limit`,
+    `Poin digunakan: ${result.pointsSpent.toLocaleString("id-ID")} Poin`,
+    `Sisa Poin: ${result.currentPoints.toLocaleString("id-ID")} Poin | Limit: ${String(result.currentLimit)} Limit`,
   ].join("\n");
 }
 
@@ -53,7 +52,7 @@ async function executeLimitPurchase(context: CommandContext): Promise<void> {
       );
       return;
     }
-    await context.reply("Gagal membeli limit. Silakan coba lagi.");
+    await context.reply(formatUserSafeError(error, "Gagal membeli limit. Silakan coba lagi."));
   }
 }
 
@@ -73,7 +72,7 @@ async function executeBuyAllLimits(context: CommandContext): Promise<void> {
       );
       return;
     }
-    await context.reply("Gagal membeli limit. Silakan coba lagi.");
+    await context.reply(formatUserSafeError(error, "Gagal membeli limit. Silakan coba lagi."));
   }
 }
 

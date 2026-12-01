@@ -5,6 +5,7 @@ import { WelcomeService, DEFAULT_WELCOME_MESSAGE } from "../src/services/welcome
 import { GameService } from "../src/services/game/game.service";
 import { GameRewardService } from "../src/services/game/gameReward.service";
 import type { TenantFeatureSetting, TenantGroup, TenantGroupSetting } from "@prisma/client";
+import { buildTenantFeatureSetting, buildTenantGroup, buildTenantGroupSetting } from "./helpers/factories";
 
 function makeNoopRewardService(): GameRewardService {
   return new GameRewardService({
@@ -25,7 +26,7 @@ void test("WelcomeService burst protection: sends single batch message if >3 par
     profilePictureUrl: () => Promise.reject(new Error("Should not be called during burst")),
   };
 
-  const fakeTenantGroup: TenantGroup = {
+  const fakeTenantGroup: TenantGroup = buildTenantGroup({
     id: "tg_1",
     groupJid: "12345@g.us",
     tenantCode: "TG1234",
@@ -38,9 +39,9 @@ void test("WelcomeService burst protection: sends single batch message if >3 par
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
-  const fakeFeatureSetting: TenantFeatureSetting = {
+  const fakeFeatureSetting: TenantFeatureSetting = buildTenantFeatureSetting({
     id: "fs_1",
     groupJid: "12345@g.us",
     downloaderEnabled: true,
@@ -55,9 +56,9 @@ void test("WelcomeService burst protection: sends single batch message if >3 par
     goodbyeEnabled: true,
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
-  const fakeGroupSetting: TenantGroupSetting = {
+  const fakeGroupSetting: TenantGroupSetting = buildTenantGroupSetting({
     id: "gs_1",
     groupJid: "12345@g.us",
     welcomeMessage: DEFAULT_WELCOME_MESSAGE,
@@ -68,7 +69,7 @@ void test("WelcomeService burst protection: sends single batch message if >3 par
     remindAllCooldownSec: 600,
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   const welcomeService = new WelcomeService(
     { findByGroupJid: () => Promise.resolve(fakeTenantGroup) } as never,

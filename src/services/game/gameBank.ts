@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { type Question } from "./bank/mathAndDeck.helper";
+
+export { ShuffleDeckManager, generateMixedMtkQuestion, type Question } from "./bank/mathAndDeck.helper";
+
 export type BankQuizType =
   | "kuis"
   | "family100"
@@ -12,13 +16,6 @@ export type BankQuizType =
 export interface Family100Slot {
   text: string;
   aliases: string[];
-}
-
-export interface Question {
-  prompt: string;
-  answers: string[];
-  familySlots?: Family100Slot[];
-  reason?: string;
 }
 
 export interface Family100InputItem {
@@ -46,8 +43,6 @@ export interface QuizBankData {
   katla: KatlaBankData;
 }
 
-const MAX_TRACKED_DECKS = 5000;
-
 export function normalizeGameAnswer(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -59,27 +54,15 @@ function resolveDataFile(fileName: string): string | null {
     path.resolve(__dirname, "../../data/games", fileName),
     path.resolve(__dirname, "../../../src/data/games", fileName),
   ];
-
-  for (const candidate of possiblePaths) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return null;
+  return possiblePaths.find((candidate) => fs.existsSync(candidate)) ?? null;
 }
 
 function readJsonArray<T>(fileName: string, fallback: T[]): T[] {
   const resolved = resolveDataFile(fileName);
-  if (!resolved) {
-    return fallback;
-  }
-
+  if (!resolved) return fallback;
   try {
-    const raw = fs.readFileSync(resolved, "utf-8");
-    const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed as T[];
-    }
+    const parsed = JSON.parse(fs.readFileSync(resolved, "utf-8")) as unknown;
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed as T[];
   } catch {
     // Fallback ke bank default jika file corrupt
   }
@@ -87,7 +70,6 @@ function readJsonArray<T>(fileName: string, fallback: T[]): T[] {
 }
 
 export function normalizeFamily100Question(input: Family100InputItem | Question): Question {
-  const rawAnswers = input.answers;
   if ("familySlots" in input && input.familySlots && input.familySlots.length > 0) {
     return {
       prompt: input.prompt,
@@ -99,13 +81,13 @@ export function normalizeFamily100Question(input: Family100InputItem | Question)
   const familySlots: Family100Slot[] = [];
   const primaryTexts: string[] = [];
 
-  for (const entry of rawAnswers) {
+  for (const entry of input.answers) {
     if (typeof entry === "string") {
       primaryTexts.push(entry);
       familySlots.push({ text: entry, aliases: [entry] });
     } else {
-      const mergedAliases = [entry.text, ...(entry.aliases ?? [])];
-      const uniqueAliases = [...new Set(mergedAliases.map((a) => a.trim()).filter(Boolean))];
+      const merged = [entry.text, ...(entry.aliases ?? [])];
+      const uniqueAliases = [...new Set(merged.map((a) => a.trim()).filter(Boolean))];
       primaryTexts.push(entry.text);
       familySlots.push({
         text: entry.text,
@@ -114,44 +96,28 @@ export function normalizeFamily100Question(input: Family100InputItem | Question)
     }
   }
 
-  return {
-    prompt: input.prompt,
-    answers: primaryTexts,
-    familySlots,
-  };
+  return { prompt: input.prompt, answers: primaryTexts, familySlots };
 }
 
 function loadKatlaBank(fallback: KatlaBankData): KatlaBankData {
   const resolved = resolveDataFile("katla.json");
-  if (!resolved) {
-    return fallback;
-  }
-
+  if (!resolved) return fallback;
   try {
-    const raw = fs.readFileSync(resolved, "utf-8");
-    const parsed = JSON.parse(raw) as Partial<KatlaBankData>;
+    const parsed = JSON.parse(fs.readFileSync(resolved, "utf-8")) as Partial<KatlaBankData>;
     if (Array.isArray(parsed.targets) && parsed.targets.length > 0) {
       const cleanTargets = parsed.targets
-        .map((word) => word.trim().toLowerCase())
-        .filter((word) => /^[a-z]{5,7}$/.test(word));
+        .map((w) => w.trim().toLowerCase())
+        .filter((w) => /^[a-z]{5,7}$/.test(w));
       const validSet = new Set<string>(cleanTargets);
       for (const word of parsed.validWords ?? []) {
         const clean = word.trim().toLowerCase();
-        if (/^[a-z]{5,7}$/.test(clean)) {
-          validSet.add(clean);
-        }
+        if (/^[a-z]{5,7}$/.test(clean)) validSet.add(clean);
       }
-      if (cleanTargets.length > 0) {
-        return {
-          targets: cleanTargets,
-          validWords: [...validSet],
-        };
-      }
+      if (cleanTargets.length > 0) return { targets: cleanTargets, validWords: [...validSet] };
     }
   } catch {
     // Fallback
   }
-
   return fallback;
 }
 
@@ -183,17 +149,8 @@ const FALLBACK_BANK: QuizBankData = {
   ],
   katla: {
     targets: [
-      "makan",
-      "minum",
-      "rumah",
-      "kunci",
-      "pintu",
-      "bantal",
-      "kasur",
-      "kantor",
-      "sepatu",
-      "santai",
-      "jendela",
+      "makan", "minum", "rumah", "kunci", "pintu",
+      "bantal", "kasur", "kantor", "sepatu", "santai", "jendela",
     ],
     validWords: ["makan", "minum", "rumah", "kunci", "pintu", "bantal", "kantor", "sepatu", "santai", "jendela", "audio"],
   },
@@ -211,13 +168,8 @@ export function loadDefaultQuizBank(): QuizBankData {
   const rawCak = readJsonArray<CakLontongInputItem>("caklontong.json", []);
   const caklontong: Question[] =
     rawCak.length > 0
-      ? rawCak.map((item) => ({
-          prompt: item.prompt,
-          answers: item.answers,
-          reason: item.reason,
-        }))
+      ? rawCak.map((item) => ({ prompt: item.prompt, answers: item.answers, reason: item.reason }))
       : FALLBACK_BANK.caklontong;
-  const katla = loadKatlaBank(FALLBACK_BANK.katla);
 
   return {
     kuis,
@@ -225,127 +177,6 @@ export function loadDefaultQuizBank(): QuizBankData {
     tebakkata,
     tebakemoji,
     caklontong,
-    katla,
-  };
-}
-
-/**
- * Mengatur giliran soal per `(groupJid, gameType)` memakai Fisher-Yates shuffle
- * sehingga soal tidak berulang sebelum seluruh dek soal pada grup itu habis terpakai.
- */
-export class ShuffleDeckManager {
-  private readonly decks = new Map<string, { length: number; queue: number[]; lastIndex?: number }>();
-
-  draw<T>(deckKey: string, items: readonly T[]): T {
-    if (items.length === 0) {
-      throw new Error("Data game belum tersedia.");
-    }
-
-    let deck = this.decks.get(deckKey);
-    if (deck?.length !== items.length || deck.queue.length === 0) {
-      const indices = Array.from({ length: items.length }, (_, idx) => idx);
-      for (let i = indices.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        const current = indices[i];
-        const swapWith = indices[j];
-        if (current !== undefined && swapWith !== undefined) {
-          indices[i] = swapWith;
-          indices[j] = current;
-        }
-      }
-
-      // Cegah item terakhir di siklus sebelumnya langsung muncul lagi sebagai item pertama siklus baru
-      if (indices.length > 1 && deck?.lastIndex !== undefined && indices[indices.length - 1] === deck.lastIndex) {
-        const lastIdx = indices.length - 1;
-        const tmp = indices[0];
-        const endVal = indices[lastIdx];
-        if (tmp !== undefined && endVal !== undefined) {
-          indices[0] = endVal;
-          indices[lastIdx] = tmp;
-        }
-      }
-
-      if (this.decks.size >= MAX_TRACKED_DECKS && !this.decks.has(deckKey)) {
-        const oldestKey = this.decks.keys().next().value;
-        if (oldestKey !== undefined) {
-          this.decks.delete(oldestKey);
-        }
-      }
-
-      deck = { length: items.length, queue: indices, lastIndex: deck?.lastIndex };
-      this.decks.set(deckKey, deck);
-    }
-
-    const pickedIndex = deck.queue.pop() ?? 0;
-    deck.lastIndex = pickedIndex;
-    const item = items[pickedIndex];
-    if (!item) {
-      throw new Error("Data game tidak ditemukan pada indeks dek.");
-    }
-    return item;
-  }
-}
-
-export function generateMixedMtkQuestion(): Question {
-  const modeRoll = Math.random();
-
-  if (modeRoll < 0.22) {
-    // Penjumlahan 2-3 digit
-    const a = Math.floor(Math.random() * 140) + 15;
-    const b = Math.floor(Math.random() * 90) + 12;
-    return {
-      prompt: `Berapa hasil dari: ${String(a)} + ${String(b)} ?`,
-      answers: [String(a + b)],
-    };
-  }
-
-  if (modeRoll < 0.44) {
-    // Pengurangan positif bersih
-    const a = Math.floor(Math.random() * 160) + 45;
-    const b = Math.floor(Math.random() * (a - 12)) + 10;
-    return {
-      prompt: `Berapa hasil dari: ${String(a)} - ${String(b)} ?`,
-      answers: [String(a - b)],
-    };
-  }
-
-  if (modeRoll < 0.68) {
-    // Perkalian bervariasi
-    const a = Math.floor(Math.random() * 17) + 3;
-    const b = Math.floor(Math.random() * 14) + 2;
-    return {
-      prompt: `Berapa hasil dari: ${String(a)} x ${String(b)} ?`,
-      answers: [String(a * b)],
-    };
-  }
-
-  if (modeRoll < 0.85) {
-    // Pembagian bulat sempurna (tanpa desimal)
-    const divisor = Math.floor(Math.random() * 14) + 2;
-    const quotient = Math.floor(Math.random() * 18) + 3;
-    const dividend = divisor * quotient;
-    return {
-      prompt: `Berapa hasil dari: ${String(dividend)} : ${String(divisor)} ?`,
-      answers: [String(quotient)],
-    };
-  }
-
-  // Operasi 2 langkah bervariasi
-  const a = Math.floor(Math.random() * 11) + 2;
-  const b = Math.floor(Math.random() * 9) + 2;
-  const product = a * b;
-  const addMode = Math.random() < 0.55;
-  if (addMode) {
-    const c = Math.floor(Math.random() * 35) + 5;
-    return {
-      prompt: `Berapa hasil dari: (${String(a)} x ${String(b)}) + ${String(c)} ?`,
-      answers: [String(product + c)],
-    };
-  }
-
-  const c = Math.floor(Math.random() * Math.max(2, product - 3)) + 2;
-  return {
-    prompt: `Berapa hasil dari: (${String(a)} x ${String(b)}) - ${String(c)} ?`,
-    answers: [String(product - c)],
+    katla: loadKatlaBank(FALLBACK_BANK.katla),
   };
 }

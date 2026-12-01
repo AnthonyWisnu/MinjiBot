@@ -117,14 +117,17 @@ test("QuickQuizService - draws all 12 categories, validates answer, awards Sulta
 
 test("SambungKataService - enforces chain rules, anti-repeat, alternation, and 10x combo jackpot", async () => {
   const rewards: bigint[] = [];
-  const svc = new SambungKataService({
-    creditMoney: async (inp) => {
-      rewards.push(inp.amount);
-      return Promise.resolve();
+  const svc = new SambungKataService(
+    {
+      creditMoney: async (inp) => {
+        rewards.push(inp.amount);
+        return Promise.resolve();
+      },
+      creditPoints: async () => Promise.resolve(),
+      creditXp: async () => Promise.resolve(),
     },
-    creditPoints: async () => Promise.resolve(),
-    creditXp: async () => Promise.resolve(),
-  });
+    () => true,
+  );
 
   const g = "120363000021@g.us";
   const u1 = "628600000001@s.whatsapp.net";
@@ -200,9 +203,9 @@ test("UndercoverService - 4 players, DM secret words, vote eliminates spy, warga
 test("CasinoPackService - Blackjack, HiLow, Dice, Coin, Roulette, Suit PvP, Russian UGD, and Daily Spin", async () => {
   assert.equal(
     computeBlackjackTotal([
-      { rank: "A", suit: "♠", value: 11 },
-      { rank: "A", suit: "♥", value: 11 },
-      { rank: "9", suit: "♣", value: 9 },
+      { rank: "A", suit: "Sekop", value: 11 },
+      { rank: "A", suit: "Hati", value: 11 },
+      { rank: "9", suit: "Keriting", value: 9 },
     ]),
     21,
   );
@@ -215,14 +218,14 @@ test("CasinoPackService - Blackjack, HiLow, Dice, Coin, Roulette, Suit PvP, Russ
   const u2 = "628600000022@s.whatsapp.net";
 
   const profiles = new Map<string, GroupMemberProfile>([
-    [u1, buildMemberProfile({ id: "cp1", groupJid: g, userJid: u1, moneyBalance: 50_000_000n })],
-    [u2, buildMemberProfile({ id: "cp2", groupJid: g, userJid: u2, moneyBalance: 50_000_000n })],
+    [u1, buildMemberProfile({ id: "cp1", groupJid: g, userJid: u1, moneyBalance: 50_000_000n, level: 40, createdAt: new Date("1969-12-01T00:00:00Z") })],
+    [u2, buildMemberProfile({ id: "cp2", groupJid: g, userJid: u2, moneyBalance: 50_000_000n, level: 40, createdAt: new Date("1969-12-01T00:00:00Z") })],
   ]);
 
   let nextRoll = 0;
   const fixedRandom = {
     intBetween: (min: number, max: number) => Math.max(min, Math.min(max, nextRoll)),
-    nextFloat: () => 0.5,
+    chance: (probability: number) => 0.5 < probability,
   };
 
   const mockProfileRepo = {
@@ -260,23 +263,23 @@ test("CasinoPackService - Blackjack, HiLow, Dice, Coin, Roulette, Suit PvP, Russ
 
   const casino = new CasinoPackService(mockProfileRepo, { create: async () => Promise.resolve() }, fixedRandom, mockDb);
 
-  // Coinflip win (roll 0 => gambar)
+  // Coinflip win (roll 0 => gambar, net profit after 10% even-odds fee = +900k)
   nextRoll = 0;
   const coinOut = await casino.playCoinflip(g, u1, "gambar", 1_000_000n);
   assert.match(coinOut, /Menang/);
-  assert.equal(profiles.get(u1)?.moneyBalance, 51_000_000n);
+  assert.equal(profiles.get(u1)?.moneyBalance, 50_900_000n);
 
-  // Roulette exact 0 (hijau -> 35x)
+  // Roulette exact 0 (hijau -> 34.15x profit for 5% House Edge) on u2 (u1 locked 15s cooldown meja kasino)
   nextRoll = 0;
-  const rOut = await casino.playRoulette(g, u1, "hijau", 1_000_000n);
+  const rOut = await casino.playRoulette(g, u2, "hijau", 1_000_000n);
   assert.match(rOut, /MENANG!/);
-  assert.equal(profiles.get(u1)?.moneyBalance, 86_000_000n);
+  assert.equal(profiles.get(u2)?.moneyBalance, 84_150_000n);
 
   // Russian Roulette survive (chamber 3 != 1)
   nextRoll = 3;
   const rrSurv = await casino.playRussianRoulette(g, u1, 10_000);
   assert.match(rrSurv, /SELAMAT/);
-  assert.equal(profiles.get(u1)?.moneyBalance, 86_000_000n + RUSSIAN_SURVIVE_REWARD);
+  assert.equal(profiles.get(u1)?.moneyBalance, 50_900_000n + RUSSIAN_SURVIVE_REWARD);
 
   // Russian Roulette hit bullet (chamber 1 -> UGD 5m)
   nextRoll = 1;

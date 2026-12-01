@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { AppUserError } from "../../errors/appUserError";
+import { lockTenantRow } from "../../repositories/economyLocks.repository";
 import { prisma } from "../../repositories/prismaClient";
 import { formatRemainingDuration, formatRupiah } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
@@ -18,6 +19,7 @@ import {
   FLASH_WEATHER_MAP,
   FLASH_WEATHER_MANUAL_COST,
   FLASH_WEATHER_SPECS,
+  clearCacheForSeasonReset,
   parsePersistedFlashWeatherState,
   setCachedFlashWeatherSection,
   syncFlashWeatherFromTenantState,
@@ -94,6 +96,10 @@ function serializeSection(section: PersistedFlashWeatherSection): Prisma.InputJs
 }
 
 export class FlashWeatherService {
+  clearCacheForSeasonReset(): void {
+    clearCacheForSeasonReset();
+  }
+
   constructor(
     private readonly random: RandomProvider = defaultRandom,
     private readonly db: FlashWeatherDb = prisma,
@@ -151,6 +157,7 @@ export class FlashWeatherService {
     }
 
     return this.db.$transaction(async (tx) => {
+      await lockTenantRow(tx, groupJid);
       const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
       if (!tenant) {
         throw new AppUserError("Data tenant grup tidak ditemukan.");
@@ -160,7 +167,7 @@ export class FlashWeatherService {
       if (section.active) {
         const rem = Math.max(0, section.active.endsAt - nowMs);
         throw new AppUserError(
-          `Cuaca *${section.active.emoji} ${section.active.label}* masih berlangsung (*${formatRemainingDuration(rem)}* lagi)! Tunggu selesai sebelum memicu event baru.`,
+          `Cuaca *${section.active.label}* masih berlangsung (*${formatRemainingDuration(rem)}* lagi)! Tunggu selesai sebelum memicu event baru.`,
         );
       }
 

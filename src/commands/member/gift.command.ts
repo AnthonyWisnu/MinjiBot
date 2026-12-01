@@ -9,14 +9,14 @@ import {
   InvalidAmountError,
 } from "../../types/memberEconomy";
 import { getBotCanonicalJids, getIdentityCandidateJids, normalizeUserJid } from "../../utils/jid";
+import { formatUserSafeError } from "../../utils/userSafeError";
 
 function formatGiftResult(result: GiftResult, recipientJid: string, asset: string): string {
   return [
-    "Transfer berhasil.",
-    "",
-    `Dikirim ke  : @${normalizeUserJid(recipientJid).split("@")[0] ?? recipientJid}`,
-    `Jumlah      : ${result.amountSent.toLocaleString("id-ID")}`,
-    `Sisa ${asset.toLowerCase().padEnd(5)} : ${result.senderBalance.toLocaleString("id-ID")}`,
+    `*[ KIRIM ${asset.toUpperCase()} BERHASIL ]*`,
+    `Penerima: @${normalizeUserJid(recipientJid).split("@")[0] ?? recipientJid}`,
+    `Jumlah: ${result.amountSent.toLocaleString("id-ID")} ${asset}`,
+    `Sisa ${asset.toLowerCase()} kamu: ${result.senderBalance.toLocaleString("id-ID")} ${asset}`,
   ].join("\n");
 }
 
@@ -75,19 +75,7 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
     return;
   }
 
-  // Fetch current group participants from Baileys.
-  let participantJids: string[] = [];
-  try {
-    const metadata = await identityResolverService.getGroupMetadata(
-      context.socket,
-      context.chatJid,
-    );
-    if (metadata?.participants) {
-      participantJids = metadata.participants.map((p) => p.id);
-    }
-  } catch {
-    // fallback if metadata fetch fails
-  }
+  const participantJids = [recipientJid];
 
   try {
     const result =
@@ -114,7 +102,9 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
           });
 
     const assetLabel = assetType === "point" ? "Poin" : "Limit";
-    await context.reply(formatGiftResult(result, recipientJid, assetLabel));
+    await context.reply(formatGiftResult(result, recipientJid, assetLabel), {
+      mentions: [recipientJid],
+    });
   } catch (error: unknown) {
     if (error instanceof DuplicateOperationError) {
       await context.reply("Transfer ini sudah pernah dilakukan.");
@@ -128,7 +118,7 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
       await context.reply(error.message);
       return;
     }
-    await context.reply("Gagal melakukan transfer. Silakan coba lagi.");
+    await context.reply(formatUserSafeError(error, "Gagal melakukan transfer. Silakan coba lagi."));
   }
 }
 

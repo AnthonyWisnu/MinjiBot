@@ -1,0 +1,33 @@
+import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service";
+import type { CommandContext } from "../../../types/command";
+import { formatRupiah } from "../../../utils/currency";
+import { formatUserSafeError } from "../../../utils/userSafeError";
+import { WEALTH_TAX_DESCRIPTION } from "../../formatters/wealthTax.formatter";
+import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
+
+export async function handleGaji(context: CommandContext): Promise<void> {
+  if (!(await ensureActiveGroup(context))) return;
+  try {
+    const sender = await resolveSender(context);
+    const res = await rpgExpansionService.claimSalary(context.chatJid, sender);
+    await context.reply(
+      [
+        "*── [ GAJI HARIAN RANK ] ──*",
+        `Penerima: ${tagOf(sender)}`,
+        `Tier    : *${res.rank}*`,
+        `Uang    : +${formatRupiah(res.money)}`,
+        `Limit   : +${String(res.limit)}`,
+        `XP      : +${String(res.xp)}`,
+        ...(res.autoWealthTaxPaid > 0n
+          ? [`AutoTax : -${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`]
+          : []),
+        "",
+        `Dompet  : ${formatRupiah(res.currentMoney)}`,
+        `Limit   : ${String(res.currentLimit)}`,
+      ].join("\n"),
+      { mentions: [sender] },
+    );
+  } catch (error: unknown) {
+    await context.reply(formatUserSafeError(error, "Gagal mengambil gaji harian."));
+  }
+}

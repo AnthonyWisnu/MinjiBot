@@ -4,24 +4,6 @@ import path from "node:path";
 
 import { logger } from "../../config/logger";
 
-/** Biaya bursa saat membeli Kripto / Saham: 1% (100 bps). */
-export const EXCHANGE_BUY_FEE_BPS = 100;
-/** Pajak bursa normal saat menjual Kripto / Saham (>= 8 jam): 1.5% (150 bps). */
-export const EXCHANGE_SELL_TAX_BPS = 150;
-/** Pajak scalping menengah (ditahan 3 - 8 jam): 5% (500 bps). */
-export const EXCHANGE_SCALP_MEDIUM_TAX_BPS = 500;
-/** Pajak scalping cepat (ditahan < 3 jam): 12% (1.200 bps). */
-export const EXCHANGE_SCALP_SHORT_TAX_BPS = 1200;
-/** Pajak atas profit bersih (Capital Gain Tax): 10% (1.000 bps). */
-export const EXCHANGE_CAPITAL_GAIN_TAX_BPS = 1000;
-/** Batas waktu penahanan minimum bebas penalti scalping cepat & menengah. */
-export const EXCHANGE_SCALP_SHORT_MS = 3 * 60 * 60 * 1000;
-export const EXCHANGE_SCALP_MEDIUM_MS = 8 * 60 * 60 * 1000;
-/** Pajak/retribusi pasar saat menjual hasil panen ladang: 1% (100 bps). */
-export const COMMODITY_MARKET_TAX_BPS = 100;
-
-export type SellTaxTier = "scalp_short" | "scalp_medium" | "normal";
-
 export interface MarketAssetSeed {
   id: string;
   volatility: number;
@@ -43,6 +25,7 @@ export interface DynamicAssetSnapshot {
   multiplier: number;
   previousMultiplier: number;
   shocked: "pump" | "crash" | null;
+  anchorMultiplier?: number;
 }
 
 interface PersistedMarketEntry {
@@ -93,6 +76,14 @@ function clampMultiplier(value: number, seed: MarketAssetSeed): number {
   return Math.round(clamped * 10_000) / 10_000;
 }
 
+function clampAnchor(value: number, seed: MarketAssetSeed): number {
+  const targetMean = seed.targetMeanMultiplier ?? 1;
+  const minAnchor = Math.max(seed.minMultiplier, targetMean * 0.55);
+  const maxAnchor = Math.min(seed.maxMultiplier, targetMean * 1.45);
+  const clamped = Math.max(minAnchor, Math.min(maxAnchor, value));
+  return Math.round(clamped * 10_000) / 10_000;
+}
+
 function buildInitialAssetSnapshot(seed: MarketAssetSeed): DynamicAssetSnapshot {
   const target = seed.targetMeanMultiplier ?? 1;
   const span = Math.min(0.22, Math.max(0.08, seed.volatility * 0.55));
@@ -103,6 +94,7 @@ function buildInitialAssetSnapshot(seed: MarketAssetSeed): DynamicAssetSnapshot 
     multiplier: initialMult,
     previousMultiplier: previousMult,
     shocked: null,
+    anchorMultiplier: clampAnchor(target, seed),
   };
 }
 
@@ -114,31 +106,40 @@ function stepAssetSnapshot(
 ): DynamicAssetSnapshot {
   const prev = current.multiplier;
   const targetMean = seed.targetMeanMultiplier ?? 1;
+  const currentAnchor = clampAnchor(current.anchorMultiplier ?? targetMean, seed);
+  const wasCrash = current.shocked === "crash";
+  const wasPump = current.shocked === "pump";
   let nextMult: number;
   let shocked: "pump" | "crash" | null = null;
 
   if (csprngFloat() < shockChance) {
-    const isPump = csprngInt(0, 1) === 1;
-    const magnitude = 0.16 + csprngFloat() * 0.18; // +16% .. +34% atau -16% .. -34%
+    // Setelah crash dilarang langsung V-pump instan; setelah pump cenderung koreksi profit-taking
+    const isPump = wasCrash ? false : wasPump ? csprngFloat() < 0.25 : csprngInt(0, 1) === 1;
+    const magnitude = wasCrash ? 0.04 + csprngFloat() * 0.08 : 0.1 + csprngFloat() * 0.1; // Normal +/-10%..20%, aftershock -4%..-12%
     shocked = isPump ? "pump" : "crash";
     nextMult = prev * (isPump ? 1 + magnitude : 1 - magnitude);
   } else {
     const stepAmp = Math.max(0.08, seed.volatility * 0.55);
     const noise = (csprngFloat() + csprngFloat() - 1) * stepAmp;
-    const meanPull = (targetMean - prev) * meanPullFactor;
+    // Saat baru crash, tarikan balik ke anchor ditahan & beri slight bearish drag agar tidak pasti mantul
+    const meanPull = wasCrash ? -0.01 : (currentAnchor - prev) * meanPullFactor;
     nextMult = prev * (1 + noise + meanPull);
   }
 
   let clamped = clampMultiplier(nextMult, seed);
   if (Math.abs(clamped - prev) < 0.01) {
-    const nudgeSign = csprngInt(0, 1) === 1 ? 1 : -1;
+    const nudgeSign = wasCrash ? -1 : csprngInt(0, 1) === 1 ? 1 : -1;
     clamped = clampMultiplier(prev + nudgeSign * 0.015, seed);
   }
+
+  // Moving anchor bergeser perlahan mengikuti harga nyata (EMA 15%) sehingga diskon ekstrem tidak menganggap 1.0x harga pasti
+  const nextAnchor = clampAnchor(currentAnchor * 0.85 + clamped * 0.15, seed);
 
   return {
     multiplier: clamped,
     previousMultiplier: prev,
     shocked,
+    anchorMultiplier: nextAnchor,
   };
 }
 
@@ -183,6 +184,9 @@ function loadStatesFromDiskOnce(): void {
             previousMultiplier: snap.previousMultiplier,
             shocked:
               snap.shocked === "pump" || snap.shocked === "crash" ? snap.shocked : null,
+            ...(typeof snap.anchorMultiplier === "number" && Number.isFinite(snap.anchorMultiplier)
+              ? { anchorMultiplier: snap.anchorMultiplier }
+              : {}),
           };
         }
       }
@@ -299,121 +303,24 @@ export function getDynamicMarketSnapshot(
 }
 
 /**
- * Menghitung pajak/biaya bursa berbasis basis-points (bps) menggunakan aritmetika BigInt.
- */
-export function computeMarketFee(grossAmount: bigint, bps: number): bigint {
-  if (grossAmount <= 0n || bps <= 0) return 0n;
-  return (grossAmount * BigInt(Math.floor(bps))) / 10_000n;
-}
-
-/**
- * Menghitung timestamp pembelian tertimbang agar pembelian susulan tidak mem-bypass
- * batas waktu scalping (< 3 jam / < 8 jam) maupun syarat dividen 24 jam.
- */
-export function computeWeightedBuyTimestamp(
-  prevQty: number,
-  prevBoughtAtMs: number | undefined,
-  addedQty: number,
-  nowMs: number,
-  legacyAnchorAgeMs = 24 * 60 * 60 * 1000,
-): number {
-  const safeAdded = Math.max(1, Math.floor(addedQty));
-  const safePrev = Math.max(0, Math.floor(prevQty));
-  if (safePrev <= 0) {
-    return nowMs;
-  }
-  const effectivePrevTs =
-    prevBoughtAtMs && prevBoughtAtMs > 0
-      ? Math.min(nowMs, Math.floor(prevBoughtAtMs))
-      : Math.max(1, nowMs - legacyAnchorAgeMs);
-  return Math.floor((safePrev * effectivePrevTs + safeAdded * nowMs) / (safePrev + safeAdded));
-}
-
-export function resolveTieredSellTaxBps(
-  boughtAtMs: number | undefined,
-  nowMs: number,
-): { sellTaxBps: number; tierLabel: SellTaxTier; heldMs: number } {
-  if (!boughtAtMs || boughtAtMs <= 0) {
-    return {
-      sellTaxBps: EXCHANGE_SELL_TAX_BPS,
-      tierLabel: "normal",
-      heldMs: EXCHANGE_SCALP_MEDIUM_MS,
-    };
-  }
-  const heldMs = Math.max(0, nowMs - boughtAtMs);
-  if (heldMs < EXCHANGE_SCALP_SHORT_MS) {
-    return { sellTaxBps: EXCHANGE_SCALP_SHORT_TAX_BPS, tierLabel: "scalp_short", heldMs };
-  }
-  if (heldMs < EXCHANGE_SCALP_MEDIUM_MS) {
-    return { sellTaxBps: EXCHANGE_SCALP_MEDIUM_TAX_BPS, tierLabel: "scalp_medium", heldMs };
-  }
-  return { sellTaxBps: EXCHANGE_SELL_TAX_BPS, tierLabel: "normal", heldMs };
-}
-
-export interface MarketSellSettlement {
-  sellTaxBps: number;
-  tierLabel: SellTaxTier;
-  heldMs: number;
-  exchangeFee: bigint;
-  capitalGainTax: bigint;
-  totalFee: bigint;
-  netProceeds: bigint;
-  realizedPnl: bigint | null;
-}
-
-/**
- * Menghitung potongan pajak jual berjenjang anti-scalping (< 3 jam: 12%, 3-8 jam: 5%, >= 8 jam: 1,5%)
- * ditambah pajak profit bersih (Capital Gain Tax 10%) yang seluruhnya disetor ke Kas Grup.
- */
-export function calculateMarketSellSettlement(input: {
-  grossProceeds: bigint;
-  avgUnitCost: bigint;
-  quantity: number;
-  boughtAtMs?: number;
-  nowMs: number;
-}): MarketSellSettlement {
-  const { sellTaxBps, tierLabel, heldMs } = resolveTieredSellTaxBps(input.boughtAtMs, input.nowMs);
-  const exchangeFee = computeMarketFee(input.grossProceeds, sellTaxBps);
-  const afterExchange = input.grossProceeds > exchangeFee ? input.grossProceeds - exchangeFee : 0n;
-
-  const hasCostBasis = input.avgUnitCost > 0n;
-  const costBasis = hasCostBasis ? input.avgUnitCost * BigInt(input.quantity) : 0n;
-  const preTaxProfit = hasCostBasis && afterExchange > costBasis ? afterExchange - costBasis : 0n;
-  const capitalGainTax = computeMarketFee(preTaxProfit, EXCHANGE_CAPITAL_GAIN_TAX_BPS);
-  const totalFee = exchangeFee + capitalGainTax;
-  const netProceeds = afterExchange > capitalGainTax ? afterExchange - capitalGainTax : 0n;
-  const realizedPnl = hasCostBasis ? netProceeds - costBasis : null;
-
-  return {
-    sellTaxBps,
-    tierLabel,
-    heldMs,
-    exchangeFee,
-    capitalGainTax,
-    totalFee,
-    netProceeds,
-    realizedPnl,
-  };
-}
-
-export function formatSellTaxTierLabel(
-  sellTaxBps = EXCHANGE_SELL_TAX_BPS,
-  tierLabel?: SellTaxTier,
-): string {
-  const pctText = (sellTaxBps / 100).toLocaleString("id-ID");
-  if (tierLabel === "scalp_short") {
-    return `${pctText}% Scalp <3j`;
-  }
-  if (tierLabel === "scalp_medium") {
-    return `${pctText}% Scalp <8j`;
-  }
-  return `${pctText}% Normal >=8j`;
-}
-
-/**
  * Reset seluruh cache state pasar (khusus isolasi pengujian unit).
  */
 export function resetDynamicMarketsForTests(): void {
   marketStates.clear();
   diskLoaded = false;
 }
+
+export function clearDynamicMarketCacheForSeason(): void {
+  marketStates.clear();
+  diskLoaded = false;
+  if (shouldPersistToDisk()) {
+    try {
+      const filePath = resolveStateFilePath();
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch (error: unknown) {
+      logger.warn({ err: error }, "Gagal menghapus cache pasar saat reset Season");
+    }
+  }
+}
+
+export * from "./market/marketFees";

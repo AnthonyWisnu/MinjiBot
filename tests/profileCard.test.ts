@@ -4,9 +4,10 @@ import sharp from "sharp";
 
 import { ProfileCardService } from "../src/services/member/profileCard.service";
 import type { GroupMemberProfile } from "@prisma/client";
+import { buildMemberProfile } from "./helpers/factories";
 
 function makeFakeProfile(overrides?: Partial<GroupMemberProfile>): GroupMemberProfile {
-  return {
+  return buildMemberProfile({
     id: "prof_1",
     groupJid: "12345@g.us",
     userJid: "628123456789@s.whatsapp.net",
@@ -21,7 +22,7 @@ function makeFakeProfile(overrides?: Partial<GroupMemberProfile>): GroupMemberPr
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
-  };
+  });
 }
 
 void test("ProfileCardService: generates 800x450 PNG visual card for member", async () => {

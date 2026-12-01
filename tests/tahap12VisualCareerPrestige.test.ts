@@ -43,8 +43,8 @@ function createHarness(initial: Partial<GroupMemberProfile>[] = []) {
     partnerJid: null,
     partnerSince: null,
     messageCount: p.messageCount ?? 0,
-    lastActiveAt: new Date(),
-    createdAt: new Date(),
+    lastActiveAt: p.lastActiveAt ?? new Date(),
+    createdAt: p.createdAt ?? new Date("1969-12-01T00:00:00Z"),
     updatedAt: new Date(),
   });
 
@@ -253,23 +253,24 @@ void test("Tahap 12: Career, Startup, Pinjol Debt Collector, Insurance release, 
     {
       groupJid: "120@g.us",
       userJid: "6281@s.whatsapp.net",
+      createdAt: new Date(t0.getTime() - 48 * 3_600_000),
       level: 160,
       experience: 140_000, // Mythic
       moneyBalance: 25_000_000_000n,
     },
   ]);
 
-  // 1. Rebirth Prestige ★1 (+8% permanent boost + 20 Limit + 500 Points)
+  // 1. Rebirth Prestige ★1 (+2% XP permanent boost + 5 Limit + 250 Points)
   const rebirth = await service.performRebirth("120@g.us", "6281@s.whatsapp.net");
   assert.equal(rebirth.newPrestige, 1);
-  assert.equal(rebirth.newBoostPercent, 8);
-  assert.equal(rebirth.limitBonus, 20);
-  assert.equal(rebirth.pointsBonus, 500);
+  assert.equal(rebirth.newBoostPercent, 2);
+  assert.equal(rebirth.limitBonus, 5);
+  assert.equal(rebirth.pointsBonus, 250);
 
   // 2. Career apply, shift, promote
   await service.applyCareer("120@g.us", "6281@s.whatsapp.net", "ceo");
   const shift1 = await service.workShift("120@g.us", "6281@s.whatsapp.net", t0);
-  assert.ok(shift1.moneyEarned > 27_000_000n); // 3x gaji CEO (27 Jt) boosted +8% by Prestige ★1!
+  assert.equal(shift1.moneyEarned, 950_000n); // Gaji dasar CEO V3 (tanpa bonus uang Prestige)
   assert.equal(shift1.debtSeized, 0n);
 
   const promo = await service.promoteCareer("120@g.us", "6281@s.whatsapp.net");
@@ -351,6 +352,6 @@ void test("Opsi B strict level gates block under-leveled .shift, .promosi, .divi
 
   await assert.rejects(() => service.workShift("120@g.us", "6289@s.whatsapp.net", t0), /Level 160/);
   await assert.rejects(() => service.promoteCareer("120@g.us", "6289@s.whatsapp.net"), /Level 160/);
-  await assert.rejects(() => service.claimDividend("120@g.us", "6289@s.whatsapp.net", t0), /Level 50/);
+  await assert.rejects(() => service.claimDividend("120@g.us", "6289@s.whatsapp.net", t0), /Level 30/);
   await assert.rejects(() => service.performRebirth("120@g.us", "6289@s.whatsapp.net"), /Level 100/);
 });

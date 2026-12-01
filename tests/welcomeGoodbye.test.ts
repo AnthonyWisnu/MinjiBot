@@ -73,12 +73,6 @@ void test("GoodBye Event: sends formal notice when participant is removed", asyn
     groupJid: "120363001@g.us",
     goodbyeEnabled: true,
   });
-  const _mockGroupSetting = buildTenantGroupSetting({
-    groupJid: "120363001@g.us",
-    welcomeMessage: null,
-    goodbyeMessage: null,
-  });
-
   const mockGroupRepo = {
     findByGroupJid: async () => mockTenantGroup,
   };
@@ -86,7 +80,11 @@ void test("GoodBye Event: sends formal notice when participant is removed", asyn
     findByGroupJid: async () => mockFeatureSetting,
   };
   const mockGroupSettingRepo = {
-    ensureForGroup: async () => _mockGroupSetting,
+    ensureForGroup: async () => buildTenantGroupSetting({
+      groupJid: mockTenantGroup.groupJid,
+      welcomeMessage: null,
+      goodbyeMessage: null,
+    }),
   };
 
   const service = new WelcomeService(
@@ -177,12 +175,6 @@ void test("GoodBye Event: ignores when goodbyeEnabled is false", async () => {
     groupJid: "120363001@g.us",
     goodbyeEnabled: false,
   });
-  const _mockGroupSetting = buildTenantGroupSetting({
-    groupJid: "120363001@g.us",
-    welcomeMessage: null,
-    goodbyeMessage: null,
-  });
-
   const mockGroupRepo = { findByGroupJid: async () => mockTenantGroup };
   const mockFeatureRepo = { findByGroupJid: async () => mockFeatureSetting };
   const mockGroupSettingRepo = { ensureForGroup: async () => buildTenantGroupSetting() };

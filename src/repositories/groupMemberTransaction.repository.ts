@@ -18,8 +18,8 @@ export class GroupMemberTransactionRepository {
   }
 
   // Cek apakah idempotency key sudah pernah dipakai. Mengembalikan null jika belum ada.
-  findByIdempotencyKey(key: string): Promise<GroupMemberTransaction | null> {
-    return this.client.groupMemberTransaction.findUnique({
+  findByIdempotencyKey(key: string, tx?: PrismaTransactionClient): Promise<GroupMemberTransaction | null> {
+    return (tx ?? this.client).groupMemberTransaction.findUnique({
       where: { idempotencyKey: key },
     });
   }

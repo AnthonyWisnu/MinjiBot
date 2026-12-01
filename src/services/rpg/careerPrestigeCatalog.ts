@@ -20,73 +20,73 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
     id: "kurir",
     title: "Kurir Paket Express",
     minLevel: 1,
-    basePay: 1_800_000n,
-    baseXp: 70,
-    basePoints: 18,
-    promoteCostPerLevel: 3_000_000n,
+    basePay: 60_000n,
+    baseXp: 150,
+    basePoints: 12,
+    promoteCostPerLevel: 100_000n,
   },
   {
     id: "barista",
     title: "Barista Kopi Specialty",
     minLevel: 12,
-    basePay: 3_300_000n,
-    baseXp: 95,
-    basePoints: 25,
-    promoteCostPerLevel: 6_000_000n,
+    basePay: 110_000n,
+    baseXp: 210,
+    basePoints: 16,
+    promoteCostPerLevel: 180_000n,
   },
   {
     id: "programmer",
     title: "Senior Fullstack Engineer",
     minLevel: 30,
-    basePay: 6_600_000n,
-    baseXp: 140,
-    basePoints: 35,
-    promoteCostPerLevel: 12_000_000n,
+    basePay: 200_000n,
+    baseXp: 290,
+    basePoints: 22,
+    promoteCostPerLevel: 320_000n,
   },
   {
     id: "dokter",
     title: "Dokter Spesialis Bedah",
     minLevel: 60,
-    basePay: 11_400_000n,
-    baseXp: 190,
-    basePoints: 45,
-    promoteCostPerLevel: 24_000_000n,
+    basePay: 350_000n,
+    baseXp: 400,
+    basePoints: 28,
+    promoteCostPerLevel: 550_000n,
   },
   {
     id: "pilot",
     title: "Kapten Pilot Internasional",
     minLevel: 100,
-    basePay: 18_000_000n,
-    baseXp: 250,
-    basePoints: 60,
-    promoteCostPerLevel: 45_000_000n,
+    basePay: 600_000n,
+    baseXp: 530,
+    basePoints: 36,
+    promoteCostPerLevel: 950_000n,
   },
   {
     id: "ceo",
     title: "CEO Perusahaan Unicorn",
     minLevel: 160,
-    basePay: 27_000_000n,
-    baseXp: 340,
-    basePoints: 80,
-    promoteCostPerLevel: 90_000_000n,
+    basePay: 950_000n,
+    baseXp: 680,
+    basePoints: 45,
+    promoteCostPerLevel: 1_500_000n,
   },
   {
     id: "menteri",
     title: "Menteri Ekonomi Grup",
     minLevel: 230,
-    basePay: 42_000_000n,
-    baseXp: 460,
-    basePoints: 110,
-    promoteCostPerLevel: 180_000_000n,
+    basePay: 1_450_000n,
+    baseXp: 850,
+    basePoints: 55,
+    promoteCostPerLevel: 2_300_000n,
   },
   {
     id: "konglomerat",
     title: "Konglomerat Multinasional",
     minLevel: 320,
-    basePay: 66_000_000n,
-    baseXp: 620,
-    basePoints: 150,
-    promoteCostPerLevel: 350_000_000n,
+    basePay: 2_200_000n,
+    baseXp: 1_050,
+    basePoints: 70,
+    promoteCostPerLevel: 3_500_000n,
   },
 ] as const;
 
@@ -95,14 +95,34 @@ export const CAREER_MAP = new Map<string, CareerSpec>(
 );
 
 export const CAREER_MAX_LEVEL = 5;
+export const CAREER_DAILY_SHIFT_CAP = 4;
 
-export const STARTUP_MIN_PLAYER_LEVEL = 50;
-export const STARTUP_CREATE_COST = 80_000_000n;
-export const STARTUP_RECRUIT_COST = 20_000_000n;
-export const STARTUP_MAX_LEVEL = 10;
+export const STARTUP_MIN_PLAYER_LEVEL = 30;
+export const STARTUP_CREATE_COST = 4_000_000n;
+export const STARTUP_RECRUIT_COST = 400_000n;
+export const STARTUP_SALARY_PER_EMPLOYEE = 30_000n;
+export const STARTUP_MAX_LEVEL = 6;
+
+const STARTUP_LEVEL_COSTS: readonly bigint[] = [
+  4_000_000n,
+  6_000_000n,
+  8_000_000n,
+  10_000_000n,
+  12_000_000n,
+  15_000_000n,
+];
+
+const STARTUP_BASE_DIVIDEND_BY_LEVEL: readonly bigint[] = [
+  225_000n,
+  480_000n,
+  820_000n,
+  1_220_000n,
+  1_680_000n,
+  2_150_000n,
+];
 
 export function getStartupUpgradeCost(currentLevel: number): bigint {
-  return STARTUP_CREATE_COST * BigInt(currentLevel + 1);
+  return STARTUP_LEVEL_COSTS[currentLevel] ?? STARTUP_LEVEL_COSTS[STARTUP_LEVEL_COSTS.length - 1] ?? 15_000_000n;
 }
 
 export function getStartupMaxEmployees(level: number): number {
@@ -110,14 +130,19 @@ export function getStartupMaxEmployees(level: number): number {
 }
 
 export function getStartupValuation(level: number, employees: number): bigint {
-  return (
-    (STARTUP_CREATE_COST * BigInt(level) * BigInt(level + 1)) / 2n +
-    STARTUP_RECRUIT_COST * BigInt(employees)
-  );
+  let cap = 0n;
+  for (let i = 0; i < Math.min(level, STARTUP_LEVEL_COSTS.length); i += 1) {
+    cap += STARTUP_LEVEL_COSTS[i] ?? 0n;
+  }
+  return cap + STARTUP_RECRUIT_COST * BigInt(employees);
 }
 
 export function getStartupDividendPayout(level: number, employees: number): bigint {
-  return 8_000_000n * BigInt(level) + 3_500_000n * BigInt(employees);
+  const safeLv = Math.max(1, Math.min(STARTUP_MAX_LEVEL, Math.floor(level)));
+  const baseByLevel = STARTUP_BASE_DIVIDEND_BY_LEVEL[safeLv - 1] ?? 225_000n;
+  const gross = baseByLevel + 75_000n * BigInt(employees);
+  const salary = STARTUP_SALARY_PER_EMPLOYEE * BigInt(employees);
+  return gross > salary ? gross - salary : 0n;
 }
 
 export const PINJOL_MAX_BY_RANK: Record<MemberRank, bigint> = {
@@ -149,21 +174,21 @@ export const INSURANCE_CATALOG: readonly InsuranceSpec[] = [
   {
     id: "brankas",
     name: "Asuransi Brankas Anti-Maling",
-    price: 18_000_000n,
+    price: 1_500_000n,
     durationMs: 24 * 60 * 60 * 1000,
     benefit: "Kebal dari aksi .maling dan penagihan .pajak @user selama 24 jam",
   },
   {
     id: "bpjs",
     name: "BPJS Sultan VIP",
-    price: 12_000_000n,
+    price: 800_000n,
     durationMs: 24 * 60 * 60 * 1000,
     benefit: "Keluar UGD gratis kapan saja pakai .bebasugd & pulihkan HP penuh",
   },
   {
     id: "pengacara",
     name: "Pengacara Elit 24 Jam",
-    price: 20_000_000n,
+    price: 1_800_000n,
     durationMs: 24 * 60 * 60 * 1000,
     benefit: "Langsung bebas penjara KPK/Ronda gratis pakai .bebaspenjara",
   },
@@ -173,24 +198,22 @@ export const INSURANCE_MAP = new Map<InsuranceType, InsuranceSpec>(
   INSURANCE_CATALOG.map((item) => [item.id, item]),
 );
 
-export const JAIL_BAIL_COST = 8_000_000n;
-export const UGD_VIP_RELEASE_COST = 6_000_000n;
+export const JAIL_BAIL_COST = 1_500_000n;
+export const UGD_VIP_RELEASE_COST = 800_000n;
 
-export const PRESTIGE_MAX_LEVEL = 10;
+export const PRESTIGE_MAX_LEVEL = 3;
 export const PRESTIGE_MIN_PLAYER_LEVEL = 100;
-export const PRESTIGE_BASE_COST = 500_000_000n; // Rp 500 Juta untuk Prestige ★1
-export const PRESTIGE_BONUS_PERCENT_PER_STAR = 8; // +8% uang & XP permanen per bintang (★10 = +80%)
-export const PRESTIGE_REWARD_LIMIT = 20;
-export const PRESTIGE_REWARD_POINTS = 500;
+export const PRESTIGE_BASE_COST = 60_000_000n;
+export const PRESTIGE_BONUS_PERCENT_PER_STAR = 2;
+export const PRESTIGE_REWARD_LIMIT = 5;
+export const PRESTIGE_REWARD_POINTS = 250;
 
 export function getPrestigeCost(currentPrestige: number): bigint {
   return PRESTIGE_BASE_COST * BigInt(currentPrestige + 1);
 }
 
-export function applyPrestigeMoneyBoost(baseAmount: bigint, prestige: number): bigint {
-  if (prestige <= 0 || baseAmount <= 0n) return baseAmount;
-  const pct = 100 + prestige * PRESTIGE_BONUS_PERCENT_PER_STAR;
-  return (baseAmount * BigInt(pct)) / 100n;
+export function applyPrestigeMoneyBoost(baseAmount: bigint, _prestige: number): bigint {
+  return baseAmount;
 }
 
 export function applyPrestigeXpBoost(baseXp: number, prestige: number): number {

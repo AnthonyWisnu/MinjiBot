@@ -1,0 +1,124 @@
+import { HeavyFeatureType } from "@prisma/client";
+
+import { downloaderService } from "../../../services/media/downloader.service";
+import type { CommandContext, CommandDefinition } from "../../../types/command";
+import {
+  notifyProcessingOrQueued,
+  sendMediaItem,
+  sendMediaItemsWithDelay,
+} from "./delivery";
+import {
+  formatFacebookError,
+  formatThreadsError,
+  formatTwitterError,
+} from "./errorFormatters";
+import { resolveDownloaderUrlOrReply, runDownloaderWithLimit } from "./runner";
+
+async function handleTwitterDownloader(context: CommandContext): Promise<void> {
+  const parsedUrl = await resolveDownloaderUrlOrReply(
+    context,
+    "twitter",
+    "Format command salah.\nGunakan: .x <link tweet / x.com> atau .twt <link>",
+  );
+  if (!parsedUrl) return;
+  const url = parsedUrl.toString();
+
+  await runDownloaderWithLimit({
+    context,
+    feature: HeavyFeatureType.TWITTER_DOWNLOAD,
+    commandName: "x",
+    label: "X (Twitter)",
+    url,
+    formatError: formatTwitterError,
+    task: async () => {
+      await notifyProcessingOrQueued(context, "media X (Twitter)");
+      const result = await downloaderService.downloadTwitter(url);
+
+      if (result.type === "single") {
+        await sendMediaItem(context, result.item);
+        return;
+      }
+
+      const videoCount = result.items.filter((it) => it.mediaType === "video").length;
+      const imageCount = result.items.filter((it) => it.mediaType === "image").length;
+
+      let detail = "";
+      if (videoCount > 0 && imageCount > 0) {
+        detail = ` (${String(videoCount)} video, ${String(imageCount)} foto)`;
+      } else if (videoCount > 0) {
+        detail = ` (${String(videoCount)} video)`;
+      } else if (imageCount > 0) {
+        detail = ` (${String(imageCount)} foto)`;
+      }
+
+      const totalMsg =
+        result.totalCount > result.items.length
+          ? `Terdeteksi ${String(result.totalCount)} media X (Twitter)${detail} (mengirim maks. ${String(result.items.length)}). Mengirim satu per satu...`
+          : `Terdeteksi ${String(result.items.length)} media X (Twitter)${detail}. Mengirim satu per satu...`;
+
+      await context.reply(totalMsg);
+      await sendMediaItemsWithDelay(context, result.items);
+    },
+  });
+}
+
+async function handleFacebookDownloader(context: CommandContext): Promise<void> {
+  const parsedUrl = await resolveDownloaderUrlOrReply(
+    context,
+    "facebook",
+    "Format command salah.\nGunakan: .facebook <link Facebook / fb.watch>",
+  );
+  if (!parsedUrl) return;
+  const url = parsedUrl.toString();
+
+  await runDownloaderWithLimit({
+    context,
+    feature: HeavyFeatureType.FACEBOOK_DOWNLOAD,
+    commandName: "facebook",
+    label: "Facebook",
+    url,
+    formatError: formatFacebookError,
+    task: async () => {
+      await notifyProcessingOrQueued(context, "video Facebook");
+      const result = await downloaderService.downloadFacebook(url);
+      await sendMediaItem(context, result);
+    },
+  });
+}
+
+async function handleThreadsDownloader(context: CommandContext): Promise<void> {
+  const parsedUrl = await resolveDownloaderUrlOrReply(
+    context,
+    "threads",
+    "Format command salah.\nGunakan: .threads <link Threads>",
+  );
+  if (!parsedUrl) return;
+  const url = parsedUrl.toString();
+
+  await runDownloaderWithLimit({
+    context,
+    feature: HeavyFeatureType.THREADS_DOWNLOAD,
+    commandName: "threads",
+    label: "Threads",
+    url,
+    formatError: formatThreadsError,
+    task: async () => {
+      await notifyProcessingOrQueued(context, "media Threads");
+      const result = await downloaderService.downloadThreads(url);
+      if (result.type === "single") {
+        await sendMediaItem(context, result.item);
+      } else {
+        await context.reply(
+          `Terdeteksi ${String(result.items.length)} media Threads. Mengirim satu per satu...`,
+        );
+        await sendMediaItemsWithDelay(context, result.items);
+      }
+    },
+  });
+}
+
+export const socialMediaDownloaderCommands: CommandDefinition[] = [
+  { name: "x", aliases: ["twt"], execute: handleTwitterDownloader },
+  { name: "facebook", aliases: ["fb"], execute: handleFacebookDownloader },
+  { name: "threads", execute: handleThreadsDownloader },
+];

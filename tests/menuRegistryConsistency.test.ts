@@ -164,4 +164,11 @@ test("menuRegistryConsistency - all commands declared in menuService must exist 
     [],
     `Ditemukan perintah di menu yang tidak terdaftar di commandRouter: ${JSON.stringify(missingCommands)}`,
   );
+
+  // Verifikasi halaman default .menu tetap ringkas (< 2.000 karakter) & berlabel MinjiBot V3
+  for (const compactIdx of [3, 4, 5, 6]) {
+    const text = menusToTest[compactIdx] ?? "";
+    assert.ok(text.length > 0 && text.length < 2000, `Default .menu idx=${String(compactIdx)} wajib < 2000 chars, dapat ${String(text.length)}`);
+    assert.match(text, /MINJIBOT V3/);
+  }
 });

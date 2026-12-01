@@ -1,225 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GroupMemberProfile, GroupRedeemCode } from "@prisma/client";
 import sharp from "sharp";
-
 import { commandRouter } from "../src/commands";
 import { LiveCryptoService } from "../src/services/info/liveCrypto.service";
 import { gachaCardService } from "../src/services/media/gachaCard.service";
-import { CryptoMarketService } from "../src/services/rpg/cryptoMarket.service";
-import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
-import {
-  GACHA_CARDS,
-  GACHA_PULL_PRICE,
-  MAX_PROPERTY_TRADE_QTY,
-  PROPERTY_CATALOG,
-  PROPERTY_HARVEST_TAX_PERCENT,
-  PROPERTY_MAP,
-  PROPERTY_MAX_ACCUMULATION_HOURS,
-} from "../src/services/rpg/rpgExpansionCatalog";
+import { GACHA_CARDS, GACHA_PULL_PRICE, MAX_PROPERTY_TRADE_QTY, PROPERTY_CATALOG, PROPERTY_HARVEST_TAX_PERCENT, PROPERTY_MAP, PROPERTY_MAX_ACCUMULATION_HOURS } from "../src/services/rpg/rpgExpansionCatalog";
 import { parseRpgState, serializeRpgState, createDefaultRpgState } from "../src/services/rpg/rpgState";
-
-function createInMemoryHarness(initialProfiles: Partial<GroupMemberProfile>[] = []) {
-  const profiles = new Map<string, GroupMemberProfile>();
-  const redeemCodes = new Map<string, GroupRedeemCode>();
-  let idSeq = 1;
-
-  for (const partial of initialProfiles) {
-    const groupJid = partial.groupJid ?? "120363@g.us";
-    const userJid = partial.userJid ?? "628111@s.whatsapp.net";
-    const id = partial.id ?? `prof_${String(idSeq++)}`;
-    profiles.set(id, {
-      id,
-      groupJid,
-      userJid,
-      pointsBalance: partial.pointsBalance ?? 0,
-      limitBalance: partial.limitBalance ?? 100,
-      reservedLimit: partial.reservedLimit ?? 0,
-      experience: partial.experience ?? 0,
-      moneyBalance: partial.moneyBalance ?? 500_000_000n,
-      bankBalance: partial.bankBalance ?? 0n,
-      totalMoneyEarned: partial.totalMoneyEarned ?? 500_000_000n,
-      level: partial.level ?? 1,
-      totalPointsEarned: partial.totalPointsEarned ?? 0,
-      totalLimitsEarned: partial.totalLimitsEarned ?? 100,
-      totalGamesPlayed: partial.totalGamesPlayed ?? 0,
-      totalGamesWon: partial.totalGamesWon ?? 0,
-      currentStreak: partial.currentStreak ?? 0,
-      longestStreak: partial.longestStreak ?? 0,
-      lastDailyClaimAt: partial.lastDailyClaimAt ?? null,
-      lastWeeklyClaimAt: partial.lastWeeklyClaimAt ?? null,
-      lastMonthlyClaimAt: partial.lastMonthlyClaimAt ?? null,
-      rpgState: partial.rpgState ?? null,
-      partnerJid: partial.partnerJid ?? null,
-      partnerSince: partial.partnerSince ?? null,
-      messageCount: partial.messageCount ?? 0,
-      lastActiveAt: partial.lastActiveAt ?? new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-  }
-
-  const findOrCreate = async (groupJid: string, userJid: string): Promise<GroupMemberProfile> => {
-    for (const p of profiles.values()) {
-      if (p.groupJid === groupJid && p.userJid === userJid) {
-        return p;
-      }
-    }
-    const id = `prof_${String(idSeq++)}`;
-    const created: GroupMemberProfile = {
-      id,
-      groupJid,
-      userJid,
-      pointsBalance: 0,
-      limitBalance: 100,
-      reservedLimit: 0,
-      experience: 0,
-      moneyBalance: 500_000_000n,
-      bankBalance: 0n,
-      totalMoneyEarned: 500_000_000n,
-      level: 1,
-      totalPointsEarned: 0,
-      totalLimitsEarned: 100,
-      totalGamesPlayed: 0,
-      totalGamesWon: 0,
-      currentStreak: 0,
-      longestStreak: 0,
-      lastDailyClaimAt: null,
-      lastWeeklyClaimAt: null,
-      lastMonthlyClaimAt: null,
-      rpgState: null,
-      partnerJid: null,
-      partnerSince: null,
-      messageCount: 0,
-      lastActiveAt: new Date(),
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    profiles.set(id, created);
-    return Promise.resolve(created);
-  };
-
-  const applyProfileData = (target: GroupMemberProfile, data: Record<string, unknown>) => {
-    const next = { ...target };
-    const applyBigInt = (key: "moneyBalance" | "bankBalance" | "totalMoneyEarned") => {
-      const val = data[key] as { increment?: bigint; decrement?: bigint } | bigint | undefined;
-      if (typeof val === "bigint") {
-        next[key] = val;
-      } else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[key] = next[key] + val.increment;
-        if (val.decrement !== undefined) next[key] = next[key] - val.decrement;
-      }
-    };
-    const applyNum = (
-      key: "limitBalance" | "totalLimitsEarned" | "experience" | "pointsBalance" | "totalPointsEarned",
-    ) => {
-      const val = data[key] as { increment?: number; decrement?: number } | number | undefined;
-      if (typeof val === "number") {
-        next[key] = val;
-      } else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[key] = next[key] + val.increment;
-        if (val.decrement !== undefined) next[key] = next[key] - val.decrement;
-      }
-    };
-    applyBigInt("moneyBalance");
-    applyBigInt("bankBalance");
-    applyBigInt("totalMoneyEarned");
-    applyNum("limitBalance");
-    applyNum("totalLimitsEarned");
-    applyNum("experience");
-    applyNum("pointsBalance");
-    applyNum("totalPointsEarned");
-    if ("rpgState" in data) {
-      next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
-    }
-    profiles.set(next.id, next);
-    return next;
-  };
-
-  const tx = {
-    groupMemberProfile: {
-      updateMany: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const id = args.where.id as string;
-        const found = profiles.get(id);
-        if (!found) return Promise.resolve({ count: 0 });
-        const moneyCond = args.where.moneyBalance as { gte?: bigint } | undefined;
-        if (moneyCond?.gte !== undefined && found.moneyBalance < moneyCond.gte) {
-          return Promise.resolve({ count: 0 });
-        }
-        applyProfileData(found, args.data);
-        return Promise.resolve({ count: 1 });
-      },
-      findUniqueOrThrow: async (args: { where: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) throw new Error("Profile not found");
-        return Promise.resolve(found);
-      },
-      update: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) throw new Error("Profile not found");
-        return Promise.resolve(applyProfileData(found, args.data));
-      },
-    },
-  };
-
-  const redeemRepo = {
-    findByGroupAndCode: async (groupJid: string, code: string) => {
-      return Promise.resolve(redeemCodes.get(`${groupJid}:${code.toUpperCase()}`) ?? null);
-    },
-    listByGroup: async (groupJid: string) => {
-      return Promise.resolve(Array.from(redeemCodes.values()).filter((r) => r.groupJid === groupJid));
-    },
-    create: async (data: {
-      groupJid: string;
-      code: string;
-      rewardLimit: number;
-      rewardMoney: bigint;
-      rewardPoints?: number;
-      maxClaims: number;
-      createdBy: string;
-      expiresAt?: Date | null;
-    }) => {
-      const rec: GroupRedeemCode = {
-        id: `rc_${String(idSeq++)}`,
-        groupJid: data.groupJid,
-        code: data.code.toUpperCase(),
-        rewardLimit: data.rewardLimit,
-        rewardMoney: data.rewardMoney,
-        rewardPoints: data.rewardPoints ?? 0,
-        maxClaims: data.maxClaims,
-        claimedByJids: [],
-        createdBy: data.createdBy,
-        expiresAt: data.expiresAt ?? null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      redeemCodes.set(`${rec.groupJid}:${rec.code}`, rec);
-      return Promise.resolve(rec);
-    },
-    updateClaimedBy: async (id: string, claimedByJids: string[]) => {
-      for (const [k, rec] of redeemCodes.entries()) {
-        if (rec.id === id) {
-          const next = { ...rec, claimedByJids };
-          redeemCodes.set(k, next);
-          return Promise.resolve(next);
-        }
-      }
-      throw new Error("Redeem code not found");
-    },
-  };
-
-  const service = new RpgExpansionService(
-    { findOrCreate },
-    { create: () => Promise.resolve({}) },
-    redeemRepo,
-    new CryptoMarketService({ findOrCreate }, { create: () => Promise.resolve({}) }, {
-      $transaction: async <T,>(fn: (arg: typeof tx) => Promise<T>) => fn(tx),
-    }),
-    { $transaction: async <T,>(fn: (arg: typeof tx) => Promise<T>) => fn(tx) },
-  );
-
-  return { service, profiles, redeemCodes };
-}
+import { createInMemoryHarness } from "./helpers/rpgExpansion.fixture";
 
 void test("Tahap 9: all 21 expansion commands & aliases are registered in commandRouter", () => {
   const expected = [
@@ -281,9 +68,9 @@ void test("Tahap 9: Daily Quest completion, claim, and double-claim guard", asyn
 
   const claimed = await service.claimDailyQuests("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(claimed.claimedQuests.length, 4);
-  assert.equal(claimed.totalMoney, 8_200_000n);
-  assert.equal(claimed.totalLimit, 15);
-  assert.equal(claimed.currentLimit, 25);
+  assert.equal(claimed.totalMoney, 300_000n);
+  assert.equal(claimed.totalLimit, 3);
+  assert.equal(claimed.currentLimit, 13);
 
   await assert.rejects(
     () => service.claimDailyQuests("120@g.us", "6281@s.whatsapp.net", now),
@@ -305,10 +92,10 @@ void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell 
   assert.equal(bought.ownedAfter, 2);
   assert.equal(bought.totalMoney, warung.price * 2n);
 
-  // Lv.1 cannot buy Lv.300 Pulau Resort
+  // Lv.1 cannot buy Lv.320 Pulau Resort
   await assert.rejects(
     () => service.buyProperty("120@g.us", "6281@s.whatsapp.net", "pulau", 1, t0),
-    /Level 300/,
+    /Level 320/,
   );
 
   // Immediately harvesting before 20 min should be rejected
@@ -317,17 +104,17 @@ void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell 
     /belum siap dipanen/,
   );
 
-  // After 2 hours: 2 warung * 90rb/jam * 2 jam = 360rb gross, -10% Pajak Ops = 324rb net
+  // After 2 hours: 2 warung * 4.5rb/jam * 2 jam = 18rb gross, -5% upkeep = 17.100n
   const harvested = await service.harvestProperties("120@g.us", "6281@s.whatsapp.net", t2h);
   const expectedGross = warung.incomePerHour * 4n;
-  const expectedTax = (expectedGross * 10n) / 100n;
+  const expectedTax = (expectedGross * BigInt(warung.upkeepPercent)) / 100n;
   assert.equal(harvested.grossMoney, expectedGross);
   assert.equal(harvested.operationalTax, expectedTax);
   assert.equal(harvested.harvestedMoney, expectedGross - expectedTax);
 
-  const sold = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", 1, t2h);
+  const sold = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", 1, new Date(t2h.getTime() + 65 * 60_000));
   assert.equal(sold.ownedAfter, 1);
-  assert.equal(sold.totalMoney, (warung.price * 65n) / 100n);
+  assert.equal(sold.totalMoney, (warung.price * 40n) / 100n);
 });
 
 void test("Tahap 9: Rank Salary, Deposito interest, and IDX Stock buy/sell/portfolio", async () => {
@@ -342,31 +129,33 @@ void test("Tahap 9: Rank Salary, Deposito interest, and IDX Stock buy/sell/portf
     },
   ]);
 
-  // Salary for Epic = Rp 7.5jt + 6 Limit
+  // Salary for Epic = Rp 280rb + 1 Limit
   const sal = await service.claimSalary("120@g.us", "6281@s.whatsapp.net", day1);
   assert.equal(sal.rank, "Epic");
-  assert.equal(sal.money, 7_500_000n);
-  assert.equal(sal.limit, 6);
+  assert.equal(sal.money, 280_000n);
+  assert.equal(sal.limit, 1);
   await assert.rejects(
     () => service.claimSalary("120@g.us", "6281@s.whatsapp.net", day1),
     /sudah diambil/,
   );
 
-  // Deposito Rp 100jt for 3 days @ 2%/day = +6jt interest
+  // Deposito Rp 100jt for 3 days @ 0.6%/day = +1.8jt interest, penalti cair awal (<7h) 5% = -5jt -> Rp 96.8jt
   await service.openDeposito("120@g.us", "6281@s.whatsapp.net", 100_000_000n, day1);
   const depOut = await service.withdrawDeposito("120@g.us", "6281@s.whatsapp.net", day4);
   assert.equal(depOut.daysHeld, 3);
-  assert.equal(depOut.interest, 6_000_000n);
-  assert.equal(depOut.totalReceived, 106_000_000n);
+  assert.equal(depOut.interest, 1_800_000n);
+  assert.equal(depOut.earlyPenalty, 5_000_000n);
+  assert.equal(depOut.totalReceived, 96_800_000n);
 
-  // Stocks buy & sell
+  // Stocks buy & sell (after T+2h settlement)
   const buyRes = await service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 5, day4);
   assert.equal(buyRes.remainingLots, 5);
   const pf = await service.getFullPortfolio("120@g.us", "6281@s.whatsapp.net", day4);
   assert.equal(pf.stocks.length, 1);
   assert.ok(pf.netWorth > 0n);
 
-  const sellRes = await service.sellStock("120@g.us", "6281@s.whatsapp.net", "BBCA", "all", day4);
+  const day4Settled = new Date(day4.getTime() + 125 * 60_000);
+  const sellRes = await service.sellStock("120@g.us", "6281@s.whatsapp.net", "BBCA", "all", day4Settled);
   assert.equal(sellRes.remainingLots, 0);
 });
 
@@ -376,12 +165,19 @@ void test("Tahap 9: Gacha Card pull, Sharp 600x840 PNG rendering, Achievements, 
       groupJid: "120@g.us",
       userJid: "6281@s.whatsapp.net",
       moneyBalance: 300_000_000n,
-      level: 5,
+      level: 15,
       messageCount: 150,
     },
     {
       groupJid: "120@g.us",
       userJid: "6282@s.whatsapp.net",
+      level: 15,
+      moneyBalance: 10_000_000n,
+    },
+    {
+      groupJid: "120@g.us",
+      userJid: "6283@s.whatsapp.net",
+      level: 15,
       moneyBalance: 10_000_000n,
     },
   ]);
@@ -446,6 +242,10 @@ void test("Tahap 9: Gacha Card pull, Sharp 600x840 PNG rendering, Achievements, 
   );
   await assert.rejects(
     () => service.redeemCode("120@g.us", "6281@s.whatsapp.net", "SULTAN99"),
+    /tidak bisa mengklaim kodenya sendiri/,
+  );
+  await assert.rejects(
+    () => service.redeemCode("120@g.us", "6283@s.whatsapp.net", "SULTAN99"),
     /Kuota klaim.*habis/,
   );
   assert.equal(GACHA_CARDS.length, 20);
@@ -476,9 +276,9 @@ void test("Tahap 9: LiveCryptoService fetches CoinGecko prices and caches for 60
   assert.equal(second[0]?.usd, 96500);
 });
 
-void test("Property Rebalance: 9 tiers (incl. Kota Lv.450), 15-20d net BEP, batch 50 & max buy/sell", async () => {
+void test("Property Rebalance: 9 tiers (incl. Kota Lv.410), 15-20d net BEP, batch 10 & max buy/sell", async () => {
   assert.equal(PROPERTY_CATALOG.length, 9);
-  assert.equal(MAX_PROPERTY_TRADE_QTY, 50);
+  assert.equal(MAX_PROPERTY_TRADE_QTY, 10);
 
   let totalUnits = 0;
   let totalModal = 0n;
@@ -493,13 +293,13 @@ void test("Property Rebalance: 9 tiers (incl. Kota Lv.450), 15-20d net BEP, batc
       `${spec.id} net BEP ${netBepDays.toFixed(2)}d harus antara 15-20 hari`,
     );
   }
-  assert.equal(totalUnits, 143);
-  assert.equal(totalModal, 587_000_000_000n);
+  assert.equal(totalUnits, 30);
+  assert.equal(totalModal, 1_615_000_000n);
 
   const kota = PROPERTY_MAP.get("kota");
   assert.ok(kota);
-  assert.equal(kota.minLevel, 450);
-  assert.equal(kota.maxOwned, 2);
+  assert.equal(kota.minLevel, 410);
+  assert.equal(kota.maxOwned, 1);
 
   const t0 = new Date("2026-11-30T01:00:00.000Z");
   const { service } = createInMemoryHarness([
@@ -511,18 +311,18 @@ void test("Property Rebalance: 9 tiers (incl. Kota Lv.450), 15-20d net BEP, batc
     },
   ]);
 
-  // Beli 50 warung sekaligus lewat parameter "max"
+  // Beli 10 warung sekaligus lewat parameter "max"
   const buyMaxWarung = await service.buyProperty("120@g.us", "6281@s.whatsapp.net", "warung", "max", t0);
-  assert.equal(buyMaxWarung.quantity, 50);
-  assert.equal(buyMaxWarung.ownedAfter, 50);
+  assert.equal(buyMaxWarung.quantity, 10);
+  assert.equal(buyMaxWarung.ownedAfter, 10);
 
-  // Jual semua warung sekaligus lewat "max"
-  const sellMaxWarung = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", "max", t0);
-  assert.equal(sellMaxWarung.quantity, 50);
+  // Jual semua warung sekaligus lewat "max" (lewat 1 jam anti-flip)
+  const sellMaxWarung = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", "max", new Date(t0.getTime() + 65 * 60_000));
+  assert.equal(sellMaxWarung.quantity, 10);
   assert.equal(sellMaxWarung.ownedAfter, 0);
 
-  // Lv.450 dapat membeli Kota Mandiri Pribadi maks 2 unit
+  // Lv.450 dapat membeli Kota Mandiri Pribadi maks 1 unit
   const buyKota = await service.buyProperty("120@g.us", "6281@s.whatsapp.net", "kota", "max", t0);
-  assert.equal(buyKota.quantity, 2);
-  assert.equal(buyKota.ownedAfter, 2);
+  assert.equal(buyKota.quantity, 1);
+  assert.equal(buyKota.ownedAfter, 1);
 });

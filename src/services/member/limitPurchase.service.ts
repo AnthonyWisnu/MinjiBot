@@ -5,7 +5,8 @@ import { GroupMemberProfileRepository } from "../../repositories/groupMemberProf
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
 import { InsufficientPointsError, InvalidAmountError } from "../../types/memberEconomy";
-import { generateCorrelationId } from "./memberEconomy.service";
+import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
+import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
 
 export const LIMIT_PRICE_POINTS = 100;
 const MAX_SAFE_LIMIT_AMOUNT = 1_000_000;
@@ -76,6 +77,7 @@ export class LimitPurchaseService {
       const maxAffordable = Math.min(
         MAX_SAFE_LIMIT_AMOUNT,
         Math.floor(profile.pointsBalance / LIMIT_PRICE_POINTS),
+        MAX_SAFE_ECONOMY_INT - Math.max(profile.limitBalance, profile.totalLimitsEarned),
       );
       if (maxAffordable <= 0) {
         throw new InsufficientPointsError(
@@ -94,9 +96,13 @@ export class LimitPurchaseService {
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const amount = resolveAmount(profile);
       const totalPrice = amount * LIMIT_PRICE_POINTS;
+      if (Math.max(profile.limitBalance, profile.totalLimitsEarned) + amount > MAX_SAFE_ECONOMY_INT) {
+        throw new InvalidAmountError("Pembelian akan melebihi batas saldo limit.");
+      }
 
       // Atomic: debit points and credit limit in one SQL round-trip.
       const result = await tx.groupMemberProfile.updateMany({
@@ -129,7 +135,7 @@ export class LimitPurchaseService {
           userJid,
           asset: MemberTransactionAsset.POINT,
           type: MemberTransactionType.LIMIT_PURCHASE_POINT_DEBIT,
-          amount: totalPrice,
+          amount: -totalPrice,
           balanceBefore: profile.pointsBalance,
           balanceAfter: updated.pointsBalance,
           correlationId,

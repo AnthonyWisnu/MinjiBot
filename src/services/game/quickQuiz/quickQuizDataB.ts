@@ -1,0 +1,118 @@
+import type { QuickQuizQuestion } from "./quickQuizDataA";
+
+export const SIAPAKAH_AKU: readonly QuickQuizQuestion[] = [
+  { prompt: "Aku punya jarum tapi tidak bisa menjahit, punya angka tapi tidak bisa berhitung. Siapakah aku?", answers: ["Jam", "Jam dinding"] },
+  { prompt: "Aku selalu datang tapi tidak pernah tiba hari ini. Siapakah aku?", answers: ["Besok", "Hari esok"] },
+  { prompt: "Semakin banyak aku diambil, semakin besar ukuranku. Siapakah aku?", answers: ["Lubang"] },
+  { prompt: "Aku punya kota tapi tidak punya rumah, punya gunung tapi tidak punya pohon, punya air tapi tidak punya ikan. Siapakah aku?", answers: ["Peta"] },
+  { prompt: "Aku hanya bisa dipakai setelah dipecahkan. Siapakah aku?", answers: ["Telur"] },
+  { prompt: "Aku punya leher tapi tidak punya kepala, punya dua lengan tapi tidak punya tangan. Siapakah aku?", answers: ["Baju", "Kemeja"] },
+  { prompt: "Aku basah saat sedang mengeringkan sesuatu. Siapakah aku?", answers: ["Handuk"] },
+  { prompt: "Aku penuh lubang tapi masih bisa menahan air. Siapakah aku?", answers: ["Spons", "Spon"] },
+  { prompt: "Aku punya gigi yang sangat banyak tapi tidak bisa menggigit. Siapakah aku?", answers: ["Sisir", "Gergaji"] },
+  { prompt: "Aku naik saat hujan turun. Siapakah aku?", answers: ["Payung"] },
+  { prompt: "Aku berwarna hitam saat dibeli, merah saat dipakai, dan abu-abu saat dibuang. Siapakah aku?", answers: ["Arang"] },
+  { prompt: "Aku milikmu sendiri, tapi orang lain jauh lebih sering memakainya daripada kamu. Siapakah aku?", answers: ["Nama"] },
+  { prompt: "Aku punya kunci tapi tidak bisa membuka pintu apa pun. Siapakah aku?", answers: ["Piano", "Keyboard"] },
+  { prompt: "Aku berjalan tanpa kaki, menangis tanpa mata. Siapakah aku?", answers: ["Awan"] },
+  { prompt: "Tinggi saat muda dan pendek saat tua. Siapakah aku?", answers: ["Lilin"] },
+];
+
+export const TEBAK_KALIMAT: readonly QuickQuizQuestion[] = [
+  { prompt: "Lengkapi peribahasa: Bagai air di daun ____", answers: ["Talas"] },
+  { prompt: "Lengkapi peribahasa: Berakit-rakit ke hulu, berenang-renang ke ____", answers: ["Tepian"] },
+  { prompt: "Lengkapi peribahasa: Tong kosong nyaring ____", answers: ["Bunyinya"] },
+  { prompt: "Lengkapi peribahasa: Besar pasak daripada ____", answers: ["Tiang"] },
+  { prompt: "Lengkapi peribahasa: Ada udang di balik ____", answers: ["Batu"] },
+  { prompt: "Lengkapi peribahasa: Tak ada rotan ____ pun jadi", answers: ["Akar"] },
+  { prompt: "Lengkapi peribahasa: Air beriak tanda tak ____", answers: ["Dalam"] },
+  { prompt: "Lengkapi peribahasa: Berat sama dipikul, ringan sama ____", answers: ["Dijinjing"] },
+  { prompt: "Lengkapi peribahasa: Sambil menyelam minum ____", answers: ["Air"] },
+  { prompt: "Lengkapi peribahasa: Sudah jatuh tertimpa ____", answers: ["Tangga"] },
+  { prompt: "Lengkapi peribahasa: Bagai pinang dibelah ____", answers: ["Dua"] },
+  { prompt: "Lengkapi peribahasa: Sepandai-pandainya tupai melompat, sekali waktu ____ juga", answers: ["Jatuh"] },
+  { prompt: "Lengkapi peribahasa: Nila setitik rusak ____ sebelanga", answers: ["Susu"] },
+  { prompt: "Lengkapi peribahasa: Sedikit demi sedikit lama-lama menjadi ____", answers: ["Bukit"] },
+  { prompt: "Lengkapi peribahasa: Di mana bumi dipijak, di situ langit ____", answers: ["Dijunjung"] },
+];
+
+export const TEBAK_LIRIK: readonly QuickQuizQuestion[] = [
+  { prompt: "Lanjutkan lirik: 'Mimpi adalah kunci, untuk kita menaklukkan ____'", answers: ["Dunia"] },
+  { prompt: "Lanjutkan lirik: 'Suara dengarkanlah aku, apa kabarnya pujaan ____'", answers: ["Hatiku"] },
+  { prompt: "Lanjutkan lirik: 'Separuh aku dirimu, berada di ____'", answers: ["Dalamku", "Diriku"] },
+  { prompt: "Lanjutkan lirik: 'Dan bila esok datang kembali, seperti sedia kala di mana kau bisa ____'", answers: ["Bercanda"] },
+  { prompt: "Lanjutkan lirik: 'Karena kamu cuma satu, untukku selama-____'", answers: ["Lamanya"] },
+  { prompt: "Lanjutkan lirik: 'Bintang di surga, masih kuingat selalu ____'", answers: ["Senyummu", "Kenangan"] },
+  { prompt: "Lanjutkan lirik: 'Terlalu manis untuk dilupakan, kenangan yang ____'", answers: ["Indah"] },
+  { prompt: "Lanjutkan lirik: 'Selamat ulang tahun, kami ucapkan, selamat panjang ____'", answers: ["Umur"] },
+  { prompt: "Lanjutkan lirik: 'Indonesia tanah air beta, pusaka abadi nan ____'", answers: ["Jaya"] },
+  { prompt: "Lanjutkan lirik: 'Gugur satu tumbuh ____'", answers: ["Seribu"] },
+  { prompt: "Lanjutkan lirik: 'Hati-hati di jalan, semoga kau ____'", answers: ["Bahagia", "Selamat"] },
+  { prompt: "Lanjutkan lirik: 'Kangen... semua kata rindumu semakin membuatku tak ____'", answers: ["Berdaya"] },
+];
+
+export const TEBAK_LAGU: readonly QuickQuizQuestion[] = [
+  { prompt: "Judul lagu dari lirik: 'Mimpi adalah kunci untuk kita menaklukkan dunia' (Nidji)?", answers: ["Laskar Pelangi"] },
+  { prompt: "Judul lagu dari lirik: 'Kini ku harus pergi meninggalkan kamu yang telah hancurkan aku' (NOAH)?", answers: ["Separuh Aku"] },
+  { prompt: "Judul lagu dari lirik: 'Kukira kita akan bersama, begitu banyak yang sama' (Tulus)?", answers: ["Hati-Hati di Jalan", "Hati Hati di Jalan"] },
+  { prompt: "Judul lagu dari lirik: 'Semua kata rindumu semakin membuatku tak berdaya' (Dewa 19)?", answers: ["Kangen"] },
+  { prompt: "Judul lagu dari lirik: 'Dan... lupakanlah saja diriku bila itu bisa membuatmu kembali bersinar' (Sheila On 7)?", answers: ["Dan"] },
+  { prompt: "Judul lagu dari lirik: 'Ku menangis membayangkan betapa kejamnya dirimu atas diriku' (Rossa)?", answers: ["Hati yang Kau Sakiti"] },
+  { prompt: "Judul lagu dari lirik: 'Tak selamanya mendung itu kelabu, nyatanya hari ini kulihat senyummu' (Tulus)?", answers: ["Monokrom", "Cahaya"] },
+  { prompt: "Judul lagu dari lirik: 'Bawa dia kembali tuhan, bawa dia kembali' (Mahalini)?", answers: ["Sial", "Sisa Rasa"] },
+  { prompt: "Judul lagu dari lirik: 'Jangan menyerah, jangan menyerah, jangan menyerah' (D'Masiv)?", answers: ["Jangan Menyerah"] },
+  { prompt: "Judul lagu dari lirik: 'Pegang tanganku bersama jatuh cinta, kali kedua pada yang sama' (Raisa)?", answers: ["Kali Kedua"] },
+  { prompt: "Judul lagu dari lirik: 'Bertaut... bun, hidup berjalan seperti bajingan' (Nadin Amizah)?", answers: ["Bertaut"] },
+  { prompt: "Judul lagu dari lirik: 'Kau hancurkan aku dengan sikapmu, tak sadarkah kau telah menyakitiku' (Armada)?", answers: ["Asal Kau Bahagia", "Hargai Aku"] },
+];
+
+export const TEKA_TEKI: readonly QuickQuizQuestion[] = [
+  { prompt: "Ada 5 burung di atas pohon. Satu ditembak jatuh. Berapa sisa burung di atas pohon?", answers: ["0", "Nol", "Kosong"], hint: "Yang lain kaget lalu terbang!" },
+  { prompt: "Bulan apa yang punya 28 hari?", answers: ["Semua bulan", "Semua", "12 bulan"], hint: "Bukan cuma Februari lho!" },
+  { prompt: "Ayah Budi punya 3 anak: Ani, Ina, dan siapa anak ketiganya?", answers: ["Budi"] },
+  { prompt: "Mana yang lebih berat: 1 kg kapas atau 1 kg besi?", answers: ["Sama", "Sama berat"] },
+  { prompt: "Apa yang selalu ada di tengah-tengah 'Jakarta'?", answers: ["A", "Huruf A", "R"] },
+  { prompt: "Kalau kamu menyalip orang di posisi ke-2 dalam lomba lari, sekarang kamu di posisi ke berapa?", answers: ["2", "Kedua", "Ke 2"] },
+  { prompt: "Pintu apa yang didorong 10 orang pun tetap tidak bisa terbuka?", answers: ["Pintu tarik", "Pintu bertuliskan tarik"] },
+  { prompt: "Hewan apa yang paling pendiam?", answers: ["Semut", "Se-mute"] },
+  { prompt: "Kopi apa yang bisa menggigit?", answers: ["Kopi-ting", "Kepiting"] },
+  { prompt: "Buah apa yang selalu membawa barang?", answers: ["Salak", "Sa-lak", "Anggur", "Jambu"] },
+  { prompt: "Ikan apa yang paling sering berhenti?", answers: ["Ikan paus", "Paus"] },
+  { prompt: "Ayam apa yang paling besar?", answers: ["Ayam semesta", "Alam semesta"] },
+];
+
+export const ASAH_OTAK: readonly QuickQuizQuestion[] = [
+  { prompt: "Planet manakah yang paling dekat dengan Matahari?", answers: ["Merkurius", "Mercury"] },
+  { prompt: "Berapa jumlah sisi pada sebuah kubus?", answers: ["6", "Enam"] },
+  { prompt: "Sungai terpanjang di Indonesia adalah sungai?", answers: ["Kapuas", "Sungai Kapuas"] },
+  { prompt: "Siapa penemu lampu pijar yang terkenal?", answers: ["Thomas Edison", "Thomas Alva Edison", "Edison"] },
+  { prompt: "Organ tubuh manusia yang bertugas memompa darah adalah?", answers: ["Jantung"] },
+  { prompt: "Gas terbesar penyusun atmosfer Bumi (sekitar 78%) adalah?", answers: ["Nitrogen"] },
+  { prompt: "Mata uang resmi negara Jepang adalah?", answers: ["Yen"] },
+  { prompt: "Hewan darat tercepat di dunia adalah?", answers: ["Cheetah", "Citah"] },
+  { prompt: "Gunung tertinggi di dunia adalah Gunung?", answers: ["Everest", "Mount Everest"] },
+  { prompt: "Proklamasi Kemerdekaan Indonesia dibacakan pada tanggal 17 Agustus tahun?", answers: ["1945"] },
+  { prompt: "Berapakah hasil dari 12 x 12?", answers: ["144"] },
+  { prompt: "Benua terkecil di dunia adalah?", answers: ["Australia"] },
+  { prompt: "Alat untuk mengukur gempa bumi disebut?", answers: ["Seismograf", "Seismometer"] },
+  { prompt: "Vitamin yang banyak terdapat pada buah jeruk adalah vitamin?", answers: ["C", "Vitamin C"] },
+  { prompt: "Candi Hindu terbesar di Indonesia adalah Candi?", answers: ["Prambanan"] },
+];
+
+export const BENAR_SALAH: readonly QuickQuizQuestion[] = [
+  { prompt: "Benar atau Salah: Lumba-lumba adalah ikan.", answers: ["Salah", "S", "False"], hint: "Lumba-lumba adalah mamalia!" },
+  { prompt: "Benar atau Salah: Gunung Everest berada di Pegunungan Himalaya.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Matahari terbit dari arah barat.", answers: ["Salah", "S", "False"] },
+  { prompt: "Benar atau Salah: Air mendidih pada suhu 100 derajat Celcius di tekanan 1 atm.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Gurita memiliki 3 jantung.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Ibu kota Australia adalah Sydney.", answers: ["Salah", "S", "False"], hint: "Ibu kotanya Canberra!" },
+  { prompt: "Benar atau Salah: Indonesia memiliki lebih dari 17.000 pulau.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Kelelawar adalah satu-satunya mamalia yang bisa terbang aktif.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Bulan memancarkan cahayanya sendiri.", answers: ["Salah", "S", "False"] },
+  { prompt: "Benar atau Salah: Bahasa pemrograman JavaScript dan Java adalah bahasa yang sama.", answers: ["Salah", "S", "False"] },
+  { prompt: "Benar atau Salah: Saturnus adalah planet yang memiliki cincin paling mencolok.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Paus biru adalah hewan terbesar yang pernah hidup di Bumi.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Candi Borobudur terletak di Provinsi Jawa Timur.", answers: ["Salah", "S", "False"], hint: "Terletak di Magelang, Jawa Tengah!" },
+  { prompt: "Benar atau Salah: H2O adalah rumus kimia untuk air.", answers: ["Benar", "B", "True"] },
+  { prompt: "Benar atau Salah: Tahun kabisat terjadi setiap 4 tahun sekali (dengan pengecualian abad).", answers: ["Benar", "B", "True"] },
+];

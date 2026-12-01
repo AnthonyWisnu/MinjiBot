@@ -38,7 +38,7 @@ void test("Tahap 1 Currency: BigInt formatting, compact Sultan units (Jt/M/T/Q),
 
   assert.equal(parsePositiveBigIntMoneyInput("500k"), 500_000n);
   assert.equal(parsePositiveBigIntMoneyInput("12.5jt"), 12_500_000n);
-  assert.equal(parsePositiveBigIntMoneyInput("2m"), 2_000_000n);
+  assert.equal(parsePositiveBigIntMoneyInput("2m"), 2_000_000_000n);
   assert.equal(parsePositiveBigIntMoneyInput("1.5b"), 1_500_000_000n);
   assert.equal(parsePositiveBigIntMoneyInput("3miliar"), 3_000_000_000n);
   assert.equal(parsePositiveBigIntMoneyInput("2.5t"), 2_500_000_000_000n);
@@ -46,9 +46,9 @@ void test("Tahap 1 Currency: BigInt formatting, compact Sultan units (Jt/M/T/Q),
   assert.equal(parsePositiveBigIntMoneyInput("99999999999999999999"), null);
 
   assert.equal(computeLevelMoneyMultiplier(1), 1);
-  assert.equal(computeLevelMoneyMultiplier(11), 1.08);
-  assert.equal(computeLevelMoneyMultiplier(1000), 2.8);
-  assert.equal(scaleMoneyByLevel(1_000_000n, 11), 1_080_000n);
+  assert.equal(computeLevelMoneyMultiplier(11), 1.04);
+  assert.equal(computeLevelMoneyMultiplier(1000), 2.08);
+  assert.equal(scaleMoneyByLevel(1_000_000n, 11), 1_040_000n);
   assert.equal(clampMoneyCredit(MAX_SAFE_MONEY_BIGINT - 10n, 100n), 10n);
 });
 
@@ -111,9 +111,9 @@ void test("Tahap 1 Economy: MemberEconomyService.creditMoney & GameRewardService
 
   assert.equal(kuisRes.points, KUIS_REWARD.CORRECT_POINTS);
   assert.equal(kuisRes.xp, KUIS_REWARD.CORRECT_XP);
-  assert.equal(kuisRes.levelMultiplier, 1.08);
-  assert.equal(kuisRes.money, 129_600n); // Rp 120 Rb * 1.08x Lv.11
-  assert.equal(storedProfile.moneyBalance, 5_000_129_600n);
+  assert.equal(kuisRes.levelMultiplier, 1);
+  assert.equal(kuisRes.money, 7_000n);
+  assert.equal(storedProfile.moneyBalance, 5_000_007_000n);
 
   const tttRes = await gameReward.awardTicTacToeWin(
     "120@g.us",
@@ -121,8 +121,8 @@ void test("Tahap 1 Economy: MemberEconomyService.creditMoney & GameRewardService
     "r-2",
     "corr-2",
   );
-  assert.equal(tttRes.money, (TICTACTOE_REWARD.WIN_MONEY * 108n) / 100n);
-  assert.ok(ledger.some((entry) => entry.asset === "MONEY" && entry.amount === 129_600n));
+  assert.equal(tttRes.money, TICTACTOE_REWARD.WIN_MONEY);
+  assert.ok(ledger.some((entry) => entry.asset === "MONEY" && entry.amount === 7_000n));
 });
 
 void test("Tahap 1 OpenRouter AI: enforces API key, prompt limit, cooldown, daily group quota, and safe errors", async () => {
@@ -260,12 +260,24 @@ void test("Tahap 1 Mobile-First Menu: headers <= 28 chars, numbered full list, s
   } as never);
   const tenantGroup = buildTenantGroup();
 
-  const fullMenu = await menu.buildMenu(
+  const compactMenu = await menu.buildMenu(
     buildCommandContext({
       isGroup: true,
       tenantGroup,
       commandName: "menu",
       args: [],
+    }),
+  );
+  assert.ok(compactMenu.length < 2000, `Menu default harus < 2000 karakter, dapat ${String(compactMenu.length)}`);
+  assert.match(compactMenu, /MINJIBOT V3/);
+  assert.match(compactMenu, /\.menu ai \| \.menu rpg \| \.menu bisnis/);
+
+  const fullMenu = await menu.buildMenu(
+    buildCommandContext({
+      isGroup: true,
+      tenantGroup,
+      commandName: "menu",
+      args: ["all"],
     }),
   );
 

@@ -1,3 +1,5 @@
+import { applyIncomePolicyInTx } from "../rpg/economy/incomePolicy.service";
+import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
 import {
   MemberTransactionAsset,
   MemberTransactionType,
@@ -10,11 +12,8 @@ import { clampMoneyCredit, minBigInt } from "../../utils/currency";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
 
 export const MAX_MEMBER_LEVEL = 1000;
-const LEVEL_UP_POINTS_PER_LEVEL = 30;
-const LEVEL_UP_MAX_POINTS_PER_LEVEL = 150;
-const LEVEL_UP_LIMIT_PER_LEVEL = 2;
-const LEVEL_UP_MONEY_PER_LEVEL_UNIT = 250_000n;
-const MAX_LEVEL_UP_MONEY_PER_LEVEL = 40_000_000n;
+const LEVEL_UP_MAX_POINTS_PER_LEVEL = 25;
+const MAX_LEVEL_UP_MONEY_PER_LEVEL = 400_000n;
 
 /**
  * Total kumulatif XP yang dibutuhkan untuk mencapai level tertentu.
@@ -46,16 +45,14 @@ export function computeLevelUpRewards(
   let limitGained = 0;
 
   for (let lvl = fromLevel + 1; lvl <= toLevel; lvl += 1) {
-    moneyGained += minBigInt(
-      MAX_LEVEL_UP_MONEY_PER_LEVEL,
-      BigInt(lvl) * LEVEL_UP_MONEY_PER_LEVEL_UNIT,
-    );
+    const milestoneMultiplier = lvl % 50 === 0 ? 3n : lvl % 10 === 0 ? 2n : 1n;
+    const baseMoney = minBigInt(MAX_LEVEL_UP_MONEY_PER_LEVEL, 15_000n + BigInt(lvl) * 1_500n);
+    moneyGained += baseMoney * milestoneMultiplier;
     pointsGained += Math.min(
       LEVEL_UP_MAX_POINTS_PER_LEVEL,
-      LEVEL_UP_POINTS_PER_LEVEL + Math.floor(lvl / 25) * 10,
+      5 + Math.floor(lvl / 20),
     );
-    limitGained +=
-      LEVEL_UP_LIMIT_PER_LEVEL + (lvl % 10 === 0 ? 3 : 0) + (lvl % 50 === 0 ? 5 : 0);
+    limitGained += lvl % 25 === 0 ? 2 : lvl % 5 === 0 ? 1 : 0;
   }
 
   return { moneyGained, pointsGained, limitGained };
@@ -119,6 +116,7 @@ export class LevelService {
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const currentLevel = Math.max(1, profile.level);
       const reachableLevel = calculateReachableLevel(profile.experience);
@@ -228,6 +226,10 @@ export class LevelService {
         });
       }
 
+      const settledProfile = await applyIncomePolicyInTx({
+        tx, profile: updated, grossIncome: safeMoneyGain, correlationId: correlationId,
+        txRepo: undefined, now: new Date(),
+      });
       return {
         leveledUp: true,
         oldLevel: currentLevel,
@@ -238,7 +240,7 @@ export class LevelService {
         limitGained: safeLimitGain,
         currentXp: updated.experience,
         nextLevelXp: xpRequiredForLevel(reachableLevel + 1),
-        currentMoney: updated.moneyBalance,
+        currentMoney: settledProfile.moneyBalance,
         currentPoints: updated.pointsBalance,
         currentLimit: updated.limitBalance,
       };

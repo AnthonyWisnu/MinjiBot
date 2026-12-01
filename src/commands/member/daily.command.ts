@@ -3,30 +3,26 @@ import { DuplicateOperationError } from "../../types/memberEconomy";
 import { dailyClaimService } from "../../services/member/dailyClaim.service";
 import type { DailyClaimResult } from "../../services/member/dailyClaim.service";
 import { formatRupiah } from "../../utils/currency";
+import { formatUserSafeError } from "../../utils/userSafeError";
+import { WEALTH_TAX_DESCRIPTION } from "../formatters/wealthTax.formatter";
 
 function formatDailyResult(result: DailyClaimResult): string {
   const lines: string[] = [
-    "*─── [ BONUS HARIAN ] ───*",
-    "",
-    `• Uang diperoleh : +${formatRupiah(result.moneyGained)}`,
-    `• Poin diperoleh : +${result.pointsGained.toLocaleString("id-ID")} Poin`,
-    `• XP diperoleh   : +${result.xpGained.toLocaleString("id-ID")} XP`,
+    "*[ BONUS HARIAN ]*",
+    `Uang diperoleh: +${formatRupiah(result.moneyGained)}`,
+    `Poin diperoleh: +${result.pointsGained.toLocaleString("id-ID")} Poin`,
+    `XP diperoleh: +${result.xpGained.toLocaleString("id-ID")} XP`,
   ];
 
   if (result.bonusLimitGained > 0) {
-    lines.push(`• Bonus limit    : +${String(result.bonusLimitGained)} Limit`);
+    lines.push(`Bonus limit: +${String(result.bonusLimitGained)} Limit`);
   }
 
-  lines.push(`• Streak harian  : ${String(result.currentStreak)} hari`);
+  lines.push(`Streak harian: ${String(result.currentStreak)} hari`);
   if (result.autoWealthTaxPaid > 0n) {
-    lines.push(
-      `• Auto-Tax (>2M) : -${formatRupiah(result.autoWealthTaxPaid)} (Net Worth >2M, 0,15-0,25%/hr, maks Rp 1M ke Kas Grup)`,
-    );
+    lines.push(`Pajak kekayaan: -${formatRupiah(result.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`);
   }
-  lines.push("");
-  lines.push(`• Dompet saat ini : ${formatRupiah(result.currentMoney)}`);
-  lines.push(`• Poin saat ini   : ${result.currentPoints.toLocaleString("id-ID")}`);
-  lines.push(`• Limit saat ini  : ${String(result.currentLimit)}`);
+  lines.push(`Dompet: ${formatRupiah(result.currentMoney)} | Poin: ${result.currentPoints.toLocaleString("id-ID")} Poin | Limit: ${String(result.currentLimit)} Limit`);
 
   return lines.join("\n");
 }
@@ -45,7 +41,7 @@ async function executeDaily(context: CommandContext): Promise<void> {
       await context.reply("Bonus harian sudah diambil hari ini. Coba lagi besok.");
       return;
     }
-    await context.reply("Gagal mengambil bonus harian. Silakan coba lagi.");
+    await context.reply(formatUserSafeError(error, "Gagal mengambil bonus harian. Silakan coba lagi."));
   }
 }
 

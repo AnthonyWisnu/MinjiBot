@@ -1,29 +1,20 @@
 import type { GroupMemberProfile } from "@prisma/client";
 
-import { roleGuard } from "../../guards/roleGuard";
 import { percentOfBigInt } from "../../utils/currency";
+import { roleGuard } from "../../guards/roleGuard";
 import { isUserJid, normalizeUserJid } from "../../utils/jid";
 import { getStartupValuation } from "./careerPrestigeCatalog";
 import { computeCryptoPriceMapAt } from "./cryptoMarket.service";
 import {
-  DEPOSITO_DAILY_INTEREST_PERCENT,
-  DEPOSITO_MAX_INTEREST_DAYS,
   getStockQuotesAt,
   PROPERTY_MAP,
+  PROPERTY_SELL_REFUND_PERCENT,
 } from "./rpgExpansionCatalog";
 import { parseRpgState, type MemberRpgState } from "./rpgState";
+import { resolveDepositoBreakdown } from "./economy/deposito.service";
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-export interface DepositoBreakdown {
-  active: boolean;
-  principal: bigint;
-  depositedAt: number;
-  daysHeld: number;
-  ratePercent: number;
-  accruedInterest: bigint;
-  totalWithdrawValue: bigint;
-}
+export { resolveDepositoBreakdown } from "./economy/deposito.service";
+export type { DepositoBreakdown } from "./economy/deposito.service";
 
 export interface NetWorthMarketSnapshot {
   now: Date;
@@ -49,41 +40,6 @@ export interface RankedNetWorthEntry {
   profile: GroupMemberProfile;
   breakdown: MemberNetWorthBreakdown;
   rank: number;
-}
-
-/**
- * Menghitung pokok + bunga berjalan deposito secara deterministik.
- */
-export function resolveDepositoBreakdown(
-  state: MemberRpgState,
-  nowMs: number,
-): DepositoBreakdown {
-  if (!state.deposito) {
-    return {
-      active: false,
-      principal: 0n,
-      depositedAt: 0,
-      daysHeld: 0,
-      ratePercent: DEPOSITO_DAILY_INTEREST_PERCENT,
-      accruedInterest: 0n,
-      totalWithdrawValue: 0n,
-    };
-  }
-  const principal = BigInt(state.deposito.principal);
-  const elapsedMs = Math.max(0, nowMs - state.deposito.depositedAt);
-  const daysHeld = Math.min(DEPOSITO_MAX_INTEREST_DAYS, Math.floor(elapsedMs / MS_PER_DAY));
-  const effectiveRate = Math.min(DEPOSITO_DAILY_INTEREST_PERCENT, state.deposito.ratePercent);
-  const totalPercent = daysHeld * effectiveRate;
-  const accruedInterest = percentOfBigInt(principal, totalPercent);
-  return {
-    active: true,
-    principal,
-    depositedAt: state.deposito.depositedAt,
-    daysHeld,
-    ratePercent: effectiveRate,
-    accruedInterest,
-    totalWithdrawValue: principal + accruedInterest,
-  };
 }
 
 /**
@@ -117,7 +73,8 @@ export function computeMemberNetWorthBreakdown(
 ): MemberNetWorthBreakdown {
   const state = parseRpgState(profile.rpgState);
   const nowMs = market.now.getTime();
-  const depositoValue = resolveDepositoBreakdown(state, nowMs).totalWithdrawValue;
+  const depBreakdown = resolveDepositoBreakdown(state, nowMs);
+  const depositoValue = depBreakdown.principal + depBreakdown.accruedInterest;
 
   let stocksValue = 0n;
   for (const [ticker, holding] of Object.entries(state.stocks)) {
@@ -139,7 +96,7 @@ export function computeMemberNetWorthBreakdown(
   for (const [propId, qty] of Object.entries(state.properties)) {
     const spec = PROPERTY_MAP.get(propId);
     if (spec && qty > 0) {
-      propertyValue += spec.price * BigInt(qty);
+      propertyValue += percentOfBigInt(spec.price, PROPERTY_SELL_REFUND_PERCENT) * BigInt(qty);
     }
   }
 

@@ -1,0 +1,107 @@
+import { downloadMediaMessage } from "@whiskeysockets/baileys";
+
+import { logger } from "../../../config/logger";
+import type { CommandContext } from "../../../types/command";
+import { isMediaCommandAllowed } from "../../../utils/dmAccess";
+import {
+  resolveMediaTarget,
+  type MediaTarget,
+  type MediaTargetType,
+} from "../../../utils/mediaTarget";
+import { formatUserSafeError } from "../../../utils/userSafeError";
+
+const BYTES_PER_MB = 1024 * 1024;
+const MAX_STICKER_INPUT_MB = 15;
+
+export async function ensureStickerMediaAllowed(context: CommandContext): Promise<boolean> {
+  if (!(await isMediaCommandAllowed(context))) {
+    await context.reply(
+      "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+    );
+    return false;
+  }
+  return true;
+}
+
+export async function acquireAllowedStickerTarget(
+  context: CommandContext,
+  emptyTargetMessage: string,
+  allowedTypes: MediaTargetType[] = ["image", "video", "sticker"],
+): Promise<MediaTarget | null> {
+  if (!(await ensureStickerMediaAllowed(context))) {
+    return null;
+  }
+
+  const target = resolveMediaTarget(context, allowedTypes);
+  if (!target) {
+    await context.reply(emptyTargetMessage);
+    return null;
+  }
+
+  return target;
+}
+
+export async function fetchValidatedMediaBuffer(
+  context: CommandContext,
+  target: MediaTarget,
+  moduleName: string,
+): Promise<Buffer> {
+  assertBufferSizeAllowed(target.fileLength, MAX_STICKER_INPUT_MB);
+  const inputBuffer = await downloadTargetMedia(context, target, moduleName);
+  assertBufferSizeAllowed(inputBuffer.byteLength, MAX_STICKER_INPUT_MB);
+  return inputBuffer;
+}
+
+export function toStickerSourceType(target: MediaTarget): "image" | "video" | "sticker" {
+  if (target.type === "image" || target.type === "video" || target.type === "sticker") {
+    return target.type;
+  }
+
+  throw new Error("Media tidak dapat dijadikan sticker.");
+}
+
+export function parseMemeText(text: string): { topText: string; bottomText: string } {
+  const separatorIndex = text.indexOf("|");
+  if (separatorIndex < 0) {
+    return {
+      topText: "",
+      bottomText: text,
+    };
+  }
+
+  return {
+    topText: text.slice(0, separatorIndex),
+    bottomText: text.slice(separatorIndex + 1),
+  };
+}
+
+export function formatStickerError(error: unknown): string {
+  return formatUserSafeError(error, "Konversi media gagal diproses.");
+}
+
+function assertBufferSizeAllowed(fileLength: number | undefined, maxMb: number): void {
+  if (!fileLength) {
+    return;
+  }
+
+  const maxBytes = maxMb * BYTES_PER_MB;
+  if (fileLength > maxBytes) {
+    throw new Error(`Ukuran media maksimal ${String(maxMb)} MB.`);
+  }
+}
+
+async function downloadTargetMedia(
+  context: CommandContext,
+  target: MediaTarget,
+  moduleName: string,
+): Promise<Buffer> {
+  return downloadMediaMessage(
+    target.message,
+    "buffer",
+    {},
+    {
+      logger: logger.child({ module: moduleName }),
+      reuploadRequest: context.socket.updateMediaMessage,
+    },
+  );
+}

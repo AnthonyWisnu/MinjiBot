@@ -64,29 +64,29 @@ void test("isConsecutiveWibDay returns false for gap of 2 days", () => {
 
 // ---- DailyClaimService tests ----
 
-void test("DailyClaimService.claimDaily returns pointsGained between 50 and 150 plus money", async () => {
+void test("DailyClaimService.claimDaily memberi 10 sampai 30 poin dan uang sesuai skala V3", async () => {
   const results: number[] = [];
-  for (const pts of [50, 75, 100, 125, 150]) {
+  for (const pts of [10, 15, 20, 25, 30]) {
     const service = makeDailyService({ randomPoints: pts, randomBonus: false });
     const result = await service.claimDaily("g@g.us", "u@s.net", new Date("2026-09-03T10:00:00Z"));
     results.push(result.pointsGained);
-    assert.ok(result.moneyGained > 0);
+    assert.ok(result.moneyGained >= 25_000n && result.moneyGained <= 75_000n);
   }
   for (const pts of results) {
-    assert.ok(pts >= 50 && pts <= 150, `Expected ${String(pts)} to be between 50 and 150`);
+    assert.ok(pts >= 10 && pts <= 30, `Poin ${String(pts)} di luar rentang`);
   }
 });
 
-void test("DailyClaimService.claimDaily returns xpGained = 100", async () => {
+void test("DailyClaimService.claimDaily memberi 200 XP", async () => {
   const service = makeDailyService({ randomPoints: 150, randomBonus: false });
   const result = await service.claimDaily("g@g.us", "u@s.net", new Date("2026-09-03T10:00:00Z"));
-  assert.equal(result.xpGained, 100);
+  assert.equal(result.xpGained, 200);
 });
 
-void test("DailyClaimService.claimDaily bonus branch adds 3 limits", async () => {
+void test("DailyClaimService.claimDaily memberi satu limit saat bonus", async () => {
   const service = makeDailyService({ randomPoints: 150, randomBonus: true });
   const result = await service.claimDaily("g@g.us", "u@s.net", new Date("2026-09-03T10:00:00Z"));
-  assert.equal(result.bonusLimitGained, 3);
+  assert.equal(result.bonusLimitGained, 1);
 });
 
 void test("DailyClaimService.claimDaily non-bonus branch adds 0 limit", async () => {
@@ -266,8 +266,7 @@ function makeDailyService(opts: {
 
   const random = {
     intBetween: (min: number, max: number) => {
-      void [min, max];
-      return opts.randomPoints;
+      return Math.max(min, Math.min(max, opts.randomPoints));
     },
     chance: (p: number) => {
       void p;

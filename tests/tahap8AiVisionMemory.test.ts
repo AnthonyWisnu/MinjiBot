@@ -3,6 +3,7 @@ import test from "node:test";
 import sharp from "sharp";
 
 import { commandRouter } from "../src/commands";
+import { AppUserError } from "../src/errors/appUserError";
 import {
   CHAT_MEMORY_MAX_PER_GROUP,
   ChatMemoryService,
@@ -115,4 +116,35 @@ test("OpenRouterService - multimodal Vision payload, JPEG compression, and exten
     bypassCooldown: true,
   });
   assert.ok(sumRes.answer.length > 0);
+});
+
+test("OpenRouterService - rolls back group daily quota and user cooldown on API error", async () => {
+  let failCall = true;
+  const svc = new OpenRouterService({
+    apiKey: "test-key",
+    dailyQuotaPerGroup: 3,
+    fetchFn: (async () => {
+      if (failCall) {
+        return { ok: false, status: 500, json: async () => ({}) } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: "Recovered OK" } }] }),
+      } as Response;
+    }) as unknown as typeof fetch,
+  });
+
+  const g = "120363000032@g.us";
+  const u = "628700000002@s.whatsapp.net";
+  const now = new Date("2026-12-01T10:00:00Z");
+
+  await assert.rejects(() => svc.ask({ groupJid: g, userJid: u, prompt: "Tes gagal", persona: "simi", now }), AppUserError);
+  assert.equal(svc.getRemainingGroupQuota(g, now), 3);
+
+  // Cooldown juga di-rollback sehingga retry langsung setelah gagal tidak diblokir
+  failCall = false;
+  const recovered = await svc.ask({ groupJid: g, userJid: u, prompt: "Tes retry", persona: "simi", now });
+  assert.equal(recovered.answer, "Recovered OK");
+  assert.equal(svc.getRemainingGroupQuota(g, now), 2);
 });

@@ -17,6 +17,7 @@ function buildTenantGroup(overrides: Partial<TenantGroup> = {}): TenantGroup {
     ownerJid: "628111111111@s.whatsapp.net",
     expiresAt: null,
     isBlocked: false,
+    excludedFromGlobal: false,
     treasuryBalance: 50_000_000n,
     worldBossState: null,
     groupEventState: null,
@@ -180,6 +181,6 @@ void test(".nikah @minji and .suit @minji reject targeting the bot cleanly", asy
   );
 
   assert.equal(replies.length, 2);
-  assert.match(replies[0] ?? "", /Server VPS/);
+  assert.match(replies[0] ?? "", /sibuk mengurus seluruh grup/i);
   assert.match(replies[1] ?? "", /tanpa tag bot/);
 });

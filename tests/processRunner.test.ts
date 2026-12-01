@@ -61,6 +61,8 @@ void test("processRunner: buildSubprocessEnv preserves PATH/Path on Windows with
   const env = buildSubprocessEnv(["/extra/bin"]);
   const pathKeys = Object.keys(env).filter((k) => k.toLowerCase() === "path");
   assert.equal(pathKeys.length, 1, "There should be exactly one PATH/Path key in env");
-  const pathVal = env[pathKeys[0]];
+  const pathKey = pathKeys[0];
+  assert.ok(pathKey);
+  const pathVal = env[pathKey];
   assert.ok(pathVal?.includes("/extra/bin"), "PATH should contain extra dir");
 });

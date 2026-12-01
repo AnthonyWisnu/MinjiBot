@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { AntiRaidService } from "../src/services/moderation/antiRaid.service";
 import type { TenantFeatureSetting, TenantGroup, TenantGroupSetting } from "@prisma/client";
 import type { CommandContext } from "../src/types/command";
+import { buildTenantGroup } from "./helpers/factories";
 
 function createMockAntiRaid(options?: {
   tenantStatus?: string;
@@ -46,7 +47,7 @@ function createMockAntiRaid(options?: {
     updatedAt: new Date(),
   };
 
-  const tenantGroup: TenantGroup = {
+  const tenantGroup: TenantGroup = buildTenantGroup({
     id: "tg_1",
     groupJid: "12345@g.us",
     tenantCode: "TG1234",
@@ -59,7 +60,7 @@ function createMockAntiRaid(options?: {
     activatedAt: new Date(),
     createdAt: new Date(),
     updatedAt: new Date(),
-  };
+  });
 
   const mockTenantRepo = {
     findByGroupJid: () => Promise.resolve(tenantGroup),

@@ -1,10 +1,29 @@
-import { type GroupMemberProfile } from "@prisma/client";
+import type {
+  CoupleAcceptResult,
+  CoupleDb,
+  CoupleProfileStore,
+  CoupleStatusResult,
+  PendingProposal,
+} from "./social/couple.types";
+export type {
+  CoupleAcceptResult,
+  CoupleStatusResult,
+  PendingProposal,
+} from "./social/couple.types";
+import { pickRandomMatch } from "./social/randomCoupleMatch";
+import { buildCoupleStatus } from "./social/coupleStatus";
+import { applyIncomePolicyInTx } from "../rpg/economy/incomePolicy.service";
+import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 
 import { AppUserError } from "../../errors/appUserError";
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
+import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
-import { clampMoneyCredit, formatRemainingDuration } from "../../utils/currency";
+import { clampMoneyCredit } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
+import type { AutoWealthTaxTxRepo } from "../rpg/economy/wealthTax.types";
+import { generateCorrelationId } from "../member/memberEconomy.service";
 import {
   getRemainingCooldownMs,
   hasActiveNpcPartner,
@@ -14,60 +33,26 @@ import {
 } from "../rpg/rpgState";
 
 const PROPOSAL_TTL_MS = 10 * 60 * 1000;
-const COUPLE_BONUS_MONEY = 1_500_000n;
+const MAX_PENDING_PROPOSALS = 500;
+const PROPOSAL_COOLDOWN_MS = 60_000;
+const COUPLE_BONUS_MONEY = 150_000n;
 const COUPLE_BONUS_XP = 50;
 export const COUPLE_BONUS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
-export interface PendingProposal {
-  groupJid: string;
-  proposerJid: string;
-  targetJid: string;
-  expiresAt: number;
-}
-
-export interface CoupleAcceptResult {
-  proposerJid: string;
-  targetJid: string;
-  bonusMoney: bigint;
-  bonusXp: number;
-}
-
-export interface CoupleStatusResult {
-  userJid: string;
-  partnerJid: string | null;
-  partnerSince: Date | null;
-  durationText: string | null;
-}
-
-interface CoupleProfileStore {
-  findOrCreate(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile>;
-  findByGroupAndUser(
-    groupJid: string,
-    userJid: string,
-    tx?: unknown,
-  ): Promise<GroupMemberProfile | null>;
-}
-
-interface CoupleTx {
-  groupMemberProfile: {
-    update(args: {
-      where: Record<string, unknown>;
-      data: Record<string, unknown>;
-    }): Promise<GroupMemberProfile>;
-  };
-}
-
-interface CoupleDb {
-  $transaction<T>(fn: (tx: CoupleTx) => Promise<T>): Promise<T>;
-}
-
 export class CoupleService {
   private readonly pendingByTarget = new Map<string, PendingProposal>();
+  private readonly lastProposalBySender = new Map<string, number>();
 
   constructor(
     private readonly profileRepo: CoupleProfileStore = new GroupMemberProfileRepository(),
     private readonly db: CoupleDb = prisma,
+    private readonly txRepo: AutoWealthTaxTxRepo = new GroupMemberTransactionRepository(),
   ) {}
+
+  clearCacheForSeasonReset(): void {
+    this.pendingByTarget.clear();
+    this.lastProposalBySender.clear();
+  }
 
   async propose(
     groupJid: string,
@@ -83,7 +68,9 @@ export class CoupleService {
 
     const proposer = await this.profileRepo.findOrCreate(groupJid, normProposer);
     if (proposer.partnerJid) {
-      throw new AppUserError("Kamu sudah punya pasangan di grup ini! Ketik .putus dulu kalau mau cari baru.");
+      throw new AppUserError(
+        "Kamu sudah punya pasangan di grup ini! Ketik .putus dulu kalau mau cari baru.",
+      );
     }
     if (hasActiveNpcPartner(parseRpgState(proposer.rpgState))) {
       throw new AppUserError(
@@ -93,7 +80,9 @@ export class CoupleService {
 
     const target = await this.profileRepo.findOrCreate(groupJid, normTarget);
     if (target.partnerJid) {
-      throw new AppUserError("Target sudah punya pasangan di grup ini. Jangan jadi orang ketiga ya!");
+      throw new AppUserError(
+        "Target sudah punya pasangan di grup ini. Jangan jadi orang ketiga ya!",
+      );
     }
     if (hasActiveNpcPartner(parseRpgState(target.rpgState))) {
       throw new AppUserError(
@@ -102,9 +91,27 @@ export class CoupleService {
     }
 
     const key = `${groupJid}:${normTarget}`;
+    const senderKey = `${groupJid}:${normProposer}`;
+    for (const [id, sentAt] of this.lastProposalBySender) {
+      if (nowMs - sentAt >= PROPOSAL_COOLDOWN_MS) this.lastProposalBySender.delete(id);
+    }
+    for (const [id, entry] of this.pendingByTarget) {
+      if (entry.expiresAt <= nowMs) this.pendingByTarget.delete(id);
+    }
+    if (this.lastProposalBySender.has(senderKey)) {
+      throw new AppUserError("Tunggu satu menit sebelum mengirim lamaran berikutnya.");
+    }
     const existing = this.pendingByTarget.get(key);
     if (existing && existing.expiresAt > nowMs) {
-      throw new AppUserError("Target sedang mendapat lamaran dari member lain. Tunggu dijawab dulu!");
+      throw new AppUserError(
+        "Target sedang mendapat lamaran dari member lain. Tunggu dijawab dulu!",
+      );
+    }
+    if (
+      this.pendingByTarget.size >= MAX_PENDING_PROPOSALS ||
+      this.lastProposalBySender.size >= MAX_PENDING_PROPOSALS
+    ) {
+      throw new AppUserError("Terlalu banyak lamaran menunggu jawaban. Coba lagi nanti.");
     }
 
     const proposal: PendingProposal = {
@@ -114,6 +121,7 @@ export class CoupleService {
       expiresAt: nowMs + PROPOSAL_TTL_MS,
     };
     this.pendingByTarget.set(key, proposal);
+    this.lastProposalBySender.set(senderKey, nowMs);
     return proposal;
   }
 
@@ -138,67 +146,127 @@ export class CoupleService {
 
     this.pendingByTarget.delete(key);
 
-    return this.db.$transaction(async (tx) => {
-      const proposer = await this.profileRepo.findOrCreate(groupJid, pending.proposerJid, tx);
-      const acceptor = await this.profileRepo.findOrCreate(groupJid, pending.targetJid, tx);
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await lockMemberProfilesInTx(tx, groupJid, pending.proposerJid, pending.targetJid);
+        const proposer = await this.profileRepo.findOrCreate(groupJid, pending.proposerJid, tx);
+        const acceptor = await this.profileRepo.findOrCreate(groupJid, pending.targetJid, tx);
 
-      const pState = parseRpgState(proposer.rpgState);
-      const aState = parseRpgState(acceptor.rpgState);
+        const pState = parseRpgState(proposer.rpgState);
+        const aState = parseRpgState(acceptor.rpgState);
 
-      if (proposer.partnerJid || acceptor.partnerJid) {
-        throw new AppUserError("Salah satu pihak sudah berpasangan.");
-      }
-      if (hasActiveNpcPartner(pState) || hasActiveNpcPartner(aState)) {
-        throw new AppUserError(
-          "Salah satu pihak masih punya pasangan karakter anime/game (.putusnpc dulu agar saling setia).",
-        );
-      }
+        if (proposer.partnerJid || acceptor.partnerJid) {
+          throw new AppUserError("Salah satu pihak sudah berpasangan.");
+        }
+        if (hasActiveNpcPartner(pState) || hasActiveNpcPartner(aState)) {
+          throw new AppUserError(
+            "Salah satu pihak masih punya pasangan karakter anime/game (.putusnpc dulu agar saling setia).",
+          );
+        }
 
-      const nowMs = now.getTime();
-      const bonusEligible =
-        getRemainingCooldownMs(pState, "couple_bonus", COUPLE_BONUS_COOLDOWN_MS, nowMs) === 0 &&
-        getRemainingCooldownMs(aState, "couple_bonus", COUPLE_BONUS_COOLDOWN_MS, nowMs) === 0;
+        const nowMs = now.getTime();
+        const bonusEligible =
+          getRemainingCooldownMs(pState, "couple_bonus", COUPLE_BONUS_COOLDOWN_MS, nowMs) === 0 &&
+          getRemainingCooldownMs(aState, "couple_bonus", COUPLE_BONUS_COOLDOWN_MS, nowMs) === 0;
 
-      const awardMoney = bonusEligible ? COUPLE_BONUS_MONEY : 0n;
-      const awardXp = bonusEligible ? COUPLE_BONUS_XP : 0;
-      const bonusP = awardMoney > 0n ? clampMoneyCredit(proposer.moneyBalance, awardMoney) : 0n;
-      const bonusA = awardMoney > 0n ? clampMoneyCredit(acceptor.moneyBalance, awardMoney) : 0n;
-      const nextPState = bonusEligible ? withUpdatedCooldown(pState, "couple_bonus", nowMs) : pState;
-      const nextAState = bonusEligible ? withUpdatedCooldown(aState, "couple_bonus", nowMs) : aState;
+        const awardMoney = bonusEligible ? COUPLE_BONUS_MONEY : 0n;
+        const awardXp = bonusEligible ? COUPLE_BONUS_XP : 0;
+        const bonusP = awardMoney > 0n ? clampMoneyCredit(proposer.moneyBalance, awardMoney) : 0n;
+        const bonusA = awardMoney > 0n ? clampMoneyCredit(acceptor.moneyBalance, awardMoney) : 0n;
+        const nextPState = bonusEligible
+          ? withUpdatedCooldown(pState, "couple_bonus", nowMs)
+          : pState;
+        const nextAState = bonusEligible
+          ? withUpdatedCooldown(aState, "couple_bonus", nowMs)
+          : aState;
 
-      await tx.groupMemberProfile.update({
-        where: { id: proposer.id },
-        data: {
-          partnerJid: pending.targetJid,
-          partnerSince: now,
-          ...(bonusP > 0n
-            ? { moneyBalance: { increment: bonusP }, totalMoneyEarned: { increment: bonusP } }
-            : {}),
-          ...(awardXp > 0 ? { experience: { increment: awardXp } } : {}),
-          ...(bonusEligible ? { rpgState: serializeRpgState(nextPState) } : {}),
-        },
+        const updatedProposer = await tx.groupMemberProfile.update({
+          where: { id: proposer.id },
+          data: {
+            partnerJid: pending.targetJid,
+            partnerSince: now,
+            ...(bonusP > 0n
+              ? { moneyBalance: { increment: bonusP }, totalMoneyEarned: { increment: bonusP } }
+              : {}),
+            ...(awardXp > 0 ? { experience: { increment: awardXp } } : {}),
+            ...(bonusEligible ? { rpgState: serializeRpgState(nextPState) } : {}),
+          },
+        });
+
+        const updatedAcceptor = await tx.groupMemberProfile.update({
+          where: { id: acceptor.id },
+          data: {
+            partnerJid: pending.proposerJid,
+            partnerSince: now,
+            ...(bonusA > 0n
+              ? { moneyBalance: { increment: bonusA }, totalMoneyEarned: { increment: bonusA } }
+              : {}),
+            ...(awardXp > 0 ? { experience: { increment: awardXp } } : {}),
+            ...(bonusEligible ? { rpgState: serializeRpgState(nextAState) } : {}),
+          },
+        });
+
+        const correlationId = generateCorrelationId();
+        for (const [before, after, money] of [
+          [proposer, updatedProposer, bonusP],
+          [acceptor, updatedAcceptor, bonusA],
+        ] as const) {
+          for (const entry of [
+            {
+              asset: MemberTransactionAsset.MONEY,
+              amount: money,
+              balanceBefore: before.moneyBalance,
+              balanceAfter: after.moneyBalance,
+            },
+            {
+              asset: MemberTransactionAsset.EXPERIENCE,
+              amount: awardXp,
+              balanceBefore: before.experience,
+              balanceAfter: after.experience,
+            },
+          ]) {
+            if (entry.amount <= 0) continue;
+            await this.txRepo.create(
+              {
+                ...entry,
+                profileId: before.id,
+                groupJid,
+                userJid: before.userJid,
+                correlationId,
+                type: MemberTransactionType.GAME_REWARD,
+                note: "couple_bonus",
+              },
+              tx,
+            );
+          }
+          if (money > 0n) {
+            await applyIncomePolicyInTx({
+              tx,
+              profile: after,
+              grossIncome: money,
+              correlationId,
+              txRepo: this.txRepo,
+              now: now,
+            });
+          }
+        }
+        return {
+          proposerJid: pending.proposerJid,
+          targetJid: pending.targetJid,
+          bonusMoney: awardMoney,
+          bonusXp: awardXp,
+        };
       });
-
-      await tx.groupMemberProfile.update({
-        where: { id: acceptor.id },
-        data: {
-          partnerJid: pending.proposerJid,
-          partnerSince: now,
-          ...(bonusA > 0n
-            ? { moneyBalance: { increment: bonusA }, totalMoneyEarned: { increment: bonusA } }
-            : {}),
-          ...(awardXp > 0 ? { experience: { increment: awardXp } } : {}),
-          ...(bonusEligible ? { rpgState: serializeRpgState(nextAState) } : {}),
-        },
-      });
-
-      return {
-        proposerJid: pending.proposerJid,
-        targetJid: pending.targetJid,
-        bonusMoney: awardMoney,
-        bonusXp: awardXp,
-      };
-    });
+    } catch (error) {
+      if (
+        !(error instanceof AppUserError) &&
+        pending.expiresAt > Date.now() &&
+        !this.pendingByTarget.has(key)
+      ) {
+        this.pendingByTarget.set(key, pending);
+      }
+      throw error;
+    }
   }
 
   rejectProposal(
@@ -231,12 +299,18 @@ export class CoupleService {
     const normUser = normalizeUserJid(userJid);
 
     return this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, groupJid, normUser);
       const profile = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
+      const state = parseRpgState(profile.rpgState);
+      if (state.spouseJid) {
+        throw new AppUserError("Kamu sudah menikah resmi! Gunakan *.cerai* untuk mengakhiri pernikahan.");
+      }
       if (!profile.partnerJid) {
         throw new AppUserError("Kamu kan masih jomblo, mau putus sama siapa?");
       }
 
       const exPartnerJid = profile.partnerJid;
+      await lockMemberProfilesInTx(tx, groupJid, exPartnerJid);
       await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: { partnerJid: null, partnerSince: null },
@@ -261,50 +335,11 @@ export class CoupleService {
   ): Promise<CoupleStatusResult> {
     const normUser = normalizeUserJid(userJid);
     const profile = await this.profileRepo.findByGroupAndUser(groupJid, normUser);
-    if (!profile?.partnerJid) {
-      return {
-        userJid: normUser,
-        partnerJid: null,
-        partnerSince: null,
-        durationText: null,
-      };
-    }
-
-    const durationText = profile.partnerSince
-      ? formatRemainingDuration(Math.max(1000, now.getTime() - profile.partnerSince.getTime()))
-      : "baru saja";
-
-    return {
-      userJid: normUser,
-      partnerJid: profile.partnerJid,
-      partnerSince: profile.partnerSince,
-      durationText,
-    };
+    return buildCoupleStatus(normUser, profile, now);
   }
 
-  pickRandomMatch(
-    memberJids: string[],
-  ): { firstJid: string; secondJid: string; compatibility: number; comment: string } {
-    const unique = [...new Set(memberJids.map((j) => normalizeUserJid(j)).filter(Boolean))];
-    if (unique.length < 2) {
-      throw new AppUserError("Minimal butuh 2 anggota di grup untuk mencari pasangan acak.");
-    }
-
-    const idx1 = Math.floor(Math.random() * unique.length);
-    let idx2 = Math.floor(Math.random() * (unique.length - 1));
-    if (idx2 >= idx1) idx2 += 1;
-
-    const firstJid = unique[idx1] ?? unique[0] ?? "";
-    const secondJid = unique[idx2] ?? unique[1] ?? "";
-    const compatibility = Math.floor(Math.random() * 51) + 50; // 50% - 100% biar seru!
-    const comment =
-      compatibility >= 90
-        ? "JODOH SEJATI! Langsung sebar undangan grup!"
-        : compatibility >= 75
-          ? "Cocok banget nih, tinggal tunggu siapa yang .tembak duluan!"
-          : "Lumayan serasi, butuh traktiran es teh bareng biar makin akrab!";
-
-    return { firstJid, secondJid, compatibility, comment };
+  pickRandomMatch(memberJids: string[]) {
+    return pickRandomMatch(memberJids);
   }
 }
 

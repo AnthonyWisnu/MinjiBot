@@ -24,6 +24,7 @@ import {
   parseRpgState,
   serializeRpgState,
 } from "../src/services/rpg/rpgState";
+import { buildMemberProfile } from "./helpers/factories";
 
 const GROUP_JID = "120363999000161616@g.us";
 const USER_1 = "628111111111@s.whatsapp.net";
@@ -48,7 +49,7 @@ function createPersistentBossHarness() {
     state.pets.phonix = { level: 20, exp: 0, hunger: 100 };
     state.skills.str = 50;
     const now = new Date();
-    return {
+    return buildMemberProfile({
       id: `p_${String(seq++)}`,
       groupJid: GROUP_JID,
       userJid,
@@ -74,7 +75,7 @@ function createPersistentBossHarness() {
       lastActiveAt: now,
       createdAt: now,
       updatedAt: now,
-    };
+    });
   };
 
   for (const uid of RAIDERS) {

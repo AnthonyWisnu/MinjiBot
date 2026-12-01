@@ -179,6 +179,41 @@ export class SuperOwnerTenantService {
     return result;
   }
 
+  async setGlobalGroup(
+    selector: { groupJid?: string; tenantCode?: string },
+    participateInGlobal: boolean,
+    actorJid: string,
+  ): Promise<TenantGroup> {
+    const target = selector.tenantCode
+      ? await this.findTenantByCodeOrThrow(selector.tenantCode)
+      : selector.groupJid
+        ? await this.tenantGroupRepository.findByGroupJid(selector.groupJid)
+        : null;
+    if (!target) {
+      throw new AppUserError("Grup tenant tidak ditemukan.");
+    }
+
+    const excludedFromGlobal = !participateInGlobal;
+    const updated = await prisma.$transaction(async (tx) => {
+      const groupRepo = new TenantGroupRepository(tx);
+      const auditRepo = new TenantAuditRepository(tx);
+      const saved = await groupRepo.updateByGroupJid(target.groupJid, { excludedFromGlobal });
+      await auditRepo.create({
+        groupJid: saved.groupJid,
+        actorJid,
+        action: TenantAuditAction.FEATURE_UPDATED,
+        metadata: {
+          tenantCode: saved.tenantCode,
+          excludedFromGlobal: saved.excludedFromGlobal,
+        },
+      });
+      return saved;
+    });
+
+    tenantGuard.invalidateCache(updated.groupJid);
+    return updated;
+  }
+
   private async resolvePendingTenant(selector: string): Promise<TenantGroup> {
     if (/^\d+$/.test(selector)) {
       const index = Number(selector);

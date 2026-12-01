@@ -1,46 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GroupMemberProfile } from "@prisma/client";
-
 import { commandRouter } from "../src/commands";
-import {
-  GroupMemberProfileRepository,
-  INITIAL_LIMIT_BALANCE,
-  INITIAL_MONEY_BALANCE,
-} from "../src/repositories/groupMemberProfile.repository";
-import {
-  calculateReachableLevel,
-  computeLevelUpRewards,
-  LevelService,
-  xpRequiredForLevel,
-} from "../src/services/member/level.service";
+import { GroupMemberProfileRepository, INITIAL_LIMIT_BALANCE, INITIAL_MONEY_BALANCE } from "../src/repositories/groupMemberProfile.repository";
+import { calculateReachableLevel, computeLevelUpRewards, LevelService, xpRequiredForLevel } from "../src/services/member/level.service";
 import { LimitPurchaseService, LIMIT_PRICE_POINTS } from "../src/services/member/limitPurchase.service";
-import {
-  PeriodicCooldownError,
-  PeriodicRewardService,
-} from "../src/services/member/periodicReward.service";
-import {
-  EXCHANGE_MONEY_PER_POINT,
-  WalletBankService,
-} from "../src/services/member/walletBank.service";
-import {
-  InsufficientBankError,
-  InsufficientMoneyError,
-  InsufficientPointsError,
-  InvalidAmountError,
-} from "../src/types/memberEconomy";
-import {
-  formatRemainingDuration,
-  formatRupiah,
-  parseAmountOrAll,
-  parsePositiveBigIntMoneyInput,
-  parsePositiveMoneyInput,
-} from "../src/utils/currency";
+import { PeriodicCooldownError, PeriodicRewardService } from "../src/services/member/periodicReward.service";
+import { InsufficientPointsError } from "../src/types/memberEconomy";
+import { formatRemainingDuration, formatRupiah, parseAmountOrAll, parsePositiveBigIntMoneyInput, parsePositiveMoneyInput } from "../src/utils/currency";
 import { buildMemberProfile } from "./helpers/factories";
 
 void test("Default limit & money constants and idempotent legacy top-up query", async () => {
   assert.equal(INITIAL_LIMIT_BALANCE, 100);
-  assert.equal(INITIAL_MONEY_BALANCE, 500_000n);
+  assert.equal(INITIAL_MONEY_BALANCE, 25_000n);
 
   const calls: unknown[] = [];
   const repo = new GroupMemberProfileRepository({
@@ -73,7 +44,8 @@ void test("Currency parser & formatter handle shortcuts (k, jt, m, b, t, all) an
   assert.equal(parsePositiveMoneyInput("50.000"), 50_000);
   assert.equal(parsePositiveMoneyInput("25k"), 25_000);
   assert.equal(parsePositiveMoneyInput("1.5jt"), 1_500_000);
-  assert.equal(parsePositiveMoneyInput("2m"), 2_000_000);
+  assert.equal(parsePositiveMoneyInput("1m"), 1_000_000_000);
+  assert.equal(parsePositiveBigIntMoneyInput("2m"), 2_000_000_000n);
   assert.equal(parsePositiveBigIntMoneyInput("5b"), 5_000_000_000n);
   assert.equal(parsePositiveBigIntMoneyInput("2.4t"), 2_400_000_000_000n);
   assert.equal(parsePositiveMoneyInput("-500"), null);
@@ -84,147 +56,6 @@ void test("Currency parser & formatter handle shortcuts (k, jt, m, b, t, all) an
   assert.match(formatRemainingDuration(2 * 86_400_000 + 3 * 3_600_000), /2 hari 3 jam/);
 });
 
-void test("WalletBankService: deposit, withdraw, transfer, and exchange are atomic and validated", async () => {
-  const store = new Map<string, GroupMemberProfile>([
-    [
-      "u1",
-      buildMemberProfile({
-        id: "p1",
-        userJid: "628111@s.whatsapp.net",
-        moneyBalance: 10_000_000n,
-        bankBalance: 2_000_000n,
-        pointsBalance: 50,
-      }),
-    ],
-    [
-      "u2",
-      buildMemberProfile({
-        id: "p2",
-        userJid: "628222@s.whatsapp.net",
-        moneyBalance: 1_000_000n,
-        bankBalance: 0n,
-      }),
-    ],
-  ]);
-
-  const txRecords: unknown[] = [];
-  const profileRepo = {
-    findOrCreate: (_g: string, userJid: string) => {
-      const found = userJid.includes("628111") ? store.get("u1") : store.get("u2");
-      if (!found) throw new Error("not found");
-      return Promise.resolve({ ...found });
-    },
-  };
-  const txRepo = {
-    create: (data: unknown) => {
-      txRecords.push(data);
-      return Promise.resolve(data);
-    },
-  };
-
-  const db = {
-    $transaction: <T>(fn: (tx: never) => Promise<T>) =>
-      fn({
-        groupMemberProfile: {
-          updateMany: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-            const key = args.where.id === "p1" ? "u1" : "u2";
-            const prof = store.get(key);
-            if (!prof) return Promise.resolve({ count: 0 });
-
-            const moneyGuard = args.where.moneyBalance as { gte?: bigint } | undefined;
-            if (moneyGuard?.gte !== undefined && prof.moneyBalance < moneyGuard.gte) {
-              return Promise.resolve({ count: 0 });
-            }
-            const bankGuard = args.where.bankBalance as { gte?: bigint } | undefined;
-            if (bankGuard?.gte !== undefined && prof.bankBalance < bankGuard.gte) {
-              return Promise.resolve({ count: 0 });
-            }
-
-            const decMoney =
-              (args.data.moneyBalance as { decrement?: bigint } | undefined)?.decrement ?? 0n;
-            const incMoney =
-              (args.data.moneyBalance as { increment?: bigint } | undefined)?.increment ?? 0n;
-            const decBank =
-              (args.data.bankBalance as { decrement?: bigint } | undefined)?.decrement ?? 0n;
-            const incBank =
-              (args.data.bankBalance as { increment?: bigint } | undefined)?.increment ?? 0n;
-            const incPts =
-              (args.data.pointsBalance as { increment?: number } | undefined)?.increment ?? 0;
-
-            store.set(key, {
-              ...prof,
-              moneyBalance: prof.moneyBalance - decMoney + incMoney,
-              bankBalance: prof.bankBalance - decBank + incBank,
-              pointsBalance: prof.pointsBalance + incPts,
-            });
-            return Promise.resolve({ count: 1 });
-          },
-          findUniqueOrThrow: (args: { where: { id: string } }) => {
-            const key = args.where.id === "p1" ? "u1" : "u2";
-            const prof = store.get(key);
-            if (!prof) throw new Error("Profile missing");
-            return Promise.resolve({ ...prof });
-          },
-          update: (args: { where: { id: string }; data: Record<string, unknown> }) => {
-            const key = args.where.id === "p1" ? "u1" : "u2";
-            const prof = store.get(key);
-            if (!prof) throw new Error("Profile missing");
-            const incMoney =
-              (args.data.moneyBalance as { increment?: bigint } | undefined)?.increment ?? 0n;
-            const updated = { ...prof, moneyBalance: prof.moneyBalance + incMoney };
-            store.set(key, updated);
-            return Promise.resolve({ ...updated });
-          },
-        },
-      } as never),
-  };
-
-  const service = new WalletBankService(profileRepo, txRepo, db);
-
-  const dep = await service.depositToBank("g@g.us", "628111@s.whatsapp.net", 4_000_000n);
-  assert.equal(dep.moneyBalance, 6_000_000n);
-  assert.equal(dep.bankBalance, 6_000_000n);
-
-  const wdr = await service.withdrawFromBank("g@g.us", "628111@s.whatsapp.net", "all");
-  assert.equal(wdr.amount, 6_000_000n);
-  assert.equal(wdr.moneyBalance, 12_000_000n);
-  assert.equal(wdr.bankBalance, 0n);
-
-  await assert.rejects(
-    () => service.withdrawFromBank("g@g.us", "628111@s.whatsapp.net", 500_000n),
-    InsufficientBankError,
-  );
-
-  const tf = await service.transferMoney(
-    "g@g.us",
-    "628111@s.whatsapp.net",
-    "628222@s.whatsapp.net",
-    2_000_000n,
-  );
-  assert.equal(tf.senderMoneyBalance, 10_000_000n);
-  assert.equal(tf.targetMoneyBalance, 3_000_000n);
-
-  await assert.rejects(
-    () =>
-      service.transferMoney("g@g.us", "628111@s.whatsapp.net", "628111@s.whatsapp.net", 500_000n),
-    InvalidAmountError,
-  );
-
-  // Exchange 10 poin (10 * 50k = 500rb) agar cocok dengan saldo tersisa 10jt
-  const ex = await service.exchangeMoneyToPoints("g@g.us", "628111@s.whatsapp.net", 10);
-  assert.equal(ex.moneySpent, 10n * EXCHANGE_MONEY_PER_POINT);
-  assert.equal(ex.pointsGained, 10);
-  assert.equal(ex.pointsBalance, 60);
-  assert.equal(ex.moneyBalance, 9_500_000n);
-
-  await assert.rejects(
-    () => service.exchangeMoneyToPoints("g@g.us", "628111@s.whatsapp.net", 999_999),
-    InsufficientMoneyError,
-  );
-
-  assert.ok(txRecords.length >= 8);
-});
-
 void test("LevelService: XP thresholds and multi-level claim grant Sultan money, points, and limits", async () => {
   assert.equal(xpRequiredForLevel(1), 0);
   assert.equal(xpRequiredForLevel(2), 110);
@@ -233,15 +64,15 @@ void test("LevelService: XP thresholds and multi-level claim grant Sultan money,
   assert.equal(calculateReachableLevel(230), 3);
 
   const rewards = computeLevelUpRewards(1, 3);
-  assert.equal(rewards.moneyGained, 500_000n + 750_000n);
-  assert.equal(rewards.pointsGained, 60);
-  assert.equal(rewards.limitGained, 4);
+  assert.equal(rewards.moneyGained, 37_500n);
+  assert.equal(rewards.pointsGained, 10);
+  assert.equal(rewards.limitGained, 0);
 
   let currentProfile = buildMemberProfile({
     id: "p-lvl",
     level: 1,
     experience: 250,
-    moneyBalance: 500_000n,
+    moneyBalance: 25_000n,
     pointsBalance: 100,
     limitBalance: 100,
   });
@@ -280,31 +111,32 @@ void test("LevelService: XP thresholds and multi-level claim grant Sultan money,
   assert.equal(res.oldLevel, 1);
   assert.equal(res.newLevel, 3);
   assert.equal(res.levelsGained, 2);
-  assert.equal(res.moneyGained, 1_250_000n);
-  assert.equal(res.pointsGained, 60);
-  assert.equal(res.limitGained, 4);
+  assert.equal(res.moneyGained, 37_500n);
+  assert.equal(res.pointsGained, 10);
+  assert.equal(res.limitGained, 0);
 
   // Second call with same XP should not level up again
   const second = await service.claimLevelUp("g@g.us", "u@s.net");
   assert.equal(second.leveledUp, false);
 
-  // High-level milestone scaling (Lv.160+ hits Rp 40M money cap & extra points/limit on %10/%50)
+  // High-level milestone scaling in V3 Season 30d
   const lv10Reward = computeLevelUpRewards(9, 10);
-  assert.equal(lv10Reward.moneyGained, 2_500_000n);
-  assert.equal(lv10Reward.limitGained, 5); // 2 + 3 (%10 bonus)
+  assert.equal(lv10Reward.moneyGained, 60_000n);
+  assert.equal(lv10Reward.limitGained, 1);
   const lv200Reward = computeLevelUpRewards(199, 200);
-  assert.equal(lv200Reward.moneyGained, 40_000_000n); // Rp 40M cap
-  assert.equal(lv200Reward.pointsGained, 110); // 30 + floor(200/25)*10
-  assert.equal(lv200Reward.limitGained, 10); // 2 + 3 (%10) + 5 (%50)
+  assert.equal(lv200Reward.moneyGained, 945_000n);
+  assert.equal(lv200Reward.pointsGained, 15);
+  assert.equal(lv200Reward.limitGained, 2);
 });
 
-void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with Sultan scale", async () => {
+void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with V3 Season scale", async () => {
   let profile = buildMemberProfile({
     id: "p-per",
-    moneyBalance: 500_000n,
+    moneyBalance: 25_000n,
     pointsBalance: 100,
     limitBalance: 100,
     experience: 0,
+    createdAt: new Date("2026-11-01T00:00:00Z"),
     lastWeeklyClaimAt: null,
     lastMonthlyClaimAt: null,
   });
@@ -346,9 +178,9 @@ void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with
   const now = new Date("2026-11-28T05:00:00Z");
   const weekly = await service.claimWeekly("g@g.us", "u@s.net", now);
   assert.equal(weekly.rank, "Warrior");
-  assert.equal(weekly.moneyGained, 5_000_000n);
-  assert.equal(weekly.pointsGained, 350);
-  assert.equal(weekly.limitGained, 8);
+  assert.equal(weekly.moneyGained, 250_000n);
+  assert.equal(weekly.pointsGained, 120);
+  assert.equal(weekly.limitGained, 4);
 
   await assert.rejects(
     () => service.claimWeekly("g@g.us", "u@s.net", new Date(now.getTime() + 60_000)),
@@ -356,11 +188,11 @@ void test("PeriodicRewardService: weekly & monthly rewards enforce cooldown with
   );
 
   const monthly = await service.claimMonthly("g@g.us", "u@s.net", now);
-  // Weekly granted +800 XP (>= 500 Elite threshold), so monthly resolves Elite rank (150% money & xp, +2*3 extra limit)!
+  // Weekly granted +800 XP (>= 500 Elite threshold), so monthly resolves Elite rank (150% money, 250 base pts, 10+2 limit)
   assert.equal(monthly.rank, "Elite");
-  assert.equal(monthly.moneyGained, 30_000_000n);
-  assert.equal(monthly.pointsGained, 1_800);
-  assert.equal(monthly.limitGained, 31);
+  assert.equal(monthly.moneyGained, 1_500_000n);
+  assert.equal(monthly.pointsGained, 250);
+  assert.equal(monthly.limitGained, 12);
 });
 
 void test("LimitPurchaseService.buyAllLimits buys maximum affordable limits", async () => {

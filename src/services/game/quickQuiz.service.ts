@@ -1,6 +1,7 @@
 import { normalizeUserJid } from "../../utils/jid";
 import { formatRupiah } from "../../utils/currency";
 import { generateCorrelationId, MemberEconomyService } from "../member/memberEconomy.service";
+import type { GameWinInput, GameWinSettlement } from "../member/economy/gameRewardsEconomy";
 import {
   drawQuickQuizQuestion,
   QUICK_QUIZ_LABELS,
@@ -25,12 +26,13 @@ export interface QuickQuizAnswerResult {
 }
 
 export const QUICK_QUIZ_TTL_MS = 5 * 60 * 1000;
-export const QUICK_QUIZ_REWARD_MONEY = 140_000n;
-export const QUICK_QUIZ_REWARD_POINTS = 20;
-export const QUICK_QUIZ_REWARD_XP = 60;
+export const QUICK_QUIZ_REWARD_MONEY = 7_000n;
+export const QUICK_QUIZ_REWARD_POINTS = 5;
+export const QUICK_QUIZ_REWARD_XP = 25;
 const MAX_QUICK_QUIZ_ROOMS = 80;
 
 interface QuickQuizEconomy {
+  awardGameWinBundle?(input: GameWinInput): Promise<GameWinSettlement>;
   creditMoney(input: {
     groupJid: string;
     userJid: string;
@@ -84,6 +86,10 @@ export class QuickQuizService {
     if (s) s.messageId = messageId;
   }
 
+  clearCacheForSeasonReset(): void {
+    this.sessions.clear();
+  }
+
   startQuiz(
     groupJid: string,
     kind: QuickQuizKind,
@@ -120,11 +126,11 @@ export class QuickQuizService {
     this.sessions.set(groupJid, session);
 
     const text = [
-      `*── [ ${QUICK_QUIZ_LABELS[kind]} ] ──*`,
+      `*[ ${QUICK_QUIZ_LABELS[kind]} ]*`,
       question.prompt,
       "",
-      `Hadiah: *${formatRupiah(QUICK_QUIZ_REWARD_MONEY)}* (xBonus Lv) + ${String(QUICK_QUIZ_REWARD_POINTS)} Poin + ${String(QUICK_QUIZ_REWARD_XP)} XP`,
-      "_Swipe/reply pesan ini langsung dengan jawabanmu!_",
+      `Hadiah standar: ${formatRupiah(QUICK_QUIZ_REWARD_MONEY)} + ${String(QUICK_QUIZ_REWARD_POINTS)} Poin + ${String(QUICK_QUIZ_REWARD_XP)} XP (kuota berhadiah 20 menang/hari WIB)`,
+      "_Swipe/reply pesan ini langsung dengan jawabanmu._",
     ].join("\n");
 
     return { alreadyActive: false, session, text };
@@ -169,11 +175,17 @@ export class QuickQuizService {
       };
     }
 
-    this.sessions.delete(groupJid);
     const normUser = normalizeUserJid(userJid);
     const correlationId = generateCorrelationId();
 
-    await Promise.allSettled([
+    const settlement = this.economy.awardGameWinBundle
+      ? await this.economy.awardGameWinBundle({
+        groupJid, userJid: normUser, points: QUICK_QUIZ_REWARD_POINTS, xp: QUICK_QUIZ_REWARD_XP,
+        money: QUICK_QUIZ_REWARD_MONEY, idempotencyKey: `quickquiz:${groupJid}:${String(session.createdAt)}:${normUser}`,
+        correlationId, note: `quick_quiz_${session.kind}`, now: new Date(nowMs),
+      })
+      : null;
+    if (!settlement) await Promise.all([
       this.economy.creditMoney({
         groupJid,
         userJid: normUser,
@@ -200,17 +212,25 @@ export class QuickQuizService {
         note: `quick_quiz_${session.kind}`,
       }),
     ]);
+    this.sessions.delete(groupJid);
 
     const tag = `@${normUser.split("@")[0] ?? normUser}`;
+    const capNote =
+      settlement?.reason === "daily_cap"
+        ? ["Info: Kuota hadiah harian kamu sudah penuh (20/20 menang). Kamu tetap bisa bermain untuk seru-seruan dan peringkat .topmenang."]
+        : settlement?.reason === "cooldown"
+          ? ["Info: Hadiah ditahan karena cooldown hadiah game 15 detik."]
+          : [];
     return {
       matched: true,
       correct: true,
       mentions: [normUser],
       text: [
-        `*── [ BENAR! ${QUICK_QUIZ_LABELS[session.kind]} ] ──*`,
-        `Pemenang : ${tag}`,
-        `Jawaban  : *${session.question.answers[0] ?? rawGuess}*`,
-        `Hadiah   : ${formatRupiah(QUICK_QUIZ_REWARD_MONEY)} (xBonus Lv) + ${String(QUICK_QUIZ_REWARD_POINTS)} Poin + ${String(QUICK_QUIZ_REWARD_XP)} XP`,
+        `*[ BENAR! ${QUICK_QUIZ_LABELS[session.kind]} ]*`,
+        `Pemenang: ${tag}`,
+        `Jawaban: *${session.question.answers[0] ?? rawGuess}*`,
+        `Hadiah: ${formatRupiah(settlement?.money ?? QUICK_QUIZ_REWARD_MONEY)} + ${String(settlement?.points ?? QUICK_QUIZ_REWARD_POINTS)} Poin + ${String(settlement?.xp ?? QUICK_QUIZ_REWARD_XP)} XP`,
+        ...capNote,
       ].join("\n"),
     };
   }

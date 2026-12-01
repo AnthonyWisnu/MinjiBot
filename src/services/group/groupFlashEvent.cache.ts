@@ -12,37 +12,37 @@ export interface FlashWeatherSpec {
   effectDesc: string;
 }
 
-export const FLASH_WEATHER_MANUAL_COST = 100_000_000n;
+export const FLASH_WEATHER_MANUAL_COST = 10_000_000n;
 
 export const FLASH_WEATHER_SPECS: readonly FlashWeatherSpec[] = [
   {
     id: "demam_emas",
     label: "Demam Emas",
-    emoji: "⛏️",
+    emoji: "",
     effectDesc: "Drop material .nebang 2x & bonus emas/berlian saat .nambang!",
   },
   {
     id: "hujan_subur",
     label: "Hujan Subur",
-    emoji: "🌧️",
+    emoji: "",
     effectDesc: "Hasil panen .panenladang +50% ekstra & bonus XP bertani!",
   },
   {
     id: "boss_frenzy",
     label: "Boss Frenzy",
-    emoji: "🔥",
+    emoji: "",
     effectDesc: "Damage World Boss +30% serta XP Raid Boss & Dungeon +35%!",
   },
   {
     id: "diskon_bm",
     label: "Diskon Black Market",
-    emoji: "🕶️",
+    emoji: "",
     effectDesc: "Semua item Black Market (.blackmarket / .belibuff) diskon 25%!",
   },
   {
     id: "berkah_pet",
     label: "Berkah Peliharaan",
-    emoji: "🐾",
+    emoji: "",
     effectDesc: "EXP .feed/.ramuan/kapsulpet & hadiah .ekspedisipet naik +30%!",
   },
 ] as const;
@@ -210,6 +210,8 @@ export function isFlashWeatherActive(
   return active?.type === type;
 }
 
-export function clearFlashWeatherCacheForTests(): void {
+export function clearCacheForSeasonReset(): void {
   cachedSections.clear();
 }
+
+export const clearFlashWeatherCacheForTests = clearCacheForSeasonReset;

@@ -1,3 +1,5 @@
+import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
+import { applyDebtCollectorSeizure } from "../rpg/economy/pinjol.service";
 import {
   MemberTransactionAsset,
   MemberTransactionType,
@@ -11,20 +13,20 @@ import { clampMoneyCredit } from "../../utils/currency";
 import { isConsecutiveWibDay, toWibDateKey } from "../../utils/wibDate";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { applyDailyAutoWealthTaxInTx } from "../rpg/autoWealthTax";
-import { parseRpgState } from "../rpg/rpgState";
+import { getLegacyStarXpBonusPercent, parseRpgState, serializeRpgState } from "../rpg/rpgState";
 import { generateCorrelationId } from "./memberEconomy.service";
 import { defaultRandom } from "./randomProvider";
 import type { RandomProvider } from "./randomProvider";
 
-const DAILY_XP = 100;
-const DAILY_POINTS_MIN = 50;
-const DAILY_POINTS_MAX = 150;
-const DAILY_MONEY_MIN = 900_000;
-const DAILY_MONEY_MAX = 2_100_000;
-const DAILY_STREAK_MONEY_BONUS = 180_000n;
+const DAILY_XP = 200;
+const DAILY_POINTS_MIN = 10;
+const DAILY_POINTS_MAX = 30;
+const DAILY_MONEY_MIN = 25_000;
+const DAILY_MONEY_MAX = 66_000;
+const DAILY_STREAK_MONEY_BONUS = 1_000n;
 const DAILY_STREAK_BONUS_CAP = 10;
-const DAILY_BONUS_LIMIT_PROBABILITY = 0.25;
-const DAILY_BONUS_LIMIT_AMOUNT = 3;
+const DAILY_BONUS_LIMIT_PROBABILITY = 0.1;
+const DAILY_BONUS_LIMIT_AMOUNT = 1;
 
 export interface DailyClaimResult {
   pointsGained: number;
@@ -137,12 +139,12 @@ export class DailyClaimService {
 
     const pointsGained = this.random.intBetween(DAILY_POINTS_MIN, DAILY_POINTS_MAX);
     const baseMoney = BigInt(this.random.intBetween(DAILY_MONEY_MIN, DAILY_MONEY_MAX));
-    const xpGained = applyGroupXpEvent(groupJid, DAILY_XP, now.getTime());
     const bonusLimitGained = this.random.chance(DAILY_BONUS_LIMIT_PROBABILITY)
       ? DAILY_BONUS_LIMIT_AMOUNT
       : 0;
 
     return this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
 
       // Check if already claimed today using last claim timestamp.
@@ -156,8 +158,15 @@ export class DailyClaimService {
       const newStreak = this.calculateStreak(profile.lastDailyClaimAt, now, profile.currentStreak);
       const newLongestStreak = Math.max(newStreak, profile.longestStreak);
       const streakMoneyBonus =
-        BigInt(Math.min(newStreak, DAILY_STREAK_BONUS_CAP)) * DAILY_STREAK_MONEY_BONUS;
-      const moneyGained = clampMoneyCredit(profile.moneyBalance, baseMoney + streakMoneyBonus);
+        BigInt(Math.min(newStreak - 1, DAILY_STREAK_BONUS_CAP - 1)) * DAILY_STREAK_MONEY_BONUS;
+      const originalState = parseRpgState(profile.rpgState);
+      const xpGained = Math.min(DAILY_XP * 2, applyGroupXpEvent(
+        groupJid,
+        Math.round(DAILY_XP * (1 + getLegacyStarXpBonusPercent(originalState) / 100)),
+        now.getTime(),
+      ));
+      const settled = applyDebtCollectorSeizure(originalState, baseMoney + streakMoneyBonus, now.getTime());
+      const moneyGained = clampMoneyCredit(profile.moneyBalance, settled.netIncome);
 
       if (tx.groupMemberProfile?.updateMany) {
         const updateResult = await tx.groupMemberProfile.updateMany({
@@ -176,6 +185,7 @@ export class DailyClaimService {
             currentStreak: newStreak,
             longestStreak: newLongestStreak,
             lastDailyClaimAt: now,
+            ...(settled.nextState !== originalState ? { rpgState: serializeRpgState(settled.nextState) } : {}),
           },
         });
 
@@ -263,7 +273,6 @@ export class DailyClaimService {
         await tx.groupMemberTransaction.createMany({ data: txEntries });
       }
 
-      const state = parseRpgState(profile.rpgState);
       const wealthTax = await applyDailyAutoWealthTaxInTx({
         tx,
         profileId: profile.id,
@@ -271,7 +280,7 @@ export class DailyClaimService {
         userJid,
         currentWallet: profile.moneyBalance + moneyGained,
         currentBank: profile.bankBalance,
-        state,
+        state: settled.nextState,
         todayKey: wibDateKey,
         correlationId,
         now,

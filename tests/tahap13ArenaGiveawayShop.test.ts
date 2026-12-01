@@ -1,147 +1,59 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { GroupMemberProfile, TenantGroup } from "@prisma/client";
-
 import { commandRouter } from "../src/commands";
 import { LeaderboardService } from "../src/services/member/leaderboard.service";
-import {
-  ArenaGiveawayShopService,
-  LOTTERY_BASE_SEED_POOL,
-  LOTTERY_TICKET_PRICE,
-  POINT_SHOP_CRATE_PRICES,
-  POINT_SHOP_XP_PER_POINT,
-} from "../src/services/rpg/arenaGiveawayShop.service";
-import {
-  createDefaultRpgState,
-  parseRpgState,
-  serializeRpgState,
-  withPetState,
-} from "../src/services/rpg/rpgState";
-import { buildMemberProfile, buildTenantGroup } from "./helpers/factories";
+import { ArenaGiveawayShopService, LOTTERY_BASE_SEED_POOL, LOTTERY_TICKET_PRICE, POINT_SHOP_CRATE_PRICES } from "../src/services/rpg/arenaGiveawayShop.service";
+import { createDefaultRpgState, parseRpgState, serializeRpgState, withPetState } from "../src/services/rpg/rpgState";
+import { buildMemberProfile } from "./helpers/factories";
+import { createArenaHarness } from "./helpers/arenaGiveaways.fixture";
 
-function createArenaHarness(initial: Partial<GroupMemberProfile>[] = []) {
-  const profiles = new Map<string, GroupMemberProfile>();
-  let seq = 1;
-  let tenant: TenantGroup = buildTenantGroup({
-    groupJid: "120@g.us",
-    treasuryBalance: 50_000_000n,
-  });
-
-  for (const item of initial) {
-    const built = buildMemberProfile({
-      id: item.id ?? `p_${String(seq++)}`,
-      groupJid: item.groupJid ?? "120@g.us",
-      userJid: item.userJid ?? `62800${String(seq)}@s.whatsapp.net`,
-      moneyBalance: item.moneyBalance ?? 100_000_000n,
-      pointsBalance: item.pointsBalance ?? 1_000,
-      experience: item.experience ?? 1_000,
-      level: item.level ?? 5,
-      ...item,
-    });
-    profiles.set(built.id, built);
-  }
-
-  const findOrCreate = async (groupJid: string, userJid: string): Promise<GroupMemberProfile> => {
-    for (const p of profiles.values()) {
-      if (p.groupJid === groupJid && p.userJid === userJid) return p;
-    }
-    const built = buildMemberProfile({
-      id: `p_${String(seq++)}`,
-      groupJid,
-      userJid,
-      moneyBalance: 100_000_000n,
-      pointsBalance: 1_000,
-    });
-    profiles.set(built.id, built);
-    return Promise.resolve(built);
+void test("Pendapatan arena melunasi pinjol yang jatuh tempo", async () => {
+  const now = new Date("2026-11-27T05:00:00Z").getTime();
+  const state = createDefaultRpgState();
+  state.loan = {
+    principal: "2000000",
+    interest: "0",
+    borrowedAt: now - 86_400_000,
+    dueAt: now - 1,
   };
-
-  const applyData = (target: GroupMemberProfile, data: Record<string, unknown>) => {
-    const next = { ...target };
-    for (const k of ["moneyBalance", "bankBalance", "totalMoneyEarned"] as const) {
-      const val = data[k] as { increment?: bigint; decrement?: bigint } | bigint | undefined;
-      if (typeof val === "bigint") next[k] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[k] = next[k] + val.increment;
-        if (val.decrement !== undefined) next[k] = next[k] - val.decrement;
-      }
-    }
-    for (const k of [
-      "pointsBalance",
-      "totalPointsEarned",
-      "experience",
-      "limitBalance",
-      "totalLimitsEarned",
-    ] as const) {
-      const val = data[k] as { increment?: number; decrement?: number } | number | undefined;
-      if (typeof val === "number") next[k] = val;
-      else if (val && typeof val === "object") {
-        if (val.increment !== undefined) next[k] = next[k] + val.increment;
-        if (val.decrement !== undefined) next[k] = next[k] - val.decrement;
-      }
-    }
-    if ("rpgState" in data) {
-      next.rpgState = data.rpgState as GroupMemberProfile["rpgState"];
-    }
-    profiles.set(next.id, next);
-    return next;
-  };
-
-  const tx = {
-    groupMemberProfile: {
-      update: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) throw new Error("Profile not found");
-        return Promise.resolve(applyData(found, args.data));
-      },
-      updateMany: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) return Promise.resolve({ count: 0 });
-        const moneyCond = args.where.moneyBalance as { gte?: bigint } | undefined;
-        if (moneyCond?.gte !== undefined && found.moneyBalance < moneyCond.gte) {
-          return Promise.resolve({ count: 0 });
-        }
-        const ptsCond = args.where.pointsBalance as { gte?: number } | undefined;
-        if (ptsCond?.gte !== undefined && found.pointsBalance < ptsCond.gte) {
-          return Promise.resolve({ count: 0 });
-        }
-        applyData(found, args.data);
-        return Promise.resolve({ count: 1 });
-      },
-      findUniqueOrThrow: async (args: { where: Record<string, unknown> }) => {
-        const found = profiles.get(args.where.id as string);
-        if (!found) throw new Error("Profile not found");
-        return Promise.resolve(found);
+  const h = createArenaHarness([
+    {
+      id: "arena-debtor",
+      groupJid: "120@g.us",
+      userJid: "6281@s.whatsapp.net",
+      level: 20,
+      moneyBalance: 10_000_000n,
+      rpgState: serializeRpgState(state) as never,
+    },
+  ]);
+  const ledger: { note?: string }[] = [];
+  const service = new ArenaGiveawayShopService(
+    h.profileRepo,
+    {
+      create: (entry) => {
+        ledger.push(entry);
+        return Promise.resolve({});
       },
     },
-    tenantGroup: {
-      findUnique: async () => Promise.resolve({ ...tenant }),
-      update: async (args: { data: { treasuryBalance?: bigint } }) => {
-        if (typeof args.data.treasuryBalance === "bigint") {
-          tenant = { ...tenant, treasuryBalance: args.data.treasuryBalance };
-        }
-        return Promise.resolve({ ...tenant });
-      },
-    },
-  };
+    { intBetween: (min) => min, chance: () => true },
+    h.db,
+  );
 
-  const profileRepo = {
-    findOrCreate,
-    listRecentActiveProfiles: async (groupJid: string, excludeUserJid: string, limit = 10) => {
-      return Promise.resolve(
-        Array.from(profiles.values())
-          .filter((p) => p.groupJid === groupJid && p.userJid !== excludeUserJid)
-          .slice(0, limit),
-      );
-    },
-  };
-
-  const db = {
-    $transaction: async <T,>(fn: (arg: typeof tx) => Promise<T>) => fn(tx),
-  };
-
-  return { profiles, getTenant: () => tenant, profileRepo, db };
-}
+  const result = await service.playCockfight(
+    "120@g.us",
+    "6281@s.whatsapp.net",
+    "merah",
+    1_000_000n,
+    now,
+  );
+  assert.equal(result.netDelta, 900_000n);
+  assert.equal(result.currentMoney, 10_450_000n);
+  assert.equal(
+    parseRpgState(h.profiles.get("arena-debtor")?.rpgState).loan?.principal,
+    "1550000",
+  );
+  assert.ok(ledger.some((entry) => entry.note === "pinjol_pelunasan_otomatis"));
+});
 
 void test("Tahap 13: all 25 new commands & aliases are registered in commandRouter", () => {
   const expected = [
@@ -172,9 +84,7 @@ void test("Tahap 13: all 25 new commands & aliases are registered in commandRout
     "tolakduelpoin",
     "sabungpet",
     "adupet",
-    "tokopoin",
     "pointshop",
-    "belixp",
     "belikotak",
     "belicrate",
     "sedekah",
@@ -246,6 +156,7 @@ void test("Tahap 13: Lottery Jackpot win and Rollover mechanics work atomically"
   const h = createArenaHarness([
     { userJid: "6281@s.whatsapp.net", moneyBalance: 30_000_000n },
     { userJid: "6282@s.whatsapp.net", moneyBalance: 30_000_000n },
+    { userJid: "6283@s.whatsapp.net", moneyBalance: 30_000_000n },
   ]);
   // Deterministic winning number = 42
   const service = new ArenaGiveawayShopService(
@@ -256,17 +167,24 @@ void test("Tahap 13: Lottery Jackpot win and Rollover mechanics work atomically"
   );
 
   const b1 = await service.buyLotteryTicket("120@g.us", "6281@s.whatsapp.net", 42);
-  const b2 = await service.buyLotteryTicket("120@g.us", "6282@s.whatsapp.net", 10);
+  await service.buyLotteryTicket("120@g.us", "6282@s.whatsapp.net", 10);
+  await assert.rejects(
+    () => service.drawLottery("120@g.us", "6281@s.whatsapp.net", false),
+    /Minimal harus ada 3 peserta berbeda/,
+  );
+  const b3 = await service.buyLotteryTicket("120@g.us", "6283@s.whatsapp.net", 77);
+  const netTicketPool = (LOTTERY_TICKET_PRICE * 9n) / 10n;
+  const expectedPool = LOTTERY_BASE_SEED_POOL + netTicketPool * 3n;
   assert.equal(b1.pricePaid, LOTTERY_TICKET_PRICE);
-  assert.equal(b2.jackpotPool, LOTTERY_BASE_SEED_POOL + LOTTERY_TICKET_PRICE * 2n);
+  assert.equal(b3.jackpotPool, expectedPool);
 
   const draw = await service.drawLottery("120@g.us", "6281@s.whatsapp.net", false);
   assert.equal(draw.outcome, "jackpot");
   assert.equal(draw.winningNumber, 42);
   assert.equal(draw.winners.length, 1);
   assert.equal(draw.winners[0]?.userJid, "6281@s.whatsapp.net");
-  assert.equal(draw.totalPaid, LOTTERY_BASE_SEED_POOL + LOTTERY_TICKET_PRICE * 2n);
-  assert.equal(draw.nextJackpotPool, LOTTERY_BASE_SEED_POOL);
+  assert.equal(draw.totalPaid, expectedPool);
+  assert.equal(draw.nextJackpotPool, 0n);
 });
 
 void test("Tahap 13: Race, Cockfight, Color Wheel, Point Duel, Pet Arena, Point Shop & Sedekah", async () => {
@@ -276,12 +194,14 @@ void test("Tahap 13: Race, Cockfight, Color Wheel, Point Duel, Pet Arena, Point 
   const h = createArenaHarness([
     {
       userJid: "6281@s.whatsapp.net",
+      level: 20,
       moneyBalance: 100_000_000n,
       pointsBalance: 500,
       rpgState: serializeRpgState(petA) as never,
     },
     {
       userJid: "6282@s.whatsapp.net",
+      level: 20,
       moneyBalance: 100_000_000n,
       pointsBalance: 500,
       rpgState: serializeRpgState(petB) as never,
@@ -306,27 +226,27 @@ void test("Tahap 13: Race, Cockfight, Color Wheel, Point Duel, Pet Arena, Point 
     h.db,
   );
 
-  // 1. Horse race win (+2.8x profit)
+  // 1. Horse race win (+3.75x profit, 5% House Edge)
   const race = await service.playRace("120@g.us", "6281@s.whatsapp.net", "kuda", 3, 1_000_000n, 1_000);
   assert.equal(race.won, true);
-  assert.equal(race.netDelta, 2_800_000n);
+  assert.equal(race.netDelta, 3_750_000n);
 
-  // 2. Cockfight win (+1x profit)
-  const cock = await service.playCockfight("120@g.us", "6281@s.whatsapp.net", "merah", 1_000_000n, 2_000);
+  // 2. Cockfight win (+0.9x profit after 10% even-odds rake, lewat 15s cooldown meja kasino)
+  const cock = await service.playCockfight("120@g.us", "6281@s.whatsapp.net", "merah", 1_000_000n, 17_000);
   assert.equal(cock.won, true);
-  assert.equal(cock.netDelta, 1_000_000n);
+  assert.equal(cock.netDelta, 900_000n);
 
-  // 3. Color wheel EMAS jackpot (+5x profit)
-  const wheel = await service.playColorWheel("120@g.us", "6281@s.whatsapp.net", "emas", 1_000_000n, 3_000);
+  // 3. Color wheel EMAS jackpot (+10.875x profit, 5% House Edge, lewat 15s cooldown meja kasino)
+  const wheel = await service.playColorWheel("120@g.us", "6281@s.whatsapp.net", "emas", 1_000_000n, 33_000);
   assert.equal(wheel.isJackpotGold, true);
-  assert.equal(wheel.netDelta, 5_000_000n);
+  assert.equal(wheel.netDelta, 10_875_000n);
 
-  // 4. Duel Poin
+  // 4. Duel Poin (5% fee -> net +95 poin bagi pemenang)
   rollStep = 0;
   await service.createPointDuel("120@g.us", "6281@s.whatsapp.net", "6282@s.whatsapp.net", 100, 4_000);
   const duelRes = await service.acceptPointDuel("120@g.us", "6282@s.whatsapp.net", 5_000);
   assert.equal(duelRes.winnerJid, "6281@s.whatsapp.net");
-  assert.equal(duelRes.winnerPoints, 600);
+  assert.equal(duelRes.winnerPoints, 595);
   assert.equal(duelRes.loserPoints, 400);
 
   // 5. Sabung Pet (Naga Lv.5 beats Kucing Lv.2)
@@ -340,15 +260,18 @@ void test("Tahap 13: Race, Cockfight, Color Wheel, Point Duel, Pet Arena, Point 
   assert.equal(petFight.winnerJid, "6281@s.whatsapp.net");
   assert.equal(petFight.winnerPetExpGained, 90);
 
-  // 6. Toko Poin: .belixp & .belikotak
-  const xpBuy = await service.buyXpWithPoints("120@g.us", "6281@s.whatsapp.net", 50);
-  assert.equal(xpBuy.xpGained, 50 * POINT_SHOP_XP_PER_POINT);
+  // 6. Toko Poin: .belixp dinonaktifkan (anti pay-to-level), .belikotak aktif
+  await assert.rejects(
+    () => service.buyXpWithPoints("120@g.us", "6281@s.whatsapp.net", 50),
+    /tidak tersedia/,
+  );
 
   const crateBuy = await service.buyCrateWithPoints("120@g.us", "6281@s.whatsapp.net", "common", 2);
   assert.equal(crateBuy.pointsSpent, POINT_SHOP_CRATE_PRICES.common * 2);
   assert.equal(crateBuy.ownedCrates, 2);
 
   // 7. Sedekah distributes directly to random non-Top-10 member(s) instead of Treasury, & records totalDonated
+  const treasuryBeforeSedekah = h.getTenant().treasuryBalance;
   const sedekah = await service.donateToTreasury("120@g.us", "6281@s.whatsapp.net", 5_000_000n, 7_000);
   assert.equal(sedekah.amountDonated, 5_000_000n);
   assert.equal(sedekah.distributedTotal, 5_000_000n);
@@ -356,7 +279,8 @@ void test("Tahap 13: Race, Cockfight, Color Wheel, Point Duel, Pet Arena, Point 
   assert.ok(sedekah.recipients[0]);
   assert.equal(sedekah.recipients[0].userJid, "6282@s.whatsapp.net");
   assert.equal(sedekah.recipients[0].amount, 5_000_000n);
-  assert.equal(h.getTenant().treasuryBalance, 50_000_000n);
+  assert.equal(treasuryBeforeSedekah, 50_100_000n); // 50M + 100k rake 10% aduayam
+  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeSedekah);
 });
 
 void test("Tahap 13: LeaderboardService supports top level, top streak, top games won, and top dermawan", async () => {

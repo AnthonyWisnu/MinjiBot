@@ -7,8 +7,9 @@ import { GameRewardService } from "../src/services/game/gameReward.service";
 import type { CommandContext } from "../src/types/command";
 
 void test("MTK: reward constants are correct", () => {
-  assert.equal(MTK_REWARD.CORRECT_POINTS, 10);
-  assert.equal(MTK_REWARD.CORRECT_XP, 40);
+  assert.equal(MTK_REWARD.CORRECT_POINTS, 3);
+  assert.equal(MTK_REWARD.CORRECT_XP, 15);
+  assert.equal(MTK_REWARD.CORRECT_MONEY, 3_000n);
   assert.equal(MTK_REWARD.WRONG_XP, 5);
 });
 

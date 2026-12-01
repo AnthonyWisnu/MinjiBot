@@ -1,20 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-
-import type { GroupMemberProfile } from "@prisma/client";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
-
-import { buildMemberProfile } from "./helpers/factories";
-import { GiftService } from "../src/services/member/gift.service";
-import { MemberAdminService } from "../src/services/member/memberAdmin.service";
-import {
-  DuplicateOperationError,
-  InsufficientLimitError,
-  InsufficientPointsError,
-  InvalidAmountError,
-} from "../src/types/memberEconomy";
-
-// ---- GiftService tests ----
+import { DuplicateOperationError, InsufficientLimitError, InsufficientPointsError, InvalidAmountError } from "../src/types/memberEconomy";
+import { makeGiftInput, makeGiftService, makeAdminService } from "./helpers/gift.fixture";
 
 void test("GiftService.giftPoints: valid transfer deducts from sender and credits recipient", async () => {
   const { service, senderProfile, recipientProfile } = makeGiftService({
@@ -27,16 +15,16 @@ void test("GiftService.giftPoints: valid transfer deducts from sender and credit
     makeGiftInput({
       senderJid: senderProfile.userJid,
       recipientJid: recipientProfile.userJid,
-      amount: 200,
+      amount: 100,
     }),
   );
 
-  assert.equal(result.amountSent, 200);
+  assert.equal(result.amountSent, 100);
 });
 
 void test("GiftService.giftPoints: sender may end at 0", async () => {
   const { service, senderProfile, recipientProfile } = makeGiftService({
-    senderPoints: 200,
+    senderPoints: 100,
     recipientPoints: 0,
     updateManyCount: 1,
   });
@@ -45,16 +33,16 @@ void test("GiftService.giftPoints: sender may end at 0", async () => {
     makeGiftInput({
       senderJid: senderProfile.userJid,
       recipientJid: recipientProfile.userJid,
-      amount: 200,
+      amount: 100,
     }),
   );
 
-  assert.equal(result.amountSent, 200);
+  assert.equal(result.amountSent, 100);
 });
 
 void test("GiftService.giftPoints: insufficient points throws InsufficientPointsError", async () => {
   const { service, senderProfile, recipientProfile } = makeGiftService({
-    senderPoints: 100,
+    senderPoints: 40,
     recipientPoints: 0,
     updateManyCount: 0,
   });
@@ -65,7 +53,7 @@ void test("GiftService.giftPoints: insufficient points throws InsufficientPoints
         makeGiftInput({
           senderJid: senderProfile.userJid,
           recipientJid: recipientProfile.userJid,
-          amount: 500,
+          amount: 50,
         }),
       ),
     InsufficientPointsError,
@@ -179,7 +167,7 @@ void test("GiftService.giftPoints: duplicate idempotency key throws DuplicateOpe
 });
 
 void test("GiftService.giftPoints: two ledger entries are created with same correlationId", async () => {
-  const createdEntries: { type: MemberTransactionType; correlationId?: string }[] = [];
+  const createdEntries: { type: MemberTransactionType; amount: number; correlationId?: string }[] = [];
 
   const { service, senderProfile, recipientProfile } = makeGiftService({
     senderPoints: 500,
@@ -210,12 +198,12 @@ void test("GiftService.giftPoints: two ledger entries are created with same corr
   const creditEntry = createdEntries.find((e) => e.type === "GIFT_RECEIVED");
   assert.ok(debitEntry);
   assert.ok(creditEntry);
+  assert.equal(debitEntry.amount, -100);
+  assert.equal(creditEntry.amount, 100);
 });
 
-// ---- MemberAdminService tests ----
-
 void test("MemberAdminService: non-Super Owner is blocked at command layer (role check)", () => {
-  // Role check happens in the command handler — this test verifies the type contract.
+  // Role check happens in the command handler , this test verifies the type contract.
   // The "SUPER_OWNER" literal is the only value that grants admin access.
   const validRoles = ["MEMBER", "TENANT_OWNER", "TENANT_ADMIN"];
   assert.ok(!validRoles.includes("SUPER_OWNER"));
@@ -270,181 +258,6 @@ void test("MemberAdminService.getMemberInfo: returns profile and rank for known 
   assert.equal(info.rank, "Elite");
 });
 
-// ---- Helpers ----
-
-function makeProfile(overrides: Partial<GroupMemberProfile> = {}): GroupMemberProfile {
-  return buildMemberProfile({
-    id: "profile-1",
-    groupJid: "g@g.us",
-    userJid: "u@s.net",
-    pointsBalance: 0,
-    limitBalance: 3,
-    reservedLimit: 0,
-    experience: 0,
-    totalPointsEarned: 0,
-    totalLimitsEarned: 3,
-    totalGamesPlayed: 0,
-    totalGamesWon: 0,
-    currentStreak: 0,
-    longestStreak: 0,
-    lastDailyClaimAt: null,
-    createdAt: new Date("2026-09-01T00:00:00Z"),
-    updatedAt: new Date("2026-09-01T00:00:00Z"),
-    ...overrides,
-  });
-}
-
-function makeGiftInput(overrides: {
-  senderJid: string;
-  recipientJid: string;
-  amount: number;
-  idempotencyKey?: string;
-  participantJids?: string[];
-  botJid?: string;
-}) {
-  return {
-    groupJid: "g@g.us",
-    senderJid: overrides.senderJid,
-    recipientJid: overrides.recipientJid,
-    amount: overrides.amount,
-    idempotencyKey: overrides.idempotencyKey,
-    participantJids: overrides.participantJids ?? [overrides.senderJid, overrides.recipientJid],
-    botJid: overrides.botJid ?? "bot@s.net",
-  };
-}
-
-function makeGiftService(opts: {
-  senderPoints: number;
-  recipientPoints: number;
-  updateManyCount: number;
-  senderLimit?: number;
-  recipientLimit?: number;
-  existingIdempotencyKey?: string;
-  onTxCreate?: (entry: unknown) => void;
-}) {
-  const senderProfile = makeProfile({
-    id: "sender-1",
-    userJid: "sender@s.whatsapp.net",
-    pointsBalance: opts.senderPoints,
-    limitBalance: opts.senderLimit ?? 5,
-  });
-  const recipientProfile = makeProfile({
-    id: "recipient-1",
-    userJid: "recipient@s.whatsapp.net",
-    pointsBalance: opts.recipientPoints,
-    limitBalance: opts.recipientLimit ?? 3,
-  });
-
-  const updatedSender = { ...senderProfile };
-  const updatedRecipient = { ...recipientProfile };
-
-  const profileRepo = {
-    findOrCreate: (...args: unknown[]): Promise<GroupMemberProfile> => {
-      const userJid = args[1] as string;
-      if (userJid.startsWith("sender")) return Promise.resolve(senderProfile);
-      return Promise.resolve(recipientProfile);
-    },
-  };
-
-  const txRepo = {
-    findByIdempotencyKey: (key: string): Promise<object | null> => {
-      if (opts.existingIdempotencyKey && key === opts.existingIdempotencyKey) {
-        return Promise.resolve({ id: "existing" });
-      }
-      return Promise.resolve(null);
-    },
-    create: (entry: unknown, ...args: unknown[]): Promise<unknown> => {
-      void args;
-      opts.onTxCreate?.(entry);
-      return Promise.resolve({});
-    },
-  };
-
-  const mockTx = {
-    groupMemberProfile: {
-      updateMany: (...args: unknown[]): Promise<{ count: number }> => {
-        void args;
-        return Promise.resolve({ count: opts.updateManyCount });
-      },
-      findUniqueOrThrow: (...args: unknown[]): Promise<GroupMemberProfile> => {
-        void args;
-        return Promise.resolve(updatedSender);
-      },
-      update: (...args: unknown[]): Promise<GroupMemberProfile> => {
-        void args;
-        return Promise.resolve(updatedRecipient);
-      },
-    },
-  };
-
-  const db = {
-    $transaction: <T>(fn: (tx: typeof mockTx) => Promise<T>) => fn(mockTx),
-  };
-
-  const service = new GiftService(profileRepo, txRepo, db);
-
-  return { service, senderProfile, recipientProfile };
-}
-
-function makeAdminService(opts: {
-  pointsBalance?: number;
-  limitBalance?: number;
-  experience?: number;
-  noProfile?: boolean;
-}) {
-  const pts = opts.pointsBalance ?? 0;
-  const lim = opts.limitBalance ?? 3;
-  const xp = opts.experience ?? 0;
-
-  const profile = makeProfile({ pointsBalance: pts, limitBalance: lim, experience: xp });
-
-  const economyService = {
-    creditPoints: (...args: unknown[]): Promise<GroupMemberProfile> => {
-      const a = (args[0] as { amount: number }).amount;
-      void args;
-      return Promise.resolve(makeProfile({ pointsBalance: pts + a }));
-    },
-    setPoints: (...args: unknown[]): Promise<GroupMemberProfile> => {
-      const a = (args[0] as { amount: number }).amount;
-      void args;
-      return Promise.resolve(makeProfile({ pointsBalance: a }));
-    },
-    creditLimit: (...args: unknown[]): Promise<GroupMemberProfile> => {
-      const a = (args[0] as { amount: number }).amount;
-      void args;
-      return Promise.resolve(makeProfile({ limitBalance: lim + a }));
-    },
-    setLimit: (...args: unknown[]): Promise<GroupMemberProfile> => {
-      const a = (args[0] as { amount: number }).amount;
-      void args;
-      return Promise.resolve(makeProfile({ limitBalance: a }));
-    },
-    creditXp: (...args: unknown[]): Promise<GroupMemberProfile> => {
-      const a = (args[0] as { amount: number }).amount;
-      void args;
-      return Promise.resolve(makeProfile({ experience: xp + a }));
-    },
-    setXp: (...args: unknown[]): Promise<GroupMemberProfile> => {
-      const a = (args[0] as { amount: number }).amount;
-      void args;
-      return Promise.resolve(makeProfile({ experience: a }));
-    },
-  };
-
-  const profileRepo = {
-    findByGroupAndUser: (...args: unknown[]): Promise<GroupMemberProfile | null> => {
-      void args;
-      if (opts.noProfile) return Promise.resolve(null);
-      return Promise.resolve(profile);
-    },
-    addLimitToAll: () => Promise.resolve({ count: 0 }),
-  };
-
-  const service = new MemberAdminService(economyService, profileRepo);
-
-  return { service };
-}
-
-// Suppress unused import warning — types are used in tests via makeProfile shape.
 void MemberTransactionAsset.POINT;
+
 void MemberTransactionType.GIFT_SENT;

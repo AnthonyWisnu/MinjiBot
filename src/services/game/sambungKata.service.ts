@@ -1,7 +1,9 @@
 import { AppUserError } from "../../errors/appUserError";
+import { SAMBUNG_KATA_DICTIONARY } from "../../data/games/sambungKataWords";
 import { formatRupiah } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
 import { generateCorrelationId, MemberEconomyService } from "../member/memberEconomy.service";
+import type { GameWinInput, GameWinSettlement } from "../member/economy/gameRewardsEconomy";
 
 export interface SambungKataSession {
   groupJid: string;
@@ -9,6 +11,7 @@ export interface SambungKataSession {
   usedWords: Set<string>;
   chainCount: number;
   lastPlayerJid: string | null;
+  startedAt: number;
   expiresAt: number;
   messageId?: string;
 }
@@ -21,8 +24,8 @@ export interface SambungKataResult {
 }
 
 export const SAMBUNG_KATA_TTL_MS = 3 * 60 * 1000;
-export const SAMBUNG_KATA_REWARD_PER_WORD = 20_000n;
-export const SAMBUNG_KATA_COMBO_BONUS = 180_000n;
+export const SAMBUNG_KATA_REWARD_PER_WORD = 3_000n;
+export const SAMBUNG_KATA_COMBO_BONUS = 7_000n;
 export const SAMBUNG_KATA_COMBO_TARGET = 10;
 const MAX_SAMBUNG_ROOMS = 50;
 
@@ -42,7 +45,7 @@ const STARTER_WORDS = [
   "BINTANG",
   "AWAN",
   "SEPATU",
-  "SEPEDAH",
+  "SEPEDA",
   "SEKOLAH",
   "TEMAN",
   "MALAM",
@@ -50,6 +53,7 @@ const STARTER_WORDS = [
 ] as const;
 
 interface SambungEconomy {
+  awardGameWinBundle?(input: GameWinInput): Promise<GameWinSettlement>;
   creditMoney(input: {
     groupJid: string;
     userJid: string;
@@ -80,7 +84,10 @@ interface SambungEconomy {
 export class SambungKataService {
   private readonly sessions = new Map<string, SambungKataSession>();
 
-  constructor(private readonly economy: SambungEconomy = new MemberEconomyService()) {}
+  constructor(
+    private readonly economy: SambungEconomy = new MemberEconomyService(),
+    private readonly wordValidator: (word: string) => boolean = (word) => SAMBUNG_KATA_DICTIONARY.has(word),
+  ) {}
 
   getSession(groupJid: string, nowMs = Date.now()): SambungKataSession | null {
     this.sweepExpired(nowMs);
@@ -90,6 +97,10 @@ export class SambungKataService {
   setMessageId(groupJid: string, messageId: string): void {
     const s = this.sessions.get(groupJid);
     if (s) s.messageId = messageId;
+  }
+
+  clearCacheForSeasonReset(): void {
+    this.sessions.clear();
   }
 
   startGame(groupJid: string, nowMs = Date.now()): { session: SambungKataSession; text: string } {
@@ -123,6 +134,7 @@ export class SambungKataService {
       usedWords: new Set([starter]),
       chainCount: 0,
       lastPlayerJid: null,
+      startedAt: nowMs,
       expiresAt: nowMs + SAMBUNG_KATA_TTL_MS,
     };
     this.sessions.set(groupJid, session);
@@ -176,6 +188,13 @@ export class SambungKataService {
       };
     }
 
+    if (!this.wordValidator(cleaned)) {
+      return {
+        accepted: false,
+        text: `Kata *${cleaned}* tidak dikenal di kamus Indonesia Minji! Coba kata baku lain berawalan *${requiredStart}*.`,
+      };
+    }
+
     if (session.usedWords.has(cleaned)) {
       return {
         accepted: false,
@@ -200,11 +219,19 @@ export class SambungKataService {
     const moneyReward = isComboWin
       ? SAMBUNG_KATA_REWARD_PER_WORD + SAMBUNG_KATA_COMBO_BONUS
       : SAMBUNG_KATA_REWARD_PER_WORD;
-    const xpReward = isComboWin ? 120 : 25;
-    const pointsReward = isComboWin ? 25 : 5;
+    const xpReward = isComboWin ? 40 : 20;
+    const pointsReward = isComboWin ? 8 : 3;
     const correlationId = generateCorrelationId();
 
-    await Promise.allSettled([
+    const quotaRoundId = `sambung:${groupJid}:${String(session.startedAt)}`;
+    const settlement = this.economy.awardGameWinBundle
+      ? await this.economy.awardGameWinBundle({
+        groupJid, userJid: normUser, money: moneyReward, points: pointsReward, xp: xpReward,
+        idempotencyKey: `sambung:${groupJid}:${correlationId}`, quotaRoundId, correlationId,
+        note: isComboWin ? "sambungkata_combo" : "sambungkata_word", now: new Date(nowMs),
+      })
+      : null;
+    if (!settlement) await Promise.all([
       this.economy.creditMoney({
         groupJid,
         userJid: normUser,
@@ -242,7 +269,7 @@ export class SambungKataService {
         text: [
           "*── [ COMBO SAMBUNG KATA 10X! ] ──*",
           `${tag} menutup rantai dengan kata *${cleaned}*!`,
-          `Hadiah Combo : *${formatRupiah(moneyReward)}* (xBonus Lv) + ${String(pointsReward)} Poin + ${String(xpReward)} XP`,
+          `Hadiah Combo : *${formatRupiah(settlement?.money ?? moneyReward)}* + ${String(settlement?.points ?? pointsReward)} Poin + ${String(settlement?.xp ?? xpReward)} XP`,
           "",
           "Ketik *.sambungkata* untuk mulai ronde baru!",
         ].join("\n"),
@@ -256,7 +283,7 @@ export class SambungKataService {
       mentions: [normUser],
       text: [
         "*── [ SAMBUNG KATA ] ──*",
-        `${tag}: *${cleaned}* (+${formatRupiah(moneyReward)} & +${String(xpReward)} XP)`,
+        `${tag}: *${cleaned}* (+${formatRupiah(settlement?.money ?? moneyReward)} & +${String(settlement?.xp ?? xpReward)} XP)`,
         `Rantai : ${String(session.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
         `Lanjut huruf: *${nextLetter}*`,
       ].join("\n"),

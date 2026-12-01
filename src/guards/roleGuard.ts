@@ -12,10 +12,14 @@ export interface RoleResolutionInput {
   isGroup: boolean;
 }
 
+const MAX_SUPER_OWNER_PRIMARY_KEYS = 20;
+const MAX_ALIASES_PER_OWNER = 10;
+
 export class RoleGuard {
   private readonly superOwnerJids = new Set(
     env.SUPER_OWNER_JIDS.map((jid) => normalizeUserJid(jid)),
   );
+  private readonly superOwnerAliasesByPrimary = new Map<string, Set<string>>();
 
   constructor(
     private readonly tenantGroupRepository = new TenantGroupRepository(),
@@ -26,7 +30,7 @@ export class RoleGuard {
     const senderJid = normalizeUserJid(input.senderJid);
     const senderJids = this.getSenderCandidateJids(input);
 
-    if (senderJids.some((jid) => this.isSuperOwner(jid))) {
+    if (this.matchAndLearnSuperOwner(senderJids)) {
       return "SUPER_OWNER";
     }
 
@@ -51,19 +55,72 @@ export class RoleGuard {
     }
   }
 
-  isSuperOwner(userJid: string): boolean {
-    const normalized = normalizeUserJid(userJid);
-    if (this.superOwnerJids.has(normalized)) {
-      return true;
-    }
-    const envJids = process.env.SUPER_OWNER_JIDS;
-    if (envJids) {
-      const parsed = envJids.split(",").map((j) => normalizeUserJid(j.trim()));
-      if (parsed.includes(normalized)) {
+  isSuperOwner(userJid: string, altJids?: readonly string[]): boolean {
+    const candidates = getIdentityCandidateJids(userJid, altJids);
+    const directSet = this.getDirectSuperOwnerSet();
+    for (const candidate of candidates) {
+      if (directSet.has(candidate)) {
         return true;
       }
     }
+    for (const [primary, aliases] of this.superOwnerAliasesByPrimary) {
+      if (!directSet.has(primary)) continue;
+      for (const candidate of candidates) {
+        if (aliases.has(candidate)) {
+          return true;
+        }
+      }
+    }
     return false;
+  }
+
+  registerSuperOwnerAliases(candidateJids: readonly string[]): boolean {
+    return this.matchAndLearnSuperOwner(candidateJids);
+  }
+
+  private getDirectSuperOwnerSet(): Set<string> {
+    const set = new Set(this.superOwnerJids);
+    const envJids = process.env.SUPER_OWNER_JIDS;
+    if (envJids) {
+      for (const raw of envJids.split(",")) {
+        const normalized = normalizeUserJid(raw.trim());
+        if (normalized) set.add(normalized);
+      }
+    }
+    return set;
+  }
+
+  private matchAndLearnSuperOwner(candidateJids: readonly string[]): boolean {
+    const directSet = this.getDirectSuperOwnerSet();
+    let matchedPrimary: string | null = null;
+    for (const raw of candidateJids) {
+      const normalized = normalizeUserJid(raw);
+      if (normalized && directSet.has(normalized)) {
+        matchedPrimary = normalized;
+        break;
+      }
+    }
+    if (!matchedPrimary) {
+      return candidateJids.some((jid) => this.isSuperOwner(jid));
+    }
+    if (candidateJids.length > 1) {
+      let bucket = this.superOwnerAliasesByPrimary.get(matchedPrimary);
+      if (!bucket) {
+        if (this.superOwnerAliasesByPrimary.size >= MAX_SUPER_OWNER_PRIMARY_KEYS) {
+          const oldest = this.superOwnerAliasesByPrimary.keys().next().value;
+          if (oldest) this.superOwnerAliasesByPrimary.delete(oldest);
+        }
+        bucket = new Set();
+        this.superOwnerAliasesByPrimary.set(matchedPrimary, bucket);
+      }
+      for (const raw of candidateJids) {
+        const normalized = normalizeUserJid(raw);
+        if (normalized && normalized !== matchedPrimary && bucket.size < MAX_ALIASES_PER_OWNER) {
+          bucket.add(normalized);
+        }
+      }
+    }
+    return true;
   }
 
   hasRole(role: Role, allowedRoles: readonly Role[]): boolean {

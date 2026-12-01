@@ -50,7 +50,7 @@ export function percentOfBigInt(value: bigint, percent: number): bigint {
 
 /**
  * Pengali bonus hadiah uang berdasarkan Level pemain (kompresi anti-inflasi s/d Lv.1000):
- * Lv. 1 = 1.00x, Lv. 50 = 1.39x, Lv. 100 = 1.54x, Lv. 250 = 1.99x, Lv. 500 = 2.26x, Lv. 1000 = 2.80x (maks).
+ * Sebanyak 60% dari bonus lama berlaku untuk kerja dan aktivitas RPG.
  */
 export function computeLevelMoneyMultiplier(level: number): number {
   const safeLv = Math.max(1, Math.floor(level));
@@ -58,7 +58,7 @@ export function computeLevelMoneyMultiplier(level: number): number {
   const tier2Steps = Math.min(Math.max(0, safeLv - 50), 200); // Lv. 51-250: +0.003/level
   const tier3Steps = Math.min(Math.max(0, safeLv - 250), 750); // Lv. 251-1000: +0.00108/level
   return (
-    Math.round((1 + tier1Steps * 0.008 + tier2Steps * 0.003 + tier3Steps * 0.00108) * 100) / 100
+    Math.floor((1 + (tier1Steps * 0.008 + tier2Steps * 0.003 + tier3Steps * 0.00108) * 0.6) * 100) / 100
   );
 }
 
@@ -125,8 +125,8 @@ function parseSuffixMultiplier(suffix: string): bigint | null {
       return 1_000n;
     case "jt":
     case "juta":
-    case "m":
       return 1_000_000n;
+    case "m":
     case "b":
     case "miliar":
     case "milyar":

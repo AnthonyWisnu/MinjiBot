@@ -177,13 +177,13 @@ function createMarketTestHarness() {
   };
 }
 
-void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham & MaxAkun", () => {
-  void it("Deposito maksimal Rp 100 Miliar dengan bunga 2%/hari (maks 7 hari = 14%) dan menjaga rate lama", async () => {
-    assert.equal(DEPOSITO_MAX_PRINCIPAL, 100_000_000_000n);
-    assert.equal(DEPOSITO_DAILY_INTEREST_PERCENT, 2);
+void describe("Deposito 250Jt (0,6%/hari), Anti-Scalp Saham & Kripto, Dividen Saham & MaxAkun", () => {
+  void it("Deposito maksimal Rp 250 Juta dengan bunga 0,6%/hari (maks 7 hari = 4,2%) dan menjaga rate lama", async () => {
+    assert.equal(DEPOSITO_MAX_PRINCIPAL, 250_000_000n);
+    assert.equal(DEPOSITO_DAILY_INTEREST_PERCENT, 0.6);
 
     const h = createMarketTestHarness();
-    h.seed(USER_A, { moneyBalance: 250_000_000_000n });
+    h.seed(USER_A, { moneyBalance: 500_000_000n });
     const cryptoSvc = new CryptoMarketService(h.profileRepo as never, h.txRepo as never, h.db as never);
     const exp = new RpgExpansionService(
       h.profileRepo as never,
@@ -200,27 +200,27 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     );
 
     const opened = await exp.openDeposito(GROUP_JID, USER_A, DEPOSITO_MAX_PRINCIPAL, t0);
-    assert.equal(opened.principal, 100_000_000_000n);
-    assert.equal(opened.ratePercent, 2);
+    assert.equal(opened.principal, 250_000_000n);
+    assert.equal(opened.ratePercent, 0.6);
 
     const t7d = new Date(t0.getTime() + 7 * 24 * 60 * 60 * 1000);
     const wd = await exp.withdrawDeposito(GROUP_JID, USER_A, t7d);
     assert.equal(wd.daysHeld, 7);
-    assert.equal(wd.interest, 14_000_000_000n); // Rp 14 Miliar (14% dari Rp 100M)
-    assert.equal(wd.totalReceived, 114_000_000_000n);
+    assert.equal(wd.interest, 10_500_000n); // Rp 10,5 Juta (4,2% dari Rp 250Jt)
+    assert.equal(wd.totalReceived, 260_500_000n);
 
     // Deposito lama yang tersimpan ratePercent 0.5 tetap memakai rate 0.5%
     const legacyState = withDeposito(createDefaultRpgState(), {
-      principal: "1000000000",
+      principal: "100000000",
       depositedAt: t0.getTime(),
       ratePercent: 0.5,
     });
     const legacyBreakdown = resolveDepositoBreakdown(legacyState, t0.getTime() + 2 * 86_400_000);
     assert.equal(legacyBreakdown.ratePercent, 0.5);
-    assert.equal(legacyBreakdown.accruedInterest, 10_000_000n);
+    assert.equal(legacyBreakdown.accruedInterest, 1_000_000n);
   });
 
-  void it("Anti-Scalp Saham & Kripto: pajak berjenjang (<3j 12%, 3-8j 5%, >=8j 1.5%), capital gain tax 10%, batas posisi & anti 1-lot bypass", async () => {
+  void it("Anti-Scalp Saham & Kripto: pajak berjenjang (<2j 15%, 2-6j 8%, >=6j 2%), capital gain tax 10%, batas posisi & anti 1-lot bypass", async () => {
     resetDynamicMarketsForTests();
 
     // Settlement math check
@@ -229,10 +229,10 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
       avgUnitCost: 1_000_000n,
       quantity: 1,
       boughtAtMs: 1_000_000,
-      nowMs: 1_000_000 + 60 * 60 * 1000, // 1h (<3h)
+      nowMs: 1_000_000 + 60 * 60 * 1000, // 1h (<2h)
     });
     assert.equal(sShort.sellTaxBps, EXCHANGE_SCALP_SHORT_TAX_BPS);
-    assert.equal(sShort.exchangeFee, 120_000n);
+    assert.equal(sShort.exchangeFee, 150_000n);
     assert.equal(sShort.capitalGainTax, 0n);
 
     const sMedium = calculateMarketSellSettlement({
@@ -240,11 +240,11 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
       avgUnitCost: 800_000n,
       quantity: 1,
       boughtAtMs: 1_000_000,
-      nowMs: 1_000_000 + 4 * 60 * 60 * 1000, // 4h (3-8h)
+      nowMs: 1_000_000 + 4 * 60 * 60 * 1000, // 4h (2-6h)
     });
-    assert.equal(sMedium.sellTaxBps, EXCHANGE_SCALP_MEDIUM_TAX_BPS); // 5% = 50k -> after 950k, profit 150k -> cap gain 15k
-    assert.equal(sMedium.exchangeFee, 50_000n);
-    assert.equal(sMedium.capitalGainTax, 15_000n);
+    assert.equal(sMedium.sellTaxBps, EXCHANGE_SCALP_MEDIUM_TAX_BPS); // 8% = 80k -> after 920k, profit 120k -> cap gain 12k
+    assert.equal(sMedium.exchangeFee, 80_000n);
+    assert.equal(sMedium.capitalGainTax, 12_000n);
     assert.equal(EXCHANGE_CAPITAL_GAIN_TAX_BPS, 1000);
 
     const sNormal = calculateMarketSellSettlement({
@@ -252,16 +252,16 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
       avgUnitCost: 500_000n,
       quantity: 1,
       boughtAtMs: 1_000_000,
-      nowMs: 1_000_000 + 9 * 60 * 60 * 1000, // 9h (>=8h)
+      nowMs: 1_000_000 + 9 * 60 * 60 * 1000, // 9h (>=6h)
     });
-    assert.equal(sNormal.sellTaxBps, EXCHANGE_SELL_TAX_BPS); // 1.5% = 15k -> after 985k, profit 485k -> cap gain 48.5k
-    assert.equal(sNormal.exchangeFee, 15_000n);
-    assert.equal(sNormal.capitalGainTax, 48_500n);
+    assert.equal(sNormal.sellTaxBps, EXCHANGE_SELL_TAX_BPS); // 2% = 20k -> after 980k, profit 480k -> cap gain 48k
+    assert.equal(sNormal.exchangeFee, 20_000n);
+    assert.equal(sNormal.capitalGainTax, 48_000n);
 
     // Weighted timestamp mencegah 1-lot anchor bypass
     const nowMs = 1_796_000_000_000;
     const weighted = computeWeightedBuyTimestamp(1, nowMs - 48 * 3_600_000, 500, nowMs);
-    assert.ok(nowMs - weighted < 3 * 3_600_000, "Beli 500 lot baru setelah 1 lot lama tetap masuk kategori scalping < 3 jam");
+    assert.ok(nowMs - weighted < 2 * 3_600_000, "Beli 500 lot baru setelah 1 lot lama tetap masuk kategori scalping < 2 jam");
 
     const h = createMarketTestHarness();
     // Seed USER_A dengan legacy 60.000 BBCA (> MAX_STOCK_LOTS_PER_TICKER = 50.000) untuk cek tidak terjebak
@@ -271,6 +271,7 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     });
     h.seed(USER_A, {
       moneyBalance: 500_000_000_000n,
+      createdAt: new Date("2026-11-28T05:00:00Z"),
       rpgState: serializeRpgState(legacyState),
     });
 
@@ -286,8 +287,8 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     const tradeDate = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB (bursa buka)
     assert.equal(MAX_STOCK_BUY_LOTS_PER_TX, 1_000);
     assert.equal(MAX_STOCK_LOTS_PER_TICKER, 50_000);
-    assert.equal(MAX_STOCK_PORTFOLIO_VALUE, 250_000_000_000n);
-    assert.equal(MAX_CRYPTO_PORTFOLIO_VALUE, 100_000_000_000n);
+    assert.equal(MAX_STOCK_PORTFOLIO_VALUE, 2_000_000_000n);
+    assert.equal(MAX_CRYPTO_PORTFOLIO_VALUE, 1_000_000_000n);
 
     // Tolak beli saham > MAX_STOCK_BUY_LOTS_PER_TX (1.000)
     await assert.rejects(
@@ -303,8 +304,9 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     assert.equal(soldLegacy.sellTaxBps, EXCHANGE_SELL_TAX_BPS);
     assert.equal(soldLegacy.remainingLots, 0);
 
-    // Beli 1.000 lot diperbolehkan; lalu cek cap total portofolio Rp 250M tidak bisa ditembus
-    const buy1k = await exp.buyStock(GROUP_JID, USER_A, "BBCA", 1_000, tradeDate);
+    // Beli 1.000 lot diperbolehkan setelah cooldown order; lalu cek cap total portofolio Rp 2M tidak bisa ditembus
+    const afterCooldown = new Date(tradeDate.getTime() + 4 * 60_000);
+    const buy1k = await exp.buyStock(GROUP_JID, USER_A, "BBCA", 1_000, afterCooldown);
     assert.equal(buy1k.remainingLots, 1_000);
     const mnjiQuote = exp.getStockMarket(tradeDate).find((q) => q.ticker === "MNJI");
     assert.ok(mnjiQuote);
@@ -320,10 +322,10 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     });
     await assert.rejects(
       () => exp.buyStock(GROUP_JID, "628777111222@s.whatsapp.net", "BBCA", 500, tradeDate),
-      /maksimal Rp 250\.000\.000\.000/i,
+      /maksimal Rp 2\.000\.000\.000/i,
     );
 
-    // Batas beli & posisi kripto (1.000 unit/tx & maks posisi Rp 100M)
+    // Batas beli & posisi kripto (1.000 unit/tx & maks posisi Rp 1M)
     await assert.rejects(
       () => cryptoSvc.buyCrypto(GROUP_JID, USER_A, "DOGE", MAX_CRYPTO_UNITS_PER_TX + 1, tradeDate),
       /antara 1 sampai 1\.000/i,
@@ -340,20 +342,20 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     });
     await assert.rejects(
       () => cryptoSvc.buyCrypto(GROUP_JID, "628777333444@s.whatsapp.net", "BTC", 500, tradeDate),
-      /maksimal Rp 100\.000\.000\.000/i,
+      /maksimal Rp 1\.000\.000\.000/i,
     );
   });
 
-  void it(".dividensaham membayar 0,35%/hari hanya untuk saham yang di-hold >= 24 jam & enforce cooldown 24 jam", async () => {
+  void it(".dividensaham membayar 0,4%/minggu hanya untuk saham yang di-hold >= 7 hari & enforce cooldown 24 jam", async () => {
     resetDynamicMarketsForTests();
     const h = createMarketTestHarness();
     const t0 = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB
     const t0Ms = t0.getTime();
 
-    // TLKM belum 24 jam, ANTM sudah >= 24 jam
+    // TLKM baru 30 jam (<7 hari), ANTM sudah >= 7 hari
     let state = createDefaultRpgState();
-    state = withStockHolding(state, "TLKM", { lots: 100, avgPrice: "420000", boughtAt: t0Ms - 5 * 3_600_000 });
-    state = withStockHolding(state, "ANTM", { lots: 200, avgPrice: "280000", boughtAt: t0Ms - 30 * 3_600_000 });
+    state = withStockHolding(state, "TLKM", { lots: 100, avgPrice: "420000", boughtAt: t0Ms - 30 * 3_600_000 });
+    state = withStockHolding(state, "ANTM", { lots: 200, avgPrice: "280000", boughtAt: t0Ms - 8 * 24 * 3_600_000 });
     h.seed(USER_A, {
       moneyBalance: 100_000_000n,
       rpgState: serializeRpgState(state),
@@ -375,16 +377,17 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     assert.equal(divRes.eligibleTickers.length, 1);
     assert.equal(divRes.eligibleTickers[0]?.ticker, "ANTM");
     assert.deepEqual(divRes.ineligibleTickers, ["TLKM"]);
-    const expectedDiv = (antmPrice * 200n * BigInt(STOCK_DIVIDEND_RATE_BPS)) / 10_000n;
+    const grossDiv = (antmPrice * 200n * BigInt(STOCK_DIVIDEND_RATE_BPS)) / 10_000n;
+    const expectedDiv = grossDiv - (grossDiv * 1_000n) / 10_000n;
     assert.equal(divRes.dividendMoney, expectedDiv);
 
-    // Klaim ulang sebelum 24 jam ditolak
+    // Klaim ulang sebelum 7 hari ditolak
     await assert.rejects(
       () => exp.claimStockDividend(GROUP_JID, USER_A, new Date(t0Ms + 3_600_000)),
-      /24 jam sekali/i,
+      /setiap 7 hari/i,
     );
 
-    // Kalau hanya punya saham < 24 jam, ditolak dengan pesan hold 24 jam
+    // Kalau hanya punya saham < 7 hari, ditolak dengan pesan hold 7 hari
     let freshState = createDefaultRpgState();
     freshState = withStockHolding(freshState, "TLKM", { lots: 10, avgPrice: "420000", boughtAt: t0Ms });
     h.seed("628999@s.whatsapp.net", {
@@ -393,7 +396,7 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     });
     await assert.rejects(
       () => exp.claimStockDividend(GROUP_JID, "628999@s.whatsapp.net", t0),
-      /minimal hold \*24 jam\*/i,
+      /selama 7 hari/i,
     );
   });
 
@@ -432,25 +435,25 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     const maxed = await admin.maxOutMemberAccount(GROUP_JID, USER_A, SUPER_OWNER, now);
     assert.equal(maxed.level, 1000);
     assert.ok(maxed.experience >= 5_094_900);
-    assert.equal(maxed.moneyBalance, 500_000_000n);
-    assert.equal(maxed.bankBalance, 5_000_000_000n);
+    assert.equal(maxed.moneyBalance, 150_000_000n);
+    assert.equal(maxed.bankBalance, 1_000_000_000n);
     assert.equal(maxed.propertiesCount, PROPERTY_CATALOG.reduce((s, p) => s + p.maxOwned, 0));
     assert.equal(maxed.depositoPrincipal, DEPOSITO_MAX_PRINCIPAL);
 
     const savedProfile = h.profiles.get(USER_A);
     assert.ok(savedProfile);
     const savedState = parseRpgState(savedProfile.rpgState);
-    assert.equal(savedState.properties.kota, 2);
-    assert.equal(savedState.deposito?.ratePercent, 2);
-    assert.equal(savedState.prestige, 10);
+    assert.equal(savedState.properties.kota, 1);
+    assert.equal(savedState.deposito?.ratePercent, 0.6);
+    assert.equal(savedState.prestige, 3);
     assert.equal(savedState.npcRomance.maxSlots, MAX_NPC_PARTNER_SLOTS);
 
     const nw = computeMemberNetWorthBreakdown(savedProfile, now);
-    assert.ok(nw.stocksValue >= 315_600_000_000n, "Portofolio saham maxakun harus >= Rp 315,6 M (80%)");
-    assert.ok(nw.cryptoValue >= 78_900_000_000n, "Portofolio kripto maxakun harus >= Rp 78,9 M (20%)");
+    assert.ok(nw.stocksValue >= 2_000_000_000n, "Portofolio saham maxakun V3 harus >= Rp 2 M");
+    assert.ok(nw.cryptoValue >= 1_000_000_000n, "Portofolio kripto maxakun V3 harus >= Rp 1 M");
     assert.ok(
-      nw.netWorth >= 1_000_000_000_000n,
-      `Net worth akun max (${nw.netWorth.toString()}) harus >= Rp 1 Triliun`,
+      nw.netWorth >= 3_500_000_000n,
+      `Net worth akun max V3 (${nw.netWorth.toString()}) harus >= Rp 3,5 Miliar`,
     );
   });
 
@@ -563,19 +566,19 @@ void describe("Deposito 100M (2%/hari), Anti-Scalp Saham & Kripto, Dividen Saham
     }
   });
 
-  void it("Gaji karir (CAREER_CATALOG) 3x lipat sesuai penyesuaian tingkat kesulitan level", () => {
+  void it("Gaji karir (CAREER_CATALOG) mengikuti skala Season 30 hari", () => {
     const expectedByJob: Record<string, bigint> = {
-      kurir: 1_800_000n,
-      barista: 3_300_000n,
-      programmer: 6_600_000n,
-      dokter: 11_400_000n,
-      pilot: 18_000_000n,
-      ceo: 27_000_000n,
-      menteri: 42_000_000n,
-      konglomerat: 66_000_000n,
+      kurir: 60_000n,
+      barista: 110_000n,
+      programmer: 200_000n,
+      dokter: 350_000n,
+      pilot: 600_000n,
+      ceo: 950_000n,
+      menteri: 1_450_000n,
+      konglomerat: 2_200_000n,
     };
     for (const spec of CAREER_CATALOG) {
-      assert.equal(spec.basePay, expectedByJob[spec.id], `Gaji karir ${spec.id} harus tepat 3x lipat`);
+      assert.equal(spec.basePay, expectedByJob[spec.id], `Gaji karir ${spec.id} harus cocok katalog V3`);
     }
   });
 });

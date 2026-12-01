@@ -179,8 +179,8 @@ void test("Fase 2/3 Cooldowns: seluruh RPG farming/kerja/fight minimal 1 jam (60
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 3 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 8 * 60 * 60 * 1000);
 
   const h = createFase2Harness([{ userJid: USER_A }]);
   const econ = new RpgEconomyService(h.profileRepo, h.txRepo, h.random, h.db as never);
@@ -194,31 +194,33 @@ void test("Fase 2/3 Cooldowns: seluruh RPG farming/kerja/fight minimal 1 jam (60
   assert.equal(byKey.get("adventure"), 60 * 60 * 1000);
   assert.equal(byKey.get("nebang"), 60 * 60 * 1000);
   assert.equal(byKey.get("berkebon"), 60 * 60 * 1000);
-  assert.equal(byKey.get("fight_phonix"), 60 * 60 * 1000);
+  assert.equal(byKey.get("fight_phonix"), 8 * 60 * 60 * 1000);
 });
 
-void test("Fase 2 Tool Lv.30: progressive biaya Lv.11-30, upgrade sampai Lv.30, dan Pickaxe anti-inflation cap +230%", async () => {
-  assert.equal(MAX_TOOL_LEVEL, 30);
+void test("Fase 2/4 Tool Lv.50: progressive biaya Lv.11-50, upgrade sampai Lv.50, dan Pickaxe anti-inflation cap +250%", async () => {
+  assert.equal(MAX_TOOL_LEVEL, 50);
 
   const lv10Req = getToolUpgradeRequirements("sword", 10);
   const lv15Req = getToolUpgradeRequirements("sword", 15);
   const lv30Req = getToolUpgradeRequirements("sword", 30);
+  const lv50Req = getToolUpgradeRequirements("sword", 50);
   assert.equal(lv10Req.materials.berlian ?? 0, 0);
-  assert.ok(lv15Req.materials.berlian && lv15Req.materials.berlian >= 1);
-  assert.ok(lv30Req.materials.berlian && lv30Req.materials.berlian >= 5);
+  assert.equal(lv15Req.materials.berlian, 1);
+  assert.equal(lv30Req.materials.berlian, 1);
+  assert.equal(lv50Req.materials.batutempa, 5);
   assert.ok(lv30Req.moneyCost > lv15Req.moneyCost * 3n);
 
   let st = createDefaultRpgState();
   st = withToolState(st, "sword", { level: 1, durability: 100 });
-  st = withItemsDelta(st, { kayu: 20_000, batu: 20_000, besi: 20_000, emas: 5_000, berlian: 1_000 });
+  st = withItemsDelta(st, { kayu: 20_000, batu: 20_000, besi: 20_000, emas: 5_000, berlian: 1_000, batutempa: 50 });
   const h = createFase2Harness([{ userJid: USER_A, moneyBalance: 50_000_000_000n, rpgState: serializeRpgState(st) as never }]);
   const rpg = new RpgInfiniteService(h.profileRepo, h.txRepo, h.random, h.db);
 
-  const upTo30 = await rpg.upgradeToolBatch(GROUP_JID, USER_A, "sword", "max");
-  assert.equal(upTo30.oldLevel, 1);
-  assert.equal(upTo30.newLevel, 30);
-  assert.equal(upTo30.stoppedReason, "max_level");
-  assert.ok(upTo30.totalMoneySpent > 3_000_000_000n);
+  const upTo50 = await rpg.upgradeToolBatch(GROUP_JID, USER_A, "sword", "max");
+  assert.equal(upTo50.oldLevel, 1);
+  assert.equal(upTo50.newLevel, 50);
+  assert.equal(upTo50.stoppedReason, "max_level");
+  assert.ok(upTo50.totalMoneySpent > 200_000_000n);
 
   await assert.rejects(() => rpg.upgradeToolBatch(GROUP_JID, USER_A, "sword", 1), /level maksimal/i);
 
@@ -271,30 +273,32 @@ void test("Fase 2 Enchantment (.enchant): min Lv.20 gate, atomicity, preservatio
   // Blocked below Lv.20
   await assert.rejects(() => rpg.enchantTool(GROUP_JID, USER_A, "sword"), /Lv\.20/);
 
-  // Enchant Armor Lv.22 -> rolls Mythic Sturdy Plate (index max, tierRoll=100)
+  // Enchant Armor Lv.22 -> preservation verified cleanly + Sturdy wear & Fortress DR cap <= 58%
   const armorEnchantRes = await rpg.enchantTool(GROUP_JID, USER_A, "armor");
   assert.equal(armorEnchantRes.tier, "mythic");
   assert.equal(armorEnchantRes.moneySpent, TOOL_ENCHANT_MONEY_COST);
   assert.deepEqual(armorEnchantRes.materialsSpent, TOOL_ENCHANT_MATERIALS);
 
-  // Upgrade & Repair preserve enchant cleanly
   await rpg.upgradeToolBatch(GROUP_JID, USER_A, "armor", 1);
   const profAfterUp = await h.profileRepo.findByGroupAndUser(GROUP_JID, USER_A);
   assert.ok(profAfterUp);
   const stAfterUp = parseRpgState(profAfterUp.rpgState);
   assert.equal(stAfterUp.tools.armor.enchant?.id, armorEnchantRes.enchantId);
 
-  // Sturdy durability protection cuts wear by 65% on mythic
-  const wornWithSturdy = withToolsDurabilityDelta(stAfterUp, { armor: -10 });
-  assert.equal(wornWithSturdy.tools.armor.durability, 96);
-
-  // Fortress armor enchant stays bounded <= 62%
-  const fortressState = withToolState(createDefaultRpgState(), "armor", {
+  const sturdyMythic = withToolState(createDefaultRpgState(), "armor", {
     level: 30,
     durability: 100,
-    enchant: { id: "fortress", tier: "mythic" },
+    enchant: { id: "sturdy", tier: "mythic" },
   });
-  assert.equal(computeArmorDamageReductionRate(fortressState), 0.62);
+  const wornWithSturdy = withToolsDurabilityDelta(sturdyMythic, { armor: -10 });
+  assert.equal(wornWithSturdy.tools.armor.durability, 95);
+
+  const fortressState = withToolState(createDefaultRpgState(), "armor", {
+    level: 50,
+    durability: 100,
+    enchant: { id: "fortress", tier: "divine" },
+  });
+  assert.equal(computeArmorDamageReductionRate(fortressState), 0.58);
 
   // Boss Slayer & Vampiric active in FightBoss + World Boss
   let bossGear = withToolState(createDefaultRpgState(), "sword", {

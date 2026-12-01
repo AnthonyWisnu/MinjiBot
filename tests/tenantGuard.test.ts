@@ -5,6 +5,7 @@ import { TenantStatus, type TenantGroup } from "@prisma/client";
 
 import { TenantGuard } from "../src/guards/tenantGuard";
 import type { CommandContext } from "../src/types/command";
+import { buildCommandContext, buildTenantGroup } from "./helpers/factories";
 
 void test("TenantGuard allows active tenant command", async () => {
   const tenantGroup = createTenantGroup(TenantStatus.ACTIVE, addDays(1));
@@ -39,26 +40,25 @@ void test("TenantGuard allows info command for expired tenant", async () => {
   assert.equal(result.allowed, true);
 });
 
+void test("TenantGuard allows active tenant with null expiresAt (lifetime/unbounded)", async () => {
+  const tenantGroup = createTenantGroup(TenantStatus.ACTIVE, null);
+  const guard = new TenantGuard({
+    findByGroupJid: () => Promise.resolve(tenantGroup),
+  });
+
+  const result = await guard.checkGroupCommandAccess(createContext("profile"));
+  assert.equal(result.allowed, true);
+  assert.equal(result.tenantGroup?.expiresAt, null);
+});
+
 function createContext(commandName: string): CommandContext {
-  return {
-    socket: {},
-    message: {},
-    chatJid: "120@g.us",
-    senderJid: "6281@s.whatsapp.net",
-    isGroup: true,
-    commandName,
-    args: [],
-    argsText: "",
-    text: `.${commandName}`,
-    role: "MEMBER",
-    reply: () => Promise.resolve(undefined),
-  } as CommandContext;
+  return buildCommandContext({ chatJid: "120@g.us", commandName });
 }
 
 function createTenantGroup(status: TenantStatus, expiresAt: Date | null): TenantGroup {
   const now = new Date();
 
-  return {
+  return buildTenantGroup({
     id: "tenant-1",
     groupJid: "120@g.us",
     tenantCode: "MNJ001",
@@ -71,7 +71,7 @@ function createTenantGroup(status: TenantStatus, expiresAt: Date | null): Tenant
     activatedAt: null,
     createdAt: now,
     updatedAt: now,
-  };
+  });
 }
 
 function addDays(days: number): Date {

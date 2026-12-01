@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { TenantStatus, type TenantGroup } from "@prisma/client";
 
 import { SuperOwnerTenantService } from "../src/services/tenant/superOwnerTenant.service";
+import { buildTenantGroup } from "./helpers/factories";
 
 void test("SuperOwnerTenantService rejects tenant activation without selector", async () => {
   const service = new SuperOwnerTenantService({
@@ -102,7 +103,7 @@ function createTenantListService(
 function createTenantGroup(tenantCode: string, status: TenantStatus): TenantGroup {
   const now = new Date();
 
-  return {
+  return buildTenantGroup({
     id: tenantCode,
     groupJid: `${tenantCode}@g.us`,
     tenantCode,
@@ -115,5 +116,5 @@ function createTenantGroup(tenantCode: string, status: TenantStatus): TenantGrou
     activatedAt: now,
     createdAt: now,
     updatedAt: now,
-  };
+  });
 }

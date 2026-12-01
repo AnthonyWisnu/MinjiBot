@@ -65,8 +65,8 @@ void test("IdentityResolverService: resolves canonical phone JID from LID in gro
   assert.ok(candidateSet.has("6281234567890@s.whatsapp.net"));
 });
 
-void test("SlotGame: MAX_SLOT_BET cap is exactly 100,000", () => {
-  assert.equal(MAX_SLOT_BET, 100_000);
+void test("SlotGame: MAX_SLOT_BET cap is Rp 15.000.000", () => {
+  assert.equal(MAX_SLOT_BET, 15_000_000n);
 });
 
 void test("ImageEnhanceService: enhances image with bounded CLAHE and autoOrient", async () => {
@@ -82,7 +82,7 @@ void test("ImageEnhanceService: enhances image with bounded CLAHE and autoOrient
     .jpeg()
     .toBuffer();
 
-  const standardEnhanced = await imageEnhanceService.enhanceImage(testInput, { mode: "standard" });
+  const standardEnhanced = await imageEnhanceService.enhanceImage(testInput, { documentMode: false });
   assert.ok(Buffer.isBuffer(standardEnhanced.buffer));
   assert.ok(standardEnhanced.buffer.length > 0);
 
@@ -91,7 +91,7 @@ void test("ImageEnhanceService: enhances image with bounded CLAHE and autoOrient
 
   // Document mode defaults to 3x scale for text clarity
   const documentEnhanced = await imageEnhanceService.enhanceImage(testInput, {
-    mode: "document",
+    documentMode: true,
   });
   const metaDoc = await sharp(documentEnhanced.buffer).metadata();
   assert.equal(metaDoc.width, 384);
@@ -220,7 +220,7 @@ void test("DataPrivacyService: purgeTenant only allows REMOVED or EXPIRED tenant
     },
   };
 
-  const service = new DataPrivacyService(mockTenantRepo as any, {} as any, {} as any);
+  const service = new DataPrivacyService(mockTenantRepo as never, {} as never);
 
   await assert.rejects(
     async () => {
@@ -239,7 +239,7 @@ void test("DataPrivacyService: deleteMyData requires confirmation and blocks use
     countActiveWarnings: async () => 2, // Has 2 active warnings
   };
 
-  const service = new DataPrivacyService({} as any, mockWarnRepo as any, {} as any);
+  const service = new DataPrivacyService({} as never, mockWarnRepo as never);
 
   const mockContext = {
     senderUserJid: "628777@s.whatsapp.net",
