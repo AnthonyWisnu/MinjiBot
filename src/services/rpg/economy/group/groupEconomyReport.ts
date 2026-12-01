@@ -1,4 +1,5 @@
 import { MemberTransactionType } from "@prisma/client";
+import { roleGuard } from "../../../../guards/roleGuard";
 import { DEFAULT_GROUP_TREASURY } from "../../rpgEconomy.service";
 import { parseRpgState } from "../../rpgState";
 import type { GroupEconomyReport } from "./groupEconomy.types";
@@ -32,7 +33,8 @@ export abstract class GroupEconomyReportService extends GroupEconomyContext {
 
     const wealthEntries: { userJid: string; wealth: bigint }[] = [];
 
-    for (const p of profiles) {
+    const eligibleProfiles = profiles.filter((p) => !roleGuard.isSuperOwner(p.userJid));
+    for (const p of eligibleProfiles) {
       const state = parseRpgState(p.rpgState);
       const dep = state.deposito ? BigInt(state.deposito.principal) : 0n;
       const debt = state.loan
@@ -71,7 +73,7 @@ export abstract class GroupEconomyReportService extends GroupEconomyContext {
         ? Math.min(100, Math.round(Number((top3Sum * 1000n) / totalMoneySupply) / 10))
         : 0;
 
-    const memberCount = profiles.length;
+    const memberCount = eligibleProfiles.length;
     const memberTotalWealth = totalWallet + totalBank + totalDeposito;
     const averageWealth = memberCount > 0 ? memberTotalWealth / BigInt(memberCount) : 0n;
 
@@ -113,19 +115,19 @@ export abstract class GroupEconomyReportService extends GroupEconomyContext {
 
     if (inflow24h === 0n && outflow24h === 0n) {
       healthStatus = "TENANG (Minim Transaksi 24j)";
-      recommendations.push("Aktifkan *.eventxp 1j* untuk memancing aktivitas member grup.");
+      recommendations.push("Ajak member bermain saat Happy Hour Global 19:00-21:00 WIB atau Cuaca Global 12:00 & 20:00 WIB.");
     } else if (netFlow24h <= 0n) {
       healthStatus = "DEFLASI / SINK KUAT (Sangat Sehat)";
       recommendations.push("Peredaran uang terkendali baik. Bisa cairkan bansos/event berkala.");
     } else if (outflow24h === 0n || inflow24h * 10n >= outflow24h * 50n) {
       healthStatus = "INFLASI TINGGI (Waspada)";
       recommendations.push(
-        "Uang masuk jauh lebih besar dari money sink! Pertimbangkan *.pajaktop 10* atau dorong belanja *.temaprofil*, *.telurpet*, & *.rebirth*.",
+        "Uang masuk jauh lebih besar dari money sink. Dorong belanja .temaprofil, .telurpet, .enchant, dan .rebirth (pajak kekayaan otomatis berjalan di atas Rp 200 Jt).",
       );
     } else if (inflow24h * 10n > outflow24h * 25n) {
       healthStatus = "WASPADA INFLASI";
       recommendations.push(
-        "Arus masuk mulai tinggi. Ajak member koleksi *.temaprofil*, *.petshop*, & upgrade *.gengupgrade*.",
+        "Arus masuk mulai tinggi. Ajak member koleksi .temaprofil, .petshop, dan upgrade .gengupgrade.",
       );
     } else {
       healthStatus = "SEHAT & TERKENDALI";
@@ -134,7 +136,7 @@ export abstract class GroupEconomyReportService extends GroupEconomyContext {
 
     if (top3ConcentrationPercent >= 65 && memberCount >= 5) {
       recommendations.push(
-        `Konsentrasi Top 3 mencapai ${String(top3ConcentrationPercent)}%. Gunakan *.pajaktop* untuk pemerataan ke Kas Negara.`,
+        `Konsentrasi Top 3 mencapai ${String(top3ConcentrationPercent)}%. Pajak kekayaan otomatis harian akan menyeimbangkan arus ke Kas Negara.`,
       );
     }
 

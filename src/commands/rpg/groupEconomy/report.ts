@@ -1,6 +1,7 @@
 import { groupEconomyControlService } from "../../../services/rpg/groupEconomyControl.service";
 import type { CommandContext } from "../../../types/command";
 import { absBigInt, formatCompactRupiah, formatRemainingDuration } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, tagOf, canManageGroupEconomyControl } from "./groupEconomyContext";
 
@@ -12,7 +13,7 @@ export async function handleEkonomiGrup(context: CommandContext): Promise<void> 
   const allowed = await canManageGroupEconomyControl(context);
   if (!allowed) {
     await context.reply(
-      "Dashboard *.ekonomigrup* hanya bisa diakses oleh Admin Grup, Tenant Admin, atau Owner.",
+      "Dashboard .ekonomigrup hanya bisa diakses oleh Admin Grup, Tenant Admin, atau Owner.",
     );
     return;
   }
@@ -23,45 +24,45 @@ export async function handleEkonomiGrup(context: CommandContext): Promise<void> 
     const top3Lines =
       rep.top3Holders.length > 0
         ? rep.top3Holders.map(
-            (h, i) => `${String(i + 1)}. ${tagOf(h.userJid)}, *${formatCompactRupiah(h.wealth)}*`,
+            (h, i) => `${String(i + 1)}. ${tagOf(h.userJid)}: *${formatCompactRupiah(h.wealth)}*`,
           )
-        : ["Belum ada data kekayaan member."];
+        : [uiBullet("Belum ada data kekayaan member.")];
     const mentions = rep.top3Holders.map((h) => h.userJid);
 
     const xpLine = rep.activeXpEvent
       ? `*AKTIF ${String(rep.activeXpEvent.multiplier)}x XP* (sisa ${formatRemainingDuration(Math.max(0, rep.activeXpEvent.endsAt - Date.now()))})`
-      : "Tidak aktif (.eventxp <durasi>)";
+      : "Tidak aktif (.eventxp)";
 
     await context.reply(
       [
-        "*── [ EKONOMI & INFLASI GRUP ] ──*",
-        `Status       : *${rep.healthStatus}*`,
-        `Member       : ${String(rep.totalMembers)} total (${String(rep.activeMembers7d)} aktif 7 hari)`,
-        `Kas Negara   : *${formatCompactRupiah(rep.treasuryBalance)}*`,
+        uiHeader("EKONOMI & INFLASI GRUP"),
+        uiBoldField("Status", rep.healthStatus),
+        uiField("Member", `${String(rep.totalMembers)} total (${String(rep.activeMembers7d)} aktif 7 hari)`),
+        uiBoldField("Kas Negara", formatCompactRupiah(rep.treasuryBalance)),
         "",
-        "*Peredaran Uang (M2 Grup):*",
-        `• Total Beredar : *${formatCompactRupiah(rep.totalMoneySupply)}*`,
-        `• Dompet Warga  : ${formatCompactRupiah(rep.totalWallet)}`,
-        `• Bank / ATM    : ${formatCompactRupiah(rep.totalBank)}`,
-        `• Deposito      : ${formatCompactRupiah(rep.totalDeposito)}`,
-        `• Kas Geng      : ${formatCompactRupiah(rep.totalClanTreasury)}`,
-        `• Total Utang   : ${formatCompactRupiah(rep.totalLoanDebt)}`,
-        `• Poin / Limit  : ${rep.totalPoints.toLocaleString("id-ID")} Poin | ${rep.totalLimits.toLocaleString("id-ID")} Limit`,
+        uiSection("Peredaran Uang (M2 Grup)"),
+        uiBullet(`Total Beredar: *${formatCompactRupiah(rep.totalMoneySupply)}*`),
+        uiBullet(`Dompet Warga: ${formatCompactRupiah(rep.totalWallet)}`),
+        uiBullet(`Bank / ATM: ${formatCompactRupiah(rep.totalBank)}`),
+        uiBullet(`Deposito: ${formatCompactRupiah(rep.totalDeposito)}`),
+        uiBullet(`Kas Geng: ${formatCompactRupiah(rep.totalClanTreasury)}`),
+        uiBullet(`Total Utang: ${formatCompactRupiah(rep.totalLoanDebt)}`),
+        uiBullet(`Poin / Limit: ${rep.totalPoints.toLocaleString("id-ID")} Poin | ${rep.totalLimits.toLocaleString("id-ID")} Limit`),
         "",
-        "*Distribusi & Kesenjangan:*",
-        `• Rata-rata     : ${formatCompactRupiah(rep.averageWealth)} / member`,
-        `• Median        : ${formatCompactRupiah(rep.medianWealth)}`,
-        `• Porsi Top 3   : *${String(rep.top3ConcentrationPercent)}%* dari total uang beredar`,
+        uiSection("Distribusi & Kesenjangan"),
+        uiBullet(`Rata-rata: ${formatCompactRupiah(rep.averageWealth)} / member`),
+        uiBullet(`Median: ${formatCompactRupiah(rep.medianWealth)}`),
+        uiBullet(`Porsi Top 3: *${String(rep.top3ConcentrationPercent)}%* dari total uang beredar`),
         ...top3Lines,
         "",
-        `*Arus Uang 24 Jam (${String(rep.txCount24h)} transaksi):*`,
-        `• Uang Masuk    : +${formatCompactRupiah(rep.inflow24h)}`,
-        `• Money Sink    : -${formatCompactRupiah(rep.outflow24h)}`,
-        `• Net Flow 24j  : *${netSign}${formatCompactRupiah(absBigInt(rep.netFlow24h))}*`,
-        `• Event XP      : ${xpLine}`,
+        uiSection(`Arus Uang 24 Jam (${String(rep.txCount24h)} transaksi)`),
+        uiBullet(`Uang Masuk: +${formatCompactRupiah(rep.inflow24h)}`),
+        uiBullet(`Money Sink: -${formatCompactRupiah(rep.outflow24h)}`),
+        uiBullet(`Net Flow 24j: *${netSign}${formatCompactRupiah(absBigInt(rep.netFlow24h))}*`),
+        uiBullet(`Event XP: ${xpLine}`),
         "",
-        "*Rekomendasi:*",
-        ...rep.recommendations.map((r) => `• ${r}`),
+        uiSection("Rekomendasi"),
+        ...rep.recommendations.map((r) => uiBullet(r)),
       ].join("\n"),
       { mentions },
     );

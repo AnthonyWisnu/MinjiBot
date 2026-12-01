@@ -65,6 +65,7 @@ export function buildSeasonRepositoryMock(initial: Partial<SeasonMemory> = {}) {
             autoResetEnabled: true,
             lastResetAt: null,
             lastResetBy: null,
+            globalEventState: null,
           });
         },
         update: async ({ data }: { data: Partial<SeasonState> }) => {

@@ -59,7 +59,7 @@ void test("kuota kemenangan disimpan, menjaga statistik, dan reset pada hari WIB
     ...input, idempotencyKey: "win-20", now: new Date(start + 20 * 15_000),
   });
   assert.deepEqual({ points: capped.points, xp: capped.xp, money: capped.money }, { points: 0, xp: 2, money: 0n });
-  assert.equal(profile.totalGamesWon, 21);
+  assert.equal(profile.totalGamesWon, 20);
   assert.equal(parseRpgState(profile.rpgState).dailyGameRewards.wins, 20);
   await assert.rejects(() => service.awardGameWinBundle({ ...input, idempotencyKey: "win-20" }), /sudah/i);
   const tomorrow = await service.awardGameWinBundle({

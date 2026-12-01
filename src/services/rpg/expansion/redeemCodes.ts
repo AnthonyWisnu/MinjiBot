@@ -27,6 +27,7 @@ const LIMIT_REDEEM_COST = BigInt(LIMIT_PRICE_POINTS) * EXCHANGE_MONEY_PER_POINT;
 export interface CreateRedeemCodeOptions {
   funding?: "treasury" | "wallet";
   nonGlobalEvent?: boolean;
+  isSuperOwner?: boolean;
   now?: Date;
 }
 
@@ -90,6 +91,11 @@ export abstract class RedeemCodes extends ItemTrade {
       }
 
       if (options.funding === "treasury") {
+        if (!options.isSuperOwner && !tenant.excludedFromGlobal) {
+          throw new AppUserError(
+            "Pembuatan kode redeem memakai Kas Negara hanya untuk Super Owner atau grup non-global. Gunakan sumber dompet pribadi (.buatkode ... dompet).",
+          );
+        }
         const todayKey = toWibDateKey(now);
         const eventObj = extractGroupEventStateObject(tenant.groupEventState);
         const rawRedeem =

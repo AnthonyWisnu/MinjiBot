@@ -1,3 +1,4 @@
+import { roleGuard } from "../../../guards/roleGuard";
 import {
   groupEconomyControlService,
   parseXpEventDurationMs,
@@ -6,62 +7,57 @@ import {
 } from "../../../services/rpg/groupEconomyControl.service";
 import type { CommandContext } from "../../../types/command";
 import { formatRemainingDuration } from "../../../utils/currency";
+import { getIdentityCandidateJids } from "../../../utils/jid";
+import { uiBullet, uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
-import { ensureActiveGroup, resolveSender, tagOf, canManageGroupEconomyControl } from "./groupEconomyContext";
+import { ensureActiveGroup, resolveSender } from "./groupEconomyContext";
 
-// ==================== 3. HAPPY HOUR DOUBLE XP (.eventxp) ====================
+function isSuperOwnerContext(context: CommandContext): boolean {
+  if (context.role === "SUPER_OWNER") return true;
+  return getIdentityCandidateJids(context.senderUserJid, context.senderAltJids).some((jid) =>
+    roleGuard.isSuperOwner(jid),
+  );
+}
 
 export async function handleEventXp(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
-
   const arg0 = (context.args[0] ?? "").trim().toLowerCase();
   const arg1 = (context.args[1] ?? "").trim().toLowerCase();
 
   try {
     if (!arg0 || arg0 === "status" || arg0 === "cek" || arg0 === "info") {
       const active = await groupEconomyControlService.getXpEventStatus(context.chatJid);
-      if (!active) {
-        await context.reply(
-          [
-            "*── [ EVENT XP GRUP ] ──*",
-            "Status : Tidak ada Event XP yang aktif saat ini.",
-            "",
-            "Admin Grup / Owner dapat memulai Happy Hour XP:",
-            "• *.eventxp 1j*       (2x XP selama 1 jam)",
-            "• *.eventxp 30m 2x*   (2x XP selama 30 menit)",
-            "• *.eventxp off*      (hentikan event lebih awal)",
-          ].join("\n"),
-        );
-        return;
-      }
+      const statusLines = active
+        ? [
+            uiField("Status", `*AKTIF: ${active.label}*`),
+            uiField("Pengali", `*${String(active.multiplier)}x XP* (Game, Kuis, Daily, RPG, Boss & Ekspedisi)`),
+            uiField("Sisa", `*${formatRemainingDuration(Math.max(0, active.endsAt - Date.now()))}*`),
+            uiField("Cakupan", "Serentak di seluruh grup"),
+          ]
+        : [uiField("Status", "Normal 1x XP (belum ada boost aktif saat ini)")];
 
-      const remaining = Math.max(0, active.endsAt - Date.now());
       await context.reply(
         [
-          "*── [ HAPPY HOUR XP AKTIF! ] ──*",
-          `Event   : *${active.label}*`,
-          `Pengali : *${String(active.multiplier)}x XP* (Game, Kuis, Daily, RPG, Boss & Ekspedisi!)`,
-          `Sisa    : *${formatRemainingDuration(remaining)}*`,
-          ...(active.startedByJid ? [`Host    : ${tagOf(active.startedByJid)}`] : []),
-          "",
-          "Ayo main game, kerja RPG, & serang World Boss mumpung XP berlipat!",
+          uiHeader("EVENT XP GLOBAL"),
+          ...statusLines,
+          uiSection("Jadwal Otomatis Serentak (WIB)"),
+          uiBullet("Happy Hour Harian: *1,5x XP* setiap hari pukul 19:00-21:00 WIB"),
+          uiBullet("Festival Akhir Pekan: *1,25x XP* setiap Sabtu & Minggu WIB"),
         ].join("\n"),
-        { mentions: active.startedByJid ? [active.startedByJid] : [] },
       );
       return;
     }
 
-    const allowed = await canManageGroupEconomyControl(context);
-    if (!allowed) {
+    if (!isSuperOwnerContext(context)) {
       await context.reply(
-        "Hanya Admin Grup, Tenant Admin, atau Owner yang dapat menyalakan atau mematikan *.eventxp*.",
+        "Event XP kini berjalan otomatis serentak di seluruh grup (Happy Hour 19:00-21:00 WIB & Akhir Pekan) demi keadilan Top Global. Pengaturan manual hanya untuk Super Owner.",
       );
       return;
     }
 
     if (arg0 === "off" || arg0 === "stop" || arg0 === "mati" || arg0 === "hapus") {
       await groupEconomyControlService.stopXpEvent(context.chatJid);
-      await context.reply("Event XP manual dihentikan. Festival akhir pekan tetap mengikuti jadwal WIB.");
+      await context.reply("Event XP manual global dihentikan. Jadwal otomatis WIB tetap aktif.");
       return;
     }
 
@@ -82,7 +78,7 @@ export async function handleEventXp(context: CommandContext): Promise<void> {
 
     if (durationMs === null || multiplier === null) {
       await context.reply(
-        "Format salah.\nContoh:\n• *.eventxp 1j* (2x XP, 1 jam)\n• *.eventxp 45m 2x*\n• *.eventxp off*",
+        "Format salah.\nContoh:\n- .eventxp 1j (2x XP global, 1 jam)\n- .eventxp 45m 2x\n- .eventxp off",
       );
       return;
     }
@@ -95,18 +91,13 @@ export async function handleEventXp(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*── [ HAPPY HOUR XP DIMULAI!! ] ──*",
-        `Event   : *${started.label}*`,
-        `Pengali : *${String(started.multiplier)}x XP* aktif otomatis di seluruh grup!`,
-        "Biaya kas grup Rp 5.000.000. Aktivasi berikutnya tersedia setelah 24 jam.",
-        `Durasi  : *${formatRemainingDuration(durationMs)}*`,
-        `Host    : ${tagOf(sender)}`,
-        "",
-        "Berlaku pada Kuis, Game, Daily, Slot, RPG Kerja, Boss Raid, & Ekspedisi Pet!",
+        uiHeader("EVENT XP GLOBAL DIMULAI"),
+        uiField("Event", `*${started.label}*`),
+        uiField("Pengali", `*${String(started.multiplier)}x XP* serentak di seluruh grup`),
+        uiField("Durasi", `*${formatRemainingDuration(durationMs)}*`),
       ].join("\n"),
-      { mentions: [sender] },
     );
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal mengatur Event XP grup."));
+    await context.reply(formatUserSafeError(error, "Gagal mengatur Event XP global."));
   }
 }

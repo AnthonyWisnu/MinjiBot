@@ -35,20 +35,20 @@ void test("Phase B1: property auto-harvest during .beliproperti/.jualproperti is
   );
 
   const buyRes = await service.buyProperty(GID, U1, "warung", 1, t0);
-  // Gross harvest = 45_000n (4_500n/j * 10j), 5% upkeep = 2_250n -> net autoHarvested = 42_750n
-  assert.equal(buyRes.autoHarvested, 42_750n);
+  // Gross harvest = 81_000n (8_100n/j * 10j), 5% upkeep = 4_050n -> net autoHarvested = 76_950n
+  assert.equal(buyRes.autoHarvested, 76_950n);
   // Daily wealth tax must also trigger and mark autoWealthTaxDay = today WIB
   const afterBuyState = parseRpgState(h.profiles.get(U1)?.rpgState);
   assert.equal(afterBuyState.autoWealthTaxDay, toWibDateKey(t0));
   assert.ok(h.txLogs.some((l) => l.note?.startsWith("auto_wealth_tax")));
-  assert.ok(h.getTenant().treasuryBalance > 100_000_000n + 2_250n);
+  assert.ok(h.getTenant().treasuryBalance > 100_000_000n + 4_050n);
 
   // Move forward 5 hours then sell 1 warung: auto-harvest inside sellProperty also applies 5% warung upkeep
   const tSell = new Date(t0Ms + 5 * 3_600_000);
   const treasuryBeforeSell = h.getTenant().treasuryBalance;
   const sellRes = await service.sellProperty(GID, U1, "warung", 1, tSell);
-  assert.equal(sellRes.autoHarvested, 42_750n); // 2 units * 4_500n * 5h = 45_000n gross -> 42_750n net
-  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeSell + 2_250n);
+  assert.equal(sellRes.autoHarvested, 76_950n); // 2 units * 8_100n * 5h = 81_000n gross -> 76_950n net
+  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeSell + 4_050n);
 });
 
 void test("Phase B1: .cairdeposito and .jualsaham and .dividen apply daily auto wealth tax for Top 10 net worth", async () => {
@@ -227,9 +227,9 @@ void test("Phase B3: overdue .pinjol blocks .transfer and seizes 50% of .panenpr
     h.db as never,
   );
   const harvest = await expansion.harvestProperties(GID, U1, t0);
-  // Gross 450rb -> 5% tax = 22.5rb -> net before seizure = 427.500n -> 50% seized = 213.750n -> harvestedMoney = 213.750n
-  assert.equal(harvest.operationalTax, 22_500n);
-  assert.equal(harvest.harvestedMoney, 213_750n);
+  // Gross 810rb -> 5% tax = 40.5rb -> net before seizure = 769.500n -> 50% seized = 384.750n -> harvestedMoney = 384.750n
+  assert.equal(harvest.operationalTax, 40_500n);
+  assert.equal(harvest.harvestedMoney, 384_750n);
   const loanAfter = parseRpgState(h.profiles.get(U1)?.rpgState).loan;
   const totalDueAfter = BigInt(loanAfter?.principal ?? "0") + BigInt(loanAfter?.interest ?? "0");
   assert.equal(totalDueAfter < 12_000_000n, true);

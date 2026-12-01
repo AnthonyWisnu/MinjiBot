@@ -116,7 +116,7 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     evolvePhase: {
       evolvedName: "Abyssal Wyrm Naga [Evolved]",
       chance: 0.22,
-      minTriggerPower: 760,
+      minTriggerPower: 1_450,
       evolvedPowerMin: 1_350,
       evolvedPowerMax: 1_750,
     },
@@ -140,7 +140,7 @@ export const BOSS_FIGHT_SPECS: Record<PetType, BossFightSpec> = {
     evolvePhase: {
       evolvedName: "Crimson Eternal Phoenix [Evolved]",
       chance: 0.3,
-      minTriggerPower: 950,
+      minTriggerPower: 2_050,
       evolvedPowerMin: 1_950,
       evolvedPowerMax: 2_550,
     },

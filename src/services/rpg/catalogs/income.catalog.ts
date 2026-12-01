@@ -21,7 +21,7 @@ export const RANK_SALARY_TABLE: Record<MemberRank, RankSalarySpec> = {
 
 export const DEPOSITO_MIN_AMOUNT = 1_000_000n;
 export const DEPOSITO_MAX_PRINCIPAL = 250_000_000n;
-export const DEPOSITO_DAILY_INTEREST_PERCENT = 0.6;
+export const DEPOSITO_DAILY_INTEREST_PERCENT = 1.5;
 export const DEPOSITO_MAX_INTEREST_DAYS = 7;
-export const DEPOSITO_LOCK_MS = 7 * 24 * 60 * 60 * 1000;
+export const DEPOSITO_LOCK_MS = 3 * 24 * 60 * 60 * 1000;
 export const DEPOSITO_EARLY_PENALTY_PERCENT = 5;

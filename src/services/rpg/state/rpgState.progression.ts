@@ -234,41 +234,16 @@ export function withPrestige(state: MemberRpgState, prestige: number): MemberRpg
   };
 }
 
-export function getDailyActivityForDay(
-  state: MemberRpgState,
-  dateKey: string,
-): MemberRpgState["dailyActivity"] {
-  if (state.dailyActivity.dateKey === dateKey) {
-    return state.dailyActivity;
-  }
-  return {
-    dateKey,
-    jobCount: 0,
-    adventureCount: 0,
-    shiftCount: 0,
-    alchemyXp: 0,
-    petCareXp: 0,
-  };
-}
-
-export function withDailyActivityUpdated(
-  state: MemberRpgState,
-  dateKey: string,
-  deltas: Partial<Omit<MemberRpgState["dailyActivity"], "dateKey">>,
-): MemberRpgState {
-  const cur = getDailyActivityForDay(state, dateKey);
-  return {
-    ...state,
-    dailyActivity: {
-      dateKey,
-      jobCount: cur.jobCount + Math.max(0, Math.floor(deltas.jobCount ?? 0)),
-      adventureCount: cur.adventureCount + Math.max(0, Math.floor(deltas.adventureCount ?? 0)),
-      shiftCount: cur.shiftCount + Math.max(0, Math.floor(deltas.shiftCount ?? 0)),
-      alchemyXp: cur.alchemyXp + Math.max(0, Math.floor(deltas.alchemyXp ?? 0)),
-      petCareXp: cur.petCareXp + Math.max(0, Math.floor(deltas.petCareXp ?? 0)),
-    },
-  };
-}
+export {
+  DAILY_FARM_XP_CAP,
+  DAILY_GIVEAWAY_RECEIVE_CAP,
+  DAILY_PAID_SINK_XP_CAP,
+  DAILY_WORLD_BOSS_HIT_CAP,
+  getDailyActivityForDay,
+  getRemainingDailyGiveawayAllowance,
+  reserveCappedDailyXp,
+  withDailyActivityUpdated,
+} from "./rpgState.dailyCaps";
 
 export function withDonatedAdded(state: MemberRpgState, delta: bigint): MemberRpgState {
   const prev = BigInt(state.totalDonated);

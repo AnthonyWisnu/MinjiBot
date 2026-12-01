@@ -114,6 +114,7 @@ model TenantGroup {
   expiresAt       DateTime?
   isBlocked       Boolean      @default(false)
   excludedFromGlobal Boolean   @default(false)
+  taintedForSeasonNumber Int?
   treasuryBalance BigInt       @default(500000000)
   worldBossState  Json?
   groupEventState Json?
@@ -146,6 +147,7 @@ model GroupMemberProfile {
   id                 String    @id @default(cuid())
   groupJid           String
   userJid            String
+  displayName        String?
   pointsBalance      Int       @default(0)
   limitBalance       Int       @default(100)
   reservedLimit      Int       @default(0)
@@ -262,6 +264,7 @@ model SeasonState {
   autoResetEnabled    Boolean   @default(true)
   lastResetAt         DateTime?
   lastResetBy         String?
+  globalEventState    Json?
   updatedAt           DateTime  @updatedAt
 }
 

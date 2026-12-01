@@ -6,6 +6,7 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { WEALTH_TAX_DESCRIPTION } from "../../formatters/wealthTax.formatter";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
@@ -24,29 +25,28 @@ export async function handleProperti(context: CommandContext): Promise<void> {
           ? `*${String(item.owned)}/${String(item.spec.maxOwned)}*`
           : `0/${String(item.spec.maxOwned)}`;
       return [
-        `*${String(idx + 1)}. ${item.spec.name}* (\`${item.spec.id}\`)`,
-        `  ├ Harga  : *${formatCompactRupiah(item.spec.price)}* (Min Lv.${String(item.spec.minLevel)})`,
-        `  ├ Income : ${formatCompactRupiah(item.spec.incomePerHour)}/jam (${formatCompactRupiah(perDay)}/hari)`,
-        `  └ Punya  : ${ownedBadge} unit`,
+        `*${String(idx + 1)}. ${item.spec.name}* (${item.spec.id})`,
+        uiBullet(`Harga: *${formatCompactRupiah(item.spec.price)}* (Min Lv.${String(item.spec.minLevel)}) | Punya: ${ownedBadge}`),
+        uiBullet(`Income: ${formatCompactRupiah(item.spec.incomePerHour)}/jam (${formatCompactRupiah(perDay)}/hari)`),
       ].join("\n");
     });
 
     await context.reply(
       [
-        "╭─〔 PASAR PROPERTI 〕─╮",
-        `│ Juragan   : ${tagOf(sender)}`,
-        `│ Dompet    : *${formatCompactRupiah(overview.moneyBalance)}*`,
-        `│ Total Aset: ${String(overview.totalOwned)} unit`,
-        `│ Passive   : ${formatCompactRupiah(overview.totalHourlyIncome)}/jam (${formatCompactRupiah(dailyIncome)}/hari)`,
-        `│ Siap Panen: *${formatCompactRupiah(overview.pendingHarvest)}*`,
-        "╰──────────────────────╯",
+        uiHeader("PASAR PROPERTI"),
+        uiField("Juragan", tagOf(sender)),
+        uiBoldField("Dompet", formatCompactRupiah(overview.moneyBalance)),
+        uiField("Total Aset", `${String(overview.totalOwned)} unit`),
+        uiField("Passive", `${formatCompactRupiah(overview.totalHourlyIncome)}/jam (${formatCompactRupiah(dailyIncome)}/hari)`),
+        uiBoldField("Siap Panen", formatCompactRupiah(overview.pendingHarvest)),
         "",
         ...listLines,
         "",
-        "*Perintah Cepat:*",
-        "• `.beliproperti <kode> [jml|max]`",
-        `• \`.jualproperti <kode> [jml|max]\` (refund ${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
-        "• `.panen` (akumulasi maks 24 jam)",
+        uiQuickNav([
+          ".beliproperti <kode> [jml|max]",
+          `.jualproperti <kode> [jml|max] (refund ${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
+          ".panen",
+        ]),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -57,12 +57,8 @@ export async function handleProperti(context: CommandContext): Promise<void> {
 
 export function parsePropertyTradeQtyArg(rawArg: string | undefined): number | "max" {
   const trimmed = rawArg?.trim().toLowerCase();
-  if (!trimmed) {
-    return 1;
-  }
-  if (trimmed === "max" || trimmed === "all" || trimmed === "semua") {
-    return "max";
-  }
+  if (!trimmed) return 1;
+  if (trimmed === "max" || trimmed === "all" || trimmed === "semua") return "max";
   return /^\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) : Number.NaN;
 }
 
@@ -83,12 +79,12 @@ export async function handleBeliProperti(context: CommandContext): Promise<void>
       res.autoHarvested > 0n ? `\nAuto-Panen sebelumnya: +${formatRupiah(res.autoHarvested)}` : "";
     await context.reply(
       [
-        "*── [ PEMBELIAN PROPERTI ] ──*",
-        `Pembeli : ${tagOf(sender)}`,
-        `Aset    : ${res.spec.name} x${String(res.quantity)}`,
-        `Biaya   : -${formatRupiah(res.totalMoney)}`,
-        `Dimiliki: ${String(res.ownedAfter)}/${String(res.spec.maxOwned)} unit`,
-        `Dompet  : ${formatRupiah(res.currentMoney)}${extra}`,
+        uiHeader("PEMBELIAN PROPERTI"),
+        uiField("Pembeli", tagOf(sender)),
+        uiBoldField("Aset", `${res.spec.name} x${String(res.quantity)}`),
+        uiField("Biaya", `-${formatRupiah(res.totalMoney)}`),
+        uiField("Dimiliki", `${String(res.ownedAfter)}/${String(res.spec.maxOwned)} unit`),
+        uiField("Dompet", `${formatRupiah(res.currentMoney)}${extra}`),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -101,9 +97,7 @@ export async function handleJualProperti(context: CommandContext): Promise<void>
   if (!(await ensureActiveGroup(context))) return;
   const rawId = context.args[0];
   if (!rawId) {
-    await context.reply(
-      "Format: .jualproperti <kode> [jumlah|max]\nContoh: .jualproperti warung 1",
-    );
+    await context.reply("Format: .jualproperti <kode> [jumlah|max]\nContoh: .jualproperti warung 1");
     return;
   }
   const qty = parsePropertyTradeQtyArg(context.args[1]);
@@ -116,12 +110,12 @@ export async function handleJualProperti(context: CommandContext): Promise<void>
         : "";
     await context.reply(
       [
-        "*── [ PENJUALAN PROPERTI ] ──*",
-        `Penjual : ${tagOf(sender)}`,
-        `Aset    : ${res.spec.name} x${String(res.quantity)}`,
-        `Hasil   : +${formatRupiah(res.totalMoney)} (${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
-        `Sisa    : ${String(res.ownedAfter)} unit`,
-        `Dompet  : ${formatRupiah(res.currentMoney)}${extra}`,
+        uiHeader("PENJUALAN PROPERTI"),
+        uiField("Penjual", tagOf(sender)),
+        uiBoldField("Aset", `${res.spec.name} x${String(res.quantity)}`),
+        uiField("Hasil", `+${formatRupiah(res.totalMoney)} (${String(PROPERTY_SELL_REFUND_PERCENT)}%)`),
+        uiField("Sisa", `${String(res.ownedAfter)} unit`),
+        uiField("Dompet", `${formatRupiah(res.currentMoney)}${extra}`),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -137,20 +131,20 @@ export async function handlePanen(context: CommandContext): Promise<void> {
     const res = await rpgExpansionService.harvestProperties(context.chatJid, sender);
     await context.reply(
       [
-        "*[ PANEN SEWA PROPERTI ]*",
-        `Juragan: ${tagOf(sender)}`,
-        `Properti aktif: ${String(res.totalOwned)} unit (durasi ${formatRemainingDuration(res.elapsedMs)})`,
+        uiHeader("PANEN SEWA PROPERTI"),
+        uiField("Juragan", tagOf(sender)),
+        uiField("Properti aktif", `${String(res.totalOwned)} unit (${formatRemainingDuration(res.elapsedMs)})`),
         ...(res.operationalTax > 0n
           ? [
-              `Pendapatan kotor: ${formatRupiah(res.grossMoney)}`,
-              `Upkeep & PBB (5%-25% per tier, ke Kas Grup): -${formatRupiah(res.operationalTax)}`,
+              uiField("Pendapatan kotor", formatRupiah(res.grossMoney)),
+              uiField("Upkeep & PBB", `-${formatRupiah(res.operationalTax)} (ke Kas Grup)`),
             ]
           : []),
-        `Diterima bersih: +${formatRupiah(res.harvestedMoney)}`,
+        uiBoldField("Diterima bersih", `+${formatRupiah(res.harvestedMoney)}`),
         ...(res.autoWealthTaxPaid > 0n
-          ? [`AutoTax: -${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`]
+          ? [uiField("AutoTax", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
           : []),
-        `Saldo dompet: ${formatRupiah(res.currentMoney)}`,
+        uiField("Saldo dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),
       { mentions: [sender] },
     );

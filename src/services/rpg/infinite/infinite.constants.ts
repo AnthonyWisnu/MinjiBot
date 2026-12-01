@@ -12,9 +12,9 @@ export const MAX_PET_CARE_BATCH = 500;
 
 export const MAX_DAILY_SHOP_CRATE_BUY = 5;
 
-export const MAX_DAILY_SHOP_BERLIAN_BUY = 3;
+export const MAX_DAILY_SHOP_BERLIAN_BUY = 5;
 
-export const MAX_DAILY_SHOP_BATUTEMPA_BUY = 1;
+export const MAX_DAILY_SHOP_BATUTEMPA_BUY = 2;
 
 export function getBossCooldownKey(bossId: BossFightId): string {
   return `fight_${bossId}`;

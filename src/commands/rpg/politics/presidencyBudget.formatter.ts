@@ -11,6 +11,7 @@ import {
   formatRupiah,
 } from "../../../utils/currency";
 import type { SendEventBannerOptions } from "../../../utils/eventBannerSender";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./politicsContext";
 
 export function formatPresidentStatusMessage(
@@ -19,15 +20,15 @@ export function formatPresidentStatusMessage(
   if (!snap.president) {
     return {
       text: [
-        "╭─〔 ISTANA PRESIDEN GRUP 〕─╮",
-        "│ Status : *Kursi Kosong*",
-        `│ Kas    : *${formatCompactRupiah(snap.treasuryBalance)}*`,
-        snap.hasActiveElection
-          ? `│ Pemilu : Aktif (${formatRemainingDuration(snap.electionRemainingMs)})`
-          : "│ Pemilu : Belum dimulai",
-        "╰───────────────────────────╯",
+        uiHeader("ISTANA PRESIDEN GRUP"),
+        uiBoldField("Status", "Kursi Kosong"),
+        uiBoldField("Kas", formatCompactRupiah(snap.treasuryBalance)),
+        uiField(
+          "Pemilu",
+          snap.hasActiveElection ? `Aktif (${formatRemainingDuration(snap.electionRemainingMs)})` : "Belum dimulai",
+        ),
         "",
-        "*Mulai Pemilu:* `.pemilu`",
+        uiQuickNav([".pemilu"]),
       ].join("\n"),
     };
   }
@@ -35,20 +36,19 @@ export function formatPresidentStatusMessage(
   const p = snap.president;
   return {
     text: [
-      "╭─〔 ISTANA PRESIDEN GRUP 〕─╮",
-      `│ Presiden : ${tagOf(p.presidentJid)}${p.viaCoup ? " [KUDETA]" : ""}`,
-      `│ Slogan   : _"${p.slogan}"_`,
-      `│ Sisa Masa: ${formatRemainingDuration(snap.termRemainingMs)}`,
-      `│ Kas Grup : *${formatCompactRupiah(snap.treasuryBalance)}*`,
-      "╰───────────────────────────╯",
+      uiHeader("ISTANA PRESIDEN GRUP"),
+      uiField("Presiden", `${tagOf(p.presidentJid)}${p.viaCoup ? " [KUDETA]" : ""}`),
+      uiField("Slogan", `_"${p.slogan}"_`),
+      uiField("Sisa Masa", formatRemainingDuration(snap.termRemainingMs)),
+      uiBoldField("Kas Grup", formatCompactRupiah(snap.treasuryBalance)),
       "",
-      "*Catatan Pemerintahan:*",
-      `  ├ Tersalurkan : ${formatCompactRupiah(p.totalDistributed)}`,
-      `  ├ Kudeta Gagal: ${String(p.coupsRepelled)}x`,
-      `  ├ Anggaran CD : ${snap.budgetCooldownMs > 0 ? formatRemainingDuration(snap.budgetCooldownMs) : "*SIAP* (`.bagianggaran`)"}`,
-      `  └ Kudeta CD   : ${snap.coupCooldownMs > 0 ? formatRemainingDuration(snap.coupCooldownMs) : `*TERBUKA* (Lv.${String(COUP_MIN_LEVEL)}, ${formatCompactRupiah(COUP_COST)})`}`,
+      uiSection("Catatan Pemerintahan"),
+      uiBullet(`Tersalurkan: ${formatCompactRupiah(p.totalDistributed)}`),
+      uiBullet(`Kudeta Gagal: ${String(p.coupsRepelled)}x`),
+      uiBullet(`Anggaran CD: ${snap.budgetCooldownMs > 0 ? formatRemainingDuration(snap.budgetCooldownMs) : "*SIAP* (.bagianggaran)"}`),
+      uiBullet(`Kudeta CD: ${snap.coupCooldownMs > 0 ? formatRemainingDuration(snap.coupCooldownMs) : `*TERBUKA* (Lv.${String(COUP_MIN_LEVEL)}, ${formatCompactRupiah(COUP_COST)})`}`),
       "",
-      "*Perintah Cepat:* `.bagianggaran` | `.danarakyat` | `.kudeta`",
+      uiQuickNav([".bagianggaran", ".danarakyat", ".kudeta"]),
     ].join("\n"),
     mentions: [p.presidentJid],
   };
@@ -61,15 +61,16 @@ export function formatBudgetDistributionText(
 ): { text: string; mentions: string[] } {
   const previewTags = res.recipients.slice(0, 10).map((jid) => tagOf(jid)).join(", ");
   const extraCount = Math.max(0, res.recipients.length - 10);
+  const cleanTitle = title.replace(/^\*(?:──\s*)?\[\s*/, "").replace(/\s*\](?:\s*──)?\*$/, "").trim();
 
   return {
     text: [
-      title,
-      `Presiden     : ${tagOf(res.presidentJid)}`,
-      `Total Cair   : *${formatRupiah(res.distributedTotal)}*`,
-      `Penerima     : ${String(res.recipients.length)} ${recipientSuffix}`,
-      `Per Warga    : *+${formatRupiah(res.perMember)}*`,
-      `Sisa Kas     : ${formatRupiah(res.remainingTreasury)}`,
+      uiHeader(cleanTitle),
+      uiField("Presiden", tagOf(res.presidentJid)),
+      uiBoldField("Total Cair", formatRupiah(res.distributedTotal)),
+      uiField("Penerima", `${String(res.recipients.length)} ${recipientSuffix}`),
+      uiBoldField("Per Warga", `+${formatRupiah(res.perMember)}`),
+      uiField("Sisa Kas", formatRupiah(res.remainingTreasury)),
       "",
       `Warga Penerima: ${previewTags}${extraCount > 0 ? ` (+${String(extraCount)} lainnya)` : ""}`,
     ].join("\n"),
@@ -82,19 +83,19 @@ export function buildCoupBannerOptions(res: CoupResult): SendEventBannerOptions 
 
   if (res.success) {
     const caption = [
-      "*── [ KUDETA BERHASIL! REZIM BERGANTI ] ──*",
-      `Presiden Baru : ${tagOf(res.challengerJid)}`,
-      `Digulingkan   : ${tagOf(res.formerPresidentJid)}`,
-      `Biaya Aksi    : -${formatRupiah(res.costPaid)} (ke Kas Negara)`,
-      `Bonus         : +${String(res.xpGained)} XP`,
-      `Masa Jabatan  : 7 Hari`,
+      uiHeader("KUDETA BERHASIL - REZIM BERGANTI"),
+      uiField("Presiden Baru", tagOf(res.challengerJid)),
+      uiField("Digulingkan", tagOf(res.formerPresidentJid)),
+      uiField("Biaya Aksi", `-${formatRupiah(res.costPaid)} (ke Kas Negara)`),
+      uiField("Bonus", `+${String(res.xpGained)} XP`),
+      uiField("Masa Jabatan", "7 Hari"),
       "",
-      "Istana kini milikmu! Cek status di *.presiden* atau cairkan subsidi lewat *.bagianggaran*.",
+      uiQuickNav([".presiden", ".bagianggaran"]),
     ].join("\n");
 
     return {
       scene: "istana_presiden",
-      headline: "KUDETA BERHASIL!",
+      headline: "KUDETA BERHASIL",
       subjectName: tagOf(res.challengerJid),
       targetUserJid: res.challengerJid,
       details: [
@@ -107,18 +108,18 @@ export function buildCoupBannerOptions(res: CoupResult): SendEventBannerOptions 
   }
 
   const failCaption = [
-    "*── [ KUDETA GAGAL! MASUK PENJARA ] ──*",
-    `Pelaku        : ${tagOf(res.challengerJid)}`,
-    `Presiden Aman : ${tagOf(res.formerPresidentJid)} (${String(res.coupsRepelled)}x lolos kudeta)`,
-    `Dana Hangus   : -${formatRupiah(res.costPaid)} (masuk Kas Negara)`,
-    `Hukuman       : Dipenjara *${String(res.jailMinutes)} menit*`,
+    uiHeader("KUDETA GAGAL - MASUK PENJARA"),
+    uiField("Pelaku", tagOf(res.challengerJid)),
+    uiField("Presiden Aman", `${tagOf(res.formerPresidentJid)} (${String(res.coupsRepelled)}x lolos kudeta)`),
+    uiField("Dana Hangus", `-${formatRupiah(res.costPaid)} (masuk Kas Negara)`),
+    uiField("Hukuman", `Dipenjara *${String(res.jailMinutes)} menit*`),
     "",
-    "Ingin bebas cepat? Gunakan *.bebaspenjara*!",
+    uiQuickNav([".bebaspenjara"]),
   ].join("\n");
 
   return {
     scene: "penjara_ronda",
-    headline: "KUDETA GAGAL! MASUK SEL",
+    headline: "KUDETA GAGAL - MASUK SEL",
     subjectName: tagOf(res.challengerJid),
     targetUserJid: res.challengerJid,
     details: [

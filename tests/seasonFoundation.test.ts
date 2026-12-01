@@ -232,7 +232,7 @@ test("arsip 1 ke 2 memakai enam kategori dan memberikan badge pemenang", async (
   const service = new SeasonService(mock.repository);
   await service.triggerManualReset(OWNER, { now: NOW });
 
-  const candidates = Array.from({ length: 12 }, (_, i) =>
+  const candidates = Array.from({ length: 13 }, (_, i) =>
     buildMemberProfile({
       id: String(i),
       userJid: `628200000${i}@s.whatsapp.net`,
@@ -272,7 +272,7 @@ test("arsip 1 ke 2 memakai enam kategori dan memberikan badge pemenang", async (
   assert.deepEqual(
     global.map((row) => row.subjectId),
     candidates
-      .slice(2)
+      .slice(3)
       .reverse()
       .map((row) => row.userJid),
   );
@@ -281,7 +281,7 @@ test("arsip 1 ke 2 memakai enam kategori dan memberikan badge pemenang", async (
   assert.equal(result?.season.currentSeasonNumber, 2);
   assert.equal(result?.archived, true);
   const history = await service.getSeasonHistory(1);
-  assert.equal(history?.archive.totalPlayers, 12);
+  assert.equal(history?.archive.totalPlayers, 13);
   assert.equal(history?.archive.totalGroups, 2);
   assert.equal((await service.getSeasonHistory()).length, 1);
   assert.deepEqual(
@@ -319,7 +319,7 @@ test("arsip 1 ke 2 memakai enam kategori dan memberikan badge pemenang", async (
     10,
   );
 
-  const winner = mock.memory.profiles.find((row) => row.id === "11")!;
+  const winner = mock.memory.profiles.find((row) => row.id === "12")!;
   const state = parseRpgState(winner.rpgState);
   assert.ok(
     state.seasonBadges.some(

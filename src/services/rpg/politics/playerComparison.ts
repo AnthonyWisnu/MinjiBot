@@ -1,7 +1,7 @@
 import type { GroupMemberProfile } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { normalizeUserJid } from "../../../utils/jid";
-import { calculateReachableLevel, xpRequiredForLevel } from "../../member/level.service";
+import { calculateReachableLevel, resolveEffectiveLevel, xpRequiredForLevel } from "../../member/level.service";
 import {
   nextRankName,
   nextRankThreshold,
@@ -35,7 +35,7 @@ export abstract class PlayerComparison extends ClanWar {
     nowMs: number,
   ): PlayerCompareMetrics {
     const state = parseRpgState(profile.rpgState);
-    const level = Math.max(1, profile.level);
+    const level = resolveEffectiveLevel(profile);
     const careerSpec = state.career ? CAREER_MAP.get(state.career.jobId) : null;
     const careerTitle =
       careerSpec && state.career
@@ -125,7 +125,7 @@ export abstract class PlayerComparison extends ClanWar {
   async getTargetRank(groupJid: string, userJid: string): Promise<TargetRankResult> {
     const normUser = normalizeUserJid(userJid);
     const profile = await this.profileRepo.findOrCreate(groupJid, normUser);
-    const currentLevel = Math.max(1, profile.level);
+    const currentLevel = resolveEffectiveLevel(profile);
     const reachableLevel = calculateReachableLevel(profile.experience);
     const currentLevelXp = xpRequiredForLevel(currentLevel);
     const nextLevelXp = xpRequiredForLevel(currentLevel + 1);

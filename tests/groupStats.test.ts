@@ -146,10 +146,10 @@ void test("GroupStatsService: getTopActive returns sorted leaderboard with medal
   const result = await service.getTopActive(context);
 
   assert.match(result.text, /LEADERBOARD CHAT TERAKTIF/);
-  assert.match(result.text, /🥇 @user1 — \*100\* pesan/);
-  assert.match(result.text, /🥈 @user2 — \*75\* pesan/);
-  assert.match(result.text, /🥉 @user3 — \*50\* pesan/);
-  assert.match(result.text, /4\. @user4 — \*25\* pesan/);
+  assert.match(result.text, /#1 @user1: \*100\* pesan/);
+  assert.match(result.text, /#2 @user2: \*75\* pesan/);
+  assert.match(result.text, /#3 @user3: \*50\* pesan/);
+  assert.match(result.text, /#4 @user4: \*25\* pesan/);
   assert.equal(result.mentions.length, 4);
 });
 

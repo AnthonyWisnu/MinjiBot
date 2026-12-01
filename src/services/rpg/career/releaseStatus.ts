@@ -3,7 +3,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
-import { JAIL_BAIL_COST, UGD_VIP_RELEASE_COST } from "../careerPrestigeCatalog";
+import { computeDynamicBailCost } from "../careerPrestigeCatalog";
 import {
   getRemainingJailMs,
   getRemainingUgdMs,
@@ -30,12 +30,13 @@ export abstract class ReleaseStatus extends Insurance {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
-      if (getRemainingJailMs(state, nowMs) <= 0) {
+      const remainingJailMs = getRemainingJailMs(state, nowMs);
+      if (remainingJailMs <= 0) {
         throw new AppUserError("Kamu sedang tidak berada di dalam penjara.");
       }
 
       const hasLawyer = isInsuranceActive(state, "pengacara", nowMs);
-      const cost = hasLawyer ? 0n : JAIL_BAIL_COST;
+      const cost = hasLawyer ? 0n : computeDynamicBailCost(remainingJailMs);
       const totalFunds = profile.moneyBalance + profile.bankBalance;
       if (cost > 0n && totalFunds < cost) {
         throw new AppUserError(
@@ -131,12 +132,13 @@ export abstract class ReleaseStatus extends Insurance {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
-      if (getRemainingUgdMs(state, nowMs) <= 0) {
+      const remainingUgdMs = getRemainingUgdMs(state, nowMs);
+      if (remainingUgdMs <= 0) {
         throw new AppUserError("Kamu sedang sehat dan tidak dirawat di UGD.");
       }
 
       const hasBpjs = isInsuranceActive(state, "bpjs", nowMs);
-      const cost = hasBpjs ? 0n : UGD_VIP_RELEASE_COST;
+      const cost = hasBpjs ? 0n : computeDynamicBailCost(remainingUgdMs);
       const totalFunds = profile.moneyBalance + profile.bankBalance;
       if (cost > 0n && totalFunds < cost) {
         throw new AppUserError(

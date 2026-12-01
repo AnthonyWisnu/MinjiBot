@@ -3,6 +3,7 @@ import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRupiah } from "../../../utils/currency";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import {
   GACHA_CARD_MAP,
@@ -11,7 +12,12 @@ import {
   rollGachaCard,
   type GachaCardSpec,
 } from "../rpgExpansionCatalog";
-import { parseRpgState, serializeRpgState, withCardDelta } from "../rpgState";
+import {
+  parseRpgState,
+  reserveCappedDailyXp,
+  serializeRpgState,
+  withCardDelta,
+} from "../rpgState";
 import { MAX_GACHA_CARD_BATCH } from "./expansion.constants";
 import type {
   GachaPullResult,
@@ -64,7 +70,6 @@ export abstract class CardCollection extends Portfolio {
 
     const correlationId = generateCorrelationId();
     const totalCost = GACHA_PULL_PRICE * BigInt(count);
-    const xpAwarded = 80 * count;
     const rarityPriority: Record<GachaCardSpec["rarity"], number> = {
       UR: 0,
       SSR: 1,
@@ -100,6 +105,11 @@ export abstract class CardCollection extends Portfolio {
         });
       }
 
+      const rawXp = 80 * count;
+      const xpReservation = reserveCappedDailyXp(nextState, toWibDateKey(new Date()), "paidSinkXp", rawXp);
+      const effectiveXpAwarded = xpReservation.xpGranted;
+      nextState = xpReservation.nextState;
+
       const netDebit = totalCost > totalCashback ? totalCost - totalCashback : 0n;
       const netCredit = totalCashback > totalCost ? totalCashback - totalCost : 0n;
 
@@ -108,7 +118,7 @@ export abstract class CardCollection extends Portfolio {
           where: { id: profile.id, moneyBalance: { gte: totalCost } },
           data: {
             moneyBalance: { decrement: netDebit },
-            experience: { increment: xpAwarded },
+            experience: { increment: effectiveXpAwarded },
             rpgState: serializeRpgState(nextState),
           },
         });
@@ -122,7 +132,7 @@ export abstract class CardCollection extends Portfolio {
           data: {
             moneyBalance: { increment: clamped },
             totalMoneyEarned: { increment: clamped },
-            experience: { increment: xpAwarded },
+            experience: { increment: effectiveXpAwarded },
             rpgState: serializeRpgState(nextState),
           },
         });
@@ -184,7 +194,7 @@ export abstract class CardCollection extends Portfolio {
         totalCost,
         totalCashback,
         netDelta: totalCashback - totalCost,
-        xpAwarded,
+        xpAwarded: effectiveXpAwarded,
         uniqueOwned: Object.keys(nextState.cards).length,
         totalCatalog: GACHA_CARDS.length,
         currentMoney: settledProfile.moneyBalance,

@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { CLAN_WAR_COOLDOWN_MS } from "../cooldownCatalog";
-import { ELECTION_MAX_CANDIDATES } from "./politics.constants";
+import { CLAN_WAR_DEFENDER_COOLDOWN_MS, ELECTION_MAX_CANDIDATES } from "./politics.constants";
 import type { ElectionCandidate, GroupElectionSession, GroupPresidency } from "./politics.types";
 
 export function parsePersistedPoliticsSection(
@@ -141,9 +141,11 @@ export function serializePersistedPoliticsSection(
   }
 
   const warCooldownObj: Record<string, number> = {};
+  const maxWarCdWindow = Math.max(CLAN_WAR_COOLDOWN_MS, CLAN_WAR_DEFENDER_COOLDOWN_MS);
   if (clanWarCooldowns) {
     for (const [clanId, ts] of clanWarCooldowns.entries()) {
-      if (nowMs !== undefined && nowMs - ts >= CLAN_WAR_COOLDOWN_MS) {
+      const isDailyCounter = clanId.startsWith("wins:");
+      if (!isDailyCounter && nowMs !== undefined && nowMs - ts >= maxWarCdWindow) {
         continue;
       }
       warCooldownObj[clanId] = Math.floor(ts);

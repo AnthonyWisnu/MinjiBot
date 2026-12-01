@@ -18,9 +18,9 @@ export function createFeatureSearchCommands(
         if (!query) {
           await context.reply(
             [
-              "*── [ CARI FITUR MINJI ] ──*",
-              `Katalog  : ${String(res.totalCatalogItems)} fitur aktif`,
-              `Perintah : ${String(res.totalRegisteredCommands)} unik (${String(res.totalCommandsWithAliases)} dgn alias)`,
+              "*CARI FITUR MINJI*",
+              `Katalog: ${String(res.totalCatalogItems)} fitur aktif`,
+              `Perintah: ${String(res.totalRegisteredCommands)} unik (${String(res.totalCommandsWithAliases)} dgn alias)`,
               "",
               "Cara pakai: *.carifitur <kata kunci>*",
               "Contoh:",
@@ -37,7 +37,7 @@ export function createFeatureSearchCommands(
         if (res.matches.length === 0) {
           await context.reply(
             [
-              "*── [ CARI FITUR ] ──*",
+              "*CARI FITUR*",
               `Kata kunci "${query}" tidak ditemukan.`,
               "",
               "Coba kata kunci umum: ai, stiker, download, saham, kripto, game, kasino, anime, islam, berita, warna, admin.",
@@ -57,9 +57,9 @@ export function createFeatureSearchCommands(
 
         await context.reply(
           [
-            "*── [ CARI FITUR ] ──*",
-            `Kata kunci : "${res.query}"`,
-            `Ditemukan  : ${String(res.matches.length)} hasil teratas`,
+            "*CARI FITUR*",
+            `Kata kunci: "${res.query}"`,
+            `Ditemukan: ${String(res.matches.length)} hasil teratas`,
             "",
             ...lines,
             "",

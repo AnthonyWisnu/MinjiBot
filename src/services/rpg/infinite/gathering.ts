@@ -7,6 +7,7 @@ import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../member/economy/xpBoost.policy";
 import { isFlashWeatherActive } from "../../group/groupFlashEvent.cache";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { INFINITE_RPG_COOLDOWNS_MS } from "../cooldownCatalog";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../careerPrestigeCatalog";
 import {
@@ -96,7 +97,10 @@ export abstract class Gathering extends Adventure {
         (baseMoney * BigInt(100 + toolBonusPercent + kyubiGatherMoneyPct + toolEnchantBonusMoneyPct)) / 100n;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
-        applyPrestigeMoneyBoost(scaleMoneyByLevel(boosted, profile.level), state.prestige),
+        applyPrestigeMoneyBoost(
+          scaleMoneyByLevel(boosted, resolveEffectiveLevel(profile)),
+          state.prestige,
+        ),
       );
       const xpGained = capXpBoost(65 + toolLevel * 5, applyPrestigeXpBoost(
         applyPhonixActiveXpBonus(

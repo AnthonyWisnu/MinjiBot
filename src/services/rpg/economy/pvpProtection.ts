@@ -13,7 +13,10 @@ export function assertPvpTargetAllowed(
   nowMs: number,
 ): void {
   if (Math.abs(attackerLevel - targetLevel) > MAX_LEVEL_GAP) {
-    throw new AppUserError("Selisih level antarpemain maksimal 30 untuk aksi ini.");
+    const gap = Math.abs(attackerLevel - targetLevel);
+    throw new AppUserError(
+      `Selisih level antarpemain maksimal ${String(MAX_LEVEL_GAP)} untuk aksi ini.\nProgres saat ini: Kamu Lv.${String(attackerLevel)}, target Lv.${String(targetLevel)} (selisih ${String(gap)}/${String(MAX_LEVEL_GAP)}).`,
+    );
   }
   const remaining = getRemainingCooldownMs(
     state,

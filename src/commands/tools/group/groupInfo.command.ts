@@ -24,14 +24,14 @@ async function handleGroupInfo(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*─── [ INFO GRUP ] ───*",
+        "*INFO GRUP*",
         "",
-        `• Nama Grup   : ${metadata?.subject ?? context.tenantGroup?.name ?? "-"}`,
-        `• Kode Tenant : ${context.tenantGroup?.tenantCode ?? "-"}`,
-        `• Total Member: ${String(totalMembers)} orang`,
-        `• Jumlah Admin: ${String(totalAdmins)} orang`,
-        `• Kas Negara  : ${formatRupiah(treasury)}`,
-        `• Deskripsi   :\n${desc}`,
+        `Nama Grup: ${metadata?.subject ?? context.tenantGroup?.name ?? "-"}`,
+        `Kode Tenant: ${context.tenantGroup?.tenantCode ?? "-"}`,
+        `Total Member: ${String(totalMembers)} orang`,
+        `Jumlah Admin: ${String(totalAdmins)} orang`,
+        `Kas Negara: ${formatRupiah(treasury)}`,
+        `Deskripsi:\n${desc}`,
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -50,7 +50,7 @@ async function handleListAdmin(context: CommandContext): Promise<void> {
     }
 
     const adminJids: string[] = [];
-    const lines = ["*─── [ DAFTAR ADMIN GRUP ] ───*", ""];
+    const lines = ["*DAFTAR ADMIN GRUP*", ""];
     admins.forEach((p, idx) => {
       const candidates = extractContactCandidateJids(p);
       const preferred = candidates.find((c) => isPhoneUserJid(c)) ?? candidates[0] ?? p.id;

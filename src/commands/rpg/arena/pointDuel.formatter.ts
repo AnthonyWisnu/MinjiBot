@@ -2,28 +2,29 @@ import type {
   PendingPointDuel,
   PointDuelResolution,
 } from "../../../services/rpg/arenaGiveawayShop.service";
+import { uiBullet, uiField, uiHeader } from "../../../utils/mobileUi";
 import { tagOf } from "./arenaContext";
 
 export function formatPointDuelChallengeMessage(pending: PendingPointDuel): string {
   return [
-    "*── [ TANTANGAN DUEL POIN ] ──*",
-    `${tagOf(pending.challengerJid)} menantang ${tagOf(pending.opponentJid)} adu nasib!`,
-    `Taruhan : *${pending.betPoints.toLocaleString("id-ID")} Poin*`,
-    "Waktu   : 3 menit",
+    uiHeader("TANTANGAN DUEL POIN"),
+    `${tagOf(pending.challengerJid)} menantang ${tagOf(pending.opponentJid)} adu nasib.`,
+    uiField("Taruhan", `*${pending.betPoints.toLocaleString("id-ID")} Poin*`),
+    uiField("Waktu", "3 menit"),
     "",
-    `${tagOf(pending.opponentJid)} ketik *.terimaduelpoin* atau *.tolakduelpoin*!`,
+    `${tagOf(pending.opponentJid)} ketik .terimaduelpoin atau .tolakduelpoin.`,
   ].join("\n");
 }
 
 export function formatPointDuelResultMessage(res: PointDuelResolution): string {
   return [
-    "*── [ HASIL DUEL POIN ] ──*",
-    `- ${tagOf(res.challengerJid)} : skor *${String(res.challengerRoll)}*`,
-    `- ${tagOf(res.opponentJid)} : skor *${String(res.opponentRoll)}*`,
+    uiHeader("HASIL DUEL POIN"),
+    uiBullet(`${tagOf(res.challengerJid)}: skor *${String(res.challengerRoll)}*`),
+    uiBullet(`${tagOf(res.opponentJid)}: skor *${String(res.opponentRoll)}*`),
     "",
-    `PEMENANG : ${tagOf(res.winnerJid)} (+${res.betPoints.toLocaleString("id-ID")} Poin & +${String(res.winnerXp)} XP)`,
-    `KALAH    : ${tagOf(res.loserJid)} (-${res.betPoints.toLocaleString("id-ID")} Poin & +${String(res.loserXp)} XP)`,
-    `Poin Pemenang: ${res.winnerPoints.toLocaleString("id-ID")} Poin`,
+    uiField("PEMENANG", `${tagOf(res.winnerJid)} (+${res.betPoints.toLocaleString("id-ID")} Poin & +${String(res.winnerXp)} XP)`),
+    uiField("KALAH", `${tagOf(res.loserJid)} (-${res.betPoints.toLocaleString("id-ID")} Poin & +${String(res.loserXp)} XP)`),
+    uiField("Poin Pemenang", `${res.winnerPoints.toLocaleString("id-ID")} Poin`),
   ].join("\n");
 }
 

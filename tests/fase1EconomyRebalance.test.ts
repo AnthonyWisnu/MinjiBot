@@ -51,7 +51,7 @@ void test("Fase 1: Net Worth leaderboard & .topnetworth/.top networth commands r
   assert.equal(top1.userJid, "628111@s.whatsapp.net");
   assert.equal(top2.userJid, "628222@s.whatsapp.net");
   const pulauPrice = PROPERTY_MAP.get("pulau")?.price ?? 0n;
-  assert.equal(top1.value, 5_000_000n + (pulauPrice * 40n) / 100n);
+  assert.equal(top1.value, 5_000_000n + (pulauPrice * 65n) / 100n);
 });
 
 void test("Fase 1: Reworked .sedekah distributes randomly to Non-Top-10 Net Worth only and keeps treasury unchanged", async () => {
@@ -77,26 +77,25 @@ void test("Fase 1: Reworked .sedekah distributes randomly to Non-Top-10 Net Wort
   );
 
   const donorJid = must(list[0]).userJid;
-  const sedekah = await arena.donateToTreasury(GROUP_JID, donorJid, 10_000_000n, Date.parse("2026-11-28T06:00:00Z"));
-  assert.equal(sedekah.amountDonated, 10_000_000n);
-  assert.equal(sedekah.distributedTotal, 10_000_000n);
-  assert.equal(sedekah.usedSmallGroupFallback, false);
+  const sedekah = await arena.donateToTreasury(GROUP_JID, donorJid, 5_000_000n, Date.parse("2026-11-28T06:00:00Z"));
+  assert.equal(sedekah.amountDonated, 5_000_000n);
+  assert.equal(sedekah.distributedTotal, 5_000_000n);
+  assert.equal(sedekah.usedSmallGroupFallback, true);
   assert.equal(h.getTenant().treasuryBalance, 20_000_000_000_000n);
 
-  const nonTop10Jids = new Set(list.slice(10).map((p) => p.userJid));
+  const eligibleSmall = new Set(list.slice(4).map((p) => p.userJid));
   assert.ok(sedekah.recipients.length >= 1);
   for (const r of sedekah.recipients) {
-    assert.equal(nonTop10Jids.has(r.userJid), true);
+    assert.equal(eligibleSmall.has(r.userJid), true);
   }
 
   const smallList = list.slice(0, 8);
   const sel = selectNonTop10NetWorthCandidates(smallList, [donorJid]);
   assert.equal(sel.usedSmallGroupFallback, true);
   assert.ok(sel.candidates.length > 0);
-  assert.ok(sel.candidates.every((c) => c.rank > 4 && c.profile.userJid !== donorJid));
+  assert.ok(sel.candidates.every((c) => c.rank > 2 && c.profile.userJid !== donorJid));
 
-  // Sedekah 200 juta dengan >10 kandidat non-Top-10 (walau cuma 1 yang pernah chat messageCount>0)
-  // wajib membagikan penuh ke 10 penerima acak (bukan 1 orang saja).
+  // Sedekah 200 juta dibatasi batas giveaway harian penerima Rp 5 Jt/hari/orang (maks 50 Jt ke 10 org, sisanya di-refund ke donatur).
   const bigList: GroupMemberProfile[] = [];
   for (let i = 1; i <= 22; i += 1) {
     const jid = `6285550${String(i).padStart(3, "0")}@s.whatsapp.net`;
@@ -118,8 +117,8 @@ void test("Fase 1: Reworked .sedekah distributes randomly to Non-Top-10 Net Wort
   );
   const donorBig = must(bigList[0]).userJid;
   const bigSedekah = await arenaBig.donateToTreasury(GROUP_JID, donorBig, 200_000_000n, Date.parse("2026-11-28T06:00:00Z"));
-  assert.equal(bigSedekah.amountDonated, 200_000_000n);
-  assert.equal(bigSedekah.distributedTotal, 200_000_000n);
+  assert.ok(bigSedekah.distributedTotal > 0n && bigSedekah.distributedTotal <= 50_000_000n);
+  assert.equal(bigSedekah.amountDonated, bigSedekah.distributedTotal);
   assert.equal(bigSedekah.recipients.length, 10);
 });
 
@@ -165,7 +164,7 @@ void test("Fase 1: .bansos & .danarakyat drain Treasury daily WIB only for Non-T
   const voterJid = must(list[1]).userJid;
   const poorJid = must(list[11]).userJid;
 
-  await assert.rejects(() => economy.claimBansos(GROUP_JID, presJid, day1Morning), /Top 10/i);
+  await assert.rejects(() => economy.claimBansos(GROUP_JID, presJid, day1Morning), /Top 4 Sultan/i);
 
   const b1 = await economy.claimBansos(GROUP_JID, poorJid, day1Morning);
   assert.equal(b1.moneyGained, 50_000n);
@@ -182,24 +181,25 @@ void test("Fase 1: .bansos & .danarakyat drain Treasury daily WIB only for Non-T
   for (const i of [12, 13]) {
     await politics.castVote(GROUP_JID, `6281110${String(i).padStart(3, "0")}@s.whatsapp.net`, presJid, day1Morning);
   }
-  await politics.finalizeElection(GROUP_JID, true, day1Morning);
+  const day1After6h = new Date(day1Morning.getTime() + 6 * 3_600_000 + 1_000);
+  await politics.finalizeElection(GROUP_JID, true, day1After6h);
 
   const treasuryBeforeDana = h.getTenant().treasuryBalance;
   const dr = await politics.distributePeopleSubsidy(GROUP_JID, presJid, 10_000_000n, day1Morning);
-  assert.equal(dr.recipients.length, 4);
+  assert.equal(dr.recipients.length, 10);
   assert.equal(dr.perMember, 500_000n);
-  assert.equal(dr.distributedTotal, 2_000_000n);
-  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeDana - 2_000_000n);
+  assert.equal(dr.distributedTotal, 5_000_000n);
+  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeDana - 5_000_000n);
 
   await assert.rejects(
     () => politics.distributePeopleSubsidy(GROUP_JID, presJid, 5_000_000n, day1Night),
     /sudah dicairkan/i,
   );
   const dr2 = await politics.distributePeopleSubsidy(GROUP_JID, presJid, 5_000_000n, day2Morning);
-  assert.equal(dr2.distributedTotal, 2_000_000n);
+  assert.equal(dr2.distributedTotal, 5_000_000n);
 });
 
-void test("Fase 1 + V3: Net Worth progressive tax (0.35%-1.35%, maksimal Rp 30 juta per hari) debits Bank -> Dompet -> Deposito -> pendingWealthTax settled on .panen/.dividen", async () => {
+void test("Fase 1 + V3.5: Net Worth progressive tax (0.35%-1.35%, maks Rp 30 jt/hari) debits Bank -> Dompet -> pendingWealthTax (Deposito kebal) settled on .panen/.dividen", async () => {
   assert.equal(resolveAutoWealthTaxBps(AUTO_WEALTH_TAX_THRESHOLD), 0n);
   assert.equal(resolveAutoWealthTaxBps(400_000_000n), 35n);
   assert.equal(resolveAutoWealthTaxBps(650_000_000n), 75n);
@@ -245,11 +245,11 @@ void test("Fase 1 + V3: Net Worth progressive tax (0.35%-1.35%, maksimal Rp 30 j
       buildProfile({
         userJid: `628100${String(i)}@s.whatsapp.net`,
         level: 20,
-        moneyBalance: 3_000_000_000n - BigInt(i) * 100_000_000n,
+        moneyBalance: i === 12 ? 150_000_000n : 3_000_000_000n - BigInt(i) * 100_000_000n,
       }),
     );
   }
-  const rank11Jid = must(list[10]).userJid;
+  const belowThresholdJid = must(list[11]).userJid;
 
   const h = createUnifiedEconomyHarness(list, 1_000_000_000n);
   const dailySvc = new DailyClaimService(
@@ -267,8 +267,8 @@ void test("Fase 1 + V3: Net Worth progressive tax (0.35%-1.35%, maksimal Rp 30 j
   );
   const careerSvc = new CareerPrestigeService(h.profileRepo, h.txRepo, expSvc, h.db);
 
-  const daily11 = await dailySvc.claimDaily(GROUP_JID, rank11Jid, day1);
-  assert.equal(daily11.autoWealthTaxPaid, 0n);
+  const dailyBelowThreshold = await dailySvc.claimDaily(GROUP_JID, belowThresholdJid, day1);
+  assert.equal(dailyBelowThreshold.autoWealthTaxPaid, 0n);
 
   const breakdown = computeMemberNetWorthBreakdown(sultanProfile, day1);
   assert.ok(breakdown.netWorth > 2_000_000_000n);
@@ -280,10 +280,10 @@ void test("Fase 1 + V3: Net Worth progressive tax (0.35%-1.35%, maksimal Rp 30 j
 
   assert.equal(savedAfterDaily.bankBalance, 0n);
   assert.equal(savedAfterDaily.moneyBalance, 0n);
-  assert.equal(parsedAfterDaily.deposito, null);
+  assert.equal(parsedAfterDaily.deposito?.principal, "5000000");
   const pendingBeforeHarvest = getPendingWealthTax(parsedAfterDaily);
   assert.ok(pendingBeforeHarvest > 0n);
-  assert.equal(dailySultan.autoWealthTaxPaid, 10_000_000n + dailySultan.moneyGained + 5_000_000n);
+  assert.equal(dailySultan.autoWealthTaxPaid, 10_000_000n + dailySultan.moneyGained);
   assert.equal(h.getTenant().treasuryBalance, treasuryBefore + dailySultan.autoWealthTaxPaid);
 
   const treasuryBeforeHarvest = h.getTenant().treasuryBalance;

@@ -32,6 +32,7 @@ export interface TaxResult {
   taxCollected: bigint;
   collectorShare: bigint;
   treasuryShare: bigint;
+  failFinePaid?: bigint;
   collectorMoney: bigint;
   targetMoney: bigint;
   treasuryBalance: bigint;
@@ -74,9 +75,13 @@ export interface CooldownEntry {
   durationMs: number;
   durationLabel?: string;
   remainingMs: number;
+  unlocked?: boolean;
+  relevant?: boolean;
+  lockReason?: string;
 }
 
 export interface CooldownSummary {
+  playerLevel?: number;
   jailedRemainingMs: number;
   ugdRemainingMs: number;
   expedition: {

@@ -14,6 +14,7 @@ import {
 import { applyGroupXpEvent } from "../../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../../member/economy/xpBoost.policy";
 import { generateCorrelationId } from "../../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../../member/level.service";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../../careerPrestigeCatalog";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
 import { resolveCorruptionPetSynergy, SHOP_ITEM_MAP } from "../../rpgCatalog";
@@ -61,9 +62,10 @@ export abstract class Corruption extends Jobs {
       await lockTenantRow(tx, groupJid);
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
-      if (profile.level < minLevelRequired) {
+      const effectiveLevel = resolveEffectiveLevel(profile);
+      if (effectiveLevel < minLevelRequired) {
         throw new AppUserError(
-          `Aksi *.${actionKey}* membutuhkan minimal *Level ${String(minLevelRequired)}* (levelmu saat ini Lv.${String(profile.level)}).`,
+          `Aksi *.${actionKey}* membutuhkan minimal *Level ${String(minLevelRequired)}* (levelmu saat ini Lv.${String(effectiveLevel)}).`,
         );
       }
 
@@ -131,7 +133,7 @@ export abstract class Corruption extends Jobs {
             ? (baseGain * BigInt(100 + totalMoneyBonusPct)) / 100n
             : baseGain;
         const scaledGain = applyPrestigeMoneyBoost(
-          scaleMoneyByLevel(gainWithPet, profile.level),
+          scaleMoneyByLevel(gainWithPet, effectiveLevel),
           state.prestige,
         );
         const moneyGained = clampMoneyCredit(profile.moneyBalance, scaledGain);

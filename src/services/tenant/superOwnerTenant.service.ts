@@ -2,6 +2,7 @@ import { TenantAuditAction, TenantStatus, type TenantGroup } from "@prisma/clien
 
 import { AppUserError } from "../../errors/appUserError";
 import { prisma } from "../../repositories/prismaClient";
+import { seasonRepository } from "../../repositories/season.repository";
 import { TenantAuditRepository } from "../../repositories/tenantAudit.repository";
 import { TenantFeatureRepository } from "../../repositories/tenantFeature.repository";
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
@@ -191,6 +192,18 @@ export class SuperOwnerTenantService {
         : null;
     if (!target) {
       throw new AppUserError("Grup tenant tidak ditemukan.");
+    }
+
+    if (participateInGlobal) {
+      const seasonState = await seasonRepository.getOrCreateState(new Date());
+      if (
+        target.taintedForSeasonNumber !== null &&
+        target.taintedForSeasonNumber >= seasonState.currentSeasonNumber
+      ) {
+        throw new AppUserError(
+          `Grup ini pernah memakai perintah koreksi/cheat admin pada Season ${String(seasonState.currentSeasonNumber)} sehingga tidak dapat diaktifkan ke Top Global sampai Season baru dimulai.`,
+        );
+      }
     }
 
     const excludedFromGlobal = !participateInGlobal;

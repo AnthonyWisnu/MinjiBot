@@ -49,6 +49,16 @@ async function handleForge(context: CommandContext, mode: "craft" | "upgrade"): 
   }
 
   if (!isCraftAll && !tool) {
+    if (mode === "upgrade") {
+      try {
+        const sender = await resolveRpgSender(context);
+        const inv = await rpgInfiniteService.getInventory(context.chatJid, sender);
+        await context.reply(formatForgeCatalogMessage(mode, inv.tools));
+        return;
+      } catch {
+        // Fallback ke katalog default jika gagal resolve profil pengirim
+      }
+    }
     await context.reply(formatForgeCatalogMessage(mode));
     return;
   }

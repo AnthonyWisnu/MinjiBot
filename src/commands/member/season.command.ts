@@ -16,6 +16,7 @@ import {
 } from "./season.formatter";
 
 const CONFIRM_TOKENS = new Set(["confirm", "konfirmasi", "ya", "yakin"]);
+const BETA_TOKENS = new Set(["beta", "restart", "ulang", "s1"]);
 
 function parseGlobalGroupArgs(
   args: readonly string[],
@@ -39,7 +40,8 @@ function parseGlobalGroupArgs(
 
 async function handleSeason(context: CommandContext): Promise<void> {
   const sub = (context.args[0] ?? "").trim().toLowerCase();
-  if (sub !== "reset") {
+  const isRestartAlias = sub === "restart" || sub === "resetbeta";
+  if (sub !== "reset" && !isRestartAlias) {
     const overview = await seasonService.getSeasonOverview();
     await context.reply(formatSeasonOverview(overview, context.tenantGroup));
     return;
@@ -50,10 +52,11 @@ async function handleSeason(context: CommandContext): Promise<void> {
     return;
   }
 
-  const confirmArg = (context.args[1] ?? "").trim().toLowerCase();
-  const isConfirmed = CONFIRM_TOKENS.has(confirmArg);
+  const tailTokens = context.args.slice(1).map((raw) => raw.trim().toLowerCase());
+  const isBetaRestart = isRestartAlias || tailTokens.some((tok) => BETA_TOKENS.has(tok));
+  const isConfirmed = tailTokens.some((tok) => CONFIRM_TOKENS.has(tok));
   const overview = await seasonService.getSeasonOverview();
-  if (overview.currentSeasonNumber >= 1 && !isConfirmed) {
+  if (overview.currentSeasonNumber >= 1 && !isConfirmed && !isBetaRestart) {
     await context.reply(formatSeasonResetConfirmPrompt(overview.currentSeasonNumber));
     return;
   }
@@ -61,7 +64,8 @@ async function handleSeason(context: CommandContext): Promise<void> {
   try {
     seasonService.setBotJids(getBotCanonicalJids(context.socket));
     const result = await seasonService.triggerManualReset(context.senderUserJid, {
-      confirm: isConfirmed,
+      confirm: isConfirmed || isBetaRestart,
+      betaRestart: isBetaRestart,
     });
     if (!result) {
       await context.reply("Reset Season sedang berjalan atau dilewati.");
@@ -95,7 +99,8 @@ async function handleTopGlobal(context: CommandContext): Promise<void> {
       category: parsed.category,
       seasonNumber: targetSeason,
     });
-    const rendered = formatTopGlobal(entries, parsed.category, targetSeason);
+    const viewerGroupJid = context.isGroup ? context.chatJid : undefined;
+    const rendered = formatTopGlobal(entries, parsed.category, targetSeason, viewerGroupJid);
     await context.reply(rendered.text, rendered.mentions.length > 0 ? { mentions: rendered.mentions } : undefined);
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memuat Top Global."));
@@ -122,7 +127,8 @@ async function handleSeasonHistory(context: CommandContext): Promise<void> {
     return;
   }
 
-  const rendered = formatSeasonHistoryDetail(detail);
+  const viewerGroupJid = context.isGroup ? context.chatJid : undefined;
+  const rendered = formatSeasonHistoryDetail(detail, viewerGroupJid);
   await context.reply(rendered.text, rendered.mentions.length > 0 ? { mentions: rendered.mentions } : undefined);
 }
 

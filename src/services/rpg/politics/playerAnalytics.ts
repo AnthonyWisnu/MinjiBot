@@ -1,6 +1,8 @@
+import { roleGuard } from "../../../guards/roleGuard";
 import { parseClanMembers } from "../../../repositories/groupClan.repository";
 import { normalizeUserJid } from "../../../utils/jid";
 import { resolveRank } from "../../member/rank.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { CAREER_MAP } from "../careerPrestigeCatalog";
 import { calculatePlayerCombatPower } from "../rpgInfinite.service";
 import { getSpentSkillPoints, getTotalSkillPointsForLevel, parseRpgState } from "../rpgState";
@@ -58,7 +60,7 @@ export abstract class PlayerAnalytics extends PlayerComparison {
     ]);
 
     const state = parseRpgState(profile.rpgState);
-    const level = Math.max(1, profile.level);
+    const level = resolveEffectiveLevel(profile);
     const totalSkillPoints = getTotalSkillPointsForLevel(level);
     const spentSkillPoints = getSpentSkillPoints(state);
     const unspentSkillPoints = Math.max(0, totalSkillPoints - spentSkillPoints);
@@ -130,22 +132,23 @@ export abstract class PlayerAnalytics extends PlayerComparison {
       topStreakList,
       clans,
     ] = await Promise.all([
-      this.profileRepo.listTopByWealth(groupJid, 1),
-      this.profileRepo.listTopByExperience(groupJid, 1),
-      this.profileRepo.listTopByLevel(groupJid, 1),
-      this.prestigeService.listTopPrestige(groupJid, 1),
-      this.profileRepo.listTopByGamesWon(groupJid, 1),
-      this.profileRepo.listTopByDonated(groupJid, 1),
-      this.profileRepo.listTopByStreak(groupJid, 1),
+      this.profileRepo.listTopByWealth(groupJid, 6),
+      this.profileRepo.listTopByExperience(groupJid, 6),
+      this.profileRepo.listTopByLevel(groupJid, 6),
+      this.prestigeService.listTopPrestige(groupJid, 6),
+      this.profileRepo.listTopByGamesWon(groupJid, 6),
+      this.profileRepo.listTopByDonated(groupJid, 6),
+      this.profileRepo.listTopByStreak(groupJid, 6),
       this.clanRepo.listByGroup(groupJid),
     ]);
 
-    const richestProf = topWealthList[0];
-    const xpProf = topXpList[0];
-    const levelProf = topLevelList[0];
-    const winsProf = topWinsList[0];
-    const donatedRow = topDonatedList[0];
-    const streakProf = topStreakList[0];
+    const richestProf = topWealthList.find((p) => !roleGuard.isSuperOwner(p.userJid));
+    const xpProf = topXpList.find((p) => !roleGuard.isSuperOwner(p.userJid));
+    const levelProf = topLevelList.find((p) => !roleGuard.isSuperOwner(p.userJid));
+    const winsProf = topWinsList.find((p) => !roleGuard.isSuperOwner(p.userJid));
+    const donatedRow = topDonatedList.find((r) => !roleGuard.isSuperOwner(r.profile.userJid));
+    const streakProf = topStreakList.find((p) => !roleGuard.isSuperOwner(p.userJid));
+    const topPrestigeEntry = topPrestigeList.find((e) => !roleGuard.isSuperOwner(e.userJid)) ?? null;
 
     const sortedClans = [...clans].sort((a, b) => {
       if (b.warWins !== a.warWins) return b.warWins - a.warWins;
@@ -174,7 +177,7 @@ export abstract class PlayerAnalytics extends PlayerComparison {
       topLevel: levelProf
         ? { userJid: levelProf.userJid, level: Math.max(1, levelProf.level) }
         : null,
-      topPrestige: topPrestigeList[0] ?? null,
+      topPrestige: topPrestigeEntry,
       topGamesWon: winsProf
         ? { userJid: winsProf.userJid, gamesWon: winsProf.totalGamesWon }
         : null,

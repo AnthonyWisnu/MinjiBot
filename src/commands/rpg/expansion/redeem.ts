@@ -1,6 +1,7 @@
 import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah, parseBigIntAmountOrAll } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
 
@@ -19,9 +20,7 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
   const rawMaxClaims = extras[0] && /^\d+$/.test(extras[0]) ? extras.shift() : undefined;
 
   if (!rawCode || !rawLimit || !rawMoney) {
-    await context.reply(
-      "Format: .buatkode <kode> <limit> <uang> [kuota] [kas|dompet] [event]",
-    );
+    await context.reply("Format: .buatkode <kode> <limit> <uang> [kuota] [kas|dompet] [event]");
     return;
   }
   if (extras.some((arg) => !["kas", "dompet", "event"].includes(arg))
@@ -35,9 +34,7 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
   const maxClaims = rawMaxClaims ? Number.parseInt(rawMaxClaims, 10) : 20;
 
   if (!Number.isInteger(rewardLimit) || parsedMoney === null || parsedMoney === "all") {
-    await context.reply(
-      "Format angka salah.\nContoh: .buatkode BAGIBAGI 5 25jt 30 (atau 0 jika tanpa limit/uang)",
-    );
+    await context.reply("Format angka salah.\nContoh: .buatkode BAGIBAGI 5 25jt 30 (atau 0 jika tanpa limit/uang)");
     return;
   }
 
@@ -50,17 +47,21 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
       rewardLimit,
       parsedMoney,
       maxClaims,
-      { funding: extras.includes("kas") ? "treasury" : "wallet", nonGlobalEvent: extras.includes("event") },
+      {
+        funding: extras.includes("kas") ? "treasury" : "wallet",
+        nonGlobalEvent: extras.includes("event"),
+        isSuperOwner: context.role === "SUPER_OWNER",
+      },
     );
 
     await context.reply(
       [
-        "*── [ KODE REDEEM DIBUAT ] ──*",
-        `Kode   : *${created.code}*`,
-        `Hadiah : +${String(created.rewardLimit)} Limit | +${formatRupiah(created.rewardMoney)}`,
-        `Kuota  : ${String(created.maxClaims)} member`,
+        uiHeader("KODE REDEEM DIBUAT"),
+        uiBoldField("Kode", created.code),
+        uiField("Hadiah", `+${String(created.rewardLimit)} Limit | +${formatRupiah(created.rewardMoney)}`),
+        uiField("Kuota", `${String(created.maxClaims)} member`),
         "",
-        `Member bisa klaim dengan: *.redeem ${created.code}*`,
+        `Klaim dengan: .redeem ${created.code}`,
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -81,13 +82,13 @@ export async function handleRedeem(context: CommandContext): Promise<void> {
     const res = await rpgExpansionService.redeemCode(context.chatJid, sender, rawCode);
     await context.reply(
       [
-        "*── [ REDEEM BERHASIL ] ──*",
-        `Penerima: ${tagOf(sender)}`,
-        `Kode    : *${res.code}* (${String(res.claimsUsed)}/${String(res.maxClaims)})`,
-        `Hadiah  : +${String(res.rewardLimit)} Limit | +${formatRupiah(res.rewardMoney)}`,
+        uiHeader("REDEEM BERHASIL"),
+        uiField("Penerima", tagOf(sender)),
+        uiField("Kode", `*${res.code}* (${String(res.claimsUsed)}/${String(res.maxClaims)})`),
+        uiBoldField("Hadiah", `+${String(res.rewardLimit)} Limit | +${formatRupiah(res.rewardMoney)}`),
         "",
-        `Dompet  : ${formatRupiah(res.currentMoney)}`,
-        `Limit   : ${String(res.currentLimit)}`,
+        uiField("Dompet", formatRupiah(res.currentMoney)),
+        uiField("Limit", String(res.currentLimit)),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -109,13 +110,11 @@ export async function handleListKode(context: CommandContext): Promise<void> {
 
     const lines = list.map((item) => {
       const status =
-        item.claimsUsed >= item.maxClaims
-          ? "HABIS"
-          : `Sisa ${String(item.maxClaims - item.claimsUsed)}`;
-      return `- *${item.code}* (${status}) | +${String(item.rewardLimit)} Limit, +${formatCompactRupiah(item.rewardMoney)}`;
+        item.claimsUsed >= item.maxClaims ? "HABIS" : `Sisa ${String(item.maxClaims - item.claimsUsed)}`;
+      return uiBullet(`*${item.code}* (${status}) | +${String(item.rewardLimit)} Limit, +${formatCompactRupiah(item.rewardMoney)}`);
     });
 
-    await context.reply(["*── [ DAFTAR KODE REDEEM ] ──*", "", ...lines].join("\n"));
+    await context.reply([uiHeader("DAFTAR KODE REDEEM"), "", ...lines].join("\n"));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mengambil daftar kode redeem."));
   }

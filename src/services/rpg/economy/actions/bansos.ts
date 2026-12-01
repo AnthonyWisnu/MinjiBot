@@ -7,7 +7,10 @@ import { clampMoneyCredit, formatRemainingDuration, formatRupiah, maxBigInt, min
 import { normalizeUserJid } from "../../../../utils/jid";
 import { generateCorrelationId } from "../../../member/memberEconomy.service";
 import { msUntilNextWibMidnight, toWibDateKey } from "../../../../utils/wibDate";
-import { selectNonTop10NetWorthCandidates } from "../../netWorth";
+import {
+  BANSOS_FREE_NET_WORTH_THRESHOLD,
+  selectNonTop10NetWorthCandidates,
+} from "../../netWorth";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
 import { getRemainingCooldownMs, parseRpgState, serializeRpgState, withUpdatedCooldown } from "../../rpgState";
 import { DEFAULT_GROUP_TREASURY, BANSOS_POVERTY_THRESHOLD, BANSOS_POVERTY_BONUS } from "./rpgEconomy.constants";
@@ -31,13 +34,26 @@ export abstract class Bansos extends Robbery {
     if (this.profileRepo.listAllByGroup) {
       const allProfiles = await this.profileRepo.listAllByGroup(groupJid);
       if (allProfiles.length > 0) {
-        const { candidates, top10Jids } = selectNonTop10NetWorthCandidates(allProfiles, [], now);
+        const { ranked, candidates, top10Jids, topExcludedCount } = selectNonTop10NetWorthCandidates(
+          allProfiles,
+          [],
+          now,
+        );
+        const callerEntry = ranked.find(
+          (entry) => normalizeUserJid(entry.profile.userJid) === normUser,
+        );
+        const callerNetWorth = callerEntry?.breakdown.netWorth ?? 0n;
         const callerEligible = candidates.some(
           (entry) => normalizeUserJid(entry.profile.userJid) === normUser,
         );
-        if (!callerEligible && top10Jids.has(normUser) && candidates.length > 0) {
+        if (
+          callerNetWorth >= BANSOS_FREE_NET_WORTH_THRESHOLD &&
+          !callerEligible &&
+          top10Jids.has(normUser) &&
+          candidates.length > 0
+        ) {
           throw new AppUserError(
-            "Kamu masuk jajaran Top 10 Sultan Net Worth grup ini! Bansos harian Kas Negara diprioritaskan untuk warga di luar Top 10.",
+            `Kamu masuk jajaran Top ${String(topExcludedCount)} Sultan aktif grup ini (Net Worth >= ${formatRupiah(BANSOS_FREE_NET_WORTH_THRESHOLD)}). Bansos harian Kas Negara diprioritaskan untuk warga di luar Top ${String(topExcludedCount)}.`,
           );
         }
       }

@@ -117,13 +117,13 @@ void describe("Rebalance Ekonomi Anti-Exploit & Anti-Spam Crate", () => {
     assert.equal(boughtNextDay.quantity, 2);
   });
 
-  void it("Properti memiliki ROI sehat (>= 72 jam) dan Deposito 0,6%/hari + maks pokok Rp 250 Juta", async () => {
+  void it("Properti memiliki ROI sehat (>= 72 jam) dan Deposito 1,5%/hari + maks pokok Rp 250 Juta", async () => {
     for (const prop of PROPERTY_CATALOG) {
       const roiHours = Number(prop.price / prop.incomePerHour);
       assert.ok(roiHours >= 72, `ROI properti ${prop.id} (${String(roiHours)}j) harus >= 72 jam`);
     }
 
-    assert.equal(DEPOSITO_DAILY_INTEREST_PERCENT, 0.6);
+    assert.equal(DEPOSITO_DAILY_INTEREST_PERCENT, 1.5);
     assert.equal(DEPOSITO_MAX_PRINCIPAL, 250_000_000n);
     const h = createTestHarness();
     h.seedProfile(USER_A, { moneyBalance: 200_000_000_000n });

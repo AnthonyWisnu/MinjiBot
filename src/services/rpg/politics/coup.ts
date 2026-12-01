@@ -4,6 +4,7 @@ import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { COUP_GROUP_COOLDOWN_MS } from "../cooldownCatalog";
 import { getRemainingJailMs, parseRpgState, serializeRpgState, withJailUntil } from "../rpgState";
 import {
@@ -62,7 +63,7 @@ export abstract class Coup extends TreasuryDistribution {
           );
         }
 
-        const playerLevel = Math.max(1, profile.level);
+        const playerLevel = resolveEffectiveLevel(profile);
         if (playerLevel < COUP_MIN_LEVEL) {
           throw new AppUserError(
             `Syarat aksi *.kudeta* minimal Level ${String(COUP_MIN_LEVEL)} (levelmu saat ini Lv.${String(playerLevel)}).`,

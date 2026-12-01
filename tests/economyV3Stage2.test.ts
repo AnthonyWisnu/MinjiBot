@@ -216,7 +216,7 @@ test("proteksi korban dipakai bersama dan dungeon memvalidasi tiap peserta", () 
     /dilindungi/,
   );
   assert.doesNotThrow(() => assertPvpTargetAllowed(40, 20, protectedState, +NOW + duration));
-  assert.throws(() => validateDungeonParticipant(14, state, 15, +NOW), /minimal level 15/);
+  assert.throws(() => validateDungeonParticipant(14, state, 15, +NOW), /minimal \*?Lv\.?15/);
 });
 
 test("incomePolicy mencicil tunggakan pajak 35% dan .pajak mengaktifkan perisai target 90 menit", async () => {

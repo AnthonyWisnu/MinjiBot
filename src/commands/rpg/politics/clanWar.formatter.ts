@@ -8,27 +8,28 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { tagOf } from "./politicsContext";
 
 export function formatClanUpgradeMessage(res: ClanUpgradeResult): string {
   return [
-    "*── [ UPGRADE MARKAS GENG ] ──*",
-    `Geng       : *${res.clanName}*`,
-    `Level      : Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}*`,
-    `Biaya Kas  : -${formatRupiah(res.costPaid)}`,
-    `Sisa Kas   : ${formatRupiah(res.remainingTreasury)}`,
-    `Bonus War  : *+${String(res.warPowerBonusPercent)}%* Power Tim`,
-    `Durasi Buff: *${String(res.buffDurationMinutes)} menit* (.gengbuff)`,
+    uiHeader("UPGRADE MARKAS GENG"),
+    uiBoldField("Geng", res.clanName),
+    uiField("Level", `Lv.${String(res.oldLevel)} -> *Lv.${String(res.newLevel)}*`),
+    uiField("Biaya Kas", `-${formatRupiah(res.costPaid)}`),
+    uiField("Sisa Kas", formatRupiah(res.remainingTreasury)),
+    uiBoldField("Bonus War", `+${String(res.warPowerBonusPercent)}% Power Tim`),
+    uiBoldField("Durasi Buff", `${String(res.buffDurationMinutes)} menit (.gengbuff)`),
   ].join("\n");
 }
 
 export function formatClanBuffMessage(res: ClanBuffResult): string {
   return [
-    "*── [ BUFF MARKAS GENG AKTIF ] ──*",
-    `Geng       : *${res.clanName}* (Lv.${String(res.clanLevel)})`,
-    `HP Pulih   : *${String(res.hpAfter)} / 100*`,
-    `Bonus XP   : *+${String(res.xpGained)} XP*`,
-    `Jamu Kuat  : +35% Power (+${String(res.buffMinutesAdded)} mnt | sisa ${formatRemainingDuration(res.jamuRemainingMs)})`,
+    uiHeader("BUFF MARKAS GENG AKTIF"),
+    uiBoldField("Geng", `${res.clanName} (Lv.${String(res.clanLevel)})`),
+    uiBoldField("HP Pulih", `${String(res.hpAfter)} / 100`),
+    uiBoldField("Bonus XP", `+${String(res.xpGained)} XP`),
+    uiField("Jamu Kuat", `+35% Power (+${String(res.buffMinutesAdded)} mnt | sisa ${formatRemainingDuration(res.jamuRemainingMs)})`),
   ].join("\n");
 }
 
@@ -43,16 +44,16 @@ export function formatClanWarMessage(res: ClanWarResult): { text: string; mentio
 
   return {
     text: [
-      "*── [ HASIL PERANG GENG ] ──*",
+      uiHeader("HASIL PERANG GENG"),
       `*${res.attackerClanName}* (Lv.${String(res.attackerLevel)}, ${String(res.attackerMemberCount)} org) vs *${res.defenderClanName}* (Lv.${String(res.defenderLevel)}, ${String(res.defenderMemberCount)} org)`,
       "",
-      `Power Penyerang : *${res.attackerPower.toLocaleString("id-ID")}*${res.attackerMvpJid ? ` (MVP: ${tagOf(res.attackerMvpJid)})` : ""}`,
-      `Power Bertahan  : *${res.defenderPower.toLocaleString("id-ID")}*${res.defenderMvpJid ? ` (MVP: ${tagOf(res.defenderMvpJid)})` : ""}`,
+      uiField("Power Penyerang", `*${res.attackerPower.toLocaleString("id-ID")}*${res.attackerMvpJid ? ` (MVP: ${tagOf(res.attackerMvpJid)})` : ""}`),
+      uiField("Power Bertahan", `*${res.defenderPower.toLocaleString("id-ID")}*${res.defenderMvpJid ? ` (MVP: ${tagOf(res.defenderMvpJid)})` : ""}`),
       "",
-      `Pemenang        : *${res.winnerClanName}* (Total Menang: ${String(res.winnerWarWins)}x)`,
-      `Rampasan Kas    : *+${formatRupiah(res.treasuryLoot)}* dari ${res.loserClanName}`,
-      `Kas Pemenang    : ${formatRupiah(res.winnerTreasuryAfter)}`,
-      `Bonus Anggota   : +${formatCompactRupiah(res.memberBonusMoney)} & +${String(res.memberBonusXp)} XP (${String(res.rewardedMemberJids.length)} org)`,
+      uiField("Pemenang", `*${res.winnerClanName}* (Total Menang: ${String(res.winnerWarWins)}x)`),
+      uiBoldField("Rampasan Kas", `+${formatRupiah(res.treasuryLoot)} dari ${res.loserClanName}`),
+      uiField("Kas Pemenang", formatRupiah(res.winnerTreasuryAfter)),
+      uiField("Bonus Anggota", `+${formatCompactRupiah(res.memberBonusMoney)} & +${String(res.memberBonusXp)} XP (${String(res.rewardedMemberJids.length)} org)`),
     ].join("\n"),
     mentions,
   };

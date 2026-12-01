@@ -6,6 +6,7 @@ import { toWibDateKey } from "../../../utils/wibDate";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../member/economy/xpBoost.policy";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import {
   applyPrestigeMoneyBoost,
   applyPrestigeXpBoost,
@@ -35,7 +36,7 @@ export abstract class StartupDividend extends Startup {
       if (!state.startup) {
         throw new AppUserError("Kamu belum punya startup. Buat dulu lewat .buatstartup <nama>.");
       }
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < STARTUP_MIN_PLAYER_LEVEL) {
         throw new AppUserError(
           `Menarik dividen startup membutuhkan minimal *Level ${String(STARTUP_MIN_PLAYER_LEVEL)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan lewat *.levelup* dulu!`,

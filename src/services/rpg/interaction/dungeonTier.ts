@@ -22,7 +22,9 @@ export function validateDungeonParticipant(
   nowMs: number,
 ): void {
   if (level < minLevel)
-    throw new AppUserError(`Semua peserta dungeon ini harus minimal level ${String(minLevel)}.`);
+    throw new AppUserError(
+      `Dungeon ini membutuhkan minimal *Lv.${String(minLevel)}* untuk semua peserta.\nProgres saat ini: Lv.${String(level)}/${String(minLevel)}.`,
+    );
   if (getRemainingUgdMs(state, nowMs) > 0 || getRemainingJailMs(state, nowMs) > 0) {
     throw new AppUserError("Peserta di UGD atau penjara belum dapat masuk dungeon.");
   }

@@ -57,7 +57,12 @@ export abstract class GameRewardsEconomy extends OrphanedReservations {
           pointsBalance: { increment: points }, totalPointsEarned: { increment: points },
           experience: { increment: xp }, moneyBalance: { increment: money },
           totalMoneyEarned: { increment: money },
-          ...(input.recordResult === false ? {} : { totalGamesPlayed: { increment: 1 }, totalGamesWon: { increment: 1 } }),
+          ...(input.recordResult === false
+            ? {}
+            : {
+                totalGamesPlayed: { increment: 1 },
+                ...(reservation.allowed ? { totalGamesWon: { increment: 1 } } : {}),
+              }),
           rpgState: serializeRpgState(nextState),
         },
       });

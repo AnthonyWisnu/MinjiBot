@@ -177,10 +177,10 @@ function createMarketTestHarness() {
   };
 }
 
-void describe("Deposito 250Jt (0,6%/hari), Anti-Scalp Saham & Kripto, Dividen Saham & MaxAkun", () => {
-  void it("Deposito maksimal Rp 250 Juta dengan bunga 0,6%/hari (maks 7 hari = 4,2%) dan menjaga rate lama", async () => {
+void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Saham & MaxAkun", () => {
+  void it("Deposito maksimal Rp 250 Juta dengan bunga 1,5%/hari (kunci 3 hari) dan menjaga rate lama", async () => {
     assert.equal(DEPOSITO_MAX_PRINCIPAL, 250_000_000n);
-    assert.equal(DEPOSITO_DAILY_INTEREST_PERCENT, 0.6);
+    assert.equal(DEPOSITO_DAILY_INTEREST_PERCENT, 1.5);
 
     const h = createMarketTestHarness();
     h.seed(USER_A, { moneyBalance: 500_000_000n });
@@ -201,13 +201,13 @@ void describe("Deposito 250Jt (0,6%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
 
     const opened = await exp.openDeposito(GROUP_JID, USER_A, DEPOSITO_MAX_PRINCIPAL, t0);
     assert.equal(opened.principal, 250_000_000n);
-    assert.equal(opened.ratePercent, 0.6);
+    assert.equal(opened.ratePercent, 1.5);
 
     const t7d = new Date(t0.getTime() + 7 * 24 * 60 * 60 * 1000);
     const wd = await exp.withdrawDeposito(GROUP_JID, USER_A, t7d);
     assert.equal(wd.daysHeld, 7);
-    assert.equal(wd.interest, 10_500_000n); // Rp 10,5 Juta (4,2% dari Rp 250Jt)
-    assert.equal(wd.totalReceived, 260_500_000n);
+    assert.equal(wd.interest, 26_250_000n); // Rp 26,25 Juta (7 * 1,5% dari Rp 250Jt)
+    assert.equal(wd.totalReceived, 276_250_000n);
 
     // Deposito lama yang tersimpan ratePercent 0.5 tetap memakai rate 0.5%
     const legacyState = withDeposito(createDefaultRpgState(), {
@@ -444,7 +444,7 @@ void describe("Deposito 250Jt (0,6%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     assert.ok(savedProfile);
     const savedState = parseRpgState(savedProfile.rpgState);
     assert.equal(savedState.properties.kota, 1);
-    assert.equal(savedState.deposito?.ratePercent, 0.6);
+    assert.equal(savedState.deposito?.ratePercent, 1.5);
     assert.equal(savedState.prestige, 3);
     assert.equal(savedState.npcRomance.maxSlots, MAX_NPC_PARTNER_SLOTS);
 

@@ -1,9 +1,16 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { normalizeUserJid } from "../../../utils/jid";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
-import { parseRpgState, serializeRpgState, withCrateDelta } from "../rpgState";
+import { MAX_DAILY_SHOP_CRATE_BUY } from "../infinite/infinite.constants";
+import {
+  parseRpgState,
+  serializeRpgState,
+  withCrateDelta,
+  withDailyShopCrateBuy,
+} from "../rpgState";
 import {
   POINT_SHOP_CRATE_PRICES,
 } from "./arena.constants";
@@ -26,14 +33,18 @@ export abstract class PointShop extends PetArena {
     userJid: string,
     crate: PointShopCrateKey,
     quantity = 1,
+    now: Date = new Date(),
   ): Promise<BuyCratePointResult> {
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
-      throw new AppUserError("Jumlah beli peti sekaligus harus antara 1 sampai 10.");
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_DAILY_SHOP_CRATE_BUY) {
+      throw new AppUserError(
+        `Jumlah beli peti sekaligus harus antara 1 sampai ${String(MAX_DAILY_SHOP_CRATE_BUY)}.`,
+      );
     }
 
     const normUser = normalizeUserJid(userJid);
     const unitPrice = POINT_SHOP_CRATE_PRICES[crate];
     const totalCost = unitPrice * quantity;
+    const todayKey = toWibDateKey(now);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -45,7 +56,23 @@ export abstract class PointShop extends PetArena {
         );
       }
 
-      const nextState = withCrateDelta(parseRpgState(profile.rpgState), crate, quantity);
+      const state = parseRpgState(profile.rpgState);
+      const boughtToday =
+        state.dailyShopCrateBuy.dateKey === todayKey ? state.dailyShopCrateBuy.count : 0;
+      const remainingQuota = Math.max(0, MAX_DAILY_SHOP_CRATE_BUY - boughtToday);
+      if (quantity > remainingQuota) {
+        throw new AppUserError(
+          remainingQuota <= 0
+            ? `Kuota beli peti harian (.shop + .tokopoin) sudah habis (${String(MAX_DAILY_SHOP_CRATE_BUY)}/${String(MAX_DAILY_SHOP_CRATE_BUY)}/hari WIB).`
+            : `Kuota beli peti harian (.shop + .tokopoin) tersisa ${String(remainingQuota)} peti lagi hari ini.`,
+        );
+      }
+
+      const nextState = withDailyShopCrateBuy(
+        withCrateDelta(state, crate, quantity),
+        todayKey,
+        boughtToday + quantity,
+      );
       const debitRes = await tx.groupMemberProfile.updateMany({
         where: { id: profile.id, pointsBalance: { gte: totalCost } },
         data: {

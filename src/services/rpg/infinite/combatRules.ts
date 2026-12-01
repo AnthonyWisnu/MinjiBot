@@ -42,12 +42,15 @@ import {
 } from "../rpgState";
 export { getEffectiveActionCooldownMs, validateSoloBossEntry } from "./soloBossValidation";
 
-export function calculatePlayerCombatPower(
+/**
+ * Menghitung base power mentah sebelum multiplier persen bonus agar combat & enchant tetap aditif.
+ */
+function calculateCombatPowerComponents(
   level: number,
   state: MemberRpgState,
   matchingPet?: PetType,
   nowMs: number = Date.now(),
-): number {
+): { rawPower: number; totalBonusPct: number } {
   const safeLevel = Math.max(1, Math.floor(level));
   const base =
     Math.min(35, safeLevel) * 4 +
@@ -102,6 +105,16 @@ export function calculatePlayerCombatPower(
   const teamSynergy = computeTeamPetSynergy(state);
   const totalBonusPct =
     strBonusPct + resonance.powerBonusPct + teamSynergy.powerBonusPct + nagaBonusPct + jamuBonusPct + foodAtkPct;
+  return { rawPower, totalBonusPct };
+}
+
+export function calculatePlayerCombatPower(
+  level: number,
+  state: MemberRpgState,
+  matchingPet?: PetType,
+  nowMs: number = Date.now(),
+): number {
+  const { rawPower, totalBonusPct } = calculateCombatPowerComponents(level, state, matchingPet, nowMs);
   return Math.round(rawPower * (1 + totalBonusPct / 100));
 }
 
@@ -149,7 +162,13 @@ export function resolveSoloBossRound(
   random: RandomProvider,
 ) {
   const matchingPet: PetType | undefined = isSoloEndgameBossId(bossId) ? undefined : bossId;
-  const rawPlayerPower = calculatePlayerCombatPower(level, state, matchingPet, nowMs);
+  const { rawPower: rawBasePower, totalBonusPct } = calculateCombatPowerComponents(
+    level,
+    state,
+    matchingPet,
+    nowMs,
+  );
+  const rawPlayerPower = Math.round(rawBasePower * (1 + totalBonusPct / 100));
   const swordActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
   const armorActive = state.tools.armor.level > 0 && state.tools.armor.durability > 0;
   const swordEnchant = swordActive ? state.tools.sword.enchant : null;
@@ -162,14 +181,15 @@ export function resolveSoloBossRound(
     swordEnchant?.id === "soul_breaker" ? ENCHANT_SOUL_BREAKER_POWER_PCT[swordEnchant.tier] : 0;
   const thornsBossPct =
     armorEnchant?.id === "thorns" ? ENCHANT_THORNS_BOSS_DMG_PCT[armorEnchant.tier] : 0;
-  const executionerChance =
-    swordEnchant?.id === "executioner" ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
+  const hasExecutioner = swordEnchant?.id === "executioner";
+  const executionerChance = hasExecutioner ? ENCHANT_EXECUTIONER_CRIT[swordEnchant.tier] : 0;
   const totalCritChance = Math.min(0.6, computeSkillAgiCritRate(state.skills.agi) + executionerChance);
-  const executionerCrit = totalCritChance > 0 && random.chance(totalCritChance);
-  const critBonusPct = executionerCrit ? 20 : 0;
+  const isCrit = totalCritChance > 0 && random.chance(totalCritChance);
+  const executionerCrit = isCrit && hasExecutioner;
+  const critBonusPct = isCrit ? 20 : 0;
 
   const extraEnchantPct = bossSlayerPct + chronoEdgePct + soulBreakerPct + thornsBossPct + critBonusPct;
-  const boostedPower = Math.round(rawPlayerPower * (1 + extraEnchantPct / 100));
+  const boostedPower = Math.round(rawBasePower * (1 + (totalBonusPct + extraEnchantPct) / 100));
   const playerPower = boostedPower + random.intBetween(5, 25);
 
   const endgameLogisticSpec =

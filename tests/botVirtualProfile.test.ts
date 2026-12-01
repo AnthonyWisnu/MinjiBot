@@ -18,6 +18,7 @@ function buildTenantGroup(overrides: Partial<TenantGroup> = {}): TenantGroup {
     expiresAt: null,
     isBlocked: false,
     excludedFromGlobal: false,
+    taintedForSeasonNumber: null,
     treasuryBalance: 50_000_000n,
     worldBossState: null,
     groupEventState: null,

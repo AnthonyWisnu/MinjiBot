@@ -62,19 +62,19 @@ void test("klaim mingguan menolak akun sebelum genap tujuh hari", async () => {
   await assert.rejects(() => service.claimWeekly("g@g.us", "u@s.net", now), /7 hari/);
 });
 
-void test("deposito menghitung bunga dan penalti pada batas tujuh hari", () => {
+void test("deposito menghitung bunga dan penalti pada batas tiga hari", () => {
   const start = Date.parse("2026-12-01T00:00:00Z");
   const state = withDeposito(createDefaultRpgState(), {
-    principal: "100000000", depositedAt: start, ratePercent: 0.6,
+    principal: "100000000", depositedAt: start, ratePercent: 1.5,
   });
-  const early = resolveDepositoBreakdown(state, start + 6 * 86_400_000);
-  assert.equal(early.accruedInterest, 3_600_000n);
+  const early = resolveDepositoBreakdown(state, start + 2 * 86_400_000);
+  assert.equal(early.accruedInterest, 3_000_000n);
   assert.equal(early.earlyPenalty, 5_000_000n);
-  assert.equal(early.totalWithdrawValue, 98_600_000n);
-  const mature = resolveDepositoBreakdown(state, start + 7 * 86_400_000);
-  assert.equal(mature.accruedInterest, 4_200_000n);
+  assert.equal(early.totalWithdrawValue, 98_000_000n);
+  const mature = resolveDepositoBreakdown(state, start + 3 * 86_400_000);
+  assert.equal(mature.accruedInterest, 4_500_000n);
   assert.equal(mature.earlyPenalty, 0n);
-  assert.equal(mature.totalWithdrawValue, 104_200_000n);
+  assert.equal(mature.totalWithdrawValue, 104_500_000n);
 });
 
 void test("sembilan tier properti memenuhi kisaran hasil bersih harian", () => {
@@ -83,8 +83,8 @@ void test("sembilan tier properti memenuhi kisaran hasil bersih harian", () => {
   assert.equal(PROPERTY_CATALOG[8]?.price, 360_000_000n);
   for (const property of PROPERTY_CATALOG) {
     const netDay = property.incomePerHour * 24n * BigInt(100 - property.upkeepPercent) / 100n;
-    assert.ok(netDay * 1_000n >= property.price * 55n, property.id);
-    assert.ok(netDay * 1_000n <= property.price * 69n, property.id);
+    assert.ok(netDay * 1_000n >= property.price * 90n, property.id);
+    assert.ok(netDay * 1_000n <= property.price * 125n, property.id);
     assert.ok(property.upkeepPercent >= 5 && property.upkeepPercent <= 21);
   }
 });
@@ -96,12 +96,12 @@ void test("pencairan deposito menerapkan penalti dan mempertahankan saldo transa
   }]);
   await service.openDeposito("120@g.us", "6281@s.whatsapp.net", 100_000_000n, start);
   const result = await service.withdrawDeposito(
-    "120@g.us", "6281@s.whatsapp.net", new Date(start.getTime() + 6 * 86_400_000),
+    "120@g.us", "6281@s.whatsapp.net", new Date(start.getTime() + 2 * 86_400_000),
   );
   assert.equal(result.earlyPenalty, 5_000_000n);
-  assert.equal(result.interest, 3_600_000n);
-  assert.equal(result.totalReceived, 98_600_000n);
-  assert.equal(result.currentMoney, 148_600_000n);
+  assert.equal(result.interest, 3_000_000n);
+  assert.equal(result.totalReceived, 98_000_000n);
+  assert.equal(result.currentMoney, 148_000_000n);
 });
 
 void test("jual properti menolak sebelum satu jam sedangkan beli mengauto-panen hasil tertunda", async () => {
@@ -114,13 +114,13 @@ void test("jual properti menolak sebelum satu jam sedangkan beli mengauto-panen 
   await assert.rejects(() => service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", 1, early), /masa panen/);
   const buySecond = await service.buyProperty("120@g.us", "6281@s.whatsapp.net", "warung", 1, early);
   assert.equal(buySecond.ownedAfter, 2);
-  assert.equal(buySecond.autoHarvested, 4_204n);
+  assert.equal(buySecond.autoHarvested, 7_567n);
   const result = await service.harvestProperties(
     "120@g.us", "6281@s.whatsapp.net", new Date(early.getTime() + 60 * 60_000),
   );
-  assert.equal(result.grossMoney, 9_000n);
-  assert.equal(result.operationalTax, 450n);
-  assert.equal(result.harvestedMoney, 8_550n);
+  assert.equal(result.grossMoney, 16_200n);
+  assert.equal(result.operationalTax, 810n);
+  assert.equal(result.harvestedMoney, 15_390n);
 });
 
 void test("karir maksimal 4 shift/hari, kerja/adventure melandai 50%, dan korupsi cek level, kas & kekayaan", async () => {
@@ -128,7 +128,18 @@ void test("karir maksimal 4 shift/hari, kerja/adventure melandai 50%, dan korups
   const dateKey = "2026-12-01";
   const capState = createDefaultRpgState();
   capState.career = { jobId: "kurir", level: 1, shiftsDone: 4 };
-  capState.dailyActivity = { dateKey, jobCount: 6, adventureCount: 5, shiftCount: 4, alchemyXp: 0, petCareXp: 0 };
+  capState.dailyActivity = {
+    dateKey,
+    jobCount: 6,
+    adventureCount: 5,
+    shiftCount: 4,
+    alchemyXp: 0,
+    petCareXp: 0,
+    worldBossHits: 0,
+    paidSinkXp: 0,
+    farmXp: 0,
+    giveawayReceived: "0",
+  };
   capState.properties = { kota: 1 };
 
   let profile = buildMemberProfile({
@@ -195,15 +206,16 @@ void test("karir maksimal 4 shift/hari, kerja/adventure melandai 50%, dan korups
   await assert.rejects(() => rpgSvc.runCorruption("120@g.us", "6281@s.whatsapp.net", false, now), /Level 25/);
   profile = { ...profile, level: 74 };
   await assert.rejects(() => rpgSvc.runCorruption("120@g.us", "6281@s.whatsapp.net", true, now), /Level 75/);
+  treasuryBalance = 20_000n;
   profile = { ...profile, level: 75, rpgState: serializeRpgState(withPropertyDelta(createDefaultRpgState(), "kota", 1)) };
   await assert.rejects(() => rpgSvc.runCorruption("120@g.us", "6281@s.whatsapp.net", false, now), /Kas grup sedang kosong/);
 
-  // 4. OTT KPK menghitung denda 3% Net Worth (properti dihitung 40% nilai jual = 144M + 1M = 145M -> 4.35M) & catat sisa ke pendingWealthTax
+  // 4. OTT KPK menghitung denda 3% Net Worth (properti dihitung 65% nilai jual = 234M + 1M = 235M -> 7.05M) & catat sisa ke pendingWealthTax
   treasuryBalance = 10_000_000n;
   profile = { ...profile, moneyBalance: 1_000_000n, bankBalance: 0n };
   const ott = await rpgSvc.runCorruption("120@g.us", "6281@s.whatsapp.net", true, now);
   assert.equal(ott.success, false);
-  assert.equal(ott.amountDelta, -4_350_000n);
+  assert.equal(ott.amountDelta, -7_050_000n);
   assert.equal(profile.moneyBalance, 0n);
-  assert.equal(parseRpgState(profile.rpgState).pendingWealthTax, "3350000");
+  assert.equal(parseRpgState(profile.rpgState).pendingWealthTax, "6050000");
 });

@@ -42,6 +42,7 @@ void test("Tahap 5.1: Command Season terdaftar dan formatter .season/.topglobal/
       autoResetEnabled: true,
       lastResetAt: null,
       lastResetBy: null,
+      globalEventState: null,
       updatedAt: NOW,
       remainingMs: 10 * 86_400_000,
     },
@@ -60,16 +61,40 @@ void test("Tahap 5.1: Command Season terdaftar dan formatter .season/.topglobal/
         groupName: "Grup Uji",
         category: "NET_WORTH",
         rank: 1,
-        subjectId: "628111@s.whatsapp.net",
-        displayLabel: "628111",
+        subjectId: "628111222333@s.whatsapp.net",
+        displayLabel: "*Budi* (...2333)",
         score: 25_000_000n,
       },
     ],
     "NET_WORTH",
     1,
+    "100@g.us",
   );
-  assert.deepEqual(topOut.mentions, ["628111@s.whatsapp.net"]);
+  assert.deepEqual(topOut.mentions, ["628111222333@s.whatsapp.net"]);
   assert.match(topOut.text, /Rp 25 Jt/);
+
+  const crossGroupTopOut = formatTopGlobal(
+    [
+      {
+        seasonNumber: 1,
+        scope: "GLOBAL",
+        scopeKey: "GLOBAL",
+        groupJid: "100@g.us",
+        groupName: "Grup Uji",
+        category: "NET_WORTH",
+        rank: 1,
+        subjectId: "628111222333@s.whatsapp.net",
+        displayLabel: "*Budi* (...2333)",
+        score: 25_000_000n,
+      },
+    ],
+    "NET_WORTH",
+    1,
+    "200@g.us",
+  );
+  assert.deepEqual(crossGroupTopOut.mentions, []);
+  assert.match(crossGroupTopOut.text, /\*Budi\* \(\.\.\.2333\) \[Grup Uji\]/);
+  assert.equal(crossGroupTopOut.text.includes("628111222333"), false);
 
   assert.match(formatSeasonHistoryList([]), /Belum ada arsip/);
   assert.match(formatSeasonResetConfirmPrompt(1), /\.season reset confirm/);

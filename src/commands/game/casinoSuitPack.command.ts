@@ -63,11 +63,11 @@ export async function handleSuit(context: CommandContext): Promise<void> {
       const ch = await casinoPackService.createSuitPvp(context.chatJid, sender, opponent, bet);
       await context.reply(
         [
-          "*── [ TANTANGAN SUIT PVP ] ──*",
-          `${tagOf(ch.challengerJid)} menantang ${tagOf(ch.opponentJid)}!`,
-          `Taruhan : *${formatRupiah(ch.bet)}*`,
+          "*TANTANGAN SUIT PVP*",
+          `${tagOf(ch.challengerJid)} menantang ${tagOf(ch.opponentJid)}.`,
+          `*Taruhan*: ${formatRupiah(ch.bet)}`,
           "",
-          "Kedua pemain silakan kirim DM rahasia ke bot: *.suit batu* / *.suit gunting* / *.suit kertas*!",
+          "Kedua pemain silakan kirim DM rahasia ke bot: *.suit batu* / *.suit gunting* / *.suit kertas*.",
         ].join("\n"),
         { mentions: [ch.challengerJid, ch.opponentJid] },
       );
@@ -78,9 +78,9 @@ export async function handleSuit(context: CommandContext): Promise<void> {
     if (!choice) {
       await context.reply(
         [
-          "*── [ CARA MAIN SUIT ] ──*",
-          "• Lawan Bot : *.suit <batu|gunting|kertas> [taruhan]*",
-          "• Lawan Teman: *.suit @lawan [taruhan]* (pilih rahasia via DM bot)",
+          "*CARA MAIN SUIT*",
+          "- Lawan Bot: *.suit <batu|gunting|kertas> [taruhan]*",
+          "- Lawan Teman: *.suit @lawan [taruhan]* (pilih rahasia via DM bot)",
         ].join("\n"),
       );
       return;

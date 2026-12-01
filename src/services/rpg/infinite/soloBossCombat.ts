@@ -7,6 +7,7 @@ import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../member/economy/xpBoost.policy";
 import { isFlashWeatherActive } from "../../group/groupFlashEvent.cache";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { INFINITE_RPG_COOLDOWNS_MS } from "../cooldownCatalog";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../careerPrestigeCatalog";
 import {
@@ -72,10 +73,11 @@ export abstract class SoloBossCombat extends SoloBossOverview {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const effectiveLevel = resolveEffectiveLevel(profile);
       const state = parseRpgState(profile.rpgState);
       validateSoloBossEntry(
         state,
-        profile.level,
+        effectiveLevel,
         endgameSpec,
         bossTitle,
         cooldownKey,
@@ -84,11 +86,11 @@ export abstract class SoloBossCombat extends SoloBossOverview {
       );
 
       const { won, evolved, evolvedFrom, bossName, bossPower, playerPower, featured, hpLost, hpAfter, fatalGuard, wearDelta, executionerCrit, vampiricHealed, autoWin, bossSlayerPct, thornsBossPct } = resolveSoloBossRound(
-        state, profile.level, bossId, baseSpec, petSpec, bossTitle, nowMs, this.random,
+        state, effectiveLevel, bossId, baseSpec, petSpec, bossTitle, nowMs, this.random,
       );
       let nextState = withUpdatedCooldown(withHp(state, hpAfter), cooldownKey, nowMs);
       nextState = { ...nextState, lastSoloBossAt: nowMs };
-      if (hpAfter === 0 && profile.level >= 15) {
+      if (hpAfter === 0 && effectiveLevel >= 15) {
         nextState = withUgdUntil(nextState, nowMs + 10 * 60 * 1000);
       }
       nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
@@ -162,7 +164,7 @@ export abstract class SoloBossCombat extends SoloBossOverview {
           : rawBaseMoney;
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
-        applyPrestigeMoneyBoost(scaleMoneyByLevel(moneyWithPerk, profile.level), state.prestige),
+        applyPrestigeMoneyBoost(scaleMoneyByLevel(moneyWithPerk, effectiveLevel), state.prestige),
       );
 
       const dropMult = (executionerCrit ? 2 : 1) * (evolved ? 1.5 : 1);

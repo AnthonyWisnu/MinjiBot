@@ -82,7 +82,7 @@ async function handleBagiAnggaran(context: CommandContext): Promise<void> {
   await executeBudgetDistribution(context, {
     defaultAmount: BUDGET_DEFAULT_AMOUNT,
     invalidAmountMessage: `Nominal tidak valid (${formatCompactRupiah(BUDGET_MIN_AMOUNT)} - ${formatCompactRupiah(BUDGET_MAX_AMOUNT)}).\nContoh: .bagianggaran 1jt`,
-    title: "*── [ PENCAIRAN ANGGARAN PRESIDEN ] ──*",
+    title: "*PENCAIRAN ANGGARAN PRESIDEN*",
     recipientSuffix: "warga aktif",
     fallbackErrorMessage: "Gagal mencairkan anggaran Presiden.",
     distribute: (chatJid, senderJid, amount) =>
@@ -94,7 +94,7 @@ async function handleDanaRakyat(context: CommandContext): Promise<void> {
   await executeBudgetDistribution(context, {
     defaultAmount: DANARAKYAT_DEFAULT_AMOUNT,
     invalidAmountMessage: `Nominal tidak valid (${formatCompactRupiah(DANARAKYAT_MIN_AMOUNT)} - ${formatCompactRupiah(DANARAKYAT_MAX_AMOUNT)}).\nContoh: .danarakyat 2jt (harian WIB, khusus Non-Top-10 Net Worth)`,
-    title: "*── [ DANA RAKYAT KAS NEGARA (NON-TOP-10) ] ──*",
+    title: "*DANA RAKYAT KAS NEGARA (NON-TOP-10)*",
     recipientSuffix: "warga di luar Top 10 Net Worth",
     fallbackErrorMessage: "Gagal mencairkan Dana Rakyat.",
     distribute: (chatJid, senderJid, amount) =>

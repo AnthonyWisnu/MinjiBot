@@ -22,14 +22,13 @@ export async function handleWaifuGrup(context: CommandContext): Promise<void> {
     const mentions = Array.from(new Set(top.map((c) => c.ownerJid)));
     const lines = top.map(
       (c, idx) =>
-        `${String(idx + 1)}. *${c.name}* (${c.sourceTitle})\n   └ ${formatNpcRelationLabel(c.relation)} ${tagOf(c.ownerJid)}`,
+        `${String(idx + 1)}. *${c.name}* (${c.sourceTitle})\n   - ${formatNpcRelationLabel(c.relation)} ${tagOf(c.ownerJid)}`,
     );
 
     await context.reply(
       [
-        "╭─〔 KLAIM WAIFU/HUSBANDO GRUP 〕─╮",
-        `│ Total Klaim: *${String(claims.length)} karakter* (Eksklusif)`,
-        "╰────────────────────────────────╯",
+        "*KLAIM WAIFU/HUSBANDO GRUP*",
+        `Total Klaim: *${String(claims.length)} karakter* (Eksklusif)`,
         "",
         ...lines,
         ...(claims.length > 20 ? ["", `_...dan ${String(claims.length - 20)} karakter lainnya._`] : []),
@@ -56,9 +55,8 @@ export async function handleKatalogGame(context: CommandContext): Promise<void> 
 
   await context.reply(
     [
-      "╭─〔 KATALOG KARAKTER GAME & ANIME 〕─╮",
-      `│ ${String(CURATED_GAME_CHARACTERS.length)} Karakter Game + Puluhan Ribu Anime`,
-      "╰────────────────────────────────────╯",
+      "*KATALOG KARAKTER GAME & ANIME*",
+      `${String(CURATED_GAME_CHARACTERS.length)} Karakter Game + Ribuan Anime`,
       "",
       ...lines,
       "",

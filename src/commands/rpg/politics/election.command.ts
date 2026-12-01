@@ -28,6 +28,8 @@ async function handlePemilu(context: CommandContext): Promise<void> {
       const fin = await politicsClanAnalyticsService.finalizeElection(
         context.chatJid,
         isPrivilegedElectionRole(context),
+        new Date(),
+        context.role === "SUPER_OWNER",
       );
       if (!fin.winnerJid) {
         await context.reply(

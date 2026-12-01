@@ -14,11 +14,11 @@ import { GroupMemberTransactionRepository } from "../../../repositories/groupMem
 import { prisma } from "../../../repositories/prismaClient";
 import { KeyedMutex } from "../../../utils/keyedMutex";
 import { defaultRandom, type RandomProvider } from "../../member/randomProvider";
-import { WORLD_BOSS_TTL_MS, WORLD_BOSS_HISTORY_LIMIT } from "./raid.constants";
-import { WORLD_BOSS_CATALOG } from "./raid.catalog";
+import { WORLD_BOSS_HISTORY_LIMIT } from "./raid.constants";
 import type { ActiveWorldBoss, DefeatedBossRecord, BountyEntry } from "./raid.types";
 import type { RaidProfileStore, RaidTxStore, RaidTx, RaidDb } from "./raid.ports";
 import { evictOldestIfNeeded } from "./raid.rules";
+import { selectAndScaleWorldBossSpec } from "./worldBossScaling.helper";
 import {
   parsePersistedWorldBossState,
   serializePersistedWorldBossState,
@@ -223,19 +223,18 @@ export abstract class RaidState {
     evictOldestIfNeeded(this.bossHistoryByGroup, MAX_ACTIVE_GROUPS);
   }
 
-  protected createFreshWorldBoss(groupJid: string, nowMs: number): ActiveWorldBoss {
-    const idx = this.random.intBetween(0, WORLD_BOSS_CATALOG.length - 1);
-    const spec = WORLD_BOSS_CATALOG[idx] ?? WORLD_BOSS_CATALOG[0];
-    if (!spec) {
-      throw new AppUserError("Katalog World Boss tidak tersedia.");
-    }
+  protected async createFreshWorldBoss(groupJid: string, nowMs: number): Promise<ActiveWorldBoss> {
+    const profiles = this.profileRepo.listAllByGroup
+      ? await this.profileRepo.listAllByGroup(groupJid).catch(() => [])
+      : [];
+    const spec = selectAndScaleWorldBossSpec(profiles, this.random, nowMs);
 
     const boss: ActiveWorldBoss = {
       groupJid,
       spec,
       currentHp: spec.maxHp,
       spawnedAt: nowMs,
-      expiresAt: nowMs + WORLD_BOSS_TTL_MS,
+      expiresAt: 0,
       damageByUser: new Map<string, number>(),
       hitsCount: 0,
     };

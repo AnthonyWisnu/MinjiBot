@@ -18,7 +18,7 @@ export function formatUndercoverRoster(session: UndercoverSession, reveal = fals
 }
 
 export function formatUndercoverResolution(res: UndercoverVoteResolution): string {
-  const lines = ["*── [ HASIL VOTING UNDERCOVER ] ──*"];
+  const lines = ["*HASIL VOTING UNDERCOVER*"];
   if (res.wasTie) {
     lines.push("Suara seri! Tidak ada pemain yang tersingkir ronde ini.");
   } else if (res.eliminatedPlayer) {
@@ -35,13 +35,13 @@ export function formatUndercoverResolution(res: UndercoverVoteResolution): strin
   if (res.winner) {
     const teamTitle =
       res.winner.winningTeam === "warga"
-        ? "*── [ TIM WARGA MENANG! ] ──*"
-        : "*── [ UNDERCOVER MENANG! ] ──*";
+        ? "*TIM WARGA MENANG*"
+        : "*UNDERCOVER MENANG*";
     lines.push(teamTitle);
     lines.push(
-      `Kata Warga : *${res.session.citizenWord}* | Kata Undercover: *${res.session.undercoverWord}*`,
+      `Kata Warga: *${res.session.citizenWord}* | Kata Undercover: *${res.session.undercoverWord}*`,
     );
-    lines.push(`Pemenang   : ${res.winner.winners.map((w) => tagOf(w.userJid)).join(", ")}`);
+    lines.push(`Pemenang: ${res.winner.winners.map((w) => tagOf(w.userJid)).join(", ")}`);
     lines.push(
       `Hadiah: ${formatRupiah(res.winner.rewardMoneyBase)} + ${String(res.winner.rewardXp)} XP + ${String(res.winner.rewardPoints)} Poin`,
     );
@@ -60,7 +60,7 @@ export function formatUndercoverResolution(res: UndercoverVoteResolution): strin
 
 export function buildUndercoverGuide(): string {
   return [
-    "*── [ UNDERCOVER GRUP ] ──*",
+    "*UNDERCOVER GRUP*",
     `Pemain: ${String(UNDERCOVER_MIN_PLAYERS)}-${String(UNDERCOVER_MAX_PLAYERS)} orang (Kata rahasia lewat DM)`,
     "",
     "• *.uc buat*      : Buka lobby baru",

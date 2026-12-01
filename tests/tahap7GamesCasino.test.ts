@@ -272,7 +272,7 @@ test("CasinoPackService - Blackjack, HiLow, Dice, Coin, Roulette, Suit PvP, Russ
   // Roulette exact 0 (hijau -> 34.15x profit for 5% House Edge) on u2 (u1 locked 15s cooldown meja kasino)
   nextRoll = 0;
   const rOut = await casino.playRoulette(g, u2, "hijau", 1_000_000n);
-  assert.match(rOut, /MENANG!/);
+  assert.match(rOut, /MENANG/);
   assert.equal(profiles.get(u2)?.moneyBalance, 84_150_000n);
 
   // Russian Roulette survive (chamber 3 != 1)

@@ -36,6 +36,12 @@ export function calculateReachableLevel(experience: number): number {
   return level;
 }
 
+export function resolveEffectiveLevel(
+  profile: Pick<GroupMemberProfile, "level" | "experience">,
+): number {
+  return Math.max(1, Math.floor(profile.level), calculateReachableLevel(profile.experience));
+}
+
 export function computeLevelUpRewards(
   fromLevel: number,
   toLevel: number,
@@ -74,6 +80,7 @@ export interface LevelUpResult {
 }
 
 interface LevelProfileStore {
+  findByGroupAndUser?(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile | null>;
   findOrCreate(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile>;
 }
 
@@ -111,6 +118,19 @@ export class LevelService {
     private readonly profileRepo: LevelProfileStore = new GroupMemberProfileRepository(),
     private readonly db: LevelDb = prisma,
   ) {}
+
+  async syncLevelIfEligible(groupJid: string, userJid: string): Promise<LevelUpResult | null> {
+    if (!this.profileRepo.findByGroupAndUser) {
+      return null;
+    }
+    const existing = await this.profileRepo.findByGroupAndUser(groupJid, userJid);
+    if (!existing) return null;
+    if (calculateReachableLevel(existing.experience) <= Math.max(1, existing.level)) {
+      return null;
+    }
+    const res = await this.claimLevelUp(groupJid, userJid);
+    return res.leveledUp ? res : null;
+  }
 
   async claimLevelUp(groupJid: string, userJid: string): Promise<LevelUpResult> {
     const correlationId = generateCorrelationId();

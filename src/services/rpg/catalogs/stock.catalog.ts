@@ -91,7 +91,7 @@ export const MAX_STOCK_BUY_LOTS_PER_TX = 1_000;
 export const MAX_STOCK_LOTS_PER_TICKER = 50_000;
 export const MAX_STOCK_PORTFOLIO_VALUE = 2_000_000_000n; // Maks total nilai portofolio saham Rp 2 Miliar
 export const STOCK_DIVIDEND_MIN_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
-export const STOCK_DIVIDEND_RATE_BPS = 40;
+export const STOCK_DIVIDEND_RATE_BPS = 150;
 
 export interface StockMarketSessionStatus {
   isOpen: boolean;

@@ -5,6 +5,7 @@ import type {
   WorldBossInspectResult,
 } from "../../../services/rpg/raidFarmBuffBounty.service";
 import { formatCompactRupiah, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import { uiBar, uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./raidContext";
 
 export interface WorldBossStatusSnapshot {
@@ -16,12 +17,6 @@ export interface WorldBossStatusSnapshot {
   history: DefeatedBossRecord[];
 }
 
-function renderHpBar(current: number, max: number): string {
-  const ratio = max > 0 ? Math.max(0, Math.min(1, current / max)) : 0;
-  const filled = Math.round(ratio * 10);
-  return `[${"#".repeat(filled)}${"-".repeat(10 - filled)}] ${String(Math.round(ratio * 100))}%`;
-}
-
 export function formatWorldBossInspectMessage(
   res: WorldBossInspectResult,
 ): { text: string; mentions: string[] } {
@@ -30,48 +25,48 @@ export function formatWorldBossInspectMessage(
     topSlice.length > 0
       ? [
           "",
-          "*Top Damage Sementara:*",
-          ...topSlice.map((r, idx) => {
-            const branch = idx === topSlice.length - 1 ? "└" : "├";
-            return `  ${branch} ${String(idx + 1)}. ${tagOf(r.userJid)} — *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`;
-          }),
+          uiSection("Top Damage Sementara"),
+          ...topSlice.map((r, idx) =>
+            uiBullet(`${String(idx + 1)}. ${tagOf(r.userJid)}: *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`),
+          ),
         ]
-      : ["", "_Belum ada serangan. Jadilah yang pertama memukul boss!_"];
+      : ["", "_Belum ada serangan. Jadilah yang pertama memukul boss._"];
 
+  const durationLine =
+    res.remainingMs > 0 ? formatRemainingDuration(res.remainingMs) : "Aktif hingga tumbang (maks 10 hit/hari WIB)";
   const mentions = topSlice.map((r) => r.userJid);
   const text = [
-    res.spawned ? "╭─〔 WORLD BOSS MUNCUL! 〕─╮" : "╭─〔 WORLD BOSS AKTIF 〕─╮",
-    `│ Boss  : *${res.boss.spec.name}*`,
-    `│ Gelar : ${res.boss.spec.title}`,
-    `│ HP    : ${res.boss.currentHp.toLocaleString("id-ID")} / ${res.boss.spec.maxHp.toLocaleString("id-ID")}`,
-    `│ Bar   : ${renderHpBar(res.boss.currentHp, res.boss.spec.maxHp)}`,
-    `│ Pool  : *${formatCompactRupiah(res.boss.spec.rewardPool)}* + ${res.boss.spec.crateDrop.toUpperCase()}`,
-    `│ Sisa  : ${formatRemainingDuration(res.remainingMs)}`,
-    res.spawned ? "╰─────────────────────────╯" : "╰───────────────────────╯",
+    uiHeader(res.spawned ? "WORLD BOSS MUNCUL" : "WORLD BOSS AKTIF"),
+    uiBoldField("Boss", res.boss.spec.name),
+    uiField("Gelar", res.boss.spec.title),
+    uiField("HP", `${res.boss.currentHp.toLocaleString("id-ID")} / ${res.boss.spec.maxHp.toLocaleString("id-ID")}`),
+    uiField("Bar", uiBar(res.boss.currentHp, res.boss.spec.maxHp)),
+    uiField("Pool", `*${formatCompactRupiah(res.boss.spec.rewardPool)}* + ${res.boss.spec.crateDrop.toUpperCase()}`),
+    uiField("Batas Waktu", durationLine),
     ...topLines,
     "",
-    "*Perintah Cepat:*",
-    "• `.serangboss` | `.statusboss` | `.topdamage`",
+    uiQuickNav([".serangboss", ".statusboss", ".topdamage"]),
   ].join("\n");
 
   return { text, mentions };
 }
 
 export function formatWorldBossHitText(res: WorldBossAttackResult): string {
+  const title = res.autoSpawned
+    ? "WORLD BOSS MUNCUL & DISERANG"
+    : res.isCrit
+      ? "SERANGAN CRITICAL BOSS"
+      : "SERANGAN WORLD BOSS";
   return [
-    res.autoSpawned
-      ? "*── [ WORLD BOSS MUNCUL & DISERANG! ] ──*"
-      : res.isCrit
-        ? "*── [ SERANGAN CRITICAL BOSS! ] ──*"
-        : "*── [ SERANGAN WORLD BOSS ] ──*",
-    `Target   : *${res.bossName}*`,
-    `Damage   : *-${res.damageDealt.toLocaleString("id-ID")} HP*${res.isCrit ? " (CRIT!)" : ""}`,
-    `Sisa HP  : ${res.bossHpAfter.toLocaleString("id-ID")} / ${res.bossMaxHp.toLocaleString("id-ID")}`,
-    `Bar HP   : ${renderHpBar(res.bossHpAfter, res.bossMaxHp)}`,
-    `HP Kamu  : ${String(res.hpAfter)}/100 (-${String(res.hpLost)} serangan balik)`,
-    `Bonus Hit: +${formatRupiah(res.hitMoneyGained)} & +${String(res.participationXp)} XP (dicatat ke All-Time Damage!)`,
+    uiHeader(title),
+    uiBoldField("Target", res.bossName),
+    uiBoldField("Damage", `-${res.damageDealt.toLocaleString("id-ID")} HP${res.isCrit ? " (CRIT)" : ""}`),
+    uiField("Sisa HP", `${res.bossHpAfter.toLocaleString("id-ID")} / ${res.bossMaxHp.toLocaleString("id-ID")}`),
+    uiField("Bar HP", uiBar(res.bossHpAfter, res.bossMaxHp)),
+    uiField("HP Kamu", `${String(res.hpAfter)}/100 (-${String(res.hpLost)} serangan balik)`),
+    uiField("Bonus Hit", `+${formatRupiah(res.hitMoneyGained)} & +${String(res.participationXp)} XP`),
     "",
-    "Ajak teman grup ketik *.serangboss* | Cek rekor: *.topdamage [all|riwayat]*",
+    uiQuickNav([".serangboss", ".statusboss", ".topdamage [all|riwayat]"]),
   ].join("\n");
 }
 
@@ -87,12 +82,12 @@ export function formatWorldBossDefeatedMessage(
   const mentions = res.distributions.slice(0, 8).map((d) => d.userJid);
 
   const caption = [
-    "*── [ WORLD BOSS TUMBANG!! ] ──*",
-    `Boss     : *${res.bossName}* telah dikalahkan!`,
-    `Finisher : ${tagOf(senderJid)} (-${res.damageDealt.toLocaleString("id-ID")} dmg)`,
-    `Total    : *${formatRupiah(res.totalPoolPaid)}* dibagikan ke ${String(res.distributions.length)} pejuang!`,
+    uiHeader("WORLD BOSS TUMBANG"),
+    uiBoldField("Boss", `${res.bossName} berhasil dikalahkan`),
+    uiField("Finisher", `${tagOf(senderJid)} (-${res.damageDealt.toLocaleString("id-ID")} dmg)`),
+    uiField("Total Pool", `*${formatRupiah(res.totalPoolPaid)}* (${String(res.distributions.length)} pejuang)`),
     "",
-    "*Pembagian Hadiah Raid:*",
+    uiSection("Pembagian Hadiah Raid"),
     ...distLines,
   ].join("\n");
 
@@ -106,30 +101,30 @@ export function formatWorldBossStatusMessage(
     const b = status.active;
     const top3 = status.topDamagers.slice(0, 3);
     const mentions = top3.map((r) => r.userJid);
+    const durationLine =
+      status.remainingMs > 0 ? formatRemainingDuration(status.remainingMs) : "Aktif hingga tumbang";
     return {
       mode: "message",
       mentions,
       text: [
-        "╭─〔 STATUS WORLD BOSS 〕─╮",
-        `│ Boss : *${b.spec.name}*`,
-        `│ HP   : ${b.currentHp.toLocaleString("id-ID")} / ${b.spec.maxHp.toLocaleString("id-ID")}`,
-        `│ Bar  : ${renderHpBar(b.currentHp, b.spec.maxHp)}`,
-        `│ Hit  : ${String(b.hitsCount)}x (${String(b.damageByUser.size)} pemain)`,
-        `│ Pool : *${formatCompactRupiah(b.spec.rewardPool)}*`,
-        `│ Sisa : ${formatRemainingDuration(status.remainingMs)}`,
-        "╰────────────────────────╯",
+        uiHeader("STATUS WORLD BOSS"),
+        uiBoldField("Boss", b.spec.name),
+        uiField("HP", `${b.currentHp.toLocaleString("id-ID")} / ${b.spec.maxHp.toLocaleString("id-ID")}`),
+        uiField("Bar", uiBar(b.currentHp, b.spec.maxHp)),
+        uiField("Hit", `${String(b.hitsCount)}x (${String(b.damageByUser.size)} pemain)`),
+        uiBoldField("Pool", formatCompactRupiah(b.spec.rewardPool)),
+        uiField("Status", durationLine),
         ...(top3.length > 0
           ? [
               "",
-              "*Top 3 Damage:*",
-              ...top3.map((r, i) => {
-                const branch = i === top3.length - 1 ? "└" : "├";
-                return `  ${branch} ${String(i + 1)}. ${tagOf(r.userJid)} — *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`;
-              }),
+              uiSection("Top 3 Damage"),
+              ...top3.map((r, i) =>
+                uiBullet(`${String(i + 1)}. ${tagOf(r.userJid)}: *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`),
+              ),
             ]
           : []),
         "",
-        "*Perintah Cepat:* `.serangboss` | `.topdamage`",
+        uiQuickNav([".serangboss", ".topdamage"]),
       ].join("\n"),
     };
   }
@@ -138,23 +133,25 @@ export function formatWorldBossStatusMessage(
     return {
       mode: "reply",
       text: [
-        "╭─〔 STATUS WORLD BOSS 〕─╮",
-        "│ Status  : Sedang Respawn",
+        uiHeader("STATUS WORLD BOSS"),
+        uiField("Status", "Sedang Respawn"),
         ...(status.lastDefeated
           ? [
-              `│ Terakhir: *${status.lastDefeated.bossName}* (${status.lastDefeated.outcome === "escaped" ? "Kabur" : "Tumbang"})`,
+              uiField(
+                "Terakhir",
+                `*${status.lastDefeated.bossName}* (${status.lastDefeated.outcome === "escaped" ? "Kabur" : "Tumbang"})`,
+              ),
             ]
           : []),
-        `│ Respawn : *${formatRemainingDuration(status.respawnRemainingMs)}*`,
-        "╰────────────────────────╯",
+        uiBoldField("Respawn", formatRemainingDuration(status.respawnRemainingMs)),
         "",
-        "*Cek Rekor:* `.topdamage` | `.topdamage all` | `.topdamage riwayat`",
+        uiQuickNav([".topdamage", ".topdamage all", ".topdamage riwayat"]),
       ].join("\n"),
     };
   }
 
   return {
     mode: "reply",
-    text: "Belum ada World Boss yang aktif. Langsung ketik *.serangboss* (auto-spawn) atau *.worldboss*!",
+    text: "Belum ada World Boss yang aktif. Ketik .serangboss (auto-spawn) atau .worldboss.",
   };
 }

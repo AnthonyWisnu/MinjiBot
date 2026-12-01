@@ -9,6 +9,7 @@ import {
 } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { ARENA_COOLDOWN_MS } from "../cooldownCatalog";
@@ -58,7 +59,7 @@ export abstract class ArenaSettlement extends Lottery {
       if (cdRem > 0) {
         throw new AppUserError(`Tunggu *${formatRemainingDuration(cdRem)}* sebelum bertaruh lagi!`);
       }
-      const cap = getCasinoBetCap(profile.level);
+      const cap = getCasinoBetCap(resolveEffectiveLevel(profile));
       if (input.bet > cap) throw new AppUserError(`Batas taruhan untuk levelmu adalah ${formatRupiah(cap)}.`);
       if (profile.moneyBalance < input.bet) {
         throw new AppUserError(

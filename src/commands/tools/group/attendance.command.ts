@@ -19,10 +19,10 @@ async function handleStartAttendance(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*─── [ ABSEN GRUP DIBUKA ] ───*",
+        "*ABSEN GRUP DIBUKA*",
         "",
-        `• Judul  : *${session.title}*`,
-        `• Dibuka : ${tag(session.createdBy)}`,
+        `Judul: *${session.title}*`,
+        `Dibuka: ${tag(session.createdBy)}`,
         "",
         "Ketik *.absen* untuk hadir, *.cekabsen* untuk daftar hadir, *.hapusabsen* untuk menutup.",
       ].join("\n"),
@@ -54,7 +54,7 @@ async function handleMarkAttendance(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        `*─── [ ABSEN: ${session.title} ] ───*`,
+        `*ABSEN: ${session.title}*`,
         "",
         ...listLines,
         "",
@@ -79,7 +79,7 @@ async function handleCheckAttendance(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*─── [ DAFTAR ABSEN: ${session.title} ] ───*`,
+        `*DAFTAR ABSEN: ${session.title}*`,
         "",
         ...listLines,
         "",

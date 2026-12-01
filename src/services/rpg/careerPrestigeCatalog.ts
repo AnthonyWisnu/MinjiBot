@@ -64,7 +64,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "ceo",
     title: "CEO Perusahaan Unicorn",
-    minLevel: 160,
+    minLevel: 110,
     basePay: 950_000n,
     baseXp: 680,
     basePoints: 45,
@@ -73,7 +73,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "menteri",
     title: "Menteri Ekonomi Grup",
-    minLevel: 230,
+    minLevel: 150,
     basePay: 1_450_000n,
     baseXp: 850,
     basePoints: 55,
@@ -82,7 +82,7 @@ export const CAREER_CATALOG: readonly CareerSpec[] = [
   {
     id: "konglomerat",
     title: "Konglomerat Multinasional",
-    minLevel: 320,
+    minLevel: 200,
     basePay: 2_200_000n,
     baseXp: 1_050,
     basePoints: 70,
@@ -200,10 +200,24 @@ export const INSURANCE_MAP = new Map<InsuranceType, InsuranceSpec>(
 
 export const JAIL_BAIL_COST = 1_500_000n;
 export const UGD_VIP_RELEASE_COST = 800_000n;
+export const BAIL_RATE_PER_MINUTE = 15_000n;
+export const MIN_DYNAMIC_BAIL_COST = 50_000n;
+
+/**
+ * Menghitung biaya tebusan dinamis berdasarkan sisa durasi penjara/UGD (Rp 15rb/menit, min Rp 50rb).
+ */
+export function computeDynamicBailCost(remainingMs: number): bigint {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return MIN_DYNAMIC_BAIL_COST;
+  }
+  const minutes = Math.max(1, Math.ceil(remainingMs / 60_000));
+  const computed = BigInt(minutes) * BAIL_RATE_PER_MINUTE;
+  return computed > MIN_DYNAMIC_BAIL_COST ? computed : MIN_DYNAMIC_BAIL_COST;
+}
 
 export const PRESTIGE_MAX_LEVEL = 3;
 export const PRESTIGE_MIN_PLAYER_LEVEL = 100;
-export const PRESTIGE_BASE_COST = 60_000_000n;
+export const PRESTIGE_BASE_COST = 15_000_000n;
 export const PRESTIGE_BONUS_PERCENT_PER_STAR = 2;
 export const PRESTIGE_REWARD_LIMIT = 5;
 export const PRESTIGE_REWARD_POINTS = 250;

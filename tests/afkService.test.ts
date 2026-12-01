@@ -61,7 +61,7 @@ void test("AfkService clears AFK status when user sends regular message", async 
 
   assert.equal(store.items.size, 0);
   assert.match(socket.sentMessages[0]?.content.text ?? "", /STATUS UPDATE/);
-  assert.match(socket.sentMessages[0]?.content.text ?? "", /Waktu Rehat : 12 menit/);
+  assert.match(socket.sentMessages[0]?.content.text ?? "", /Waktu Rehat: 12 menit/);
   assert.match(socket.sentMessages[0]?.content.text ?? "", /Tidak ada panggilan masuk/);
 });
 

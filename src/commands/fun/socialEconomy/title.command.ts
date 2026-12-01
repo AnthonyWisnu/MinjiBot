@@ -15,10 +15,9 @@ export async function handleBeliGelar(context: CommandContext): Promise<void> {
     if (!title) {
       await context.reply(
         [
-          "╭─〔 TOKO GELAR SULTAN 〕─╮",
-          `│ Harga : *${formatCompactRupiah(CUSTOM_TITLE_PRICE)}*`,
-          "│ Tampil langsung di `.profile`!",
-          "╰────────────────────────╯",
+          "*TOKO GELAR SULTAN*",
+          `*Harga*: ${formatCompactRupiah(CUSTOM_TITLE_PRICE)}`,
+          "Tampil langsung di `.profile`.",
           "",
           "*Perintah Cepat:*",
           "• `.beligelar <nama gelar>`",
@@ -32,9 +31,9 @@ export async function handleBeliGelar(context: CommandContext): Promise<void> {
     const res = await socialEconomyService.buyCustomTitle(context.chatJid, sender, title);
     await context.reply(
       [
-        "*── [ GELAR BARU AKTIF! ] ──*",
+        "*GELAR BARU AKTIF*",
         `Pemilik : ${tagOf(sender)}`,
-        `Gelar   : *${res.title}*`,
+        `Gelar: *${res.title}*`,
         `Sisa Dompet: ${formatRupiah(res.remainingMoney)}`,
       ].join("\n"),
       { mentions: [sender] },
@@ -51,14 +50,13 @@ export async function handleGelar(context: CommandContext): Promise<void> {
     const current = await socialEconomyService.getCurrentTitle(context.chatJid, sender);
     await context.reply(
       [
-        "╭─〔 GELAR SULTAN 〕─╮",
-        `│ Gelar : *${current ?? "Belum punya"}*`,
-        `│ Harga : *${formatCompactRupiah(CUSTOM_TITLE_PRICE)}*`,
-        "╰───────────────────╯",
+        "*GELAR SULTAN*",
+        `*Gelar*: ${current ?? "Belum punya"}`,
+        `*Harga*: ${formatCompactRupiah(CUSTOM_TITLE_PRICE)}`,
         "",
         "*Inspirasi Gelar:*",
         ...PRESET_TITLES.map((t, i) => {
-          const branch = i === PRESET_TITLES.length - 1 ? "└" : "├";
+          const branch = i === PRESET_TITLES.length - 1 ? "-" : "-";
           return `  ${branch} ${String(i + 1)}. ${t}`;
         }),
         "",

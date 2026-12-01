@@ -13,6 +13,7 @@ import {
 } from "../../../../utils/currency";
 import { normalizeUserJid } from "../../../../utils/jid";
 import { generateCorrelationId } from "../../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../../member/level.service";
 import { lockMemberProfilesInTx } from "../concurrencyLock.helper";
 import { assertPvpTargetAllowed, protectPvpTarget } from "../pvpProtection";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
@@ -88,7 +89,12 @@ export abstract class Robbery extends LocalTax {
           "Brankas target sedang dilindungi *Asuransi Brankas Anti-Maling*! Aksi maling dibatalkan.",
         );
       }
-      assertPvpTargetAllowed(thief.level, victim.level, victimState, nowMs);
+      assertPvpTargetAllowed(
+        resolveEffectiveLevel(thief),
+        resolveEffectiveLevel(victim),
+        victimState,
+        nowMs,
+      );
       const protectedState = serializeRpgState(protectPvpTarget(victimState, nowMs));
 
       if (success) {

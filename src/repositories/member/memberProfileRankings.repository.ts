@@ -1,6 +1,12 @@
 import type { GroupMemberProfile } from "@prisma/client";
+import { roleGuard } from "../../guards/roleGuard";
 import { parseRpgState } from "../../services/rpg/rpgState";
 import { MemberProfileStore } from "./memberProfileStore.repository";
+
+function nonSuperOwnerFilter(): { userJid?: { notIn: string[] } } {
+  const excluded = roleGuard.getAllSuperOwnerJids();
+  return excluded.length > 0 ? { userJid: { notIn: excluded } } : {};
+}
 
 export class MemberProfileRankings extends MemberProfileStore {
 
@@ -48,11 +54,13 @@ export class MemberProfileRankings extends MemberProfileStore {
 
     const targetWealth = profile.moneyBalance + profile.bankBalance;
     const profiles = await this.client.groupMemberProfile.findMany({
-      where: { groupJid },
-      select: { moneyBalance: true, bankBalance: true },
+      where: { groupJid, ...nonSuperOwnerFilter() },
+      select: { userJid: true, moneyBalance: true, bankBalance: true },
     });
 
-    const countAbove = profiles.filter((p) => p.moneyBalance + p.bankBalance > targetWealth).length;
+    const countAbove = profiles.filter(
+      (p) => !roleGuard.isSuperOwner(p.userJid) && p.moneyBalance + p.bankBalance > targetWealth,
+    ).length;
     return countAbove + 1;
   }
 
@@ -65,7 +73,7 @@ export class MemberProfileRankings extends MemberProfileStore {
     }
 
     const countAbove = await this.client.groupMemberProfile.count({
-      where: { groupJid, experience: { gt: profile.experience } },
+      where: { groupJid, ...nonSuperOwnerFilter(), experience: { gt: profile.experience } },
     });
 
     return countAbove + 1;
@@ -80,7 +88,7 @@ export class MemberProfileRankings extends MemberProfileStore {
     }
 
     const countAbove = await this.client.groupMemberProfile.count({
-      where: { groupJid, pointsBalance: { gt: profile.pointsBalance } },
+      where: { groupJid, ...nonSuperOwnerFilter(), pointsBalance: { gt: profile.pointsBalance } },
     });
 
     return countAbove + 1;
@@ -156,6 +164,7 @@ export class MemberProfileRankings extends MemberProfileStore {
     const countAbove = await this.client.groupMemberProfile.count({
       where: {
         groupJid,
+        ...nonSuperOwnerFilter(),
         OR: [
           { level: { gt: profile.level } },
           { level: profile.level, experience: { gt: profile.experience } },
@@ -181,6 +190,7 @@ export class MemberProfileRankings extends MemberProfileStore {
     const countAbove = await this.client.groupMemberProfile.count({
       where: {
         groupJid,
+        ...nonSuperOwnerFilter(),
         OR: [
           { longestStreak: { gt: profile.longestStreak } },
           { longestStreak: profile.longestStreak, currentStreak: { gt: profile.currentStreak } },
@@ -204,7 +214,7 @@ export class MemberProfileRankings extends MemberProfileStore {
     if (!profile || profile.totalGamesWon <= 0) return 0;
 
     const countAbove = await this.client.groupMemberProfile.count({
-      where: { groupJid, totalGamesWon: { gt: profile.totalGamesWon } },
+      where: { groupJid, ...nonSuperOwnerFilter(), totalGamesWon: { gt: profile.totalGamesWon } },
     });
     return countAbove + 1;
   }
@@ -242,12 +252,12 @@ export class MemberProfileRankings extends MemberProfileStore {
     if (mine <= 0n) return 0;
 
     const profiles = await this.client.groupMemberProfile.findMany({
-      where: { groupJid },
-      select: { rpgState: true },
+      where: { groupJid, ...nonSuperOwnerFilter() },
+      select: { userJid: true, rpgState: true },
     });
     let countAbove = 0;
     for (const row of profiles) {
-      if (BigInt(parseRpgState(row.rpgState).totalDonated) > mine) {
+      if (!roleGuard.isSuperOwner(row.userJid) && BigInt(parseRpgState(row.rpgState).totalDonated) > mine) {
         countAbove += 1;
       }
     }
@@ -267,7 +277,7 @@ export class MemberProfileRankings extends MemberProfileStore {
     }[]
   > {
     const profiles = await this.client.groupMemberProfile.findMany({
-      where: { groupJid },
+      where: { groupJid, ...nonSuperOwnerFilter() },
     });
 
     const scored: {
@@ -278,6 +288,7 @@ export class MemberProfileRankings extends MemberProfileStore {
     }[] = [];
 
     for (const profile of profiles) {
+      if (roleGuard.isSuperOwner(profile.userJid)) continue;
       const state = parseRpgState(profile.rpgState);
       if (state.bossDamageTotal > 0) {
         scored.push({

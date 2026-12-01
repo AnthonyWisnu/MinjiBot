@@ -1,40 +1,44 @@
 import type { AssetSummary } from "../../../services/rpg/careerPrestige.service";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { tagOf } from "./careerContext";
 
 export function formatBlackCardCaption(target: string, summary: AssetSummary): string {
   return [
-    "*── [ MINJIBOT BLACK CARD ] ──*",
-    `Pemilik  : ${tagOf(target)}`,
-    `Net Worth: *${formatRupiah(summary.netWorth)}*`,
-    `Rank     : *${summary.rank}* (Lv.${String(summary.level)} | Prestige ★${String(summary.prestige)})`,
+    uiHeader("MINJIBOT BLACK CARD"),
+    uiField("Pemilik", tagOf(target)),
+    uiBoldField("Net Worth", formatRupiah(summary.netWorth)),
+    uiField("Rank", `*${summary.rank}* (Lv.${String(summary.level)} | Prestige ★${String(summary.prestige)})`),
     ...(summary.featuredPet
       ? [
-          `Pet      : *${summary.featuredPet.label}* (Lv.${String(summary.featuredPet.level)} | Power ${String(summary.featuredPet.power)})`,
+          uiField(
+            "Pet",
+            `*${summary.featuredPet.label}* (Lv.${String(summary.featuredPet.level)} | Power ${String(summary.featuredPet.power)})`,
+          ),
         ]
       : []),
     ...(summary.wealthPosition > 0
-      ? [`Peringkat: Top #${String(summary.wealthPosition)} Terkaya di Grup`]
+      ? [uiField("Peringkat", `Top #${String(summary.wealthPosition)} Terkaya di Grup`)]
       : []),
   ].join("\n");
 }
 
 export function formatNetWorthMessage(target: string, s: AssetSummary): string {
   return [
-    "*── [ RINCIAN KEKAYAAN BERSIH ] ──*",
-    `Pemilik   : ${tagOf(target)}`,
-    `Tier      : *${s.rank}* | Lv.${String(s.level)} | Prestige ★${String(s.prestige)}`,
+    uiHeader("RINCIAN KEKAYAAN BERSIH"),
+    uiField("Pemilik", tagOf(target)),
+    uiField("Tier", `*${s.rank}* | Lv.${String(s.level)} | Prestige ★${String(s.prestige)}`),
     "",
-    `- Dompet    : ${formatCompactRupiah(s.moneyBalance)}`,
-    `- Bank      : ${formatCompactRupiah(s.bankBalance)}`,
-    `- Deposito  : ${formatCompactRupiah(s.depositoValue)}`,
-    `- Saham     : ${formatCompactRupiah(s.stocksValue)}`,
-    `- Kripto    : ${formatCompactRupiah(s.cryptoValue)}`,
-    `- Properti  : ${formatCompactRupiah(s.propertyValue)}`,
-    `- Startup   : ${formatCompactRupiah(s.startupValuation)}${s.startupName ? ` (${s.startupName})` : ""}`,
-    `- Utang     : -${formatCompactRupiah(s.loanDebt)}`,
+    uiBullet(`Dompet: ${formatCompactRupiah(s.moneyBalance)}`),
+    uiBullet(`Bank: ${formatCompactRupiah(s.bankBalance)}`),
+    uiBullet(`Deposito: ${formatCompactRupiah(s.depositoValue)}`),
+    uiBullet(`Saham: ${formatCompactRupiah(s.stocksValue)}`),
+    uiBullet(`Kripto: ${formatCompactRupiah(s.cryptoValue)}`),
+    uiBullet(`Properti: ${formatCompactRupiah(s.propertyValue)}`),
+    uiBullet(`Startup: ${formatCompactRupiah(s.startupValuation)}${s.startupName ? ` (${s.startupName})` : ""}`),
+    uiBullet(`Utang: -${formatCompactRupiah(s.loanDebt)}`),
     "",
-    `*Net Worth  : ${formatRupiah(s.netWorth)}*`,
-    "_Cetak kartu VIP: ketik .flex_",
+    uiBoldField("Net Worth", formatRupiah(s.netWorth)),
+    uiQuickNav([".flex", ".portofolio"]),
   ].join("\n");
 }

@@ -3,8 +3,10 @@ import type { Prisma, SeasonState } from "@prisma/client";
 import type { PrismaTransactionClient } from "../../../repositories/prismaClient";
 import type { SeasonRepository } from "../../../repositories/season.repository";
 import { parseClanMembers } from "../../../repositories/groupClan.repository";
+import { formatMaskedGlobalIdentity } from "../../../utils/displayName";
 import { normalizeUserJid } from "../../../utils/jid";
 import { computeMemberNetWorthBreakdown, createNetWorthMarketSnapshot } from "../../rpg/netWorth";
+import { resolveEffectiveLevel } from "../level.service";
 import {
   SEASON_CATEGORIES,
   type SeasonBadgeEntry,
@@ -15,12 +17,15 @@ import {
 type Candidates = Awaited<ReturnType<SeasonRepository["getLeaderboardCandidates"]>>;
 type BadgeAwards = Map<string, SeasonBadgeEntry[]>;
 
+export const MIN_GLOBAL_GROUP_ACTIVE_PLAYERS = 5;
+
 interface Competitor {
   subjectId: string;
   displayLabel: string;
   groupJid: string;
   groupName: string | null;
   excludedFromGlobal: boolean;
+  groupActivePlayerCount: number;
   scores: Partial<Record<SeasonCategory, bigint>>;
   tiebreakers: bigint[];
   profileIds: string[];
@@ -33,8 +38,14 @@ export function buildSeasonStandings(
 ) {
   const market = createNetWorthMarketSnapshot(now);
   const activeProfiles = candidates.profiles.filter((profile) => !isExcluded(profile.userJid));
+  const groupActiveCounts = new Map<string, number>();
+  for (const profile of activeProfiles) {
+    groupActiveCounts.set(profile.groupJid, (groupActiveCounts.get(profile.groupJid) ?? 0) + 1);
+  }
   const globalPlayerCount = activeProfiles.filter(
-    (profile) => !profile.tenantGroup.excludedFromGlobal,
+    (profile) =>
+      !profile.tenantGroup.excludedFromGlobal &&
+      (groupActiveCounts.get(profile.groupJid) ?? 0) >= MIN_GLOBAL_GROUP_ACTIVE_PLAYERS,
   ).length;
   const profileIds = new Map(
     activeProfiles.map((profile) => [
@@ -50,11 +61,12 @@ export function buildSeasonStandings(
       groupJid: profile.groupJid,
       groupName: profile.tenantGroup.name,
       excludedFromGlobal: profile.tenantGroup.excludedFromGlobal,
+      groupActivePlayerCount: groupActiveCounts.get(profile.groupJid) ?? 0,
       subjectId,
-      displayLabel: subjectId.split("@")[0] ?? subjectId,
+      displayLabel: formatMaskedGlobalIdentity(subjectId, profile.displayName),
       scores: {
         NET_WORTH: netWorth,
-        LEVEL: BigInt(profile.level),
+        LEVEL: BigInt(resolveEffectiveLevel(profile)),
         EXPERIENCE: BigInt(profile.experience),
         BOSS_DAMAGE: BigInt(state.bossDamageTotal),
         GAMES_WON: BigInt(profile.totalGamesWon),
@@ -77,6 +89,7 @@ export function buildSeasonStandings(
       groupJid: clan.groupJid,
       groupName: clan.tenantGroup.name,
       excludedFromGlobal: clan.tenantGroup.excludedFromGlobal,
+      groupActivePlayerCount: groupActiveCounts.get(clan.groupJid) ?? 0,
       subjectId: `${clan.groupJid}:${clan.slug}`,
       displayLabel: clan.name,
       scores: { CLAN: BigInt(clan.warWins) },
@@ -99,7 +112,12 @@ export function rankSeasonCategory(
   seasonNumber: number,
   groupJid: string | null = null,
 ) {
-  const pool = groupJid ? competitors : competitors.filter((c) => !c.excludedFromGlobal);
+  const pool = groupJid
+    ? competitors
+    : competitors.filter(
+        (c) =>
+          !c.excludedFromGlobal && c.groupActivePlayerCount >= MIN_GLOBAL_GROUP_ACTIVE_PLAYERS,
+      );
   const ranked = pool
     .flatMap((competitor) => {
       const score = competitor.scores[category];
@@ -132,7 +150,7 @@ export function rankSeasonCategory(
         seasonNumber,
         scope: groupJid ? "GROUP" : "GLOBAL",
         scopeKey: groupJid ?? "GLOBAL",
-        groupJid,
+        groupJid: groupJid ?? competitor.groupJid,
         groupName: competitor.groupName,
         category,
         rank: rankedEntries.length + 1,
@@ -167,7 +185,11 @@ export async function captureSeasonSnapshotsInTx(
     byGroup.set(competitor.groupJid, members);
   }
 
-  const globalCompetitors = competitors.filter((c) => !c.excludedFromGlobal);
+  const globalCompetitors = competitors.filter(
+    (c) =>
+      !c.excludedFromGlobal && c.groupActivePlayerCount >= MIN_GLOBAL_GROUP_ACTIVE_PLAYERS,
+  );
+  const qualifiedGlobalGroups = new Set(globalCompetitors.map((c) => c.groupJid)).size;
   const snapshots: Prisma.SeasonLeaderboardSnapshotCreateManyInput[] = [];
   for (const category of SEASON_CATEGORIES) {
     const rankings = [
@@ -202,7 +224,7 @@ export async function captureSeasonSnapshotsInTx(
       seasonName: season.seasonName,
       startedAt: season.startedAt,
       endedAt: now,
-      totalGroups: candidates.groups,
+      totalGroups: qualifiedGlobalGroups,
       totalPlayers,
       summaryStats: {
         snapshots: snapshots.length,

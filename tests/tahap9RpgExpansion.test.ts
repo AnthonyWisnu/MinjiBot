@@ -92,10 +92,10 @@ void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell 
   assert.equal(bought.ownedAfter, 2);
   assert.equal(bought.totalMoney, warung.price * 2n);
 
-  // Lv.1 cannot buy Lv.320 Pulau Resort
+  // Lv.1 cannot buy Lv.190 Pulau Resort
   await assert.rejects(
     () => service.buyProperty("120@g.us", "6281@s.whatsapp.net", "pulau", 1, t0),
-    /Level 320/,
+    /Level 190/,
   );
 
   // Immediately harvesting before 20 min should be rejected
@@ -104,7 +104,7 @@ void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell 
     /belum siap dipanen/,
   );
 
-  // After 2 hours: 2 warung * 4.5rb/jam * 2 jam = 18rb gross, -5% upkeep = 17.100n
+  // After 2 hours: 2 warung * incomePerHour * 2 jam, -5% upkeep
   const harvested = await service.harvestProperties("120@g.us", "6281@s.whatsapp.net", t2h);
   const expectedGross = warung.incomePerHour * 4n;
   const expectedTax = (expectedGross * BigInt(warung.upkeepPercent)) / 100n;
@@ -114,7 +114,7 @@ void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell 
 
   const sold = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", 1, new Date(t2h.getTime() + 65 * 60_000));
   assert.equal(sold.ownedAfter, 1);
-  assert.equal(sold.totalMoney, (warung.price * 40n) / 100n);
+  assert.equal(sold.totalMoney, (warung.price * 65n) / 100n);
 });
 
 void test("Tahap 9: Rank Salary, Deposito interest, and IDX Stock buy/sell/portfolio", async () => {
@@ -139,13 +139,13 @@ void test("Tahap 9: Rank Salary, Deposito interest, and IDX Stock buy/sell/portf
     /sudah diambil/,
   );
 
-  // Deposito Rp 100jt for 3 days @ 0.6%/day = +1.8jt interest, penalti cair awal (<7h) 5% = -5jt -> Rp 96.8jt
+  // Deposito Rp 100jt for 3 days @ 1.5%/day = +4.5jt interest, matang tanpa penalti (>=3 hari lock)
   await service.openDeposito("120@g.us", "6281@s.whatsapp.net", 100_000_000n, day1);
   const depOut = await service.withdrawDeposito("120@g.us", "6281@s.whatsapp.net", day4);
   assert.equal(depOut.daysHeld, 3);
-  assert.equal(depOut.interest, 1_800_000n);
-  assert.equal(depOut.earlyPenalty, 5_000_000n);
-  assert.equal(depOut.totalReceived, 96_800_000n);
+  assert.equal(depOut.interest, 4_500_000n);
+  assert.equal(depOut.earlyPenalty, 0n);
+  assert.equal(depOut.totalReceived, 104_500_000n);
 
   // Stocks buy & sell (after T+2h settlement)
   const buyRes = await service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 5, day4);
@@ -276,7 +276,7 @@ void test("Tahap 9: LiveCryptoService fetches CoinGecko prices and caches for 60
   assert.equal(second[0]?.usd, 96500);
 });
 
-void test("Property Rebalance: 9 tiers (incl. Kota Lv.410), 15-20d net BEP, batch 10 & max buy/sell", async () => {
+void test("Property Rebalance: 9 tiers (incl. Kota Lv.230), 8-10.5d net BEP, batch 10 & max buy/sell", async () => {
   assert.equal(PROPERTY_CATALOG.length, 9);
   assert.equal(MAX_PROPERTY_TRADE_QTY, 10);
 
@@ -289,8 +289,8 @@ void test("Property Rebalance: 9 tiers (incl. Kota Lv.410), 15-20d net BEP, batc
     const dailyNet = (dailyGross * BigInt(100 - PROPERTY_HARVEST_TAX_PERCENT)) / 100n;
     const netBepDays = Number(spec.price) / Number(dailyNet);
     assert.ok(
-      netBepDays >= 15 && netBepDays <= 20,
-      `${spec.id} net BEP ${netBepDays.toFixed(2)}d harus antara 15-20 hari`,
+      netBepDays >= 8 && netBepDays <= 12.5,
+      `${spec.id} net BEP ${netBepDays.toFixed(2)}d harus antara 8-12.5 hari`,
     );
   }
   assert.equal(totalUnits, 30);
@@ -298,7 +298,7 @@ void test("Property Rebalance: 9 tiers (incl. Kota Lv.410), 15-20d net BEP, batc
 
   const kota = PROPERTY_MAP.get("kota");
   assert.ok(kota);
-  assert.equal(kota.minLevel, 410);
+  assert.equal(kota.minLevel, 230);
   assert.equal(kota.maxOwned, 1);
 
   const t0 = new Date("2026-11-30T01:00:00.000Z");

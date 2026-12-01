@@ -1,11 +1,13 @@
 import { logger } from "../../config/logger";
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
+import { sanitizeDisplayName } from "../../utils/displayName";
 
 interface BufferedActivity {
   groupJid: string;
   userJid: string;
   count: number;
   lastActiveAt: Date;
+  displayName?: string | null;
 }
 
 export class ActivityBufferService {
@@ -45,19 +47,44 @@ export class ActivityBufferService {
   /**
    * Menambahkan akumulasi pesan member di memori (0 database I/O).
    */
-  recordMessage(groupJid: string, userJid: string): void {
+  recordMessage(groupJid: string, userJid: string, rawDisplayName?: string | null): void {
     const key = `${groupJid}::${userJid}`;
+    const displayName = sanitizeDisplayName(rawDisplayName);
     const existing = this.buffer.get(key);
 
     if (existing) {
       existing.count += 1;
       existing.lastActiveAt = new Date();
+      if (displayName) existing.displayName = displayName;
     } else {
       this.buffer.set(key, {
         groupJid,
         userJid,
         count: 1,
         lastActiveAt: new Date(),
+        ...(displayName ? { displayName } : {}),
+      });
+    }
+  }
+
+  /**
+   * Mencatat nama tampilan (pushName) dari command tanpa menambah messageCount chat.
+   */
+  recordDisplayName(groupJid: string, userJid: string, rawDisplayName?: string | null): void {
+    const displayName = sanitizeDisplayName(rawDisplayName);
+    if (!displayName) return;
+    const key = `${groupJid}::${userJid}`;
+    const existing = this.buffer.get(key);
+    if (existing) {
+      existing.displayName = displayName;
+      existing.lastActiveAt = new Date();
+    } else {
+      this.buffer.set(key, {
+        groupJid,
+        userJid,
+        count: 0,
+        lastActiveAt: new Date(),
+        displayName,
       });
     }
   }
@@ -84,6 +111,7 @@ export class ActivityBufferService {
           item.userJid,
           item.count,
           item.lastActiveAt,
+          item.displayName,
         );
       } catch (err: unknown) {
         logger.warn(
@@ -115,6 +143,7 @@ export class ActivityBufferService {
             item.userJid,
             item.count,
             item.lastActiveAt,
+            item.displayName,
           );
         } catch (err: unknown) {
           logger.warn(

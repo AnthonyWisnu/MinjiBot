@@ -1,4 +1,4 @@
-import { TenantStatus, type Prisma, type SeasonState } from "@prisma/client";
+import { Prisma, TenantStatus, type SeasonState } from "@prisma/client";
 
 import { AppUserError } from "../../../errors/appUserError";
 import { roleGuard } from "../../../guards/roleGuard";
@@ -10,6 +10,7 @@ import {
 } from "../../group/groupEventState.store";
 import { createDefaultRpgState, parseRpgState, serializeRpgState } from "../../rpg/rpgState";
 import { purgeSeasonCaches } from "./seasonCaches";
+import { setCachedSeasonResetScope } from "./seasonResetEpoch";
 import { captureSeasonSnapshotsInTx } from "./seasonSnapshot.service";
 import type { SeasonBadgeEntry, SeasonResetResult } from "./season.types";
 
@@ -39,6 +40,7 @@ interface SeasonResetOptions {
   botJids?: Iterable<string>;
   automatic?: boolean;
   confirm?: boolean;
+  betaRestart?: boolean;
 }
 
 export function isSeasonResetDue(state: SeasonState, now: Date): boolean {
@@ -90,7 +92,7 @@ export async function resetAllGroupsForNextSeason(
   options: SeasonResetOptions,
   repository: SeasonRepository = seasonRepository,
 ): Promise<SeasonResetResult | null> {
-  const { now, expectedSeasonNumber, automatic, botJids, confirm } = options;
+  const { now, expectedSeasonNumber, automatic, botJids, confirm, betaRestart = false } = options;
   const result = await repository.transaction(async (tx) => {
     const seeded = await repository.getOrCreateState(now, tx);
     await repository.lockStateRow(tx);
@@ -103,6 +105,7 @@ export async function resetAllGroupsForNextSeason(
     if (
       !automatic &&
       !confirm &&
+      !betaRestart &&
       seeded.currentSeasonNumber >= 1 &&
       seeded.lastResetAt &&
       now.getTime() - seeded.lastResetAt.getTime() < MANUAL_RESET_COOLDOWN_MS
@@ -112,7 +115,9 @@ export async function resetAllGroupsForNextSeason(
       );
     }
 
-    const currentSeasonNumber = current.currentSeasonNumber + 1;
+    const currentSeasonNumber = betaRestart
+      ? Math.max(1, current.currentSeasonNumber)
+      : current.currentSeasonNumber + 1;
     const season = await repository.updateState(
       {
         currentSeasonNumber,
@@ -121,16 +126,19 @@ export async function resetAllGroupsForNextSeason(
         endsAt: new Date(now.getTime() + current.durationDays * DAY_MS),
         lastResetAt: now,
         lastResetBy: actorJid,
+        globalEventState: Prisma.DbNull,
       },
       tx,
     );
-    const badges = await captureSeasonSnapshotsInTx(
-      repository,
-      tx,
-      current,
-      now,
-      createSeasonEligibilityFilter(botJids),
-    );
+    const badges = betaRestart
+      ? new Map<string, SeasonBadgeEntry[]>()
+      : await captureSeasonSnapshotsInTx(
+          repository,
+          tx,
+          current,
+          now,
+          createSeasonEligibilityFilter(botJids),
+        );
 
     const profiles = await repository.listProfileStates(tx);
     await repository.refundReservedLimits(profiles, tx);
@@ -158,7 +166,8 @@ export async function resetAllGroupsForNextSeason(
     return {
       previousSeasonNumber: current.currentSeasonNumber,
       season,
-      archived: current.currentSeasonNumber >= 1,
+      archived: !betaRestart && current.currentSeasonNumber >= 1,
+      betaRestart,
       profilesReset,
       groupsReset,
       clansReset,
@@ -174,6 +183,9 @@ export async function resetAllGroupsForNextSeason(
     };
   });
 
-  if (result) purgeSeasonCaches();
+  if (result) {
+    setCachedSeasonResetScope(result.season.currentSeasonNumber, result.season.lastResetAt);
+    purgeSeasonCaches();
+  }
   return result;
 }

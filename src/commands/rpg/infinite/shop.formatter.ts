@@ -14,7 +14,9 @@ export function formatShopCatalogMessage(catalog: readonly ShopItemSpec[]): stri
     `- *${i.label}* (${i.id}): Beli *${formatCompactRupiah(i.buyPrice ?? 0n)}* | Jual ${formatCompactRupiah(i.sellPrice)}`;
   const supplies = catalog.filter((i) => i.category === "supply");
   const crates = catalog.filter((i) => i.category === "crate");
-  const materials = catalog.filter((i) => i.category === "material");
+  const materials = catalog.filter(
+    (i) => i.category === "material" || (i.category === "alchemy" && i.buyPrice !== null),
+  );
   const sellOnly = catalog.filter((i) => i.buyPrice === null && i.category === "food");
   return [
     "*[ TOKO RPG SULTAN ]*",

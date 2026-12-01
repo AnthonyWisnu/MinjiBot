@@ -3,6 +3,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { CAREER_MAP, CAREER_MAX_LEVEL, type CareerSpec } from "../careerPrestigeCatalog";
 import { parseRpgState, serializeRpgState, withCareer } from "../rpgState";
 import { WorkShift } from "./workShift";
@@ -22,7 +23,7 @@ export abstract class CareerAdvancement extends WorkShift {
       if (!state.career || !spec) {
         throw new AppUserError("Kamu belum punya profesi. Lamar dulu di .karir!");
       }
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < spec.minLevel) {
         throw new AppUserError(
           `Promosi *${spec.title}* membutuhkan minimal *Level ${String(spec.minLevel)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan level via *.levelup* dulu!`,

@@ -177,7 +177,7 @@ export const FARM_CROP_CATALOG: readonly FarmCropSpec[] = [
     growMinutes: 360,
     minYield: 3,
     maxYield: 6,
-    baseMarketPrice: 160_000n,
+    baseMarketPrice: 205_000n,
     seedOffset: 631,
   },
 ] as const;

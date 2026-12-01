@@ -5,12 +5,12 @@ import {
   clampMoneyCredit,
   formatRemainingDuration,
   formatRupiah,
-  maxBigInt,
   minBigInt,
   percentOfBigInt,
 } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { ATTACK_COOLDOWN_MS } from "../cooldownCatalog";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
@@ -39,6 +39,7 @@ import {
 import { UGD_DURATION_MS, UGD_STABILIZED_HP, ATTACK_MIN_TARGET_WALLET, ATTACK_MAX_LOOT } from "./interaction.constants";
 import type { AttackPlayerResult } from "./interaction.types";
 import { DungeonRaid } from "./dungeonRaid";
+import { applyPvpActionFailFineInTx } from "./pvpFailFine.helper";
 
 export abstract class PlayerAttack extends DungeonRaid {
   async attackPlayer(
@@ -103,12 +104,14 @@ export abstract class PlayerAttack extends DungeonRaid {
         );
       }
 
+      const attackerEffectiveLevel = resolveEffectiveLevel(attacker);
+      const targetEffectiveLevel = resolveEffectiveLevel(target);
       if (isInsuranceActive(targetState, "brankas", nowMs)) {
         throw new AppUserError(
           "Target sedang dilindungi *Asuransi Brankas Anti-Maling*! Serangan dibatalkan.",
         );
       }
-      assertPvpTargetAllowed(attacker.level, target.level, targetState, nowMs);
+      assertPvpTargetAllowed(attackerEffectiveLevel, targetEffectiveLevel, targetState, nowMs);
       const protectedTarget = protectPvpTarget(targetState, nowMs);
 
       const effectiveAttackerSword =
@@ -146,13 +149,13 @@ export abstract class PlayerAttack extends DungeonRaid {
         computeSkillAgiDodgeRate(targetState.skills.agi) > 0 &&
         this.random.chance(Math.min(0.28, computeSkillAgiDodgeRate(targetState.skills.agi)));
       const attackerPower =
-        Math.min(40, Math.max(1, attacker.level)) * 4 +
+        Math.min(40, Math.max(1, attackerEffectiveLevel)) * 4 +
         swordPowerBonus +
         Math.round(computeSkillStrPowerPct(attackerState.skills.str)) +
         (attackerCrit ? 80 : 0) +
         attackerRoll;
       const defenderPower =
-        Math.min(40, Math.max(1, target.level)) * 4 +
+        Math.min(40, Math.max(1, targetEffectiveLevel)) * 4 +
         effectiveArmorDefense +
         (defenderDodged ? 80 : 0) +
         defenderRoll;
@@ -171,18 +174,23 @@ export abstract class PlayerAttack extends DungeonRaid {
         await tx.groupMemberProfile.update({
           where: { id: target.id }, data: { rpgState: serializeRpgState(protectedTarget) },
         });
-        // Serangan gagal, kena counter damage (+ pantulan Thorns jika armor target bertuah Thorns)
+        // Serangan gagal, kena counter damage (+ pantulan Thorns) dan denda 5% dompet maks Rp 250rb
         const baseCounter = 20;
         const thornsExtraHp = thornsReflectPct > 0 ? Math.round((baseCounter * thornsReflectPct) / 100) : 0;
         const attackerHpAfter = Math.max(0, attackerState.hp - (baseCounter + thornsExtraHp));
         nextAttackerState = withHp(nextAttackerState, attackerHpAfter);
-
-        await tx.groupMemberProfile.update({
-          where: { id: attacker.id },
-          data: {
-            experience: { increment: applyGroupXpEvent(groupJid, 20, nowMs) },
-            rpgState: serializeRpgState(nextAttackerState),
-          },
+        const { failFine, actorMoneyAfter } = await applyPvpActionFailFineInTx({
+          tx,
+          txRepo: this.txRepo,
+          actor: attacker,
+          nextState: nextAttackerState,
+          groupJid,
+          actorJid: normAttacker,
+          targetJid: normTarget,
+          correlationId,
+          note: "pvp_fail_fine",
+          xpIncrement: applyGroupXpEvent(groupJid, 20, nowMs),
+          errorMessage: "Saldo dompet berubah saat serangan ditangkis.",
         });
 
         return {
@@ -197,7 +205,8 @@ export abstract class PlayerAttack extends DungeonRaid {
           sentToUgd: false,
           ugdMinutes: 0,
           moneyLooted: 0n,
-          attackerMoney: attacker.moneyBalance,
+          failFinePaid: failFine,
+          attackerMoney: actorMoneyAfter,
           targetMoney: target.moneyBalance,
         };
       }
@@ -229,10 +238,7 @@ export abstract class PlayerAttack extends DungeonRaid {
           ? ENCHANT_AEGIS_SULTAN_LOSS_CUT_PCT[targetArmorEnchant.tier]
           : 0;
       const lootAfterAegis = aegisCutPct > 0 ? (rawLoot * BigInt(100 - aegisCutPct)) / 100n : rawLoot;
-      const moneyLooted = maxBigInt(
-        100_000n,
-        minBigInt(ATTACK_MAX_LOOT, lootAfterAegis, target.moneyBalance),
-      );
+      const moneyLooted = minBigInt(ATTACK_MAX_LOOT, lootAfterAegis, target.moneyBalance);
       const creditAttacker = clampMoneyCredit(attacker.moneyBalance, moneyLooted);
 
       const debitRes = await tx.groupMemberProfile.updateMany({

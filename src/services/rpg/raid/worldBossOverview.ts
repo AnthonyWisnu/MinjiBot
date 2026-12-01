@@ -1,6 +1,6 @@
 import { AppUserError } from "../../../errors/appUserError";
+import { roleGuard } from "../../../guards/roleGuard";
 import { formatRemainingDuration } from "../../../utils/currency";
-import { WORLD_BOSS_TTL_MS } from "./raid.constants";
 import type {
   ActiveWorldBoss,
   DefeatedBossRecord,
@@ -22,12 +22,12 @@ export abstract class WorldBossOverview extends RaidExpiry {
       await this.sweepAndPersistBoss(groupJid, nowMs);
 
       const existing = this.activeBossByGroup.get(groupJid);
-      if (existing && existing.currentHp > 0 && existing.expiresAt > nowMs) {
+      if (existing && existing.currentHp > 0) {
         return {
           spawned: false,
           boss: existing,
           topDamagers: buildDamageRankings(existing.damageByUser),
-          remainingMs: existing.expiresAt - nowMs,
+          remainingMs: 0,
         };
       }
 
@@ -39,14 +39,14 @@ export abstract class WorldBossOverview extends RaidExpiry {
       }
 
       const before = this.snapshotBossState(groupJid);
-      const boss = this.createFreshWorldBoss(groupJid, nowMs);
+      const boss = await this.createFreshWorldBoss(groupJid, nowMs);
       await this.persistBossChange(groupJid, before);
 
       return {
         spawned: true,
         boss,
         topDamagers: [],
-        remainingMs: WORLD_BOSS_TTL_MS,
+        remainingMs: 0,
       };
     });
   }
@@ -71,7 +71,7 @@ export abstract class WorldBossOverview extends RaidExpiry {
       return {
         active,
         topDamagers: active ? buildDamageRankings(active.damageByUser) : [],
-        remainingMs: active ? Math.max(0, active.expiresAt - nowMs) : 0,
+        remainingMs: 0,
         respawnRemainingMs: Math.max(0, respawnAt - nowMs),
         lastDefeated: history[0] ?? null,
         history,
@@ -83,13 +83,16 @@ export abstract class WorldBossOverview extends RaidExpiry {
     if (!this.profileRepo.listTopByBossDamage) {
       return [];
     }
-    const rows = await this.profileRepo.listTopByBossDamage(groupJid, limit);
-    return rows.map((row) => ({
-      userJid: row.profile.userJid,
-      totalDamage: row.totalDamage,
-      bossKills: row.bossKills,
-      bossMvpCount: row.bossMvpCount,
-    }));
+    const rows = await this.profileRepo.listTopByBossDamage(groupJid, limit + 5);
+    return rows
+      .filter((row) => !roleGuard.isSuperOwner(row.profile.userJid))
+      .slice(0, limit)
+      .map((row) => ({
+        userJid: row.profile.userJid,
+        totalDamage: row.totalDamage,
+        bossKills: row.bossKills,
+        bossMvpCount: row.bossMvpCount,
+      }));
   }
 
   async getWorldBossHistory(

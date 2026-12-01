@@ -132,6 +132,7 @@ export interface SoloBossOverviewEntry {
   tierLabel: string;
   powerRange: string;
   minGearLevel: number | null;
+  requirementsLabel?: string;
   cooldownLabel: string;
   remainingMs: number;
   eligible: boolean;

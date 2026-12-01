@@ -7,6 +7,8 @@ import { TenantGroupRepository } from "../../repositories/tenantGroup.repository
 import { TenantGroupSettingRepository } from "../../repositories/tenantGroupSetting.repository";
 import { tenantOwnerSessionService } from "./tenantOwnerSession.service";
 import type { CommandContext } from "../../types/command";
+import { formatRemainingDuration } from "../../utils/currency";
+import { uiBullet, uiHeader, uiSection } from "../../utils/mobileUi";
 import {
   extractContactCandidateJids,
   getBotCanonicalJids,
@@ -49,7 +51,7 @@ export class TenantPanelService {
     let botAdminStatus = "Chat Pribadi";
     if (context.isGroup && context.chatJid === tenantGroup.groupJid) {
       const isBotAdmin = await this.checkBotIsAdmin(context.socket, context.chatJid);
-      botAdminStatus = isBotAdmin ? "✅ Admin Grup (Aktif)" : "⚠️ Bukan Admin";
+      botAdminStatus = isBotAdmin ? "Admin Grup (Aktif)" : "Bukan Admin";
     }
 
     // 4. Expiry / Active Days
@@ -57,42 +59,42 @@ export class TenantPanelService {
 
     // 5. Build Panel Text
     const lines = [
-      "⚡ *MINJIBOT TENANT PANEL* ⚡",
-      `🏢 *${tenantGroup.name ?? "Tanpa Nama"}*`,
+      uiHeader("MINJIBOT TENANT PANEL"),
+      `*${tenantGroup.name ?? "Tanpa Nama"}*`,
       "",
-      "📋 *INFORMASI SEWA*",
-      `• *Tenant Code*: ${tenantGroup.tenantCode}`,
-      `• *Status Sewa*: ${this.formatStatusBadge(tenantGroup.status)}`,
-      `• *Masa Aktif*: ${expiryInfo}`,
-      `• *Status Bot*: ${botAdminStatus}`,
+      uiSection("INFORMASI SEWA"),
+      uiBullet(`*Tenant Code*: ${tenantGroup.tenantCode}`),
+      uiBullet(`*Status Sewa*: ${this.formatStatusBadge(tenantGroup.status)}`),
+      uiBullet(`*Masa Aktif*: ${expiryInfo}`),
+      uiBullet(`*Status Bot*: ${botAdminStatus}`),
       "",
-      "👥 *TIM PENGELOLA*",
-      `• *Owner*: ${tenantGroup.ownerJid ? `@${tenantGroup.ownerJid.split("@")[0] ?? ""}` : "-"}`,
-      `• *Admin*: ${this.formatAdminList(tenantAdmins.map((a) => a.userJid))}`,
+      uiSection("TIM PENGELOLA"),
+      uiBullet(`*Owner*: ${tenantGroup.ownerJid ? `@${tenantGroup.ownerJid.split("@")[0] ?? ""}` : "-"}`),
+      uiBullet(`*Admin*: ${this.formatAdminList(tenantAdmins.map((a) => a.userJid))}`),
       "",
-      "🛡️ *MODERASI & KEAMANAN*",
-      `• *Anti-Link*: ${this.fmtBool(feature.antiLinkEnabled)} (Kick: ${this.fmtBool(groupSetting.antiLinkAutoKick)})`,
-      `• *Anti-Spam*: ${this.fmtBool(feature.antiSpamEnabled)} (${groupSetting.antiSpamMode})`,
-      `• *Anti-Delete*: ${this.fmtBool(feature.antiDeleteEnabled)}`,
-      `• *Anti-Raid*: ${this.fmtBool(feature.antiRaidEnabled)} (${String(groupSetting.antiRaidThreshold)}/10s)`,
-      `• *Peringatan*: Max ${String(groupSetting.warnThreshold)}x (${groupSetting.warnAction})`,
+      uiSection("MODERASI & KEAMANAN"),
+      uiBullet(`*Anti-Link*: ${this.fmtBool(feature.antiLinkEnabled)} (Kick: ${this.fmtBool(groupSetting.antiLinkAutoKick)})`),
+      uiBullet(`*Anti-Spam*: ${this.fmtBool(feature.antiSpamEnabled)} (${groupSetting.antiSpamMode})`),
+      uiBullet(`*Anti-Delete*: ${this.fmtBool(feature.antiDeleteEnabled)}`),
+      uiBullet(`*Anti-Raid*: ${this.fmtBool(feature.antiRaidEnabled)} (${String(groupSetting.antiRaidThreshold)}/10s)`),
+      uiBullet(`*Peringatan*: Max ${String(groupSetting.warnThreshold)}x (${groupSetting.warnAction})`),
       "",
-      "📢 *NOTIFIKASI*",
-      `• *Welcome*: ${this.fmtBool(feature.welcomeEnabled)}`,
-      `• *Goodbye*: ${this.fmtBool(feature.goodbyeEnabled)}`,
+      uiSection("NOTIFIKASI"),
+      uiBullet(`*Welcome*: ${this.fmtBool(feature.welcomeEnabled)}`),
+      uiBullet(`*Goodbye*: ${this.fmtBool(feature.goodbyeEnabled)}`),
       "",
-      "🎮 *UTILITAS & FITUR*",
-      `• *Game & Kuis*: ${this.fmtBool(feature.gameEnabled)}`,
-      `• *Downloader*: ${this.fmtBool(feature.downloaderEnabled)}`,
-      `• *HD Photo*: ${this.fmtBool(feature.hdEnabled)}`,
-      `• *Pengingat*: ${this.fmtBool(feature.reminderEnabled)}`,
-      `• *Tag All*: ${this.fmtBool(feature.tagAllEnabled)}`,
+      uiSection("UTILITAS & FITUR"),
+      uiBullet(`*Game & Kuis*: ${this.fmtBool(feature.gameEnabled)}`),
+      uiBullet(`*Downloader*: ${this.fmtBool(feature.downloaderEnabled)}`),
+      uiBullet(`*HD Photo*: ${this.fmtBool(feature.hdEnabled)}`),
+      uiBullet(`*Pengingat*: ${this.fmtBool(feature.reminderEnabled)}`),
+      uiBullet(`*Tag All*: ${this.fmtBool(feature.tagAllEnabled)}`),
       "",
-      "⚙️ *PANDUAN KONTROL CEPAT*",
-      "• .feature <fitur> <on/off>",
-      "• .setwelcome / .setgoodbye <teks>",
-      "• .setwarn <1-10> | .antiraid setting",
-      "• .grup <buka|tutup>",
+      uiSection("PANDUAN KONTROL CEPAT"),
+      uiBullet(".feature <fitur> <on/off>"),
+      uiBullet(".setwelcome / .setgoodbye <teks>"),
+      uiBullet(".setwarn <1-10> | .antiraid setting"),
+      uiBullet(".grup <buka|tutup>"),
     ];
 
     return {
@@ -165,22 +167,23 @@ export class TenantPanelService {
     const expiryFormatted = formatDateTimeWib(tenantGroup.expiresAt);
 
     if (diffDays <= 0) {
-      return `❌ Kadaluarsa (${expiryFormatted})`;
+      return `Kadaluarsa (${expiryFormatted})`;
     }
 
-    return `${String(diffDays)} hari lagi (${expiryFormatted})`;
+    const remLabel = formatRemainingDuration(Math.max(0, expiryTime - now));
+    return `${String(diffDays)} hari lagi (${remLabel} | ${expiryFormatted})`;
   }
 
   private formatStatusBadge(status: string): string {
     switch (status) {
       case "ACTIVE":
-        return "🟢 AKTIF";
+        return "AKTIF";
       case "PENDING":
-        return "🟡 PENDING";
+        return "PENDING";
       case "EXPIRED":
-        return "🔴 EXPIRED";
+        return "EXPIRED";
       case "BLOCKED":
-        return "⛔ BLOCKED";
+        return "BLOCKED";
       default:
         return status;
     }
@@ -192,7 +195,7 @@ export class TenantPanelService {
   }
 
   private fmtBool(val: boolean): string {
-    return val ? "🟢 ON" : "🔴 OFF";
+    return val ? "ON" : "OFF";
   }
 }
 

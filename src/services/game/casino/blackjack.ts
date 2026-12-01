@@ -66,13 +66,13 @@ export abstract class Blackjack extends CasinoSettlement {
         finished: true,
         session,
         text: [
-          isPush ? "*── [ BLACKJACK NATURAL: SERI! ] ──*" : "*── [ BLACKJACK NATURAL 21! ] ──*",
-          `Kartumu : ${formatHand(session.playerHand)} (21)`,
-          `Bandar  : ${formatHand(session.dealerHand)} (${String(dTotal)})`,
+          isPush ? "*BLACKJACK NATURAL: SERI*" : "*BLACKJACK NATURAL 21*",
+          `Kartumu: ${formatHand(session.playerHand)} (21)`,
+          `Bandar: ${formatHand(session.dealerHand)} (${String(dTotal)})`,
           isPush
-            ? `Hasil   : Seri 21, taruhan dikembalikan utuh (+${String(xpCredited)} XP)`
-            : `Menang  : *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`,
-          `Dompet  : ${formatRupiah(newBalance)}`,
+            ? `Hasil: Seri 21, taruhan dikembalikan utuh (+${String(xpCredited)} XP)`
+            : `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`,
+          `Dompet: ${formatRupiah(newBalance)}`,
         ].join("\n"),
       };
     }
@@ -94,10 +94,10 @@ export abstract class Blackjack extends CasinoSettlement {
       finished: false,
       session,
       text: [
-        "*── [ BLACKJACK 21 ] ──*",
-        `Taruhan : ${formatRupiah(bet)} (dikunci)`,
-        `Kartumu : ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-        `Bandar  : [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
+        "*BLACKJACK 21*",
+        `Taruhan: ${formatRupiah(bet)} (dikunci)`,
+        `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
+        `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
         "",
         "Reply pesan ini: *hit* (tambah kartu), *stand* (berhenti), atau *double* (gandakan taruhan).",
       ].join("\n"),
@@ -154,10 +154,10 @@ export abstract class Blackjack extends CasinoSettlement {
       return {
         finished: true,
         text: [
-          "*── [ BLACKJACK: BUST! ] ──*",
-          `Kartumu : ${formatHand(session.playerHand)} (*${String(pTotal)}* > 21)`,
-          `Kalah   : *-${formatRupiah(session.bet)}*`,
-          `Dompet  : ${formatRupiah(newBalance)}`,
+          "*BLACKJACK: BUST*",
+          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}* > 21)`,
+          `Kalah: *-${formatRupiah(session.bet)}*`,
+          `Dompet: ${formatRupiah(newBalance)}`,
         ].join("\n"),
       };
     }
@@ -168,11 +168,11 @@ export abstract class Blackjack extends CasinoSettlement {
       return {
         finished: false,
         text: [
-          "*── [ BLACKJACK 21 ] ──*",
-          `Kartumu : ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-          `Bandar  : [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
+          "*BLACKJACK 21*",
+          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
+          `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
           "",
-          "Reply *hit* atau *stand*!",
+          "Reply *hit* atau *stand*.",
         ].join("\n"),
       };
     }
@@ -207,25 +207,25 @@ export abstract class Blackjack extends CasinoSettlement {
 
     const headline =
       outcome === "win"
-        ? "*── [ BLACKJACK: MENANG! ] ──*"
+        ? "*BLACKJACK: MENANG*"
         : outcome === "lose"
-          ? "*── [ BLACKJACK: KALAH ] ──*"
-          : "*── [ BLACKJACK: SERI (PUSH) ] ──*";
+          ? "*BLACKJACK: KALAH*"
+          : "*BLACKJACK: SERI (PUSH)*";
     const resultLine =
       outcome === "win"
-        ? `Menang  : *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
+        ? `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
         : outcome === "lose"
-          ? `Kalah   : *-${formatRupiah(session.bet)}*`
-          : "Hasil   : Taruhan dikembalikan utuh.";
+          ? `Kalah: *-${formatRupiah(session.bet)}*`
+          : "Hasil: Taruhan dikembalikan utuh.";
 
     return {
       finished: true,
       text: [
         headline,
-        `Kartumu : ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-        `Bandar  : ${formatHand(session.dealerHand)} (*${String(dTotal)}*)`,
+        `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
+        `Bandar: ${formatHand(session.dealerHand)} (*${String(dTotal)}*)`,
         resultLine,
-        `Dompet  : ${formatRupiah(newBalance)}`,
+        `Dompet: ${formatRupiah(newBalance)}`,
       ].join("\n"),
     };
   }

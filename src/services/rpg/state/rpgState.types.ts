@@ -220,6 +220,10 @@ export interface DailyActivityState {
   shiftCount: number;
   alchemyXp: number;
   petCareXp: number;
+  worldBossHits: number;
+  paidSinkXp: number;
+  farmXp: number;
+  giveawayReceived: string;
 }
 
 export const MAX_NPC_PARTNER_SLOTS = 4;

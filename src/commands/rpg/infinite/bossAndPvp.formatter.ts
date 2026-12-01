@@ -5,24 +5,29 @@ import {
   type SoloBossOverviewResult,
 } from "../../../services/rpg/rpgInfinite.service";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import { uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatItemList, tagOf } from "./rpgInfiniteContext";
 
 export function formatSoloBossOverviewMessage(sender: string, overview: SoloBossOverviewResult): string {
   const lines = overview.bosses.map((b) => {
     const cdText = b.remainingMs > 0 ? `CD ${formatRemainingDuration(b.remainingMs)}` : "Siap";
-    const reqText = b.minGearLevel
-      ? b.eligible ? ` | Min Gear Lv.${String(b.minGearLevel)} [Siap]` : ` | Terkunci (Min Gear Lv.${String(b.minGearLevel)})`
-      : "";
-    return `- *${b.command}* - ${b.bossName} (${b.powerRange} | CD ${b.cooldownLabel}) [${cdText}]${reqText}`;
+    const statusTag = b.eligible ? "[TERBUKA]" : "[TERKUNCI]";
+    const reqText = b.requirementsLabel
+      ? `\n  Syarat: ${b.requirementsLabel} ${statusTag}`
+      : b.minGearLevel
+        ? `\n  Syarat: Gear Lv.${String(b.minGearLevel)}+ ${statusTag}`
+        : "";
+    return `${uiBullet(`*${b.command}* (${b.bossName})`)}\n  Power: ${b.powerRange} | CD ${b.cooldownLabel} | ${cdText}${reqText}`;
   });
   return [
-    "*[ ARENA SOLO BOSS RPG V3 ]*",
-    `Penantang: ${tagOf(sender)} (Power ~*${String(overview.playerPower)}* | Sword Lv.${String(overview.swordLevel)} | Armor Lv.${String(overview.armorLevel)})`,
-    `Global Boss Recovery: *${formatRemainingDuration(GLOBAL_BOSS_RECOVERY_MS)}* antar boss`,
+    uiHeader("ARENA SOLO BOSS RPG V3"),
+    uiField("Penantang", tagOf(sender)),
+    `Power: *${String(overview.playerPower)}* | Sword Lv.${String(overview.swordLevel)} | Armor Lv.${String(overview.armorLevel)}`,
+    uiField("Jeda Antar Boss", `*${formatRemainingDuration(GLOBAL_BOSS_RECOVERY_MS)}*`),
     "",
     ...lines,
     "",
-    "Tantang: .fightnaga | .fightwarden | .fightsovereign | .fight <nama>",
+    uiQuickNav([".fightkucing", ".fightnaga", ".fightwarden", ".fightsovereign"]),
   ].join("\n");
 }
 

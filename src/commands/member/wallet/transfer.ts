@@ -67,14 +67,14 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
 
     await context.reply(
       [
-        "*─── [ TRANSFER UANG BERHASIL ] ───*",
+        "*TRANSFER UANG BERHASIL*",
         "",
-        `• Pengirim   : @${senderPhone}`,
-        `• Penerima   : @${targetPhone}`,
-        `• Nominal    : ${formatRupiah(result.amount)}`,
-          `• Diterima   : ${formatRupiah(result.receivedAmount)}`,
-          `• Pajak      : ${formatRupiah(result.tax)}`,
-        `• Sisa Dompet: ${formatRupiah(result.senderMoneyBalance)}`,
+        `*Pengirim*: @${senderPhone}`,
+        `*Penerima*: @${targetPhone}`,
+        `*Nominal*: ${formatRupiah(result.amount)}`,
+        `*Diterima*: ${formatRupiah(result.receivedAmount)}`,
+        `*Pajak*: ${formatRupiah(result.tax)}`,
+        `*Sisa Dompet*: ${formatRupiah(result.senderMoneyBalance)}`,
       ].join("\n"),
       { mentions: [senderJid, targetJid] },
     );

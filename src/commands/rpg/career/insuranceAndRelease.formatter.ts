@@ -3,8 +3,8 @@ import type {
   ReleaseStatusResult,
 } from "../../../services/rpg/careerPrestige.service";
 import {
-  JAIL_BAIL_COST,
-  UGD_VIP_RELEASE_COST,
+  BAIL_RATE_PER_MINUTE,
+  MIN_DYNAMIC_BAIL_COST,
   type InsuranceSpec,
   type InsuranceType,
 } from "../../../services/rpg/careerPrestigeCatalog";
@@ -13,6 +13,7 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./careerContext";
 
 export function formatInsuranceOverviewMessage(sender: string, info: InsuranceOverview): string {
@@ -23,24 +24,24 @@ export function formatInsuranceOverviewMessage(sender: string, info: InsuranceOv
         : "_Belum aktif_";
     return [
       `*${String(idx + 1)}. ${item.spec.name}* (\`${item.spec.id}\`)`,
-      `  ├ Premi   : *${formatCompactRupiah(item.spec.price)}*/24 jam`,
-      `  ├ Status  : ${stateText}`,
-      `  └ Manfaat : ${item.spec.benefit}`,
+      uiBullet(`Premi: *${formatCompactRupiah(item.spec.price)}*/24 jam`),
+      uiBullet(`Status: ${stateText}`),
+      uiBullet(`Manfaat: ${item.spec.benefit}`),
     ].join("\n");
   });
 
+  const dynamicRate = `${formatCompactRupiah(BAIL_RATE_PER_MINUTE)}/mnt (min ${formatCompactRupiah(MIN_DYNAMIC_BAIL_COST)})`;
   return [
-    "╭─〔 ASURANSI & PROTEKSI 〕─╮",
-    `│ Pemilik : ${tagOf(sender)}`,
-    `│ Dompet  : *${formatCompactRupiah(info.moneyBalance)}*`,
-    "╰──────────────────────────╯",
+    uiHeader("ASURANSI & PROTEKSI"),
+    uiField("Pemilik", tagOf(sender)),
+    uiBoldField("Dompet", formatCompactRupiah(info.moneyBalance)),
     "",
     ...lines,
     "",
-    "*Perintah Cepat:*",
-    "• `.beliasuransi <brankas|bpjs|pengacara|all>`",
-    `• \`.bebaspenjara\` (${formatCompactRupiah(JAIL_BAIL_COST)} / gratis Pengacara)`,
-    `• \`.bebasugd\` (${formatCompactRupiah(UGD_VIP_RELEASE_COST)} / gratis BPJS)`,
+    uiSection("Perintah Cepat"),
+    uiBullet("`.beliasuransi <brankas|bpjs|pengacara|all>`"),
+    uiBullet(`\`.bebaspenjara\` (${dynamicRate} / gratis Pengacara)`),
+    uiBullet(`\`.bebasugd\` (${dynamicRate} / gratis BPJS)`),
   ].join("\n");
 }
 
@@ -54,16 +55,16 @@ export function formatAllInsurancesBoughtMessage(
   },
 ): string {
   const nowMs = Date.now();
-  const lines = res.specs.map(
-    (spec, idx) =>
-      `  ${idx === res.specs.length - 1 ? "└" : "├"} *${spec.name}* (${formatRemainingDuration(Math.max(0, res.expiresAtByType[spec.id] - nowMs))})`,
+  const lines = res.specs.map((spec) =>
+    uiBullet(`*${spec.name}* (${formatRemainingDuration(Math.max(0, res.expiresAtByType[spec.id] - nowMs))})`),
   );
   return [
-    "*── [ SEMUA POLIS ASURANSI AKTIF! ] ──*",
-    `Pemilik : ${tagOf(sender)}`,
+    uiHeader("SEMUA POLIS ASURANSI AKTIF"),
+    uiField("Pemilik", tagOf(sender)),
     ...lines,
-    `Total   : -${formatRupiah(res.totalCost)}`,
-    `Dompet  : ${formatRupiah(res.currentMoney)}`,
+    uiField("Total", `-${formatRupiah(res.totalCost)}`),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
+    uiQuickNav([".asuransi", ".status"]),
   ].join("\n");
 }
 
@@ -72,12 +73,13 @@ export function formatSingleInsuranceBoughtMessage(
   res: { spec: InsuranceSpec; currentMoney: bigint },
 ): string {
   return [
-    "*── [ POLIS ASURANSI AKTIF ] ──*",
-    `Pemilik : ${tagOf(sender)}`,
-    `Paket   : *${res.spec.name}*`,
-    `Manfaat : ${res.spec.benefit}`,
-    `Biaya   : -${formatRupiah(res.spec.price)}`,
-    `Dompet  : ${formatRupiah(res.currentMoney)}`,
+    uiHeader("POLIS ASURANSI AKTIF"),
+    uiField("Pemilik", tagOf(sender)),
+    uiBoldField("Paket", res.spec.name),
+    uiField("Manfaat", res.spec.benefit),
+    uiField("Biaya", `-${formatRupiah(res.spec.price)}`),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
+    uiQuickNav([".asuransi", ".status"]),
   ].join("\n");
 }
 
@@ -88,10 +90,10 @@ function formatReleaseMessage(
 ): string {
   const sourceDetail =
     res.bankPaid > 0n
-      ? ` (Dompet: ${formatCompactRupiah(res.walletPaid)} + Auto-debit ATM: ${formatCompactRupiah(res.bankPaid)})`
+      ? ` (Dompet: ${formatCompactRupiah(res.walletPaid)} + ATM: ${formatCompactRupiah(res.bankPaid)})`
       : "";
   const note = res.coveredByInsurance
-    ? `Ditanggung penuh oleh *${opts.insuranceName}* (Gratis!)`
+    ? `Ditanggung penuh oleh *${opts.insuranceName}* (Gratis)`
     : `${opts.paidLabel}: -${formatRupiah(res.costPaid)}${sourceDetail}`;
   return [
     opts.header,
@@ -103,8 +105,8 @@ function formatReleaseMessage(
 
 export function formatJailReleaseMessage(sender: string, res: ReleaseStatusResult): string {
   return formatReleaseMessage(sender, res, {
-    header: "*── [ BEBAS DARI PENJARA ] ──*",
-    action: "resmi keluar dari sel tahanan!",
+    header: uiHeader("BEBAS DARI PENJARA"),
+    action: "resmi keluar dari sel tahanan.",
     insuranceName: "Pengacara Elit",
     paidLabel: "Uang tebusan dibayar",
   });
@@ -112,8 +114,8 @@ export function formatJailReleaseMessage(sender: string, res: ReleaseStatusResul
 
 export function formatUgdReleaseMessage(sender: string, res: ReleaseStatusResult): string {
   return formatReleaseMessage(sender, res, {
-    header: "*── [ PULIH DARI UGD ] ──*",
-    action: "sembuh total (HP 100/100) dan keluar dari UGD!",
+    header: uiHeader("PULIH DARI UGD"),
+    action: "sembuh total (HP 100/100) dan keluar dari UGD.",
     insuranceName: "BPJS Sultan VIP",
     paidLabel: "Biaya perawatan VIP",
   });

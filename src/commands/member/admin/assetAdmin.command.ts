@@ -4,12 +4,20 @@ import { InvalidAmountError } from "../../../types/memberEconomy";
 import { formatAdminResult, formatMemberInfoReply } from "./admin.formatter";
 import { parseAmount, requireSuperOwnerGroup, resolveAdminTargetJid } from "./adminContext";
 
+const NON_GLOBAL_LOCKED_COMMANDS = new Set(["addpoint", "setpoint", "addxp", "setxp"]);
+
 async function handleAdd(
   context: CommandContext,
   commandName: string,
   fn: (groupJid: string, targetJid: string, amount: number) => Promise<AdminResult>,
 ): Promise<void> {
   if (!(await requireSuperOwnerGroup(context))) return;
+  if (NON_GLOBAL_LOCKED_COMMANDS.has(commandName) && !context.tenantGroup?.excludedFromGlobal) {
+    await context.reply(
+      `Perintah .${commandName} dikunci untuk grup non-global (.setglobalgroup off) agar tidak mencemari peringkat Top Global.`,
+    );
+    return;
+  }
 
   const target = await resolveAdminTargetJid(context, false);
   if (!target) {
@@ -41,6 +49,12 @@ async function handleSet(
   fn: (groupJid: string, targetJid: string, amount: number) => Promise<AdminResult>,
 ): Promise<void> {
   if (!(await requireSuperOwnerGroup(context))) return;
+  if (NON_GLOBAL_LOCKED_COMMANDS.has(commandName) && !context.tenantGroup?.excludedFromGlobal) {
+    await context.reply(
+      `Perintah .${commandName} dikunci untuk grup non-global (.setglobalgroup off) agar tidak mencemari peringkat Top Global.`,
+    );
+    return;
+  }
 
   const target = await resolveAdminTargetJid(context, false);
   if (!target) {

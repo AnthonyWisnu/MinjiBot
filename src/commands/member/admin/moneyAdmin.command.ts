@@ -26,6 +26,12 @@ async function executeMoneyMutation(
   options: MoneyMutationOptions,
 ): Promise<void> {
   if (!(await requireSuperOwnerGroup(context))) return;
+  if (!context.tenantGroup?.excludedFromGlobal) {
+    await context.reply(
+      "Perintah koreksi uang dikunci untuk grup non-global (.setglobalgroup off) agar tidak mencemari peringkat Top Global.",
+    );
+    return;
+  }
 
   const target = await resolveAdminTargetJid(context, false);
   if (!target) {

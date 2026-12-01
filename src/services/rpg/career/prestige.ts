@@ -1,8 +1,10 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
+import { roleGuard } from "../../../guards/roleGuard";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { resolveRank } from "../../member/rank.service";
 import {
   getPrestigeCost,
@@ -27,7 +29,7 @@ export abstract class Prestige extends ReleaseStatus {
       prestige: state.prestige,
       maxPrestige: PRESTIGE_MAX_LEVEL,
       currentBoostPercent: state.prestige * PRESTIGE_BONUS_PERCENT_PER_STAR,
-      playerLevel: Math.max(1, profile.level),
+      playerLevel: resolveEffectiveLevel(profile),
       minLevelRequired: PRESTIGE_MIN_PLAYER_LEVEL,
       nextCost: state.prestige < PRESTIGE_MAX_LEVEL ? getPrestigeCost(state.prestige) : null,
       moneyBalance: profile.moneyBalance,
@@ -46,9 +48,10 @@ export abstract class Prestige extends ReleaseStatus {
           `Kamu sudah mencapai Prestige tertinggi (${String(PRESTIGE_MAX_LEVEL)})!`,
         );
       }
-      if (profile.level < PRESTIGE_MIN_PLAYER_LEVEL) {
+      const effectiveLevel = resolveEffectiveLevel(profile);
+      if (effectiveLevel < PRESTIGE_MIN_PLAYER_LEVEL) {
         throw new AppUserError(
-          `Syarat .rebirth minimal Level ${String(PRESTIGE_MIN_PLAYER_LEVEL)} (levelmu saat ini Lv.${String(profile.level)}).`,
+          `Syarat .rebirth minimal Level ${String(PRESTIGE_MIN_PLAYER_LEVEL)} (levelmu saat ini Lv.${String(effectiveLevel)}).`,
         );
       }
 
@@ -109,12 +112,13 @@ export abstract class Prestige extends ReleaseStatus {
   async listTopPrestige(groupJid: string, limit = 10): Promise<TopPrestigeEntry[]> {
     const profiles = await this.db.groupMemberProfile.findMany({ where: { groupJid } });
     return profiles
+      .filter((p) => !roleGuard.isSuperOwner(p.userJid))
       .map((p) => {
         const state = parseRpgState(p.rpgState);
         return {
           userJid: p.userJid,
           prestige: state.prestige,
-          level: Math.max(1, p.level),
+          level: resolveEffectiveLevel(p),
           netCash: p.moneyBalance + p.bankBalance,
         };
       })
@@ -130,6 +134,7 @@ export abstract class Prestige extends ReleaseStatus {
     const profiles = await this.db.groupMemberProfile.findMany({ where: { groupJid } });
     const rows: TopStartupEntry[] = [];
     for (const p of profiles) {
+      if (roleGuard.isSuperOwner(p.userJid)) continue;
       const state = parseRpgState(p.rpgState);
       if (!state.startup) continue;
       rows.push({
@@ -166,7 +171,7 @@ export abstract class Prestige extends ReleaseStatus {
       userJid,
       customTitle: state.customTitle,
       rank: resolveRank(profile.experience),
-      level: Math.max(1, profile.level),
+      level: resolveEffectiveLevel(profile),
       prestige: state.prestige,
       moneyBalance: pf.moneyBalance,
       bankBalance: pf.bankBalance,

@@ -7,6 +7,7 @@ import { toWibDateKey } from "../../../utils/wibDate";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../member/economy/xpBoost.policy";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import {
   applyPrestigeMoneyBoost,
   applyPrestigeXpBoost,
@@ -48,7 +49,7 @@ export abstract class WorkShift extends CareerOverviewService {
           "Kamu belum punya profesi! Lihat daftar lowongan di .karir lalu lamar dengan .lamar <profesi>.",
         );
       }
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < spec.minLevel) {
         throw new AppUserError(
           `Profesi *${spec.title}* membutuhkan minimal *Level ${String(spec.minLevel)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan level via *.levelup* atau *.resign* untuk melamar profesi sesuai levelmu!`,

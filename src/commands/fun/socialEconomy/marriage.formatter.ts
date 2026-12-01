@@ -1,5 +1,6 @@
 import { MARRIAGE_XP_BONUS } from "../../../services/fun/socialEconomy.service";
 import { formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { tagOf } from "./socialEconomyContext";
 
 export function formatProposalMessage(
@@ -8,11 +9,11 @@ export function formatProposalMessage(
   dowry: bigint,
 ): string {
   return [
-    "*── [ LAMARAN PERNIKAHAN ] ──*",
-    `${tagOf(proposerJid)} melamar ${tagOf(targetJid)}!`,
-    `Mahar : *${formatRupiah(dowry)}*`,
+    uiHeader("LAMARAN PERNIKAHAN"),
+    `${tagOf(proposerJid)} melamar ${tagOf(targetJid)}.`,
+    uiBoldField("Mahar", formatRupiah(dowry)),
     "",
-    `${tagOf(targetJid)}, ketik *.terimanikah* untuk menerima atau *.tolaknikah* untuk menolak (berlaku 10 menit).`,
+    `${tagOf(targetJid)}, ketik .terimanikah untuk menerima atau .tolaknikah untuk menolak (berlaku 10 menit).`,
   ].join("\n");
 }
 
@@ -24,12 +25,12 @@ export function formatMarriageAcceptedCaption(
 ): string {
   const effectiveXp = xpBonus ?? MARRIAGE_XP_BONUS;
   return [
-    "*── [ SAH! RESMI MENIKAH ] ──*",
-    `Selamat menempuh hidup baru ${tagOf(userJid)} & ${tagOf(spouseJid)}!`,
-    `Mahar : ${formatRupiah(dowryAmount)}`,
+    uiHeader("SAH - RESMI MENIKAH"),
+    `Selamat menempuh hidup baru ${tagOf(userJid)} & ${tagOf(spouseJid)}.`,
+    uiField("Mahar", formatRupiah(dowryAmount)),
     effectiveXp > 0
-      ? `Bonus : +${String(effectiveXp)} XP untuk kedua mempelai!`
-      : "Bonus : _(Cooldown bonus nikah 7 hari belum selesai)_",
+      ? uiField("Bonus", `+${String(effectiveXp)} XP untuk kedua mempelai`)
+      : uiField("Bonus", "_(Cooldown bonus nikah 7 hari belum selesai)_"),
   ].join("\n");
 }
 

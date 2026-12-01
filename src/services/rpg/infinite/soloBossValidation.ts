@@ -70,6 +70,15 @@ export function validateSoloBossEntry(
         `Untuk menantang *${endgameSpec.bossName}*, Level akun harus minimal *Lv.${String(endgameSpec.minPlayerLevel)}* (saat ini: Lv.${String(playerLevel)}).`,
       );
     }
+    if (endgameSpec.minPetsLevel40Count) {
+      const reqCount = endgameSpec.minPetsLevel40Count;
+      const qualifiedCount = PET_TYPES.filter((p) => state.pets[p].level >= 40).length;
+      if (qualifiedCount < reqCount) {
+        throw new AppUserError(
+          `Untuk menantang *${endgameSpec.bossName}*, minimal *${String(reqCount)} Pet* harus mencapai *Lv.40* (saat ini baru ${String(qualifiedCount)}/${String(reqCount)} pet Lv.40+).`,
+        );
+      }
+    }
     if (endgameSpec.minAllPetsLevel) {
       const reqPetLv = endgameSpec.minAllPetsLevel;
       const missingPets = PET_TYPES.filter((p) => state.pets[p].level < reqPetLv);

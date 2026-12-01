@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { commandRouter } from "../src/commands/index";
 import { canManageGroupEconomyControl } from "../src/commands/rpg/groupEconomyControl.command";
-import { clearGroupXpEventCacheForTests, getActiveGroupXpMultiplier, syncGroupXpEventFromTenantState } from "../src/services/group/groupXpEvent.cache";
+import { clearGroupXpEventCacheForTests, getActiveGroupXpMultiplier } from "../src/services/group/groupXpEvent.cache";
 import { eventBannerService } from "../src/services/media/eventBanner.service";
 import { MemberEconomyService } from "../src/services/member/memberEconomy.service";
 import { ProfileCardService } from "../src/services/member/profileCard.service";
@@ -224,9 +224,10 @@ void describe("Prioritas 4: Kontrol Inflasi (.ekonomigrup), Tema Profil (.temapr
     const now = new Date();
     await ctrl.startXpEvent(GROUP_JID, USER_A, 60 * 60 * 1000, 2, now);
 
-    // Verifikasi sync cache dari tenantGroup.groupEventState
+    // Verifikasi sync cache global dari SeasonState.globalEventState
     clearGroupXpEventCacheForTests();
-    syncGroupXpEventFromTenantState(GROUP_JID, h.getTenant().groupEventState, now.getTime());
+    const synced = await ctrl.getXpEventStatus(GROUP_JID, now);
+    assert.equal(synced?.multiplier, 2);
     assert.equal(getActiveGroupXpMultiplier(GROUP_JID, now.getTime()), 2);
 
     // creditXp 100 -> jadi +200 XP!

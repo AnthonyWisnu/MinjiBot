@@ -70,9 +70,9 @@ export const CRATE_LOOT_SPECS: Record<CrateType, CrateLootSpec> = {
     petPool: ["griffin", "naga", "phonix"],
     itemRolls: 2,
     itemPool: [
-      { id: "berlian", min: 4, max: 7 },
-      { id: "emas", min: 10, max: 16 },
-      { id: "ramuanpet", min: 20, max: 35 },
+      { id: "berlian", min: 2, max: 4 },
+      { id: "emas", min: 14, max: 20 },
+      { id: "ramuanpet", min: 25, max: 40 },
       { id: "makananpet", min: 50, max: 80 },
     ],
   },

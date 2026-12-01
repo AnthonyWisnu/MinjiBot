@@ -1,7 +1,9 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import {
@@ -12,7 +14,15 @@ import {
   PET_SHOP_MAP,
   type PetEggTier,
 } from "../rpgCatalog";
-import { MAX_PET_LEVEL, parseRpgState, serializeRpgState, withItemsDelta, withPetState, type PetType } from "../rpgState";
+import {
+  MAX_PET_LEVEL,
+  parseRpgState,
+  reserveCappedDailyXp,
+  serializeRpgState,
+  withItemsDelta,
+  withPetState,
+  type PetType,
+} from "../rpgState";
 import type { PetAdoptResult, PetEggHatchResult } from "./petAndInventory.types";
 import { InventoryService } from "./inventory";
 
@@ -32,7 +42,7 @@ export abstract class PetAcquisition extends InventoryService {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
 
       if (playerLevel < spec.minLevel) {
         throw new AppUserError(
@@ -119,7 +129,7 @@ export abstract class PetAcquisition extends InventoryService {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
 
       if (playerLevel < spec.minLevel) {
         throw new AppUserError(
@@ -170,11 +180,20 @@ export abstract class PetAcquisition extends InventoryService {
         nextState = withItemsDelta(state, bonusItems);
       }
 
+      const xpReservation = reserveCappedDailyXp(
+        nextState,
+        toWibDateKey(new Date()),
+        "paidSinkXp",
+        xpGained,
+      );
+      const effectiveXp = xpReservation.xpGranted;
+      nextState = xpReservation.nextState;
+
       const debitRes = await tx.groupMemberProfile.updateMany({
         where: { id: profile.id, moneyBalance: { gte: spec.price } },
         data: {
           moneyBalance: { decrement: spec.price },
-          experience: { increment: xpGained },
+          experience: { increment: effectiveXp },
           rpgState: serializeRpgState(nextState),
         },
       });
@@ -209,7 +228,7 @@ export abstract class PetAcquisition extends InventoryService {
         oldLevel,
         newLevel,
         bonusItems,
-        xpGained,
+        xpGained: effectiveXp,
         currentMoney: updated.moneyBalance,
       };
     });

@@ -135,6 +135,6 @@ void test("blackjack mengunci taruhan escrow dan memberi net profit 95% (House E
 
   const stood = await service.actionBlackjack("120@g.us", "6281@s.whatsapp.net", "stand", now + 1_000);
   assert.equal(stood.finished, true);
-  assert.match(stood.text, /MENANG!/);
+  assert.match(stood.text, /BLACKJACK: MENANG/);
   assert.equal(profile.moneyBalance, 595_000n); // +100rb principal + 95rb profit (5% house edge)
 });

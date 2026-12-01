@@ -15,6 +15,7 @@ import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { applyDailyAutoWealthTaxInTx } from "../rpg/autoWealthTax";
 import { getLegacyStarXpBonusPercent, parseRpgState, serializeRpgState } from "../rpg/rpgState";
 import { generateCorrelationId } from "./memberEconomy.service";
+import { resolveSeasonResetScopeInTx } from "./season/seasonResetEpoch";
 import { defaultRandom } from "./randomProvider";
 import type { RandomProvider } from "./randomProvider";
 
@@ -134,7 +135,6 @@ export class DailyClaimService {
   ): Promise<DailyClaimResult> {
     const wibDateKey = toWibDateKey(now);
     const startOfTodayWib = new Date(`${wibDateKey}T00:00:00+07:00`);
-    const idempotencyKey = `daily:${groupJid}:${userJid}:${wibDateKey}`;
     const correlationId = generateCorrelationId();
 
     const pointsGained = this.random.intBetween(DAILY_POINTS_MIN, DAILY_POINTS_MAX);
@@ -145,6 +145,8 @@ export class DailyClaimService {
 
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
+      const seasonScope = await resolveSeasonResetScopeInTx(tx);
+      const idempotencyKey = `daily:${seasonScope}:${groupJid}:${userJid}:${wibDateKey}`;
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
 
       // Check if already claimed today using last claim timestamp.

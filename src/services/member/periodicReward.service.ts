@@ -9,7 +9,7 @@ import {
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { prisma } from "../../repositories/prismaClient";
 import { AppUserError } from "../../errors/appUserError";
-import { clampMoneyCredit } from "../../utils/currency";
+import { clampMoneyCredit, formatRemainingDuration } from "../../utils/currency";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
 import { MONTHLY_COOLDOWN_MS, WEEKLY_COOLDOWN_MS } from "../rpg/cooldownCatalog";
 import { applyPrestigeXpBoost } from "../rpg/careerPrestigeCatalog";
@@ -155,11 +155,18 @@ export class PeriodicRewardService {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
-      if (isWeekly && now.getTime() - profile.createdAt.getTime() < 7 * 24 * 60 * 60 * 1000) {
-        throw new AppUserError("Bonus mingguan tersedia setelah akun berusia 7 hari di grup ini.");
+      const ageMs = now.getTime() - profile.createdAt.getTime();
+      const minWeeklyMs = 7 * 24 * 60 * 60 * 1000;
+      const minMonthlyMs = 14 * 24 * 60 * 60 * 1000;
+      if (isWeekly && ageMs < minWeeklyMs) {
+        throw new AppUserError(
+          `Bonus mingguan (.weekly) membutuhkan usia akun grup minimal *7 hari*.\nProgres saat ini: tersisa ${formatRemainingDuration(minWeeklyMs - ageMs)} lagi.`,
+        );
       }
-      if (!isWeekly && now.getTime() - profile.createdAt.getTime() < 14 * 24 * 60 * 60 * 1000) {
-        throw new AppUserError("Bonus bulanan tersedia setelah akun berusia 14 hari di grup ini.");
+      if (!isWeekly && ageMs < minMonthlyMs) {
+        throw new AppUserError(
+          `Bonus bulanan (.monthly) membutuhkan usia akun grup minimal *14 hari*.\nProgres saat ini: tersisa ${formatRemainingDuration(minMonthlyMs - ageMs)} lagi.`,
+        );
       }
       const lastClaim = isWeekly ? profile.lastWeeklyClaimAt : profile.lastMonthlyClaimAt;
 

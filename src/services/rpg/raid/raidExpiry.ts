@@ -4,26 +4,14 @@ import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { BOUNTY_EXPIRE_REFUND_PERCENT } from "./raid.constants";
 import type { BountyEntry } from "./raid.types";
-import { buildDamageRankings } from "./raid.rules";
 import { RaidState } from "./raidState";
 
 export abstract class RaidExpiry extends RaidState {
   protected sweepBosses(groupJid: string, nowMs: number): boolean {
     let changed = false;
     const boss = this.activeBossByGroup.get(groupJid);
-    if (boss && (boss.expiresAt <= nowMs || boss.currentHp <= 0)) {
-      if (boss.currentHp > 0 && boss.damageByUser.size > 0) {
-        this.pushBossHistory(groupJid, {
-          bossId: boss.spec.id,
-          bossName: boss.spec.name,
-          maxHp: boss.spec.maxHp,
-          remainingHp: boss.currentHp,
-          outcome: "escaped",
-          defeatedAt: nowMs,
-          finisherJid: null,
-          rankings: buildDamageRankings(boss.damageByUser),
-        });
-      }
+    // V3.5: World Boss tidak pernah kabur karena waktu habis; hanya dibersihkan jika HP <= 0.
+    if (boss && boss.currentHp <= 0) {
       this.activeBossByGroup.delete(groupJid);
       changed = true;
     }

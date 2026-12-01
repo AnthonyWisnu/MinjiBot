@@ -36,8 +36,8 @@ async function handleBeliBuff(context: CommandContext): Promise<void> {
       await context.reply(
         [
           "Format: *.belibuff <item> [jml]* | *.belibuff all [jml]*",
-          "Multi : *.belibuff jamukuat 2 perisaibaja 2*",
-          `Item  : ${ids}`,
+          "Multi: *.belibuff jamukuat 2 perisaibaja 2*",
+          `Item: ${ids}`,
         ].join("\n"),
       );
       return;
@@ -81,7 +81,7 @@ async function handleGunakan(context: CommandContext): Promise<void> {
       await context.reply(
         [
           "Format: *.gunakan <item> [jml|all]* | *.gunakan all [jml|all]*",
-          `Item  : ${ids}`,
+          `Item: ${ids}`,
           "Contoh: *.gunakan jamukuat 3* | *.gunakan all*",
         ].join("\n"),
       );

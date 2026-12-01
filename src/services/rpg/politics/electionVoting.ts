@@ -4,6 +4,7 @@ import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import {
   ELECTION_DURATION_MS,
   ELECTION_MAX_CANDIDATES,
@@ -141,7 +142,7 @@ export abstract class ElectionVoting extends PoliticsState {
         await this.lockPoliticsInTx(tx, groupJid);
         await lockMemberProfilesInTx(tx, groupJid, normUser);
         const profile = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
-        const playerLevel = Math.max(1, profile.level);
+        const playerLevel = resolveEffectiveLevel(profile);
         if (playerLevel < CANDIDATE_MIN_LEVEL) {
           throw new AppUserError(
             `Syarat daftar calon Presiden minimal Level ${String(CANDIDATE_MIN_LEVEL)} (levelmu saat ini Lv.${String(playerLevel)}).`,

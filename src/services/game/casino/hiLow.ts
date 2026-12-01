@@ -70,10 +70,10 @@ export abstract class HiLow extends Blackjack {
     return {
       session,
       text: [
-        "*── [ TEBAK KARTU HI-LOW ] ──*",
-        `Taruhan       : ${formatRupiah(bet)} (dikunci)`,
-        `Kartu Pertama : *[${firstCard.rank}${firstCard.suit}]* (Nilai ${String(firstCard.value)})`,
-        `Payout Menang : Tinggi *${highLabel}* | Rendah *${lowLabel}* _(seri = bandar menang)_`,
+        "*TEBAK KARTU HI-LOW*",
+        `Taruhan: ${formatRupiah(bet)} (dikunci)`,
+        `Kartu Pertama: *[${firstCard.rank}${firstCard.suit}]* (Nilai ${String(firstCard.value)})`,
+        `Payout Menang: Tinggi *${highLabel}* | Rendah *${lowLabel}* _(seri = bandar menang)_`,
         "",
         "Kartu berikutnya lebih *tinggi* atau *rendah*?",
         "_Reply *tinggi* / *rendah* dalam 5 menit (atau *.hilow batal* = kembali 50%)._",
@@ -123,13 +123,13 @@ export abstract class HiLow extends Blackjack {
     this.hilowSessions.delete(key);
 
     return [
-      isWin ? "*── [ HI-LOW: MENANG! ] ──*" : "*── [ HI-LOW: KALAH ] ──*",
-      `Kartu 1 : [${session.firstCard.rank}${session.firstCard.suit}] -> Kartu 2: *[${nextCard.rank}${nextCard.suit}]*`,
-      `Tebakan : ${guess.toUpperCase()} (${isSameRank ? "Nilai sama = Bandar Menang" : `Profit +${String(odds.profitPercent)}%`})`,
+      isWin ? "*HI-LOW: MENANG*" : "*HI-LOW: KALAH*",
+      `Kartu 1: [${session.firstCard.rank}${session.firstCard.suit}] -> Kartu 2: *[${nextCard.rank}${nextCard.suit}]*`,
+      `Tebakan: ${guess.toUpperCase()} (${isSameRank ? "Nilai sama = Bandar Menang" : `Profit +${String(odds.profitPercent)}%`})`,
       isWin
-        ? `Hadiah  : *+${formatRupiah(netProfit)}* bersih (Total cair ${formatRupiah(payout)}, +${String(xpCredited)} XP)`
-        : `Kalah   : *-${formatRupiah(session.bet)}* (+${String(xpCredited)} XP)`,
-      `Dompet  : ${formatRupiah(newBalance)}`,
+        ? `Hadiah: *+${formatRupiah(netProfit)}* bersih (Total cair ${formatRupiah(payout)}, +${String(xpCredited)} XP)`
+        : `Kalah: *-${formatRupiah(session.bet)}* (+${String(xpCredited)} XP)`,
+      `Dompet: ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
 
@@ -148,9 +148,9 @@ export abstract class HiLow extends Blackjack {
     this.hilowSessions.delete(key);
 
     return [
-      "*── [ HI-LOW DIBATALKAN ] ──*",
-      `Dikembalikan : +${formatRupiah(refund)} (Hangus 50%: -${formatRupiah(forfeit)})`,
-      `Dompet       : ${formatRupiah(newBalance)}`,
+      "*HI-LOW DIBATALKAN*",
+      `Dikembalikan: +${formatRupiah(refund)} (Hangus 50%: -${formatRupiah(forfeit)})`,
+      `Dompet: ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
 }

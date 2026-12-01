@@ -124,13 +124,16 @@ export class MemberProfileStore {
     userJid: string,
     count: number,
     lastActiveAt: Date = new Date(),
+    displayName?: string | null,
   ): Promise<void> {
+    const namePatch = displayName ? { displayName } : {};
     try {
       await this.client.groupMemberProfile.upsert({
         where: { groupJid_userJid: { groupJid, userJid } },
         create: {
           groupJid,
           userJid,
+          ...namePatch,
           limitBalance: INITIAL_LIMIT_BALANCE,
           totalLimitsEarned: INITIAL_LIMIT_BALANCE,
           moneyBalance: INITIAL_MONEY_BALANCE,
@@ -139,7 +142,8 @@ export class MemberProfileStore {
           lastActiveAt,
         },
         update: {
-          messageCount: { increment: count },
+          ...(count > 0 ? { messageCount: { increment: count } } : {}),
+          ...namePatch,
           lastActiveAt,
         },
       });
@@ -149,7 +153,8 @@ export class MemberProfileStore {
         await this.client.groupMemberProfile.update({
           where: { groupJid_userJid: { groupJid, userJid } },
           data: {
-            messageCount: { increment: count },
+            ...(count > 0 ? { messageCount: { increment: count } } : {}),
+            ...namePatch,
             lastActiveAt,
           },
         });

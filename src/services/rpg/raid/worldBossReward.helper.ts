@@ -13,7 +13,7 @@ import {
 import { applyXpMultipliers, buildDamageRankings } from "./raid.rules";
 import type { ActiveWorldBoss, WorldBossRewardDistribution } from "./raid.types";
 import type { RaidProfileStore, RaidTx, RaidTxStore } from "./raid.ports";
-import { computeWorldBossPayouts } from "./worldBossPayouts";
+import { computeWorldBossMinShareRatio, computeWorldBossPayouts } from "./worldBossPayouts";
 
 export interface WorldBossPoolContext {
   profileRepo: RaidProfileStore;
@@ -56,10 +56,14 @@ export async function distributeWorldBossPoolInTx(ctx: WorldBossPoolContext): Pr
     const isMvp = i === 0;
     const isFinisher = entry.userJid === finisherJid;
     const damageRatio = totalDamage > 0 ? entry.damage / totalDamage : 1;
-    const qualifiesForBossCrate = !isMultiAttacker || damageRatio >= 0.05;
-    const qualifiesForAnyCrate = !isMultiAttacker || damageRatio >= 0.03;
+    const minShareRatio = computeWorldBossMinShareRatio(rankings.length);
+    const bossCrateShareRatio = rankings.length <= 1 ? 0 : Math.min(0.05, 0.85 / rankings.length);
+    const qualifiesForBossCrate = !isMultiAttacker || damageRatio >= bossCrateShareRatio;
+    const qualifiesForAnyCrate = !isMultiAttacker || damageRatio >= minShareRatio;
     const leechXpScale =
-      isMultiAttacker && damageRatio < 0.03 ? Math.max(0.15, damageRatio / 0.03) : 1;
+      isMultiAttacker && minShareRatio > 0 && damageRatio < minShareRatio
+        ? Math.max(0.15, damageRatio / minShareRatio)
+        : 1;
 
     const rawPayout = applyPrestigeMoneyBoost(
       payouts.get(entry.userJid) ?? 0n,

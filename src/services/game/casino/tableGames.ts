@@ -26,15 +26,15 @@ export abstract class TableGames extends HiLow {
     });
 
     return [
-      "*── [ ADU DADU SULTAN ] ──*",
-      `Dadumu : [${String(p1)}] + [${String(p2)}] = *${String(pSum)}*`,
-      `Bandar : [${String(d1)}] + [${String(d2)}] = *${String(dSum)}*`,
+      "*ADU DADU SULTAN*",
+      `Dadumu: [${String(p1)}] + [${String(p2)}] = *${String(pSum)}*`,
+      `Bandar: [${String(d1)}] + [${String(d2)}] = *${String(dSum)}*`,
       netDelta > 0n
-        ? `Menang : *+${formatRupiah(netDelta)}*${isDoubleSix ? " (DOUBLE 6 JACKPOT!)" : ""}`
+        ? `Menang: *+${formatRupiah(netDelta)}*${isDoubleSix ? " (DOUBLE 6 JACKPOT)" : ""}`
         : netDelta < 0n
-          ? `Kalah  : *-${formatRupiah(bet)}*${isHighTieLoss ? " (Seri Tinggi >=8 = Bandar Menang)" : ""}`
-          : "Hasil  : Seri! Taruhan kembali.",
-      `Dompet : ${formatRupiah(newBalance)}`,
+          ? `Kalah: *-${formatRupiah(bet)}*${isHighTieLoss ? " (Seri Tinggi >=8 = Bandar Menang)" : ""}`
+          : "Hasil: Seri, taruhan kembali.",
+      `Dompet: ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
 
@@ -94,10 +94,10 @@ export abstract class TableGames extends HiLow {
     });
 
     return [
-      "*── [ TEBAK DADU ] ──*",
-      `Tebakan : *${String(guess)}* | Hasil Dadu: *${String(rolled)}*`,
-      win ? `JACKPOT : *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)` : `Kalah   : *-${formatRupiah(bet)}*`,
-      `Dompet  : ${formatRupiah(newBalance)}`,
+      "*TEBAK DADU*",
+      `Tebakan: *${String(guess)}* | Hasil Dadu: *${String(rolled)}*`,
+      win ? `JACKPOT: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)` : `Kalah: *-${formatRupiah(bet)}*`,
+      `Dompet: ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
 
@@ -151,13 +151,13 @@ export abstract class TableGames extends HiLow {
     });
 
     return [
-      "*── [ ROULETTE SULTAN ] ──*",
-      `Bola Berhenti : *${String(rolled)} (${color.toUpperCase()})*`,
-      `Taruhanmu     : ${choice.toUpperCase()}`,
+      "*ROULETTE SULTAN*",
+      `Bola Berhenti: *${String(rolled)} (${color.toUpperCase()})*`,
+      `Taruhanmu: ${choice.toUpperCase()}`,
       profitNumerator > 0n
-        ? `MENANG!       : *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
-        : `Kalah         : *-${formatRupiah(bet)}*`,
-      `Dompet        : ${formatRupiah(newBalance)}`,
+        ? `MENANG: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
+        : `Kalah: *-${formatRupiah(bet)}*`,
+      `Dompet: ${formatRupiah(newBalance)}`,
     ].join("\n");
   }
 }

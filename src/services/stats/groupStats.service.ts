@@ -53,23 +53,23 @@ export class GroupStatsService {
       topMembers.forEach((member, index) => {
         const username = member.userJid.split("@")[0] ?? "";
         topLines.push(
-          `   ${String(index + 1)}. @${username} — *${member.messageCount.toLocaleString("id-ID")}* pesan`,
+          `${String(index + 1)}. @${username}: *${member.messageCount.toLocaleString("id-ID")}* pesan`,
         );
         mentions.push(member.userJid);
       });
     }
 
     const text = [
-      "📊 *[ STATISTIK AKTIVITAS GRUP ]*",
+      "*STATISTIK AKTIVITAS GRUP*",
       "",
-      `👥 *Total Member Terdata:* ${stats.activeMembers.toLocaleString("id-ID")} member`,
-      `💬 *Total Pesan Tercatat:* ${stats.totalMessages.toLocaleString("id-ID")} pesan`,
-      `⏰ *Aktivitas Terakhir:* ${latestActiveText}`,
+      `Total Member Terdata: *${stats.activeMembers.toLocaleString("id-ID")} member*`,
+      `Total Pesan Tercatat: *${stats.totalMessages.toLocaleString("id-ID")} pesan*`,
+      `Aktivitas Terakhir: ${latestActiveText}`,
       "",
-      "🏆 *Top 5 Member Teraktif:*",
+      "*Top 5 Member Teraktif*",
       ...topLines,
       "",
-      "💡 _Ketik *.topaktif* untuk melihat peringkat 10 besar._",
+      "_Ketik .topaktif untuk melihat peringkat 10 besar._",
     ].join("\n");
 
     return { text, mentions };
@@ -89,30 +89,29 @@ export class GroupStatsService {
 
     if (topMembers.length === 0) {
       return {
-        text: "🏆 *[ LEADERBOARD CHAT TERAKTIF ]*\n\n_Belum ada riwayat aktivitas chat yang tercatat di grup ini._",
+        text: "*LEADERBOARD CHAT TERAKTIF*\n\n_Belum ada riwayat aktivitas chat yang tercatat di grup ini._",
         mentions: [],
       };
     }
 
-    const medals = ["🥇", "🥈", "🥉"];
     const mentions: string[] = [];
     const lines: string[] = [
-      "🏆 *[ LEADERBOARD CHAT TERAKTIF ]*",
+      "*LEADERBOARD CHAT TERAKTIF*",
       "Menampilkan 10 member dengan jumlah chat terbanyak:",
       "",
     ];
 
     topMembers.forEach((member, index) => {
-      const rankBadge = medals[index] ?? `${String(index + 1)}.`;
+      const rankBadge = `#${String(index + 1)}`;
       const username = member.userJid.split("@")[0] ?? "";
       lines.push(
-        `${rankBadge} @${username} — *${member.messageCount.toLocaleString("id-ID")}* pesan`,
+        `${rankBadge} @${username}: *${member.messageCount.toLocaleString("id-ID")}* pesan`,
       );
       mentions.push(member.userJid);
     });
 
     lines.push("");
-    lines.push("💡 _Aktivitas dihitung dari obrolan non-command di grup._");
+    lines.push("_Aktivitas dihitung dari obrolan non-command di grup._");
 
     return { text: lines.join("\n"), mentions };
   }
@@ -177,7 +176,7 @@ export class GroupStatsService {
 
     if (silentJids.length === 0) {
       return {
-        text: `👻 *[ SIDER / MEMBER PASIF HUNTER ]*\n\n✅ Tidak ditemukan member pasif! Seluruh member aktif dalam *${String(parsedDays)} hari* terakhir.`,
+        text: `*SIDER / MEMBER PASIF HUNTER*\n\nTidak ditemukan member pasif. Seluruh member aktif dalam *${String(parsedDays)} hari* terakhir.`,
         mentions: [],
       };
     }
@@ -188,9 +187,9 @@ export class GroupStatsService {
 
     const mentions: string[] = [];
     const lines: string[] = [
-      "👻 *[ SIDER / MEMBER PASIF HUNTER ]*",
+      "*SIDER / MEMBER PASIF HUNTER*",
       `Kriteria: Tidak aktif chat >= *${String(parsedDays)} hari* terakhir`,
-      `Terdeteksi *${String(silentJids.length)}* member pasif / sider:`,
+      `Terdeteksi *${String(silentJids.length)}* member pasif:`,
       "",
     ];
 
@@ -206,7 +205,7 @@ export class GroupStatsService {
         statusDesc = `${String(diffDays)} hari lalu (${String(profile.messageCount)} chat)`;
       }
 
-      lines.push(`${String(index + 1)}. @${username} — _${statusDesc}_`);
+      lines.push(`${String(index + 1)}. @${username}: _${statusDesc}_`);
       mentions.push(jid);
     });
 
@@ -217,7 +216,7 @@ export class GroupStatsService {
 
     lines.push("");
     lines.push(
-      "💡 *Tip Admin:* Gunakan daftar ini untuk menertibkan sider atau evaluasi keanggotaan.",
+      "_Tip Admin: Gunakan daftar ini untuk menertibkan sider atau evaluasi keanggotaan._",
     );
 
     return { text: lines.join("\n"), mentions };

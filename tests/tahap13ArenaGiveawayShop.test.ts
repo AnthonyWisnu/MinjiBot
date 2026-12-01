@@ -117,8 +117,8 @@ void test("Tahap 13: Dana Kaget, Poin Kaget, and Traktir split balances atomical
     h.db,
   );
 
-  // 1. Dana Kaget Rp 10jt for 2 recipients
-  await service.createDanaKaget("120@g.us", "6281@s.whatsapp.net", 10_000_000n, 2, 1_000);
+  // 1. Dana Kaget Rp 6jt for 2 recipients (di bawah batas penerimaan giveaway 5 Jt/hari/orang)
+  await service.createDanaKaget("120@g.us", "6281@s.whatsapp.net", 6_000_000n, 2, 1_000);
   await assert.rejects(
     () => service.claimDanaKaget("120@g.us", "6281@s.whatsapp.net", 2_000),
     /Pembuat Dana Kaget/,
@@ -133,7 +133,7 @@ void test("Tahap 13: Dana Kaget, Poin Kaget, and Traktir split balances atomical
 
   const c2 = await service.claimDanaKaget("120@g.us", "6283@s.whatsapp.net", 3_000);
   assert.equal(c2.finished, true);
-  assert.equal(c1.amountWon + c2.amountWon, 10_000_000n);
+  assert.equal(c1.amountWon + c2.amountWon, 6_000_000n);
 
   // 2. Poin Kaget 200 pts for 2 recipients
   await service.createPoinKaget("120@g.us", "6281@s.whatsapp.net", 200, 2, 4_000);
@@ -149,7 +149,7 @@ void test("Tahap 13: Dana Kaget, Poin Kaget, and Traktir split balances atomical
 
   const donor = Array.from(h.profiles.values()).find((p) => p.userJid === "6281@s.whatsapp.net");
   assert.ok(donor);
-  assert.equal(BigInt(parseRpgState(donor.rpgState).totalDonated), 16_000_000n);
+  assert.equal(BigInt(parseRpgState(donor.rpgState).totalDonated), 12_000_000n);
 });
 
 void test("Tahap 13: Lottery Jackpot win and Rollover mechanics work atomically", async () => {
@@ -289,7 +289,7 @@ void test("Tahap 13: LeaderboardService supports top level, top streak, top game
     level: 12,
     longestStreak: 14,
     totalGamesWon: 50,
-    experience: 12_000,
+    experience: 1_200,
   });
   const p2 = buildMemberProfile({
     userJid: "6282@s.whatsapp.net",

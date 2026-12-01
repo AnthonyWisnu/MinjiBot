@@ -35,9 +35,9 @@ export class MenuFunSections extends MenuGameSections {
         ".tolaknikah",
         ".bukunikah [@user]",
         ".cerai",
-        ".geng <buat|join|top>",
-        ".lelang <buka|info|tutup>",
-        ".bid <nominal>",
+        ".geng <buat|join|top> [Buat: Lv 15 | 24j]",
+        ".lelang <buka|info|tutup> [Lv 15 | 24j]",
+        ".bid <nominal> [Lv 15 | 24j]",
       ],
     };
   }

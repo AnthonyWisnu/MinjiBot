@@ -23,6 +23,7 @@ import {
   PET_TYPES,
   TOOL_TYPES,
 } from "../rpgState";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import type { InventorySnapshot, PetPenSnapshot } from "./petAndInventory.types";
 import { InfiniteContext } from "./infiniteContext";
 
@@ -70,7 +71,7 @@ export abstract class InventoryService extends InfiniteContext {
     return {
       hp: state.hp,
       maxHp: MAX_PLAYER_HP,
-      level: Math.max(1, profile.level),
+      level: resolveEffectiveLevel(profile),
       moneyBalance: profile.moneyBalance,
       bankBalance: profile.bankBalance,
       ugdRemainingMs: getRemainingUgdMs(state, now.getTime()),

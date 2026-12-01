@@ -33,7 +33,7 @@ void test("Phase C1: .tokopoin and .war guides match actual constants and achiev
   assert.ok(warCmd);
   await warCmd.execute(makeFakeContext("war", [], warReplies));
   assert.equal(warReplies.length, 1);
-  assert.ok(warReplies[0]?.includes(`Bonus Kemenangan Rp ${WAR_VICTORY_BONUS_PER_WINNER.toLocaleString("id-ID")}/pemain!`));
+  assert.ok(warReplies[0]?.includes(`Bonus Kemenangan Rp ${WAR_VICTORY_BONUS_PER_WINNER.toLocaleString("id-ID")}/pemain`));
   assert.equal(warReplies[0]?.includes("Bonus Kemenangan Rp 15.000.000"), false);
 
   // 3. Achievement jutawan spec & evaluation align on Rp 25 Juta across Dompet + Bank + Deposito

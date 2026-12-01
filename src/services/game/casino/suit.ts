@@ -41,14 +41,14 @@ export abstract class Suit extends TableGames {
     });
 
     return [
-      "*── [ SUIT VS MINJI ] ──*",
-      `Kamu  : *${choice.toUpperCase()}*`,
-      `Minji : *${botChoice.toUpperCase()}*`,
+      "*SUIT VS MINJI*",
+      `Kamu: *${choice.toUpperCase()}*`,
+      `Minji: *${botChoice.toUpperCase()}*`,
       verdict === "a"
         ? `Menang: *+${formatRupiah(deltaApplied)}* (+${String(xpCredited)} XP)`
         : verdict === "b"
-          ? `Kalah : *-${formatRupiah(bet)}*`
-          : `Hasil : Seri, biaya meja ${formatRupiah(-deltaApplied)}.`,
+          ? `Kalah: *-${formatRupiah(bet)}*`
+          : `Hasil: Seri, biaya meja ${formatRupiah(-deltaApplied)}.`,
       "Biaya meja: 5% dari taruhan.",
       `Dompet: ${formatRupiah(newBalance)}`,
     ].join("\n");
@@ -259,9 +259,9 @@ export abstract class Suit extends TableGames {
           groupJid: challenge.groupJid,
           mentions: [challenge.challengerJid, challenge.opponentJid],
           text: [
-            "*── [ HASIL SUIT PVP: SERI! ] ──*",
+            "*HASIL SUIT PVP: SERI*",
             `${tagA} (${choiceA.toUpperCase()}) vs ${tagB} (${choiceB.toUpperCase()})`,
-            "Hasil seri! Taruhan masing-masing dikembalikan utuh.",
+            "Hasil seri. Taruhan masing-masing dikembalikan utuh.",
           ].join("\n"),
         },
       };
@@ -335,9 +335,9 @@ export abstract class Suit extends TableGames {
         groupJid: challenge.groupJid,
         mentions: [challenge.challengerJid, challenge.opponentJid],
         text: [
-          "*── [ HASIL SUIT PVP ] ──*",
+          "*HASIL SUIT PVP*",
           `${tagA} (${choiceA.toUpperCase()}) vs ${tagB} (${choiceB.toUpperCase()})`,
-          `Pemenang : ${tagWinner} (+${formatRupiah(netWon)} bersih, pajak kas 5%, +${String(winnerXp)} XP!)`,
+          `Pemenang: ${tagWinner} (+${formatRupiah(netWon)} bersih, pajak kas 5%, +${String(winnerXp)} XP)`,
         ].join("\n"),
       },
     };

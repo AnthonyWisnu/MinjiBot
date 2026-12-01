@@ -98,14 +98,14 @@ export class AfkService {
         groupJid,
         {
           text: [
-            "💤 *[ PEMBERITAHUAN AFK ]*",
+            "*PEMBERITAHUAN AFK*",
             "",
             `${userMention} yang kamu panggil sedang AFK.`,
             "",
-            `• *Alasan* : ${status.reason}`,
-            `• *Sejak* : ${durationText} lalu`,
+            `*Alasan*: ${status.reason}`,
+            `*Sejak*: ${durationText} lalu`,
             "",
-            `Pesanmu akan disampaikan saat ${userMention} kembali aktif. Mohon ditunggu ya! 🙏`,
+            `Pesanmu akan disampaikan saat ${userMention} kembali aktif.`,
           ].join("\n"),
           mentions: [status.userJid],
         },
@@ -157,16 +157,16 @@ export class AfkService {
       const durationText = formatDuration(this.now().getTime() - status.startedAt.getTime());
 
       const returnText = [
-        `🔔 *[ STATUS UPDATE ]* — ${userMention} telah kembali aktif`,
+        `*STATUS UPDATE*: ${userMention} telah kembali aktif`,
         "",
         "Status AFK kamu telah dinonaktifkan secara otomatis.",
         "",
-        "📋 *Ringkasan Sesi*:",
-        `• Waktu Rehat : ${durationText}`,
-        `• Alasan      : ${status.reason}`,
-        `• Panggilan   : ${callsSummary}`,
+        "*Ringkasan Sesi*",
+        `Waktu Rehat: ${durationText}`,
+        `Alasan: ${status.reason}`,
+        `Panggilan: ${callsSummary}`,
         "",
-        "Selamat melanjutkan aktivitas dan obrolan di grup! 🚀",
+        "Selamat melanjutkan aktivitas di grup.",
       ].join("\n");
 
       const mentions = [...new Set([candidateJid, ...callersList])];

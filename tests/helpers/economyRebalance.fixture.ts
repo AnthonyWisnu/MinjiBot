@@ -18,6 +18,7 @@ export function buildProfile(
   return {
     id: `prof-${overrides.userJid}`,
     groupJid: GROUP_JID,
+    displayName: null,
     pointsBalance: 100,
     limitBalance: 100,
     reservedLimit: 0,

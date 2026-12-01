@@ -113,11 +113,11 @@ export class MenuGroupPages extends MenuPrivatePages {
     return this.renderNumberedSections(
       [
         "*── [ DASHBOARD OWNER ] ──*",
-        `Grup   : ${this.formatGroupName(tenantGroup)}`,
-        `Kode   : ${tenantGroup ? tenantGroup.tenantCode : "-"}`,
-        `Status : ${tenantGroup ? tenantGroup.status.toLowerCase() : "belum terdaftar"}`,
-        `Exp    : ${tenantGroup ? formatDateId(tenantGroup.expiresAt) : "-"}`,
-        `Total  : ${String(total)} Fitur Tersedia`,
+        `Grup: ${this.formatGroupName(tenantGroup)}`,
+        `Kode: ${tenantGroup ? tenantGroup.tenantCode : "-"}`,
+        `Status: ${tenantGroup ? tenantGroup.status.toLowerCase() : "belum terdaftar"}`,
+        `Exp: ${tenantGroup ? formatDateId(tenantGroup.expiresAt) : "-"}`,
+        `Total: ${String(total)} Fitur Tersedia`,
         MENU_LEGEND,
         "",
         ...SUB_MENU_NAV_LINES,
@@ -159,11 +159,11 @@ export class MenuGroupPages extends MenuPrivatePages {
     return this.renderNumberedSections(
       [
         "*── [ DASHBOARD SEWA ] ──*",
-        `Grup   : ${this.formatGroupName(tenantGroup)}`,
-        `Kode   : ${tenantGroup ? tenantGroup.tenantCode : "-"}`,
-        `Status : ${tenantGroup ? tenantGroup.status.toLowerCase() : "belum terdaftar"}`,
-        `Exp    : ${tenantGroup ? formatDateId(tenantGroup.expiresAt) : "-"}`,
-        `Total  : ${String(total)} Fitur Tersedia`,
+        `Grup: ${this.formatGroupName(tenantGroup)}`,
+        `Kode: ${tenantGroup ? tenantGroup.tenantCode : "-"}`,
+        `Status: ${tenantGroup ? tenantGroup.status.toLowerCase() : "belum terdaftar"}`,
+        `Exp: ${tenantGroup ? formatDateId(tenantGroup.expiresAt) : "-"}`,
+        `Total: ${String(total)} Fitur Tersedia`,
         MENU_LEGEND,
         "",
         ...SUB_MENU_NAV_LINES,
@@ -200,8 +200,8 @@ export class MenuGroupPages extends MenuPrivatePages {
     return this.renderNumberedSections(
       [
         "*── [ DASHBOARD ADMIN ] ──*",
-        `Grup  : ${this.formatGroupName(tenantGroup)}`,
-        `Total : ${String(total)} Fitur Tersedia`,
+        `Grup: ${this.formatGroupName(tenantGroup)}`,
+        `Total: ${String(total)} Fitur Tersedia`,
         MENU_LEGEND,
         "",
         ...SUB_MENU_NAV_LINES,
@@ -227,8 +227,8 @@ export class MenuGroupPages extends MenuPrivatePages {
     return this.renderNumberedSections(
       [
         "*── [ MINJIBOT MENU ] ──*",
-        `Grup  : ${this.formatGroupName(tenantGroup)}`,
-        `Total : ${String(total)} Fitur Aktif`,
+        `Grup: ${this.formatGroupName(tenantGroup)}`,
+        `Total: ${String(total)} Fitur Aktif`,
         MENU_LEGEND,
         "",
         ...SUB_MENU_NAV_LINES,

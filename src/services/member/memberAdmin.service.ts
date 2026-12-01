@@ -9,6 +9,7 @@ import { TenantAuditRepository } from "../../repositories/tenantAudit.repository
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
 import { executeMaxOutMemberAccount } from "./admin/maxAccount.helper";
 import { executeAddLimitAll, executeAddMoney, executeSetMoney } from "./admin/memberAdminMoney.helper";
+import { markGroupTaintedForCurrentSeason } from "./admin/taintGroup.helper";
 import type {
   AddLimitAllResult,
   AdminAuditStore,
@@ -42,12 +43,14 @@ export class MemberAdminService {
 
   async addPoints(groupJid: string, targetJid: string, amount: number): Promise<AdminResult> {
     const profile = await this.economyService.creditPoints({ groupJid, userJid: targetJid, amount, type: "SUPER_OWNER_ADD" });
+    await markGroupTaintedForCurrentSeason(groupJid);
     return { targetJid, asset: "Poin", before: profile.pointsBalance - amount, after: profile.pointsBalance };
   }
 
   async setPoints(groupJid: string, targetJid: string, amount: number): Promise<AdminResult> {
     const before = await this.profileRepo.findByGroupAndUser(groupJid, targetJid);
     const profile = await this.economyService.setPoints({ groupJid, userJid: targetJid, amount });
+    await markGroupTaintedForCurrentSeason(groupJid);
     return { targetJid, asset: "Poin", before: before?.pointsBalance ?? 0, after: profile.pointsBalance };
   }
 
@@ -76,12 +79,14 @@ export class MemberAdminService {
 
   async addXp(groupJid: string, targetJid: string, amount: number): Promise<AdminResult> {
     const profile = await this.economyService.creditXp({ groupJid, userJid: targetJid, amount, type: "SUPER_OWNER_ADD" });
+    await markGroupTaintedForCurrentSeason(groupJid);
     return { targetJid, asset: "XP", before: profile.experience - amount, after: profile.experience };
   }
 
   async setXp(groupJid: string, targetJid: string, amount: number): Promise<AdminResult> {
     const before = await this.profileRepo.findByGroupAndUser(groupJid, targetJid);
     const profile = await this.economyService.setXp({ groupJid, userJid: targetJid, amount });
+    await markGroupTaintedForCurrentSeason(groupJid);
     return { targetJid, asset: "XP", before: before?.experience ?? 0, after: profile.experience };
   }
 
@@ -93,21 +98,27 @@ export class MemberAdminService {
   }
 
   async addMoney(groupJid: string, targetJid: string, amount: bigint, actorJid?: string): Promise<MoneyAdminResult> {
-    return executeAddMoney({ profileRepo: this.profileRepo, txRepo: this.txRepo, db: this.db }, groupJid, targetJid, amount, actorJid);
+    const res = await executeAddMoney({ profileRepo: this.profileRepo, txRepo: this.txRepo, db: this.db }, groupJid, targetJid, amount, actorJid);
+    await markGroupTaintedForCurrentSeason(groupJid);
+    return res;
   }
 
   async setMoney(groupJid: string, targetJid: string, amount: bigint, actorJid?: string): Promise<MoneyAdminResult> {
-    return executeSetMoney({ profileRepo: this.profileRepo, txRepo: this.txRepo, db: this.db }, groupJid, targetJid, amount, actorJid);
+    const res = await executeSetMoney({ profileRepo: this.profileRepo, txRepo: this.txRepo, db: this.db }, groupJid, targetJid, amount, actorJid);
+    await markGroupTaintedForCurrentSeason(groupJid);
+    return res;
   }
 
   async maxOutMemberAccount(groupJid: string, targetJid: string, actorJid?: string, now: Date = new Date()): Promise<MaxAccountResult> {
-    return executeMaxOutMemberAccount(
+    const res = await executeMaxOutMemberAccount(
       { profileRepo: this.profileRepo, txRepo: this.txRepo, auditRepo: this.auditRepo, db: this.db },
       groupJid,
       targetJid,
       actorJid,
       now,
     );
+    await markGroupTaintedForCurrentSeason(groupJid, now);
+    return res;
   }
 }
 

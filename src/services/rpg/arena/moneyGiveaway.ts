@@ -4,10 +4,19 @@ import { assertEligibleForP2pEconomy } from "../economy/p2pSecurity.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
-import { clampMoneyCredit, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import { clampMoneyCredit, formatRemainingDuration, formatRupiah, minBigInt } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
-import { getRemainingCooldownMs, serializeRpgState, withDonatedAdded, withUpdatedCooldown } from "../rpgState";
+import {
+  DAILY_GIVEAWAY_RECEIVE_CAP,
+  getRemainingCooldownMs,
+  getRemainingDailyGiveawayAllowance,
+  serializeRpgState,
+  withDailyActivityUpdated,
+  withDonatedAdded,
+  withUpdatedCooldown,
+} from "../rpgState";
 import {
   DANA_KAGET_MIN_AMOUNT,
   DANA_KAGET_MAX_AMOUNT,
@@ -144,37 +153,48 @@ export abstract class MoneyGiveaway extends LotteryState {
         throw new AppUserError("Kamu sudah kebagian Dana Kaget ini! Sisakan untuk yang lain.");
       }
 
-      const slice = this.computeRandomBigIntSlice(
+      const rawSlice = this.computeRandomBigIntSlice(
         drop.remainingAmount,
         drop.remainingQuota,
         1_000n,
       );
-      const nextDrop = {
-        ...drop,
-        remainingAmount: drop.remainingAmount - slice,
-        remainingQuota: drop.remainingQuota - 1,
-        claimedBy: new Map(drop.claimedBy).set(normClaimer, slice),
-      };
-      const finished = nextDrop.remainingQuota <= 0;
-
+      const todayKey = toWibDateKey(new Date(nowMs));
       const correlationId = generateCorrelationId();
       const xpGained = applyGroupXpEvent(groupJid, 12, nowMs);
 
-      const { updated, persisted } = await this.db.$transaction(async (tx) => {
+      const { updated, persisted, slice, nextDrop, finished } = await this.db.$transaction(async (tx) => {
         await this.checkDropsInTx(tx, groupJid);
         await lockMemberProfilesInTx(tx, groupJid, normClaimer);
         const profile = await this.profileRepo.findOrCreate(groupJid, normClaimer, tx);
-        assertEligibleForP2pEconomy(profile, nowMs);
-        const credit = clampMoneyCredit(profile.moneyBalance, slice);
-        if (credit !== slice) {
+        const claimerState = assertEligibleForP2pEconomy(profile, nowMs);
+        const remainingAllowance = getRemainingDailyGiveawayAllowance(claimerState, todayKey);
+        if (remainingAllowance <= 0n) {
+          throw new AppUserError(
+            `Batas penerimaan giveaway hari ini (${formatRupiah(DAILY_GIVEAWAY_RECEIVE_CAP)}/hari WIB) sudah penuh.`,
+          );
+        }
+        const effectiveSlice = minBigInt(rawSlice, remainingAllowance);
+        const credit = clampMoneyCredit(profile.moneyBalance, effectiveSlice);
+        if (credit !== effectiveSlice) {
           throw new AppUserError("Saldo dompet terlalu penuh untuk menerima Dana Kaget.");
         }
+        const nextClaimerState = withDailyActivityUpdated(claimerState, todayKey, {
+          giveawayReceivedDelta: credit,
+        });
+        const nextDropState = {
+          ...drop,
+          remainingAmount: drop.remainingAmount - credit,
+          remainingQuota: drop.remainingQuota - 1,
+          claimedBy: new Map(drop.claimedBy).set(normClaimer, credit),
+        };
+        const isFinished = nextDropState.remainingQuota <= 0 || nextDropState.remainingAmount <= 0n;
         const saved = await tx.groupMemberProfile.update({
           where: { id: profile.id },
           data: {
             moneyBalance: { increment: credit },
             totalMoneyEarned: { increment: credit },
             experience: { increment: xpGained },
+            rpgState: serializeRpgState(nextClaimerState),
           },
         });
         await this.txRepo.create(
@@ -204,10 +224,10 @@ export abstract class MoneyGiveaway extends LotteryState {
         const persisted = await this.writeDropsInTx(
           tx,
           groupJid,
-          finished ? null : nextDrop,
+          isFinished ? null : nextDropState,
           this.poinDrops.get(groupJid) ?? null,
         );
-        return { updated, persisted };
+        return { updated, persisted, slice: credit, nextDrop: nextDropState, finished: isFinished };
       });
 
       if (finished) this.danaDrops.delete(groupJid);

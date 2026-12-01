@@ -5,19 +5,18 @@ import {
 import { roleGuard } from "../../../guards/roleGuard";
 import { AUTO_WEALTH_TAX_THRESHOLD } from "./wealthTax.policy";
 import { minBigInt } from "../../../utils/currency";
-import { normalizeUserJid } from "../../../utils/jid";
-import { computeMemberNetWorthBreakdown, rankProfilesByNetWorth } from "../netWorth";
+import { computeMemberNetWorthBreakdown } from "../netWorth";
 import {
   getPendingWealthTax,
   serializeRpgState,
   withAutoWealthTaxDay,
-  withDeposito,
   withPendingWealthTax,
   type MemberRpgState,
 } from "../rpgState";
 import type { AutoWealthTaxTx, AutoWealthTaxTxRepo, AutoWealthTaxOutcome } from "./wealthTax.types";
 import { computeAutoWealthTax } from "./wealthTax.formula";
 import { creditTreasuryInTx } from "./wealthTax.settlement";
+import { resolveSeasonResetScopeInTx } from "../../member/season/seasonResetEpoch";
 
 /**
  * Memungut pajak kekayaan harian otomatis (1x per hari WIB) berbasis Net Worth untuk Top 10 grup
@@ -67,8 +66,7 @@ export async function applyDailyAutoWealthTaxInTx(input: {
   }
 
   const serializedCurrent = serializeRpgState(state);
-  const normUser = normalizeUserJid(userJid);
-  let basisNetWorth = computeMemberNetWorthBreakdown(
+  const basisNetWorth = computeMemberNetWorthBreakdown(
     {
       moneyBalance: currentWallet,
       bankBalance: currentBank,
@@ -77,63 +75,6 @@ export async function applyDailyAutoWealthTaxInTx(input: {
     now,
   ).netWorth;
   if (basisNetWorth <= AUTO_WEALTH_TAX_THRESHOLD) return noopResult;
-
-  if (tx.groupMemberProfile?.findMany) {
-    const allProfiles = await tx.groupMemberProfile.findMany({ where: { groupJid } });
-    if (allProfiles.length > 0) {
-      const hasCaller = allProfiles.some((p) => normalizeUserJid(p.userJid) === normUser);
-      const merged = allProfiles.map((p) =>
-        normalizeUserJid(p.userJid) === normUser
-          ? {
-              ...p,
-              moneyBalance: currentWallet,
-              bankBalance: currentBank,
-              rpgState: serializedCurrent,
-            }
-          : p,
-      );
-      if (!hasCaller) {
-        merged.push({
-          id: profileId,
-          groupJid,
-          userJid: normUser,
-          moneyBalance: currentWallet,
-          bankBalance: currentBank,
-          rpgState: serializedCurrent,
-          pointsBalance: 0,
-          limitBalance: 0,
-          reservedLimit: 0,
-          experience: 0,
-          level: 1,
-          totalMoneyEarned: 0n,
-          totalPointsEarned: 0,
-          totalLimitsEarned: 0,
-          totalGamesPlayed: 0,
-          totalGamesWon: 0,
-          currentStreak: 0,
-          longestStreak: 0,
-          lastDailyClaimAt: null,
-          lastWeeklyClaimAt: null,
-          lastMonthlyClaimAt: null,
-          partnerJid: null,
-          partnerSince: null,
-          messageCount: 0,
-          lastActiveAt: now,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-
-      const ranked = rankProfilesByNetWorth(merged, now);
-      const callerEntry = ranked.find(
-        (entry) => normalizeUserJid(entry.profile.userJid) === normUser,
-      );
-      if (!callerEntry || callerEntry.rank > 10) {
-        return noopResult;
-      }
-      basisNetWorth = callerEntry.breakdown.netWorth;
-    }
-  }
 
   const taxDue = computeAutoWealthTax(basisNetWorth);
   if (taxDue <= 0n || !tx.groupMemberProfile?.updateMany) {
@@ -145,24 +86,12 @@ export async function applyDailyAutoWealthTaxInTx(input: {
   const walletDebit = minBigInt(currentWallet, remAfterBank);
   const remAfterCash = remAfterBank - walletDebit;
 
-  let depositoDebit = 0n;
-  let stateAfterDep = state;
-  if (remAfterCash > 0n && state.deposito) {
-    const depPrincipal = BigInt(state.deposito.principal);
-    if (depPrincipal > 0n) {
-      depositoDebit = minBigInt(depPrincipal, remAfterCash);
-      const nextDepPrincipal = depPrincipal - depositoDebit;
-      stateAfterDep =
-        nextDepPrincipal > 0n
-          ? withDeposito(state, { ...state.deposito, principal: nextDepPrincipal.toString() })
-          : withDeposito(state, null);
-    }
-  }
-
-  const pendingTaxAdded = remAfterCash - depositoDebit;
+  // V3.5: Pokok Deposito kebal auto-debit pajak kekayaan; sisa tercatat sebagai tunggakan pajak.
+  const depositoDebit = 0n;
+  const pendingTaxAdded = remAfterCash;
   const pendingTaxAfter = existingPending + pendingTaxAdded;
   const nextState = withPendingWealthTax(
-    withAutoWealthTaxDay(stateAfterDep, todayKey),
+    withAutoWealthTaxDay(state, todayKey),
     pendingTaxAfter,
   );
 
@@ -204,6 +133,7 @@ export async function applyDailyAutoWealthTaxInTx(input: {
     note: string;
   }[] = [];
 
+  const seasonScope = await resolveSeasonResetScopeInTx(tx);
   if (bankDebit > 0n) {
     entries.push({
       profileId,
@@ -215,7 +145,7 @@ export async function applyDailyAutoWealthTaxInTx(input: {
       balanceBefore: currentBank,
       balanceAfter: bankAfter,
       correlationId,
-      idempotencyKey: `auto_wealth_tax:${groupJid}:${userJid}:${todayKey}:bank`,
+      idempotencyKey: `auto_wealth_tax:${seasonScope}:${groupJid}:${userJid}:${todayKey}:bank`,
       note: "auto_wealth_tax_networth_bank",
     });
   }
@@ -230,24 +160,8 @@ export async function applyDailyAutoWealthTaxInTx(input: {
       balanceBefore: currentWallet,
       balanceAfter: walletAfter,
       correlationId,
-      idempotencyKey: `auto_wealth_tax:${groupJid}:${userJid}:${todayKey}:wallet`,
+      idempotencyKey: `auto_wealth_tax:${seasonScope}:${groupJid}:${userJid}:${todayKey}:wallet`,
       note: "auto_wealth_tax_networth_wallet",
-    });
-  }
-  if (depositoDebit > 0n) {
-    const depBefore = state.deposito ? BigInt(state.deposito.principal) : depositoDebit;
-    entries.push({
-      profileId,
-      groupJid,
-      userJid,
-      asset: MemberTransactionAsset.MONEY,
-      type: MemberTransactionType.TAX_DEBIT,
-      amount: -depositoDebit,
-      balanceBefore: depBefore,
-      balanceAfter: depBefore - depositoDebit,
-      correlationId,
-      idempotencyKey: `auto_wealth_tax:${groupJid}:${userJid}:${todayKey}:deposito`,
-      note: "auto_wealth_tax_networth_deposito",
     });
   }
 

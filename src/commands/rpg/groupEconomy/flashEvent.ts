@@ -1,121 +1,99 @@
-import {
-  flashWeatherService,
-  FLASH_WEATHER_MANUAL_COST,
-} from "../../../services/group/flashWeather.service";
+import { roleGuard } from "../../../guards/roleGuard";
+import { flashWeatherService } from "../../../services/group/flashWeather.service";
 import {
   FLASH_WEATHER_SPECS,
   normalizeFlashWeatherType,
 } from "../../../services/group/groupFlashEvent.cache";
-import { politicsClanAnalyticsService } from "../../../services/rpg/politicsClanAnalytics.service";
+import { parseXpEventDurationMs } from "../../../services/rpg/groupEconomyControl.service";
 import type { CommandContext } from "../../../types/command";
-import {
-  formatCompactRupiah,
-  formatRemainingDuration,
-  formatRupiah,
-} from "../../../utils/currency";
+import { formatRemainingDuration } from "../../../utils/currency";
+import { getIdentityCandidateJids } from "../../../utils/jid";
+import { uiBullet, uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
-import {
-  ensureActiveGroup,
-  resolveSender,
-  tagOf,
-  canManageGroupEconomyControl,
-} from "./groupEconomyContext";
+import { ensureActiveGroup, resolveSender } from "./groupEconomyContext";
+
+function isSuperOwnerContext(context: CommandContext): boolean {
+  if (context.role === "SUPER_OWNER") return true;
+  return getIdentityCandidateJids(context.senderUserJid, context.senderAltJids).some((jid) =>
+    roleGuard.isSuperOwner(jid),
+  );
+}
 
 export async function handleFlashEvent(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const rawArg0 = (context.args[0] ?? "").trim().toLowerCase();
   const rawArg1 = (context.args[1] ?? "").trim().toLowerCase();
+  const rawArg2 = (context.args[2] ?? "").trim().toLowerCase();
 
   try {
-    if (
-      !rawArg0 ||
-      rawArg0 === "status" ||
-      rawArg0 === "cek" ||
-      rawArg0 === "info" ||
-      rawArg0 === "list"
-    ) {
+    if (!rawArg0 || rawArg0 === "status" || rawArg0 === "cek" || rawArg0 === "info" || rawArg0 === "list") {
       const nowMs = Date.now();
       const st = await flashWeatherService.getStatus(context.chatJid, nowMs);
-      const activeBlock = st.active
+      const nextRem = formatRemainingDuration(Math.max(60_000, st.nextScheduled.startsAt - nowMs));
+      const statusLines = st.active
         ? [
-            `Status  : *AKTIF* *${st.active.label}*`,
-            `Efek    : ${st.active.effectDesc}`,
-            `Sumber  : ${st.active.triggeredBy === "manual" ? "Pemicu Kas Negara" : "Cuaca Acak Otomatis (1-2 Hari)"}`,
-            `Sisa    : *${formatRemainingDuration(Math.max(0, st.active.endsAt - nowMs))}*`,
+            uiField("Status", `*AKTIF: ${st.active.label}*`),
+            uiField("Efek", st.active.effectDesc),
+            uiField("Sumber", st.active.triggeredBy === "manual" ? "Event Global Super Owner" : "Jadwal Global Otomatis (WIB)"),
+            uiField("Sisa", `*${formatRemainingDuration(Math.max(0, st.active.endsAt - nowMs))}*`),
           ]
         : [
-            "Status  : Cerah Normal (belum ada cuaca spesial aktif).",
-            `Auto    : Cuaca muncul otomatis setiap *1-2 hari sekali* saat grup aktif.`,
+            uiField("Status", "Cerah Normal (belum ada cuaca aktif)"),
+            uiField("Berikutnya", `*${st.nextScheduled.label}* pukul ${String(st.nextScheduled.hourWib).padStart(2, "0")}:00 WIB (${nextRem} lagi)`),
           ];
-
-      const manualLine =
-        st.manualCooldownRemainingMs > 0
-          ? `Cooldown Pemicu Kas Negara: *${formatRemainingDuration(st.manualCooldownRemainingMs)}*`
-          : `Siap dipicu Presiden/Admin (*${formatCompactRupiah(st.manualCost)}* Kas Negara, 1x/24 jam)`;
-
-      const listLines = FLASH_WEATHER_SPECS.map(
-        (w) => `• *${w.label}* (\`${w.id}\`), ${w.effectDesc}`,
-      );
 
       await context.reply(
         [
-          "╭─〔 FLASH EVENT / CUACA GRUP 〕─╮",
-          ...activeBlock.map((line) => `│ ${line}`),
-          "╰──────────────────────────────╯",
-          "",
-          "*Daftar 5 Cuaca Event Grup:*",
-          ...listLines,
-          "",
-          `*Pemicu Manual Kas Negara:*`,
-          `• Biaya  : ${formatRupiah(FLASH_WEATHER_MANUAL_COST)} (Kas saat ini ${formatCompactRupiah(st.treasuryBalance)})`,
-          `• Status : ${manualLine}`,
-          `• Pakai  : \`.cuacagrup picu [jenis]\`(contoh: \`.cuacagrup picu demam_emas\`)`,
+          uiHeader("CUACA EVENT GLOBAL"),
+          ...statusLines,
+          uiField("Jadwal", "Otomatis serentak 2x/hari: 12:00-12:45 & 20:00-20:45 WIB"),
+          uiSection("Daftar 5 Cuaca Global"),
+          ...FLASH_WEATHER_SPECS.map((w) => uiBullet(`*${w.label}* (${w.id}): ${w.effectDesc}`)),
         ].join("\n"),
       );
       return;
     }
 
-    const sender = await resolveSender(context);
-    const isAdminOrOwner = await canManageGroupEconomyControl(context);
-    const presSnap = await politicsClanAnalyticsService.getPresidentStatus(context.chatJid);
-    const isPresident = presSnap.president?.presidentJid === sender;
-    if (!isAdminOrOwner && !isPresident) {
+    if (!isSuperOwnerContext(context)) {
       await context.reply(
-        "Hanya *Presiden Grup*, Admin Grup, Tenant Admin, atau Owner yang bisa memicu *.cuacagrup picu* memakai Kas Negara!",
+        "Cuaca event kini berjalan otomatis serentak di seluruh grup (12:00 & 20:00 WIB) demi keadilan Top Global. Pemicu manual hanya untuk Super Owner.",
       );
       return;
     }
 
-    const isPicuKeyword =
-      rawArg0 === "picu" ||
-      rawArg0 === "trigger" ||
-      rawArg0 === "mulai" ||
-      rawArg0 === "on" ||
-      rawArg0 === "nyalakan";
+    if (rawArg0 === "off" || rawArg0 === "stop" || rawArg0 === "mati" || rawArg0 === "hapus") {
+      await flashWeatherService.stopGlobalManual();
+      await context.reply("Cuaca manual global dihentikan. Jadwal otomatis 12:00 & 20:00 WIB tetap berjalan normal.");
+      return;
+    }
+
+    const isPicuKeyword = rawArg0 === "picu" || rawArg0 === "trigger" || rawArg0 === "mulai" || rawArg0 === "on";
     const typeToken = isPicuKeyword ? rawArg1 : rawArg0;
+    const durationToken = isPicuKeyword ? rawArg2 : rawArg1;
     const requestedType = typeToken ? normalizeFlashWeatherType(typeToken) : null;
     if (typeToken && !requestedType) {
       const validIds = FLASH_WEATHER_SPECS.map((w) => w.id).join(", ");
-      await context.reply(
-        `Jenis cuaca "${typeToken}" tidak dikenal.\nPilihan: ${validIds} (atau kosongkan untuk acak: *.cuacagrup picu*).`,
-      );
+      await context.reply(`Jenis cuaca "${typeToken}" tidak dikenal.\nPilihan: ${validIds}`);
+      return;
+    }
+    const durationMs = durationToken ? parseXpEventDurationMs(durationToken) : undefined;
+    if (durationToken && durationMs === null) {
+      await context.reply("Format durasi salah. Contoh: .cuacagrup picu demam_emas 45m atau 1j");
       return;
     }
 
-    const res = await flashWeatherService.triggerManual(context.chatJid, sender, requestedType);
+    const sender = await resolveSender(context);
+    const res = await flashWeatherService.triggerGlobalManual(sender, requestedType, durationMs ?? undefined);
     const durRem = Math.max(0, res.event.endsAt - res.event.startedAt);
     await context.reply(
       [
-        `*── [ CUACA GRUP DIPICU: ${res.event.label.toUpperCase()}! ] ──*`,
-        `${tagOf(sender)} mencairkan Kas Negara untuk mengaktifkan cuaca grup!`,
-        `• Efek         : *${res.event.effectDesc}*`,
-        `• Durasi       : *${formatRemainingDuration(durRem)}*`,
-        `• Biaya Kas    : -${formatRupiah(res.costPaid)}`,
-        `• Sisa Kas     : ${formatCompactRupiah(res.treasuryAfter)}`,
+        uiHeader(`CUACA GLOBAL AKTIF: ${res.event.label}`),
+        uiField("Efek", `*${res.event.effectDesc}*`),
+        uiField("Durasi", `*${formatRemainingDuration(durRem)}*`),
+        uiField("Cakupan", "Serentak di seluruh grup aktif"),
       ].join("\n"),
-      { mentions: [sender] },
     );
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal memproses cuaca Flash Event grup."));
+    await context.reply(formatUserSafeError(error, "Gagal memproses cuaca event global."));
   }
 }

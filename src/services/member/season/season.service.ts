@@ -8,6 +8,7 @@ import {
   isSeasonResetDue,
   resetAllGroupsForNextSeason,
 } from "./seasonReset.service";
+import { setCachedSeasonResetScope } from "./seasonResetEpoch";
 import { buildSeasonStandings, rankSeasonCategory } from "./seasonSnapshot.service";
 import {
   SEASON_CATEGORIES,
@@ -40,6 +41,7 @@ export class SeasonService {
 
   async getSeasonOverview(now = new Date()): Promise<SeasonOverview> {
     const state = await this.repository.getOrCreateState(now);
+    setCachedSeasonResetScope(state.currentSeasonNumber, state.lastResetAt);
     return {
       ...state,
       remainingMs:
@@ -82,7 +84,8 @@ export class SeasonService {
       now = new Date(),
       botJids = this.botJids,
       confirm = false,
-    }: { now?: Date; botJids?: Iterable<string>; confirm?: boolean } = {},
+      betaRestart = false,
+    }: { now?: Date; botJids?: Iterable<string>; confirm?: boolean; betaRestart?: boolean } = {},
   ) {
     if (!roleGuard.isSuperOwner(actorJid)) {
       throw new AppUserError("Hanya Super Owner yang dapat mereset Season.");
@@ -94,6 +97,7 @@ export class SeasonService {
         now,
         botJids,
         confirm,
+        betaRestart,
         expectedSeasonNumber: current.currentSeasonNumber,
       },
       this.repository,

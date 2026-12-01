@@ -6,6 +6,8 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { toWibDateKey } from "../../../utils/wibDate";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../careerPrestigeCatalog";
 import { WORLD_BOSS_ATTACK_COOLDOWN_MS, WORLD_BOSS_RESPAWN_COOLDOWN_MS } from "../cooldownCatalog";
@@ -16,6 +18,8 @@ import {
   PET_KYUBI_ACTIVE_MONEY_PCT,
 } from "../rpgCatalog";
 import {
+  DAILY_WORLD_BOSS_HIT_CAP,
+  getDailyActivityForDay,
   getPetHungerScale,
   getRemainingCooldownMs,
   getRemainingJailMs,
@@ -25,6 +29,7 @@ import {
   parseRpgState,
   serializeRpgState,
   withBossRaidStatsDelta,
+  withDailyActivityUpdated,
   withHp,
   withToolsDurabilityDelta,
   withUgdUntil,
@@ -53,19 +58,20 @@ export abstract class WorldBossAttack extends WorldBossOverview {
 
       let boss = this.activeBossByGroup.get(groupJid);
       let autoSpawned = false;
-      if (!boss || boss.currentHp <= 0 || boss.expiresAt <= nowMs) {
+      if (!boss || boss.currentHp <= 0) {
         const respawnAt = this.bossRespawnAtByGroup.get(groupJid) ?? 0;
         if (respawnAt > nowMs) {
           throw new AppUserError(
             `World Boss sedang istirahat! Boss baru muncul dalam *${formatRemainingDuration(respawnAt - nowMs)}*.`,
           );
         }
-        boss = this.createFreshWorldBoss(groupJid, nowMs);
+        boss = await this.createFreshWorldBoss(groupJid, nowMs);
         autoSpawned = true;
       }
 
       const activeBoss = boss;
       const correlationId = generateCorrelationId();
+      const todayKey = toWibDateKey(new Date(nowMs));
 
       return this.db.$transaction(async (tx) => {
         await this.checkBossInTx(tx, groupJid, before);
@@ -103,6 +109,14 @@ export abstract class WorldBossAttack extends WorldBossOverview {
           );
         }
 
+        const hitsToday = getDailyActivityForDay(state, todayKey).worldBossHits;
+        if (hitsToday >= DAILY_WORLD_BOSS_HIT_CAP) {
+          throw new AppUserError(
+            `Kuota serangan World Boss hari ini sudah habis (${String(hitsToday)}/${String(DAILY_WORLD_BOSS_HIT_CAP)} hit/hari, reset 00:00 WIB).`,
+          );
+        }
+
+        const effectiveLevel = resolveEffectiveLevel(profile);
         const {
           featured,
           swordEnchant,
@@ -113,7 +127,7 @@ export abstract class WorldBossAttack extends WorldBossOverview {
           damageDealt,
           hpLost,
           hpAfter,
-        } = resolveWorldBossHit(state, profile.level, activeBoss, groupJid, nowMs, this.random);
+        } = resolveWorldBossHit(state, effectiveLevel, activeBoss, groupJid, nowMs, this.random);
 
         const basePartXp = bossFrenzyActive ? Math.round(45 * 1.35) : 45;
         const participationXp = Math.min(90, applyPrestigeXpBoost(
@@ -157,7 +171,8 @@ export abstract class WorldBossAttack extends WorldBossOverview {
           this.random.chance(0.35),
         );
         let updatedState = withUpdatedCooldown(withHp(state, hpAfter), "worldboss_hit", nowMs);
-        if (hpAfter === 0 && profile.level >= 15) {
+        updatedState = withDailyActivityUpdated(updatedState, todayKey, { worldBossHits: 1 });
+        if (hpAfter === 0 && effectiveLevel >= 15) {
           updatedState = withUgdUntil(updatedState, nowMs + 10 * 60 * 1000);
         }
         updatedState = withToolsDurabilityDelta(updatedState, {

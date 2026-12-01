@@ -4,8 +4,10 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRupiah, percentOfBigInt } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { resolveRank } from "../../member/rank.service";
 import { PINJOL_DUE_MS, PINJOL_INTEREST_PERCENT, PINJOL_MIN_AMOUNT } from "../careerPrestigeCatalog";
+import { P2P_MIN_LEVEL } from "../economy/p2pSecurity.guard";
 import { getLoanCollateralLimit } from "../economy/pinjol.service";
 import { getLoanTotalDue } from "../netWorth";
 import { parseRpgState, serializeRpgState, withLoan, type MemberRpgState } from "../rpgState";
@@ -81,7 +83,12 @@ export abstract class Loan extends StartupDividend {
 
       const maxLimit = getLoanCollateralLimit(profile, now);
       if (maxLimit === 0n) {
-        throw new AppUserError("Pinjol memerlukan minimal level 15 dan karir atau properti sebagai kolateral.");
+        const effectiveLevel = resolveEffectiveLevel(profile);
+        const hasCollateral =
+          state.career !== null || Object.values(state.properties).some((qty) => qty > 0);
+        throw new AppUserError(
+          `Pinjol (.pinjam) membutuhkan minimal *Lv.${String(P2P_MIN_LEVEL)}* dan kolateral (Karir atau Properti).\nProgres saat ini: Lv.${String(effectiveLevel)}/${String(P2P_MIN_LEVEL)} | Kolateral: ${hasCollateral ? "Terpenuhi" : "Belum punya (.lamar / .beliproperti)"}.`,
+        );
       }
       if (amount > maxLimit) {
         throw new AppUserError(

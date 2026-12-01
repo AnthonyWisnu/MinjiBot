@@ -29,9 +29,13 @@ export function parsePersistedWorldBossState(
       spec &&
       typeof a.currentHp === "number" &&
       Number.isFinite(a.currentHp) &&
-      typeof a.spawnedAt === "number" &&
-      typeof a.expiresAt === "number"
+      typeof a.spawnedAt === "number"
     ) {
+      const scaledMaxHp =
+        typeof a.maxHp === "number" && Number.isFinite(a.maxHp) && a.maxHp >= 1_000
+          ? Math.floor(a.maxHp)
+          : spec.maxHp;
+      const effectiveSpec = scaledMaxHp !== spec.maxHp ? { ...spec, maxHp: scaledMaxHp } : spec;
       const damageByUser = new Map<string, number>();
       if (a.damageByUser && typeof a.damageByUser === "object" && !Array.isArray(a.damageByUser)) {
         for (const [jid, dmg] of Object.entries(a.damageByUser as Record<string, unknown>)) {
@@ -42,10 +46,13 @@ export function parsePersistedWorldBossState(
       }
       active = {
         groupJid,
-        spec,
-        currentHp: Math.max(0, Math.min(spec.maxHp, Math.floor(a.currentHp))),
+        spec: effectiveSpec,
+        currentHp: Math.max(0, Math.min(effectiveSpec.maxHp, Math.floor(a.currentHp))),
         spawnedAt: Math.floor(a.spawnedAt),
-        expiresAt: Math.floor(a.expiresAt),
+        expiresAt:
+          typeof a.expiresAt === "number" && Number.isFinite(a.expiresAt)
+            ? Math.floor(a.expiresAt)
+            : 0,
         damageByUser,
         hitsCount:
           typeof a.hitsCount === "number" && Number.isFinite(a.hitsCount) && a.hitsCount >= 0
@@ -116,6 +123,7 @@ export function serializePersistedWorldBossState(
     active: active
       ? {
           specId: active.spec.id,
+          maxHp: active.spec.maxHp,
           currentHp: active.currentHp,
           spawnedAt: active.spawnedAt,
           expiresAt: active.expiresAt,

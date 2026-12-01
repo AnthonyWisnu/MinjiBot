@@ -4,6 +4,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { isFlashWeatherActive } from "../../group/groupFlashEvent.cache";
 import { clampMoneyCredit } from "../../../utils/currency";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { applyPrestigeMoneyBoost } from "../careerPrestigeCatalog";
 import { creditTreasuryInTx } from "../autoWealthTax";
@@ -13,6 +14,7 @@ import {
   computeSkillLukBonusPct,
   isBuffActive,
   parseRpgState,
+  reserveCappedDailyXp,
   serializeRpgState,
   withFarm,
   type FarmPlotState,
@@ -37,6 +39,7 @@ export abstract class FarmHarvest extends FarmPlanting {
       const remainingPlots: FarmPlotState[] = [];
       const yielded: Record<string, number> = {};
       let harvestedPlots = 0;
+      let rawDurationXp = 0;
 
       const hujanSuburActive = isFlashWeatherActive(groupJid, "hujan_subur", nowMs);
       for (const plot of state.farm.plots) {
@@ -53,6 +56,8 @@ export abstract class FarmHarvest extends FarmPlanting {
           }
           harvestedPlots += 1;
           yielded[plot.cropId] = (yielded[plot.cropId] ?? 0) + baseQty + bonus;
+          const plotBaseXp = Math.max(20, Math.round((spec?.growMinutes ?? 60) / 3));
+          rawDurationXp += hujanSuburActive ? Math.round(plotBaseXp * 1.35) : plotBaseXp;
         } else {
           remainingPlots.push(plot);
         }
@@ -69,16 +74,26 @@ export abstract class FarmHarvest extends FarmPlanting {
         nextHarvest[cropId] = (nextHarvest[cropId] ?? 0) + qty;
       }
 
-      const baseHarvestXp = hujanSuburActive ? 55 * harvestedPlots : 40 * harvestedPlots;
-      const xpGained = Math.min(80 * harvestedPlots, applyXpMultipliers(
-        baseHarvestXp,
-        state.skills.int,
-        isBuffActive(state, "ramuanxp", nowMs),
-        groupJid,
-        nowMs,
-        state.legacyStars,
-      ));
-      const nextState = withFarm(state, { plots: remainingPlots, harvest: nextHarvest });
+      const multipliedXp = Math.min(
+        rawDurationXp * 2,
+        applyXpMultipliers(
+          rawDurationXp,
+          state.skills.int,
+          isBuffActive(state, "ramuanxp", nowMs),
+          groupJid,
+          nowMs,
+          state.legacyStars,
+        ),
+      );
+      const farmState = withFarm(state, { plots: remainingPlots, harvest: nextHarvest });
+      const xpReservation = reserveCappedDailyXp(
+        farmState,
+        toWibDateKey(new Date(nowMs)),
+        "farmXp",
+        multipliedXp,
+      );
+      const xpGained = xpReservation.xpGranted;
+      const nextState = xpReservation.nextState;
 
       await tx.groupMemberProfile.update({
         where: { id: profile.id },

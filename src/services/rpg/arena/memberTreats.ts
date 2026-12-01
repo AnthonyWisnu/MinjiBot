@@ -4,10 +4,19 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { roleGuard } from "../../../guards/roleGuard";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
-import { clampMoneyCredit, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import { clampMoneyCredit, formatRemainingDuration, formatRupiah, minBigInt } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
-import { getRemainingCooldownMs, serializeRpgState, withDonatedAdded, withUpdatedCooldown } from "../rpgState";
+import {
+  getRemainingCooldownMs,
+  getRemainingDailyGiveawayAllowance,
+  parseRpgState,
+  serializeRpgState,
+  withDailyActivityUpdated,
+  withDonatedAdded,
+  withUpdatedCooldown,
+} from "../rpgState";
 import { TRAKTIR_MIN_AMOUNT, TRAKTIR_MAX_AMOUNT, TRAKTIR_MAX_RECIPIENTS } from "./arena.constants";
 import type { TraktirResult } from "./arena.types";
 import { PointGiveaway } from "./pointGiveaway";
@@ -102,19 +111,26 @@ export abstract class MemberTreats extends PointGiveaway {
         tx,
       );
 
+      const todayKey = toWibDateKey(new Date(nowMs));
+      let actualSpent = 0n;
+      const rewardedJids: string[] = [];
       for (const rec of recipients) {
         const freshRec = await this.profileRepo.findOrCreate(groupJid, rec.userJid, tx);
-        const credit = clampMoneyCredit(freshRec.moneyBalance, shareEach);
-        if (credit !== shareEach) {
-          throw new AppUserError(
-            "Saldo salah satu penerima terlalu penuh untuk menerima traktiran.",
-          );
-        }
+        const recState = parseRpgState(freshRec.rpgState);
+        const allowance = getRemainingDailyGiveawayAllowance(recState, todayKey);
+        const cappedShare = minBigInt(shareEach, allowance);
+        if (cappedShare <= 0n) continue;
+        const credit = clampMoneyCredit(freshRec.moneyBalance, cappedShare);
+        if (credit <= 0n) continue;
+        const nextRecState = withDailyActivityUpdated(recState, todayKey, {
+          giveawayReceivedDelta: credit,
+        });
         const updatedRec = await tx.groupMemberProfile.update({
           where: { id: freshRec.id },
           data: {
             moneyBalance: { increment: credit },
             totalMoneyEarned: { increment: credit },
+            rpgState: serializeRpgState(nextRecState),
           },
         });
         await this.txRepo.create(
@@ -133,17 +149,39 @@ export abstract class MemberTreats extends PointGiveaway {
           },
           tx,
         );
+        actualSpent += credit;
+        rewardedJids.push(freshRec.userJid);
       }
 
-      return updatedSender;
+      if (rewardedJids.length === 0) {
+        throw new AppUserError(
+          "Semua calon penerima traktiran sudah mencapai batas penerimaan giveaway harian (Rp 5 Jt/hari WIB).",
+        );
+      }
+      const unspentRefund = totalSpent - actualSpent;
+      if (unspentRefund > 0n) {
+        await tx.groupMemberProfile.update({
+          where: { id: sender.id },
+          data: { moneyBalance: { increment: unspentRefund } },
+        });
+      }
+
+      return {
+        moneyAfter: updatedSender.moneyBalance + unspentRefund,
+        actualSpent,
+        rewardedJids,
+      };
     });
 
     return {
-      totalSpent,
-      shareEach,
-      recipients: recipients.map((r) => r.userJid),
+      totalSpent: senderAfter.actualSpent,
+      shareEach:
+        senderAfter.rewardedJids.length > 0
+          ? senderAfter.actualSpent / BigInt(senderAfter.rewardedJids.length)
+          : shareEach,
+      recipients: senderAfter.rewardedJids,
       xpGained,
-      currentMoney: senderAfter.moneyBalance,
+      currentMoney: senderAfter.moneyAfter,
     };
   }
 }

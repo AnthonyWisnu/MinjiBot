@@ -99,15 +99,15 @@ export function buildGuideMessage(session: WerewolfSession | null): string {
     "• .ww stop     : Hentikan sesi (Host/Admin)",
     "",
     "*Perintah Rahasia di DM Bot (Saat Malam):*",
-    "• .ww bunuh <nomor>    (Werewolf)",
-    "• .ww terawang <nomor> (Seer)",
-    "• .ww lindungi <nomor> (Guardian)",
+    "- .ww bunuh <nomor> (Werewolf)",
+    "- .ww terawang <nomor> (Seer)",
+    "- .ww lindungi <nomor> (Guardian)",
   ];
 
   if (session) {
     lines.push("");
     lines.push(
-      `*Sesi Aktif:* Fase ${session.phase.toUpperCase()} (${String(session.players.length)} pemain)`,
+      `*Sesi Aktif*: Fase ${session.phase.toUpperCase()} (${String(session.players.length)} pemain)`,
     );
   }
 
@@ -118,15 +118,15 @@ export function formatStatusMessage(session: WerewolfSession): string {
   const aliveCount = session.players.filter((p) => p.alive).length;
   const extraLine =
     session.phase === "day"
-      ? `Voting : ${String(session.dayVotes.size)}/${String(aliveCount)} suara masuk`
+      ? `Voting: ${String(session.dayVotes.size)}/${String(aliveCount)} suara masuk`
       : session.phase === "night"
-        ? "Aksi   : Menunggu peran khusus di DM bot"
-        : "Status : Menunggu peserta (*.ww join*)";
+        ? "Aksi: Menunggu peran khusus di DM bot"
+        : "Status: Menunggu peserta (*.ww join*)";
 
   return [
-    "*── [ STATUS WEREWOLF ] ──*",
-    `Fase   : *${session.phase.toUpperCase()}* (Hari ke-${String(session.dayNumber)})`,
-    `Host   : ${tagOf(session.hostJid)}`,
+    "*STATUS WEREWOLF*",
+    `Fase: *${session.phase.toUpperCase()}* (Hari ke-${String(session.dayNumber)})`,
+    `Host: ${tagOf(session.hostJid)}`,
     extraLine,
     "",
     "*Daftar Pemain:*",

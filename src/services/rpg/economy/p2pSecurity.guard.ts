@@ -2,6 +2,7 @@ import type { GroupMemberProfile } from "@prisma/client";
 
 import { InvalidAmountError } from "../../../types/memberEconomy";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { parseRpgState } from "../rpgState";
 
 export const P2P_MIN_LEVEL = 15;
@@ -21,7 +22,7 @@ export function assertAccountMinAge(
 }
 
 export function assertEligibleForP2pEconomy(
-  profile: Pick<GroupMemberProfile, "level" | "createdAt" | "rpgState">,
+  profile: Pick<GroupMemberProfile, "level" | "createdAt" | "rpgState"> & { experience?: number },
   nowMs = Date.now(),
 ) {
   const state = parseRpgState(profile.rpgState);
@@ -33,11 +34,15 @@ export function assertEligibleForP2pEconomy(
       );
     }
   }
+  const effectiveLevel = resolveEffectiveLevel({
+    level: profile.level,
+    experience: profile.experience ?? 0,
+  });
   const ageRemaining = P2P_MIN_ACCOUNT_AGE_MS - (nowMs - profile.createdAt.getTime());
-  if (profile.level < P2P_MIN_LEVEL || ageRemaining > 0) {
+  if (effectiveLevel < P2P_MIN_LEVEL || ageRemaining > 0) {
     const ageNote = ageRemaining > 0 ? `tersisa ${formatRemainingDuration(ageRemaining)} lagi` : "terpenuhi";
     throw new InvalidAmountError(
-      `Transaksi antarpemain belum terbuka. Memerlukan minimal level 15 dan usia akun grup 24 jam.\nProgres saat ini: Lv.${String(profile.level)}/${String(P2P_MIN_LEVEL)} | Usia akun: ${ageNote}.`,
+      `Transaksi antarpemain belum terbuka. Memerlukan minimal level 15 dan usia akun grup 24 jam.\nProgres saat ini: Lv.${String(effectiveLevel)}/${String(P2P_MIN_LEVEL)} | Usia akun: ${ageNote}.`,
     );
   }
   return state;

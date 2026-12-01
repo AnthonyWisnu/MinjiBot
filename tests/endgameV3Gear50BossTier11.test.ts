@@ -331,11 +331,11 @@ void test("Tahap 4.4b: Pet 301k/77.7M/36 Berlian, Hunger < 20% 50% weaken, .pili
   }
   await commandRouter.handle(buildCommandContext({ commandName: "makan", args: [] }));
 
-  // .rebirth V3 constants
-  assert.equal(PRESTIGE_BASE_COST, 60_000_000n);
+  // .rebirth V3.5 constants
+  assert.equal(PRESTIGE_BASE_COST, 15_000_000n);
   assert.equal(PRESTIGE_MAX_LEVEL, 3);
-  assert.equal(getPrestigeCost(0), 60_000_000n);
-  assert.equal(getPrestigeCost(2), 180_000_000n);
+  assert.equal(getPrestigeCost(0), 15_000_000n);
+  assert.equal(getPrestigeCost(2), 45_000_000n);
   assert.equal(applyPrestigeMoneyBoost(1_000_000n, 3), 1_000_000n);
   assert.equal(applyPrestigeXpBoost(1_000, 3), 1_060);
 });

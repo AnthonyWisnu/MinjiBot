@@ -93,7 +93,14 @@ async function resolveAuthorizedTopTaxTenant(
 
   if (!isSuperOwner && !isTargetTenantOwner) {
     await context.reply(
-      "Perintah pajak kekayaan Top 10 hanya dapat digunakan oleh Super Owner atau Owner Grup.",
+      "Perintah pajak kekayaan Top 10 hanya dapat digunakan oleh Super Owner atau Owner Grup non-global.",
+    );
+    return null;
+  }
+
+  if (!isSuperOwner && !targetTenant.excludedFromGlobal) {
+    await context.reply(
+      "Perintah .pajaktop dikunci pada grup Top Global demi keadilan lintas grup (pajak kekayaan otomatis sudah berjalan di atas Rp 200 Jt). Hanya Super Owner atau grup non-global yang dapat menjalankannya.",
     );
     return null;
   }

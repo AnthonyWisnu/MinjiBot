@@ -4,6 +4,7 @@ import { prisma } from "../../repositories/prismaClient";
 import type { CommandContext } from "../../types/command";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, parseBigIntAmountOrAll } from "../../utils/currency";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
+import { resolveEffectiveLevel } from "../member/level.service";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../rpg/economy/incomePolicy.service";
@@ -55,7 +56,7 @@ export class SlotGameService {
       const state = parseRpgState(profile.rpgState);
       const remaining = getRemainingCooldownMs(state, "casino_table", CASINO_TABLE_COOLDOWN_MS, nowMs);
       if (remaining > 0) return `Tunggu ${formatRemainingDuration(remaining)} sebelum memutar slot lagi.`;
-      const cap = getCasinoBetCap(profile.level);
+      const cap = getCasinoBetCap(resolveEffectiveLevel(profile));
       const bet = input === "all" ? (profile.moneyBalance < cap ? profile.moneyBalance : cap) : input;
       if (bet < MIN_SLOT_BET || bet > cap) return `Taruhan harus antara ${formatRupiah(MIN_SLOT_BET)} dan ${formatRupiah(cap)}.`;
       if (profile.moneyBalance < bet) return `Saldo dompet tidak cukup. Saldo: ${formatRupiah(profile.moneyBalance)}.`;
@@ -72,7 +73,7 @@ export class SlotGameService {
           ...(delta >= 0n ? { moneyBalance: { increment: delta }, totalMoneyEarned: { increment: delta } }
             : { moneyBalance: { decrement: -delta } }),
           experience: { increment: casinoXp.xp }, rpgState: serializeRpgState(casinoXp.nextState),
-          totalGamesPlayed: { increment: 1 }, ...(rawPayout > bet ? { totalGamesWon: { increment: 1 } } : {}),
+          totalGamesPlayed: { increment: 1 },
         },
       });
       if (update.count !== 1) return "Saldo berubah saat taruhan diproses. Coba lagi.";

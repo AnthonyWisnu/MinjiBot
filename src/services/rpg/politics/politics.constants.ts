@@ -4,6 +4,8 @@ export const MAX_CLAN_WAR_COOLDOWNS_PER_GROUP = 50;
 
 export const ELECTION_DURATION_MS = 24 * 60 * 60 * 1000;
 
+export const ELECTION_EARLY_CLOSE_MIN_ELAPSED_MS = 6 * 60 * 60 * 1000;
+
 export const ELECTION_MAX_CANDIDATES = 8;
 
 export const CANDIDATE_MIN_LEVEL = 15;
@@ -57,6 +59,14 @@ export const CLAN_WAR_MAX_LOOT = 15_000_000n;
 export const CLAN_WAR_WIN_BONUS_MONEY = 400_000n;
 
 export const CLAN_WAR_WIN_BONUS_XP = 120;
+
+export const CLAN_WAR_MIN_ELIGIBLE_MEMBERS = 2;
+
+export const CLAN_WAR_TOP_POWER_SLOTS = 5;
+
+export const CLAN_WAR_DEFENDER_COOLDOWN_MS = 8 * 60 * 60 * 1000;
+
+export const CLAN_WAR_DAILY_WINS_CAP = 3;
 
 export const HISTORY_DEFAULT_LIMIT = 10;
 

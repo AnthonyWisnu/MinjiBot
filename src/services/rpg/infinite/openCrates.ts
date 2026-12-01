@@ -3,11 +3,13 @@ import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit } from "../../../utils/currency";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { applyPetExpGain, CRATE_LOOT_SPECS, getPetDisplayName } from "../rpgCatalog";
 import {
   MAX_PET_LEVEL,
   parseRpgState,
+  reserveCappedDailyXp,
   serializeRpgState,
   withCrateDelta,
   withItemsDelta,
@@ -100,6 +102,10 @@ export abstract class OpenCrates extends PetEvolution {
       }
 
       nextState = withItemsDelta(nextState, itemsGained);
+      const todayKey = toWibDateKey(new Date());
+      const xpReservation = reserveCappedDailyXp(nextState, todayKey, "paidSinkXp", xpGained);
+      xpGained = xpReservation.xpGranted;
+      nextState = xpReservation.nextState;
       // Uang crate TIDAK dikalikan level agar mustahil menjadi exploit cetak uang (.shop buy -> .open)
       const moneyGained = clampMoneyCredit(profile.moneyBalance, rawMoney);
 

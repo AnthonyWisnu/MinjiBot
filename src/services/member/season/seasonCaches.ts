@@ -10,6 +10,7 @@ import { teamWarService } from "../../game/teamWar.service";
 import { undercoverService } from "../../game/undercover.service";
 import { werewolfService } from "../../game/werewolf.service";
 import { flashWeatherService } from "../../group/flashWeather.service";
+import { clearGlobalEventSyncCache } from "../../group/globalEventState.store";
 import { clearCacheForSeasonReset as clearFlashCache } from "../../group/groupFlashEvent.cache";
 import { clearCacheForSeasonReset as clearXpCache } from "../../group/groupXpEvent.cache";
 import { arenaGiveawayShopService } from "../../rpg/arenaGiveawayShop.service";
@@ -30,6 +31,7 @@ export function purgeSeasonCaches(): void {
   socialEconomyService.clearCacheForSeasonReset();
   clearXpCache();
   clearFlashCache();
+  clearGlobalEventSyncCache();
   flashWeatherService.clearCacheForSeasonReset();
   casinoPackService.clearCacheForSeasonReset();
   duelService.clearCacheForSeasonReset();

@@ -204,27 +204,16 @@ describe("World Boss Persistence, Auto-Spawn & All-Time TopDamage", () => {
     assert.equal(status.active.currentHp, hit1.bossHpAfter);
     assert.equal(status.topDamagers[0]?.userJid, USER_1);
 
-    // 3. Simulasikan boss kabur setelah 3 jam (TTL habis) -> masuk history & damage tetap tercatat di All-Time!
-    const tExpired = t0 + WORLD_BOSS_TTL_MS + 10_000;
-    const topAfterEscape = await svcAfterRestart.getTopBossDamage(GROUP_JID, tExpired);
-    assert.ok(topAfterEscape !== null);
-    assert.equal(topAfterEscape.source, "last");
-    assert.equal(topAfterEscape.outcome, "escaped");
-    assert.equal(topAfterEscape.rankings[0]?.userJid, USER_1);
-    assert.equal(topAfterEscape.allTimeTop[0]?.userJid, USER_1);
-    assert.equal(topAfterEscape.allTimeTop[0]?.totalDamage, hit1.damageDealt);
+    // 3. Boss tidak pernah kedaluwarsa (no expiry) meski berjam-jam tanpa serangan
+    const tLater = t0 + WORLD_BOSS_TTL_MS + 10_000;
+    const topWhileActive = await svcAfterRestart.getTopBossDamage(GROUP_JID, tLater);
+    assert.ok(topWhileActive !== null);
+    assert.equal(topWhileActive.source, "active");
+    assert.equal(topWhileActive.rankings[0]?.userJid, USER_1);
+    assert.equal(topWhileActive.allTimeTop[0]?.userJid, USER_1);
+    assert.equal(topWhileActive.allTimeTop[0]?.totalDamage, hit1.damageDealt);
 
-    // 4. Munculkan boss baru (0 hit) -> .topdamage tetap fallback ke boss terakhir + info boss baru menunggu!
-    const spawnedFresh = await svcAfterRestart.inspectOrSpawnWorldBoss(GROUP_JID, tExpired + 1_000);
-    assert.equal(spawnedFresh.spawned, true);
-
-    const topWhileNewBossZeroHits = await svcAfterRestart.getTopBossDamage(GROUP_JID, tExpired + 2_000);
-    assert.ok(topWhileNewBossZeroHits !== null);
-    assert.equal(topWhileNewBossZeroHits.source, "last");
-    assert.equal(topWhileNewBossZeroHits.activeBossPendingName, spawnedFresh.boss.spec.name);
-    assert.ok(topWhileNewBossZeroHits.allTimeTop.length >= 1);
-
-    // 5. Kalahkan boss baru hingga tumbang (simulasi 6 anggota grup raid -> >60m jeda per pemain dalam TTL 12 jam)
+    // 4. Selesaikan boss aktif lewat serangan kolaboratif (semua peserta reset ke 10 hit/hari aman)
     for (const uid of RAIDERS) {
       const p = h.profiles.get(uid);
       if (p) {
@@ -236,7 +225,7 @@ describe("World Boss Persistence, Auto-Spawn & All-Time TopDamage", () => {
         p.rpgState = serializeRpgState(st) as never;
       }
     }
-    let t = tExpired + 3_000;
+    let t = tLater + 3_000;
     let defeated = false;
     for (let i = 0; i < 65 && !defeated; i += 1) {
       const attacker = RAIDERS[i % RAIDERS.length] ?? USER_1;
@@ -256,19 +245,28 @@ describe("World Boss Persistence, Auto-Spawn & All-Time TopDamage", () => {
 
     const svc3 = h.createServiceInstance();
     const hist = await svc3.getWorldBossHistory(GROUP_JID, t);
-    assert.equal(hist.length, 2);
+    assert.equal(hist.length, 1);
     assert.equal(hist[0]?.outcome, "defeated");
-    assert.equal(hist[1]?.outcome, "escaped");
+
+    const topLast = await svc3.getTopBossDamage(GROUP_JID, t + 1_000);
+    assert.ok(topLast !== null);
+    assert.equal(topLast.source, "last");
+    assert.equal(topLast.outcome, "defeated");
 
     // Tidak bisa auto-spawn saat cooldown 1 jam belum habis
     await assert.rejects(() => svc3.attackWorldBoss(GROUP_JID, USER_1, t + 10_000), /istirahat/i);
-    // Setelah 1 jam lewat -> bisa auto-spawn lagi!
-    const nextAuto = await svc3.attackWorldBoss(
+    // Setelah 1 jam lewat -> spawn boss baru; selama 0 hit, .topdamage tetap fallback ke boss terakhir
+    const nextAuto = await svc3.inspectOrSpawnWorldBoss(
       GROUP_JID,
-      USER_1,
       t + WORLD_BOSS_RESPAWN_COOLDOWN_MS + 10_000,
     );
-    assert.equal(nextAuto.autoSpawned, true);
+    assert.equal(nextAuto.spawned, true);
+    const topWhilePending = await svc3.getTopBossDamage(
+      GROUP_JID,
+      t + WORLD_BOSS_RESPAWN_COOLDOWN_MS + 11_000,
+    );
+    assert.equal(topWhilePending?.source, "last");
+    assert.equal(topWhilePending?.activeBossPendingName, nextAuto.boss.spec.name);
   });
 });
 

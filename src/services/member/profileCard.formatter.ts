@@ -2,6 +2,7 @@ import { computeMemberNetWorthBreakdown } from "../rpg/netWorth";
 import { getLegacyStarXpBonusPercent, getPrimaryNpcPartner, parseRpgState } from "../rpg/rpgState";
 import type { ProfileCardInput } from "./profileCard.service";
 import type { ProfileThemeSpec } from "./profileThemes";
+import { resolveEffectiveLevel } from "./level.service";
 import { rankProgress, type MemberRank } from "./rank.service";
 import { formatCompactRupiah } from "../../utils/currency";
 import { clampText, escapeXml } from "../../utils/xml";
@@ -56,7 +57,7 @@ export function buildProfileCardSvg(input: ProfileCardInput, theme: ProfileTheme
   const petText = input.featuredPet ? `${input.featuredPet.label.toUpperCase()} LV.${String(input.featuredPet.level)}` : "BELUM ADA PET";
   const safePetBadge = escapeXml(clampText(petText, 24, "..."));
 
-  const levelNum = isSuperOwner ? "MAX" : String(Math.max(1, profile.level));
+  const levelNum = isSuperOwner ? "MAX" : String(resolveEffectiveLevel(profile));
   const rankTag = isSuperOwner ? "OWNER" : input.groupRank ? `#${String(input.groupRank)}` : "-";
   const legacyStars = rpgState.legacyStars;
   const legacyXpPct = getLegacyStarXpBonusPercent(rpgState);

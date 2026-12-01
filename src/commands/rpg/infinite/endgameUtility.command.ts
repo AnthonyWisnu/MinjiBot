@@ -1,9 +1,7 @@
 import { identityResolverService } from "../../../services/identity/identityResolver.service";
 import { COOK_RECIPES } from "../../../services/rpg/rpgCatalog";
 import { rpgInfiniteService } from "../../../services/rpg/rpgInfinite.service";
-import type { BossFightId } from "../../../services/rpg/rpgState";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
-import { formatRupiah } from "../../../utils/currency";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 function tagOf(jid: string): string {
@@ -97,56 +95,7 @@ async function handleEatFood(context: CommandContext): Promise<void> {
   }
 }
 
-async function handleEndgameBossFight(context: CommandContext, bossId: BossFightId): Promise<void> {
-  if (!(await ensureActiveGroup(context))) return;
-  try {
-    const sender = await resolveSender(context);
-    const res = await rpgInfiniteService.fightBoss(context.chatJid, sender, bossId);
-    if (!res.won) {
-      await context.reply(
-        [
-          "*[ KALAH LAWAN BOSS ]*",
-          `${tagOf(sender)} kalah melawan *${res.bossName}*!`,
-          `Power: ${String(res.playerPower)} vs Mean/Power Boss ${String(res.bossPower)}`,
-          `HP Berkurang: -${String(res.hpLost)} (Sisa ${String(res.hpAfter)}/100)`,
-          ...(res.enchantNote ? [`Proteksi: ${res.enchantNote}`] : []),
-          `Durability: Sword ${String(res.swordDurabilityAfter)}% | Armor ${String(res.armorDurabilityAfter)}%`,
-          `XP Hiburan: +${String(res.xpGained)} XP`,
-        ].join("\n"),
-        { mentions: [sender] },
-      );
-      return;
-    }
-
-    const matText = res.materialsGained
-      ? Object.entries(res.materialsGained)
-          .filter(([, q]) => q > 0)
-          .map(([k, q]) => `${String(q)}x ${k}`)
-          .join(", ")
-      : "";
-    await context.reply(
-      [
-        "*[ BOSS ENDGAME DIKALAHKAN ]*",
-        `${tagOf(sender)} menumbangkan *${res.bossName}*!`,
-        `Power: ${String(res.playerPower)} vs Mean/Power Boss ${String(res.bossPower)}`,
-        ...(res.perkNote ? [`Perk Pet: ${res.perkNote}`] : []),
-        ...(res.enchantNote ? [`Enchant: ${res.enchantNote}`] : []),
-        `Hadiah Uang: +${formatRupiah(res.moneyGained)}`,
-        `XP Didapat: +${String(res.xpGained)} XP`,
-        `Bonus Peti: ${res.crateGained ? `1x ${res.crateGained} crate` : "Tidak drop"}`,
-        ...(matText ? [`Material: ${matText}`] : []),
-        `Sisa HP: ${String(res.hpAfter)}/100 | Dompet: ${formatRupiah(res.currentMoney)}`,
-      ].join("\n"),
-      { mentions: [sender] },
-    );
-  } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal melawan boss endgame."));
-  }
-}
-
 export const endgameUtilityCommands: CommandDefinition[] = [
   { name: "pilihpet", aliases: ["setpet", "petaktif"], execute: handleChooseActivePet },
   { name: "makan", aliases: ["eat", "makanmakanan"], execute: handleEatFood },
-  { name: "fightwarden", execute: (ctx) => handleEndgameBossFight(ctx, "chrono_warden") },
-  { name: "fightsovereign", execute: (ctx) => handleEndgameBossFight(ctx, "celestial_sovereign") },
 ];

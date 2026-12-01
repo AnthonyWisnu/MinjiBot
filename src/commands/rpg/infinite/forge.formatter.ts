@@ -1,8 +1,9 @@
-import { TOOL_SPECS } from "../../../services/rpg/rpgCatalog";
+import { getToolUpgradeRequirements, TOOL_SPECS } from "../../../services/rpg/rpgCatalog";
 import {
   type EnchantOverviewResult,
   type EnchantToolResult,
   ENCHANT_MIN_TOOL_LEVEL,
+  type InventorySnapshot,
   MAX_TOOL_LEVEL,
   type ToolCraftBatchResult,
   type ToolRepairResult,
@@ -11,13 +12,26 @@ import {
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
 import { formatItemList, tagOf } from "./rpgInfiniteContext";
 
-export function formatForgeCatalogMessage(mode: "craft" | "upgrade"): string {
+export function formatForgeCatalogMessage(
+  mode: "craft" | "upgrade",
+  playerTools?: InventorySnapshot["tools"],
+): string {
+  const byId = new Map(playerTools?.map((t) => [t.id, t]) ?? []);
   const cards = Object.values(TOOL_SPECS).map((s, idx) => {
-    const mats = Object.entries(mode === "craft" ? s.craftMaterials : s.upgradeMaterials)
-      .map(([k, v]) => `${String(v)} ${k}`).join(", ");
-    const price = mode === "craft" ? s.craftCostMoney : s.upgradeMoneyPerLevel;
-    const costText = mode === "upgrade" ? `*${formatCompactRupiah(price)}* x Lv` : `*${formatCompactRupiah(price)}*`;
-    return `*${String(idx + 1)}. ${s.label}* (${s.id})\n  Bahan: ${mats} | Biaya: ${costText}\n  Efek: ${s.bonusDesc}`;
+    if (mode === "craft") {
+      const mats = Object.entries(s.craftMaterials).map(([k, v]) => `${String(v)} ${k}`).join(", ");
+      return `*${String(idx + 1)}. ${s.label}* (${s.id})\n  Bahan: ${mats} | Biaya: *${formatCompactRupiah(s.craftCostMoney)}*\n  Efek: ${s.bonusDesc}`;
+    }
+    const owned = byId.get(s.id);
+    const curLv = owned?.level ?? 0;
+    if (curLv >= MAX_TOOL_LEVEL) {
+      return `*${String(idx + 1)}. ${s.label}* (${s.id}) | Lv.${String(curLv)} [MAX]\n  Efek: ${s.bonusDesc}`;
+    }
+    const targetLv = curLv > 0 ? curLv + 1 : 2;
+    const nextReq = getToolUpgradeRequirements(s.id, targetLv);
+    const mats = formatItemList(nextReq.materials);
+    const lvLabel = curLv > 0 ? `Lv.${String(curLv)} -> Lv.${String(targetLv)}` : `Belum punya (Lv.1->2)`;
+    return `*${String(idx + 1)}. ${s.label}* (${s.id}) | ${lvLabel}\n  Next Lv.${String(targetLv)}: *${formatCompactRupiah(nextReq.moneyCost)}* + ${mats}\n  Efek: ${s.bonusDesc}`;
   });
   return [
     mode === "craft" ? "*[ BENGKEL CRAFT ALAT ]*" : `*[ UPGRADE ALAT RPG (MAKS LV.${String(MAX_TOOL_LEVEL)}) ]*`,
@@ -88,7 +102,7 @@ export function formatEnchantOverviewMessage(ov: EnchantOverviewResult): string 
       t.level <= 0 ? "Belum dimiliki" : t.eligible ? `Siap Tempa (Lv.${String(t.level)})` : `Kurang Lv.${String(ov.minToolLevel)}`;
     const cur = t.currentEnchantTag ? `Enchant aktif: *${t.currentEnchantTag}* (${t.currentEnchantEffect ?? "-"})` : "Enchant aktif: Belum ada";
     const pool = t.availableEnchants.map((e) => e.name).join(" / ");
-    return `*${String(idx + 1)}. ${t.label}* (${t.id}) - ${status}\n  ${cur}\n  Pool (16 total across 4 tools): ${pool}`;
+    return `*${String(idx + 1)}. ${t.label}* (${t.id}) - ${status}\n  ${cur}\n  Daftar: ${pool}`;
   });
   return [
     "*[ TEMPA ENCHANT ALAT V3 ]*",
@@ -98,8 +112,8 @@ export function formatEnchantOverviewMessage(ov: EnchantOverviewResult): string 
     "",
     ...blocks,
     "",
-    "Peluang Normal: Rare 50% | Epic 32% | Mythic 14% | Divine 4% (Lv.40+)",
-    `Peluang Batu Tempa (.enchant <alat> batu): Rare 15% | Epic 40% | Mythic 31% | Divine 14% (Pity ke-${String(ov.pityThreshold)} = 100% Divine)`,
+    "Peluang Normal (+0.5 pity Lv.40+): Rare 50% | Epic 32% | Mythic 14% | Divine 4%",
+    `Batu Tempa (.enchant <alat> batu): Epic 45% | Mythic 28% | Anti-downgrade tier | +1 pity (ke-${String(ov.pityThreshold)} = Divine)`,
     "Cara tempa: .enchant <sword|armor|pickaxe|fishingrod> [batu]",
   ].join("\n");
 }

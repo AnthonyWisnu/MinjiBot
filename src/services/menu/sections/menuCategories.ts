@@ -13,7 +13,7 @@ export class MenuCategories extends MenuGroupPages {
     const groupHeader = `Grup: ${this.formatGroupName(tenantGroup)}`;
     const footer = [
       ...SUB_MENU_NAV_LINES,
-      "_Ketik .menu untuk melihat seluruh daftar fitur._",
+      "_Ketik .menu all untuk melihat seluruh daftar fitur._",
     ].join("\n");
 
     if (category === "ai") {

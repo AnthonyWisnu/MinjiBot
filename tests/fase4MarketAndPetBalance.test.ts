@@ -77,8 +77,8 @@ void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers &
   assert.equal(winRes.success, true);
   // Base 450.000 * +104% = 918.000, scale Lv.75 (1.28x) = 1.175.040
   assert.equal(winRes.amountDelta, 1_175_040n);
-  // Phonix +50% dan Festival Akhir Pekan +25% dari 320 XP = 600 XP
-  assert.equal(winRes.xpGained, 600);
+  // Happy Hour 19:00 WIB (1.5x) + Phonix (+50%) dari 320 XP dibatasi capXpBoost 2x = 640 XP
+  assert.equal(winRes.xpGained, 640);
   assert.equal(winRes.crateGained, "mythic");
   assert.ok(winRes.itemsGained?.some((item) => item.id === "emas" && item.qty >= 1));
   assert.ok(winRes.itemsGained?.some((item) => item.id === "berlian" && item.qty === 1));

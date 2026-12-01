@@ -37,7 +37,7 @@ export const SHOP_CATALOG: readonly ShopItemSpec[] = [
   { id: "steak", label: "Steak Wagyu A5", category: "food", buyPrice: null, sellPrice: 75_000n },
   { id: "sup", label: "Sup Seafood Mewah", category: "food", buyPrice: null, sellPrice: 85_000n },
   { id: "nasigoreng", label: "Nasi Goreng Sultan", category: "food", buyPrice: null, sellPrice: 100_000n },
-  // Lab Alkemis (.racik) , batutempa dibatasi katup anti-apes maks 1/hari di toko
+  // Lab Alkemis (.racik) , batutempa dibatasi katup anti-apes maks 2/hari di toko
   { id: "elixir", label: "Elixir Kehidupan", category: "alchemy", buyPrice: null, sellPrice: 90_000n },
   { id: "kapsulpet", label: "Kapsul Fokus Pet", category: "alchemy", buyPrice: null, sellPrice: 110_000n },
   { id: "batutempa", label: "Batu Tempa Alkemis", category: "alchemy", buyPrice: 1_500_000n, sellPrice: 550_000n },

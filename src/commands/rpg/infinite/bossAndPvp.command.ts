@@ -111,8 +111,12 @@ async function handleAttack(context: CommandContext): Promise<void> {
     }
     const res = await rpgGroupInteractionService.attackPlayer(context.chatJid, sender, target);
     if (!res.success) {
+      const fineLine =
+        res.failFinePaid && res.failFinePaid > 0n
+          ? `\nDenda Serangan Gagal (5%): -${formatRupiah(res.failFinePaid)} (Dompet: ${formatRupiah(res.attackerMoney)})`
+          : "";
       await context.reply(
-        `*[ SERANGAN DITANGKIS ]*\n${tagOf(sender)} menyerang ${tagOf(target)}, tapi armor lawan terlalu tebal!\nPower: ${String(res.attackerPower)} vs Defense ${String(res.defenderPower)}\nHP Kamu kena serangan balik -> ${String(res.attackerHpAfter)}/100`,
+        `*[ SERANGAN DITANGKIS ]*\n${tagOf(sender)} menyerang ${tagOf(target)}, tapi armor lawan terlalu tebal.\nPower: ${String(res.attackerPower)} vs Defense ${String(res.defenderPower)}\nHP Kamu kena serangan balik -> ${String(res.attackerHpAfter)}/100${fineLine}`,
         { mentions: [sender, target] },
       );
       return;
@@ -151,6 +155,8 @@ export const bossAndPvpCommands: CommandDefinition[] = [
   { name: "fighttitan", execute: (ctx) => handleBossFight(ctx, "titan") },
   { name: "fightmonarch", execute: (ctx) => handleBossFight(ctx, "monarch") },
   { name: "fightoverlord", aliases: ["fightchronos"], execute: (ctx) => handleBossFight(ctx, "overlord") },
+  { name: "fightwarden", aliases: ["fightchronowarden"], execute: (ctx) => handleBossFight(ctx, "chrono_warden") },
+  { name: "fightsovereign", aliases: ["fightcelestialsovereign"], execute: (ctx) => handleBossFight(ctx, "celestial_sovereign") },
   { name: "dungeon", execute: handleDungeon },
   { name: "serang", aliases: ["membunuh"], execute: handleAttack },
 ];

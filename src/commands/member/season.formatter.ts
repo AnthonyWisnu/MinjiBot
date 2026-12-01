@@ -8,6 +8,7 @@ import type {
   SeasonResetResult,
 } from "../../services/member/season/season.types";
 import { formatCompactRupiah } from "../../utils/currency";
+import { formatMaskedGlobalIdentity, truncateMobileLabel } from "../../utils/displayName";
 import { formatNullableText } from "../../utils/format";
 
 const CATEGORY_MAP: Record<string, SeasonCategory> = {
@@ -35,17 +36,18 @@ function formatCategoryScore(category: SeasonCategory, score: bigint): string {
   if (category === "BOSS_DAMAGE") return `${score.toLocaleString("id-ID")} DMG`;
   return `${score.toLocaleString("id-ID")} ${category === "GAMES_WON" ? "Menang" : "Menang War"}`;
 }
-function formatEntrySubject(entry: SeasonLeaderboardEntry, mentions: string[]): string {
-  if (entry.category !== "CLAN" && entry.subjectId.includes("@")) {
+function formatEntrySubject(entry: SeasonLeaderboardEntry, mentions: string[], viewerGroupJid?: string): string {
+  if (entry.category === "CLAN") return entry.displayLabel;
+  if (viewerGroupJid && entry.groupJid === viewerGroupJid && entry.subjectId.includes("@")) {
     mentions.push(entry.subjectId);
     return `@${entry.subjectId.split("@")[0] ?? entry.subjectId}`;
   }
-  return entry.displayLabel;
+  return entry.displayLabel && !/^\d{8,}$/.test(entry.displayLabel)
+    ? entry.displayLabel
+    : formatMaskedGlobalIdentity(entry.subjectId);
 }
 
-export function parseTopGlobalArgs(
-  args: readonly string[],
-): { category: SeasonCategory; seasonNumber?: number } | null {
+export function parseTopGlobalArgs(args: readonly string[]): { category: SeasonCategory; seasonNumber?: number } | null {
   let category: SeasonCategory = "NET_WORTH";
   let seasonNumber: number | undefined;
   for (const raw of args) {
@@ -78,9 +80,7 @@ export function formatSeasonOverview(
   overview: SeasonOverview,
   group?: Pick<TenantGroup, "name" | "excludedFromGlobal">,
 ): string {
-  const globalText = group
-    ? group.excludedFromGlobal ? "Non-Global (dikecualikan)" : "Aktif di Top Global"
-    : "-";
+  const globalText = group ? (group.excludedFromGlobal ? "Non-Global (dikecualikan)" : "Aktif di Top Global") : "-";
   return [
     "*[ INFO SEASON ]*",
     `Season aktif: *${overview.seasonName}* (Ke-${String(overview.currentSeasonNumber)})`,
@@ -99,38 +99,30 @@ export function formatTopGlobal(
   entries: readonly SeasonLeaderboardEntry[],
   category: SeasonCategory,
   seasonNumber: number,
+  viewerGroupJid?: string,
 ): { text: string; mentions: string[] } {
   const header = `*[ TOP GLOBAL SEASON ${String(seasonNumber)}: ${CATEGORY_LABELS[category].toUpperCase()} ]*`;
-  if (entries.length === 0) {
-    return { text: `${header}\nBelum ada peserta yang memenuhi syarat pada kategori ini.`, mentions: [] };
-  }
+  if (entries.length === 0) return { text: `${header}\nBelum ada peserta yang memenuhi syarat pada kategori ini.`, mentions: [] };
   const mentions: string[] = [];
   const rows = entries.map((entry) => {
-    const origin = entry.groupName ? ` [${entry.groupName}]` : "";
-    const subject = formatEntrySubject(entry, mentions);
-    return `${String(entry.rank)}. ${subject}${origin} - *${formatCategoryScore(category, entry.score)}*`;
+    const origin = entry.groupName ? ` [${truncateMobileLabel(entry.groupName, 20)}]` : "";
+    return `${String(entry.rank)}. ${formatEntrySubject(entry, mentions, viewerGroupJid)}${origin} - *${formatCategoryScore(category, entry.score)}*`;
   });
-  return {
-    text: [header, ...rows, "", "Gunakan .topglobal [sultan|level|xp|boss|menang|geng] [s1]."].join("\n"),
-    mentions,
-  };
+  return { text: [header, ...rows, "", "Gunakan .topglobal [sultan|level|xp|boss|menang|geng] [s1]."].join("\n"), mentions };
 }
 
 export function formatSeasonHistoryList(archives: readonly SeasonArchive[]): string {
   if (archives.length === 0) return "*[ ARSIP SEASON ]*\nBelum ada arsip Season yang tersimpan.";
-  const lines = archives.map(
-    (a) => `- Season ${String(a.seasonNumber)} (${a.seasonName}) | Selesai ${wibDate.format(a.endedAt)} WIB | Grup: ${String(a.totalGroups)} | Peserta: ${String(a.totalPlayers)}`,
-  );
+  const lines = archives.map((a) => `- Season ${String(a.seasonNumber)} (${a.seasonName}) | Selesai ${wibDate.format(a.endedAt)} WIB | Grup: ${String(a.totalGroups)} | Peserta: ${String(a.totalPlayers)}`);
   return ["*[ ARSIP SEASON ]*", ...lines, "", "Ketik .seasonhistory <nomor> untuk detail juara."].join("\n");
 }
 
-export function formatSeasonHistoryDetail(entry: SeasonHistoryEntry): { text: string; mentions: string[] } {
+export function formatSeasonHistoryDetail(entry: SeasonHistoryEntry, viewerGroupJid?: string): { text: string; mentions: string[] } {
   const { archive, snapshots } = entry;
   const mentions: string[] = [];
-  const topLines = snapshots.filter((s) => s.scope === "GLOBAL" && s.rank === 1).map((s) => {
-    const subject = formatEntrySubject(s, mentions);
-    return `- ${CATEGORY_LABELS[s.category]}: ${subject} (*${formatCategoryScore(s.category, s.score)}*)`;
-  });
+  const topLines = snapshots.filter((s) => s.scope === "GLOBAL" && s.rank === 1).map(
+    (s) => `- ${CATEGORY_LABELS[s.category]}: ${formatEntrySubject(s, mentions, viewerGroupJid)} (*${formatCategoryScore(s.category, s.score)}*)`,
+  );
   return {
     text: [
       `*[ ARSIP SEASON ${String(archive.seasonNumber)}: ${archive.seasonName.toUpperCase()} ]*`,
@@ -147,14 +139,17 @@ export function formatSeasonResetConfirmPrompt(currentSeasonNumber: number): str
   return [
     "*[ KONFIRMASI RESET SEASON ]*",
     `Kamu akan menutup Season ${String(currentSeasonNumber)} dan memulai Season ${String(currentSeasonNumber + 1)}.`,
-    "Ketik *.season reset confirm* untuk mengeksekusi reset sekarang.",
+    "Ketik *.season reset confirm* untuk lanjut ke Season berikutnya.",
+    "Atau ketik *.season reset beta* untuk mengulang Season saat ini dari awal tanpa arsip/badge.",
   ].join("\n");
 }
 
 export function formatSeasonResetResult(result: SeasonResetResult): string {
-  const mode = result.archived
-    ? `Arsip Season ${String(result.previousSeasonNumber)} tersimpan.`
-    : "Masa Pre-Season (Season 0) ditutup tanpa arsip.";
+  const mode = result.betaRestart
+    ? `Restart Beta: ${result.season.seasonName} diulang dari awal tanpa arsip dan tanpa badge.`
+    : result.archived
+      ? `Arsip Season ${String(result.previousSeasonNumber)} tersimpan.`
+      : "Masa Pre-Season (Season 0) ditutup tanpa arsip.";
   return [
     "*[ RESET SEASON BERHASIL ]*",
     `Season baru: *${result.season.seasonName}*`,

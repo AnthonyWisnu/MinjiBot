@@ -172,7 +172,7 @@ void test("LevelUpNotifierService: sends celebration message to WhatsApp group",
 
   assert.equal(sentMessages.length, 1);
   assert.equal(sentMessages[0]?.jid, "group123@g.us");
-  assert.match(sentMessages[0]?.content.text, /LEVEL UP!/);
+  assert.match(sentMessages[0]?.content.text, /LEVEL UP/);
   assert.match(sentMessages[0]?.content.text, /MASTER/);
   assert.match(sentMessages[0]?.content.text, /5\.500 XP/);
   assert.deepEqual(sentMessages[0]?.content.mentions, ["628999@s.whatsapp.net"]);

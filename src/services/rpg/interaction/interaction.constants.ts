@@ -4,7 +4,7 @@ export const UGD_DURATION_MS = 15 * 60 * 1000;
 
 export const UGD_STABILIZED_HP = 30;
 
-export const ATTACK_MIN_TARGET_WALLET = 100_000n;
+export const ATTACK_MIN_TARGET_WALLET = 500_000n;
 
 export const ATTACK_MAX_LOOT = 2_000_000n;
 

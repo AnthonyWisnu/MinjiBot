@@ -104,8 +104,14 @@ export {
   isInsuranceActive,
   withPrestige,
   withDonatedAdded,
+  DAILY_WORLD_BOSS_HIT_CAP,
+  DAILY_PAID_SINK_XP_CAP,
+  DAILY_FARM_XP_CAP,
+  DAILY_GIVEAWAY_RECEIVE_CAP,
   getDailyActivityForDay,
   withDailyActivityUpdated,
+  getRemainingDailyGiveawayAllowance,
+  reserveCappedDailyXp,
 } from "./state/rpgState.progression";
 export {
   getTotalSkillPointsForLevel,

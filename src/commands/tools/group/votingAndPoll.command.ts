@@ -20,13 +20,13 @@ function renderVoteSummary(topic: string, upvoters: Set<string>, downvoters: Set
 
   return {
     text: [
-      "*─── [ VOTING GRUP ] ───*",
+      "*VOTING GRUP*",
       "",
       `Topik: *${topic}*`,
       "",
-      `• SETUJU (.upvote)       : *${String(upList.length)}* (${String(upPct)}%)`,
-      `• TIDAK SETUJU (.devote) : *${String(downList.length)}* (${String(downPct)}%)`,
-      `• Total Suara            : ${String(total)}`,
+      `- SETUJU (.upvote): *${String(upList.length)}* (${String(upPct)}%)`,
+      `- TIDAK SETUJU (.devote): *${String(downList.length)}* (${String(downPct)}%)`,
+      `- Total Suara: ${String(total)}`,
     ].join("\n"),
     mentions: [...upList, ...downList],
   };
@@ -43,10 +43,10 @@ async function handleStartVote(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*─── [ VOTING DIBUKA ] ───*",
+        "*VOTING DIBUKA*",
         "",
-        `Topik : *${session.topic}*`,
-        `Oleh  : ${tag(session.createdBy)}`,
+        `Topik: *${session.topic}*`,
+        `Oleh: ${tag(session.createdBy)}`,
         "",
         "Ketik *.upvote* (Setuju) atau *.devote* (Tidak Setuju).",
         "Cek hasil: *.cekvote* | Tutup: *.hapusvote*",

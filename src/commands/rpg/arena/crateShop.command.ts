@@ -60,12 +60,12 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*── [ BELI PETI DENGAN POIN ] ──*",
-        `Pembeli    : ${tagOf(sender)}`,
-        `Item       : *${String(res.quantity)}x ${res.crate.toUpperCase()} CRATE*`,
-        `Biaya      : -${res.pointsSpent.toLocaleString("id-ID")} Poin`,
-        `Sisa Poin  : ${res.currentPoints.toLocaleString("id-ID")} Poin`,
-        `Stok Peti  : ${String(res.ownedCrates)}x (Buka dengan *.open ${res.crate}*)`,
+        "*BELI PETI DENGAN POIN*",
+        `*Pembeli*: ${tagOf(sender)}`,
+        `*Item*: ${String(res.quantity)}x ${res.crate.toUpperCase()} CRATE`,
+        `*Biaya*: -${res.pointsSpent.toLocaleString("id-ID")} Poin`,
+        `*Sisa Poin*: ${res.currentPoints.toLocaleString("id-ID")} Poin`,
+        `*Stok Peti*: ${String(res.ownedCrates)}x (Buka: *.open ${res.crate}*)`,
       ].join("\n"),
       { mentions: [sender] },
     );

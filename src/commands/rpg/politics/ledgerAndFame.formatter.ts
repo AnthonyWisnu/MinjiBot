@@ -5,6 +5,7 @@ import type {
   TransactionHistoryResult,
 } from "../../../services/rpg/politicsClanAnalytics.service";
 import { formatCompactRupiah } from "../../../utils/currency";
+import { uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { tagOf } from "./politicsContext";
 
 function formatWibShort(date: Date): string {
@@ -28,12 +29,8 @@ function formatSignedAssetDelta(asset: MemberTransactionAsset, amount: bigint): 
     const prefix = asset === MemberTransactionAsset.BANK ? "ATM " : "";
     return `${sign}${prefix}${formatCompactRupiah(abs)}`;
   }
-  if (asset === MemberTransactionAsset.POINT) {
-    return `${sign}${abs.toString()} Poin`;
-  }
-  if (asset === MemberTransactionAsset.LIMIT) {
-    return `${sign}${abs.toString()} Limit`;
-  }
+  if (asset === MemberTransactionAsset.POINT) return `${sign}${abs.toString()} Poin`;
+  if (asset === MemberTransactionAsset.LIMIT) return `${sign}${abs.toString()} Limit`;
   return `${sign}${abs.toString()} XP`;
 }
 
@@ -41,14 +38,13 @@ export function formatTransactionHistoryMessage(res: TransactionHistoryResult): 
   const lines = res.entries.map((e, idx) => {
     const timeStr = formatWibShort(e.createdAt);
     const deltaStr = formatSignedAssetDelta(e.asset, e.amount);
-    return [`*${String(idx + 1)}. ${e.label}* (\`${timeStr}\`)`, `  └ ${deltaStr}`].join("\n");
+    return `${String(idx + 1)}. *${e.label}* (${timeStr}) -> ${deltaStr}`;
   });
 
   return [
-    `╭─〔 MUTASI ${String(res.entries.length)} TRANSAKSI 〕─╮`,
-    `│ Pemilik : ${tagOf(res.userJid)}`,
-    "│ Zona    : WIB (Asia/Jakarta)",
-    "╰──────────────────────────╯",
+    uiHeader(`MUTASI ${String(res.entries.length)} TRANSAKSI`),
+    uiField("Pemilik", tagOf(res.userJid)),
+    uiField("Zona", "WIB (Asia/Jakarta)"),
     "",
     ...lines,
   ].join("\n");
@@ -68,30 +64,20 @@ export function formatHallOfFameMessage(
   if (h.topStreak) mentionSet.add(h.topStreak.userJid);
 
   const lines = [
-    "╭─〔 HALL OF FAME GRUP 〕─╮",
-    "│ Tahta Kehormatan & Legenda Grup",
-    "╰────────────────────────╯",
+    uiHeader("HALL OF FAME GRUP"),
+    "Tahta Kehormatan & Legenda Grup",
     "",
-    "*1. Presiden Grup*",
-    `  └ ${h.president ? `${tagOf(h.president.presidentJid)}${h.president.viaCoup ? " [KUDETA]" : ""}` : "_Kursi Kosong (`.pemilu`)_"}`,
-    "*2. Sultan Terkaya*",
-    `  └ ${h.richest ? `${tagOf(h.richest.userJid)} — *${formatCompactRupiah(h.richest.totalCash)}*` : "-"}`,
-    "*3. Rank Tertinggi*",
-    `  └ ${h.topXp ? `${tagOf(h.topXp.userJid)} — ${h.topXp.rank} (${h.topXp.experience.toLocaleString("id-ID")} XP)` : "-"}`,
-    "*4. Level Tertinggi*",
-    `  └ ${h.topLevel ? `${tagOf(h.topLevel.userJid)} — *Lv.${String(h.topLevel.level)}*` : "-"}`,
-    "*5. Raja Prestige*",
-    `  └ ${h.topPrestige ? `${tagOf(h.topPrestige.userJid)} — *★${String(h.topPrestige.prestige)}*` : "-"}`,
-    "*6. Raja Game*",
-    `  └ ${h.topGamesWon ? `${tagOf(h.topGamesWon.userJid)} — ${String(h.topGamesWon.gamesWon)} menang` : "-"}`,
-    "*7. Paling Dermawan*",
-    `  └ ${h.topDonated ? `${tagOf(h.topDonated.userJid)} — ${formatCompactRupiah(h.topDonated.totalDonated)}` : "-"}`,
-    "*8. Streak Terlama*",
-    `  └ ${h.topStreak ? `${tagOf(h.topStreak.userJid)} — ${String(h.topStreak.longestStreak)} hari` : "-"}`,
-    "*9. Geng Terkuat*",
-    `  └ ${h.topClan ? `*${h.topClan.name}* (Lv.${String(h.topClan.level)} | ${String(h.topClan.warWins)}x War | Kas ${formatCompactRupiah(h.topClan.treasuryBalance)})` : "-"}`,
+    uiBullet(`*Presiden Grup*: ${h.president ? `${tagOf(h.president.presidentJid)}${h.president.viaCoup ? " [KUDETA]" : ""}` : "_Kursi Kosong (.pemilu)_"}`),
+    uiBullet(`*Sultan Terkaya*: ${h.richest ? `${tagOf(h.richest.userJid)} (*${formatCompactRupiah(h.richest.totalCash)}*)` : "-"}`),
+    uiBullet(`*Rank Tertinggi*: ${h.topXp ? `${tagOf(h.topXp.userJid)} (${h.topXp.rank}, ${h.topXp.experience.toLocaleString("id-ID")} XP)` : "-"}`),
+    uiBullet(`*Level Tertinggi*: ${h.topLevel ? `${tagOf(h.topLevel.userJid)} (*Lv.${String(h.topLevel.level)}*)` : "-"}`),
+    uiBullet(`*Raja Prestige*: ${h.topPrestige ? `${tagOf(h.topPrestige.userJid)} (*★${String(h.topPrestige.prestige)}*)` : "-"}`),
+    uiBullet(`*Raja Game*: ${h.topGamesWon ? `${tagOf(h.topGamesWon.userJid)} (${String(h.topGamesWon.gamesWon)} menang)` : "-"}`),
+    uiBullet(`*Paling Dermawan*: ${h.topDonated ? `${tagOf(h.topDonated.userJid)} (${formatCompactRupiah(h.topDonated.totalDonated)})` : "-"}`),
+    uiBullet(`*Streak Terlama*: ${h.topStreak ? `${tagOf(h.topStreak.userJid)} (${String(h.topStreak.longestStreak)} hari)` : "-"}`),
+    uiBullet(`*Geng Terkuat*: ${h.topClan ? `*${h.topClan.name}* (Lv.${String(h.topClan.level)} | ${String(h.topClan.warWins)}x War | Kas ${formatCompactRupiah(h.topClan.treasuryBalance)})` : "-"}`),
     "",
-    "*Bandingkan Profil:* `.bandingkan @user`",
+    uiQuickNav([".bandingkan @user", ".statistik"]),
   ];
 
   return { text: lines.join("\n"), mentions: Array.from(mentionSet) };

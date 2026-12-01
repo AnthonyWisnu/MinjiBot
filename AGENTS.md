@@ -313,4 +313,5 @@ Saat Anda (AI Agent) diminta memperbarui kode MinjiBot, patuhi aturan mutlak ber
 7. **Standar Penulisan Kode & Balasan WhatsApp (Wajib untuk File Baru & Diperbarui)**:
    - **Tanpa emoji** di kode, komentar, string balasan, log, dan dokumentasi.
    - **Tanpa tanda pisah panjang (emdash/endash)**: gunakan koma, titik dua, tanda kurung, atau tanda hubung biasa (`-`).
+   - **Tata letak Mobile-First 360dp**: gunakan header `*[ JUDUL ]*`, baris `Label: *Nilai*` (tanpa padding spasi perataan titik dua), daftar `- item`, badge teks bersih (`[SIAP]`, `[CD]`, `[Lv.15]`, `[AKTIF]`), dan **dilarang** memakai bingkai kotak ASCII (`╭╮╰╯│├└`) atau baris lebar yang pecah di layar HP sempit.
    - **Bahasa Indonesia natural & konsisten**: gunakan satuan mata uang Rupiah Bahasa Indonesia (`rb`/`ribu`, `jt`/`juta`, `m`/`miliar`, `t`/`triliun`) secara seragam pada tampilan maupun parser input.

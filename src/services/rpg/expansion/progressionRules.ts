@@ -1,5 +1,6 @@
 import type { GroupMemberProfile } from "@prisma/client";
 import { toWibDateKey } from "../../../utils/wibDate";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { GACHA_CARD_MAP, type DailyQuestSpec } from "../rpgExpansionCatalog";
 import type { MemberRpgState } from "../rpgState";
 
@@ -50,7 +51,7 @@ export function evaluateQualifiedAchievements(
   if (totalWealth >= 25_000_000n) qualified.add("jutawan");
   if (totalWealth >= 1_000_000_000n) qualified.add("miliarder");
   if (totalWealth >= 1_000_000_000_000n) qualified.add("triliuner");
-  if (profile.level >= 5) qualified.add("petualang");
+  if (resolveEffectiveLevel(profile) >= 5) qualified.add("petualang");
   if (profile.experience >= 40_000) qualified.add("legenda_xp");
   if (totalProps >= 3) qualified.add("juragan_properti");
   if (Object.keys(state.stocks).length > 0 || Object.keys(state.crypto).length > 0) {

@@ -7,7 +7,7 @@ import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { STOCK_DIVIDEND_COOLDOWN_MS } from "../cooldownCatalog";
 import { computeMarketFee } from "../dynamicMarket.engine";
-import { resolveDepositoBreakdown } from "../netWorth";
+import { computeMemberNetWorthBreakdown, resolveDepositoBreakdown } from "../netWorth";
 import { STOCK_DIVIDEND_MIN_HOLD_MS, STOCK_DIVIDEND_RATE_BPS } from "../rpgExpansionCatalog";
 import { applyDailyAutoWealthTaxInTx, creditTreasuryInTx } from "../autoWealthTax";
 import { dividendEligibleLots, normalizeStockBatches } from "../market/stockFifo.helper";
@@ -187,13 +187,7 @@ export abstract class Portfolio extends StockTrade {
     const uniqueCards = Object.keys(state.cards).length;
     const totalCardCopies = Object.values(state.cards).reduce((acc, q) => acc + q, 0);
 
-    const netWorth =
-      profile.moneyBalance +
-      profile.bankBalance +
-      dep.totalWithdrawValue +
-      totalStocksValue +
-      totalCryptoValue +
-      propTotals.resaleAssetValue;
+    const nw = computeMemberNetWorthBreakdown(profile, now);
 
     return {
       moneyBalance: profile.moneyBalance,
@@ -202,11 +196,11 @@ export abstract class Portfolio extends StockTrade {
       stocks,
       totalStocksValue,
       totalCryptoValue,
-      totalPropertyValue: propTotals.resaleAssetValue,
+      totalPropertyValue: nw.propertyValue,
       totalPropertyOwned: propTotals.totalOwned,
       uniqueCards,
       totalCardCopies,
-      netWorth,
+      netWorth: nw.netWorth,
     };
   }
 }

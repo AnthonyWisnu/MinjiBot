@@ -7,6 +7,7 @@ import { getPetDisplayName } from "../../../services/rpg/rpgCatalog";
 import { getFeaturedPet, parseRpgState } from "../../../services/rpg/rpgState";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf } from "./groupEconomyContext";
 
@@ -32,26 +33,21 @@ export async function handleTemaProfil(context: CommandContext): Promise<void> {
               ? `*${formatCompactRupiah(item.spec.price)}*`
               : "*GRATIS*";
         return [
-          `*${String(idx + 1)}. ${item.spec.name}* (\`${item.spec.id}\`)`,
-          `  ├ Status : ${tag}`,
-          `  └ Info   : ${item.spec.tagline}`,
+          `*${String(idx + 1)}. ${item.spec.name}* (${item.spec.id})`,
+          uiBullet(`Status: ${tag} | Info: ${item.spec.tagline}`),
         ].join("\n");
       });
 
       await context.reply(
         [
-          "╭─〔 TOKO TEMA PROFIL & FLEX 〕─╮",
-          `│ Pemilik : ${tagOf(sender)}`,
-          `│ Dompet  : *${formatCompactRupiah(ov.moneyBalance)}*`,
-          `│ Aktif   : *${getProfileThemeSpec(ov.activeTheme).name}*`,
-          "╰──────────────────────────────╯",
+          uiHeader("TOKO TEMA PROFIL & FLEX"),
+          uiField("Pemilik", tagOf(sender)),
+          uiBoldField("Dompet", formatCompactRupiah(ov.moneyBalance)),
+          uiBoldField("Aktif", getProfileThemeSpec(ov.activeTheme).name),
           "",
           ...lines,
           "",
-          "*Perintah Cepat:*",
-          "• `.temaprofil beli <kode>`",
-          "• `.temaprofil pakai <kode>`",
-          "• `.temaprofil preview <kode>`",
+          uiQuickNav([".temaprofil beli <kode>", ".temaprofil pakai <kode>", ".temaprofil preview <kode>"]),
         ].join("\n"),
         { mentions: [sender] },
       );
@@ -69,13 +65,13 @@ export async function handleTemaProfil(context: CommandContext): Promise<void> {
       const res = await groupEconomyControlService.buyProfileTheme(context.chatJid, sender, themeId);
       await context.reply(
         [
-          "*── [ TEMA BARU TERPASANG! ] ──*",
-          `Pemilik : ${tagOf(sender)}`,
-          `Tema    : *${res.spec.name}* (${res.spec.id})`,
-          `Biaya   : -${formatRupiah(res.pricePaid)}`,
-          `Dompet  : ${formatRupiah(res.currentMoney)}`,
+          uiHeader("TEMA BARU TERPASANG"),
+          uiField("Pemilik", tagOf(sender)),
+          uiBoldField("Tema", `${res.spec.name} (${res.spec.id})`),
+          uiField("Biaya", `-${formatRupiah(res.pricePaid)}`),
+          uiField("Dompet", formatRupiah(res.currentMoney)),
           "",
-          "Langsung pamerkan kartu barumu dengan *.profile* atau *.flex*!",
+          uiQuickNav([".profile", ".flex"]),
         ].join("\n"),
         { mentions: [sender] },
       );
@@ -127,8 +123,8 @@ export async function handleTemaProfil(context: CommandContext): Promise<void> {
       });
 
       const caption = [
-        `*── [ PREVIEW TEMA: ${spec.name.toUpperCase()} ] ──*`,
-        `Harga : *${spec.price > 0n ? formatRupiah(spec.price) : "GRATIS"}*`,
+        uiHeader(`PREVIEW TEMA: ${spec.name.toUpperCase()}`),
+        uiBoldField("Harga", spec.price > 0n ? formatRupiah(spec.price) : "GRATIS"),
         spec.price > 0n
           ? `Tertarik? Beli dengan *.temaprofil beli ${spec.id}*`
           : `Pasang dengan *.temaprofil pakai ${spec.id}*`,

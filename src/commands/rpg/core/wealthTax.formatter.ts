@@ -6,6 +6,7 @@ import {
   type TopWealthTaxResult,
 } from "../../../services/rpg/rpgEconomy.service";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
 import { phoneTag } from "./rpgContext";
 
 /** Memformat panduan penggunaan perintah pajak Top 10 di private chat. */
@@ -34,20 +35,20 @@ export function formatTopTaxBroadcastCaption(
     if (m.bankTax > 0n) breakdownParts.push(`ATM ${formatCompactRupiah(m.bankTax)}`);
     if (m.depositoTax > 0n) breakdownParts.push(`Deposito ${formatCompactRupiah(m.depositoTax)}`);
     const detail = breakdownParts.length > 0 ? ` (${breakdownParts.join(" + ")})` : "";
-    return `${String(m.rank)}. ${phoneTag(m.userJid)} : *-${formatCompactRupiah(m.totalTax)}*${detail}`;
+    return `${String(m.rank)}. ${phoneTag(m.userJid)}: *-${formatCompactRupiah(m.totalTax)}*${detail}`;
   });
 
   const groupName = targetTenant.name ?? targetTenant.tenantCode;
   return [
-    "*── [ PAJAK SULTAN TOP 10 NET WORTH ] ──*",
-    `Grup  : ${groupName}`,
-    `Tarif : *${String(res.percent)}%* (Dompet + Bank + Deposito, tembus asuransi)`,
+    uiHeader("PAJAK SULTAN TOP 10 NET WORTH"),
+    uiField("Grup", groupName),
+    uiField("Tarif", `*${String(res.percent)}%* (Dompet + Bank + Deposito, tembus asuransi)`),
     "",
-    "*Daftar Sultan Terkena Pajak:*",
+    uiSection("Daftar Sultan Terkena Pajak"),
     ...memberLines,
     "",
-    `Total Terkumpul : *${formatRupiah(res.totalCollected)}*`,
-    `Kas Negara Baru : ${formatRupiah(res.treasuryBalance)}`,
+    uiBoldField("Total Terkumpul", formatRupiah(res.totalCollected)),
+    uiField("Kas Negara Baru", formatRupiah(res.treasuryBalance)),
   ].join("\n");
 }
 
@@ -58,11 +59,11 @@ export function formatTopTaxOwnerSummary(
 ): string {
   const groupName = targetTenant.name ?? targetTenant.tenantCode;
   return [
-    "*── [ PAJAK TOP 10 TERKIRIM ] ──*",
-    `Grup Target     : ${groupName} (${targetTenant.tenantCode})`,
-    `Tarif Pajak     : ${String(res.percent)}%`,
-    `Jumlah Sultan   : ${String(res.taxedMembers.length)} member ditag di grup`,
-    `Total Terkumpul : *${formatRupiah(res.totalCollected)}*`,
-    `Kas Negara Baru : ${formatRupiah(res.treasuryBalance)}`,
+    uiHeader("PAJAK TOP 10 TERKIRIM"),
+    uiField("Grup Target", `${groupName} (${targetTenant.tenantCode})`),
+    uiField("Tarif Pajak", `${String(res.percent)}%`),
+    uiField("Jumlah Sultan", `${String(res.taxedMembers.length)} member ditag di grup`),
+    uiBoldField("Total Terkumpul", formatRupiah(res.totalCollected)),
+    uiField("Kas Negara Baru", formatRupiah(res.treasuryBalance)),
   ].join("\n");
 }

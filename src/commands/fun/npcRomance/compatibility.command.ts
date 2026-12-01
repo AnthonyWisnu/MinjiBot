@@ -15,18 +15,16 @@ import { ensureActiveGroup, resolveSender, tagOf } from "./npcRomanceContext";
 
 function formatCompatibilityHelp(): string {
   return [
-    "╭─〔 KECOCOKAN KARAKTER NPC 〕─╮",
-    "│ Cek chemistry-mu dengan karakter",
-    "│ Anime, Manga, atau Game favorit!",
-    "╰──────────────────────────────╯",
+    "*KECOCOKAN KARAKTER NPC*",
+    "Cek chemistry-mu dengan karakter Anime, Manga, atau Game favorit.",
     "",
-    "*Contoh:*",
-    "• `.cocoknpc Frieren`",
-    "• `.cocoknpc Raiden Shogun`",
-    "• `.cocoknpc Gojo Satoru`",
-    "• `.cocoknpc Kafka`",
+    "*Contoh*",
+    "- `.cocoknpc Frieren`",
+    "- `.cocoknpc Raiden Shogun`",
+    "- `.cocoknpc Gojo Satoru`",
+    "- `.cocoknpc Kafka`",
     "",
-    `_Skor >= ${String(NPC_COMPAT_THRESHOLD)}% bisa langsung ditembak lewat .tembaknpc!_`,
+    `_Skor >= ${String(NPC_COMPAT_THRESHOLD)}% bisa langsung ditembak lewat .tembaknpc._`,
     "_Lihat karakter game kurasi: .kataloggame_",
   ].join("\n");
 }
@@ -40,22 +38,22 @@ function buildCompatibilityStatusLines(res: {
 }): string[] {
   if (res.claimedByOtherJid) {
     const rel = formatNpcRelationLabel(res.claimedByOtherRelation ?? "pacar");
-    return [`Status : *Sudah dimiliki* (${rel} ${tagOf(res.claimedByOtherJid)})`];
+    return [`*Status*: Sudah dimiliki (${rel} ${tagOf(res.claimedByOtherJid)})`];
   }
   if (res.alreadyOwnedBySelf) {
-    return ["Status : *Pasanganmu sendiri!* (Ajak `.kencan`)"];
+    return ["*Status*: Pasanganmu sendiri (Ajak `.kencan`)"];
   }
   if (res.lockedByMemberPartner) {
-    return ["Status : Terkunci (kamu sudah punya pasangan member asli)"];
+    return ["*Status*: Terkunci (kamu sudah punya pasangan member asli)"];
   }
   if (res.canPropose) {
     return [
-      `Status : *COCOK >=${String(NPC_COMPAT_THRESHOLD)}%! SIAP DITEMBAK!*`,
-      `Aksi   : Ketik *.tembaknpc* dalam 15 menit (${formatCompactRupiah(NPC_PROPOSE_COST)})`,
+      `*Status*: COCOK >=${String(NPC_COMPAT_THRESHOLD)}%, SIAP DITEMBAK`,
+      `*Aksi*: Ketik *.tembaknpc* dalam 15 menit (${formatCompactRupiah(NPC_PROPOSE_COST)})`,
     ];
   }
   return [
-    `Status : Belum tembus 90% (cooldown roll ${formatRemainingDuration(NPC_ROLL_COOLDOWN_MS)})`,
+    `*Status*: Belum tembus 90% (CD roll ${formatRemainingDuration(NPC_ROLL_COOLDOWN_MS)})`,
   ];
 }
 
@@ -78,12 +76,11 @@ export async function executeNpcCompatibilityRoll(
 
     const statusLines = buildCompatibilityStatusLines(res);
     const caption = [
-      "╭─〔 KECOCOKAN KARAKTER NPC 〕─╮",
-      `│ Pemain   : ${tagOf(sender)}`,
-      `│ Karakter : *${res.character.name}*`,
-      `│ Asal     : ${res.character.sourceTitle}`,
-      `│ Skor     : *${String(res.score)}%*`,
-      "╰──────────────────────────────╯",
+      "*KECOCOKAN KARAKTER NPC*",
+      `*Pemain*: ${tagOf(sender)}`,
+      `*Karakter*: ${res.character.name}`,
+      `*Asal*: ${res.character.sourceTitle}`,
+      `*Skor*: ${String(res.score)}%`,
       "",
       `_${res.verdict}_`,
       ...statusLines,

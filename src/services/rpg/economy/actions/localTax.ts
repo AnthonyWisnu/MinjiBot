@@ -11,11 +11,13 @@ import {
   percentOfBigInt,
 } from "../../../../utils/currency";
 import { normalizeUserJid } from "../../../../utils/jid";
+import { resolveEffectiveLevel } from "../../../member/level.service";
 import { generateCorrelationId } from "../../../member/memberEconomy.service";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
 import { lockMemberProfilesInTx } from "../concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../incomePolicy.service";
 import { assertPvpTargetAllowed, protectPvpTarget } from "../pvpProtection";
+import { applyPvpActionFailFineInTx } from "../../interaction/pvpFailFine.helper";
 import {
   getRemainingCooldownMs,
   isInsuranceActive,
@@ -78,7 +80,12 @@ export abstract class LocalTax extends Corruption {
       }
 
       const targetState = parseRpgState(target.rpgState);
-      assertPvpTargetAllowed(collector.level, target.level, targetState, nowMs);
+      assertPvpTargetAllowed(
+        resolveEffectiveLevel(collector),
+        resolveEffectiveLevel(target),
+        targetState,
+        nowMs,
+      );
 
       if (isInsuranceActive(targetState, "brankas", nowMs)) {
         throw new AppUserError(
@@ -90,10 +97,25 @@ export abstract class LocalTax extends Corruption {
       const nextTargetState = protectPvpTarget(targetState, nowMs);
 
       if (!success) {
-        await tx.groupMemberProfile.update({
-          where: { id: collector.id },
-          data: { rpgState: serializeRpgState(nextCollectorState) },
+        const { failFine, actorMoneyAfter } = await applyPvpActionFailFineInTx({
+          tx,
+          txRepo: this.txRepo,
+          actor: collector,
+          nextState: nextCollectorState,
+          groupJid,
+          actorJid: normCollector,
+          targetJid: normTarget,
+          correlationId,
+          note: "tax_fail_fine",
+          errorMessage: "Saldo dompet berubah saat penagihan pajak gagal.",
         });
+        const nextTreasuryFail = minBigInt(MAX_SAFE_MONEY_BIGINT, currentTreasury + failFine);
+        if (failFine > 0n && tenant) {
+          await tx.tenantGroup.update({
+            where: { groupJid },
+            data: { treasuryBalance: nextTreasuryFail },
+          });
+        }
         return {
           success: false,
           story:
@@ -101,9 +123,10 @@ export abstract class LocalTax extends Corruption {
           taxCollected: 0n,
           collectorShare: 0n,
           treasuryShare: 0n,
-          collectorMoney: collector.moneyBalance,
+          failFinePaid: failFine,
+          collectorMoney: actorMoneyAfter,
           targetMoney: target.moneyBalance,
-          treasuryBalance: currentTreasury,
+          treasuryBalance: nextTreasuryFail,
         };
       }
 

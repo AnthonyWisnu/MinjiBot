@@ -34,9 +34,9 @@ async function handleBusiness(context: CommandContext): Promise<void> {
   if (rawTargets.length === 0) {
     await context.reply(
       [
-        "*── [ PATUNGAN BISNIS GRUP ] ──*",
+        "*PATUNGAN BISNIS GRUP*",
         `Modal per orang: ${formatRupiah(BUSINESS_CAPITAL_PER_PERSON)}`,
-        "Tag 1 sampai 3 teman grup untuk mengirim undangan patungan!",
+        "Tag 1 sampai 3 teman grup untuk mengirim undangan patungan.",
         "Contoh: .berbisnis @teman1 @teman2",
       ].join("\n"),
     );
@@ -69,10 +69,10 @@ async function handleBusiness(context: CommandContext): Promise<void> {
     const tags = invite.invitedPartners.map(tagOf).join(", ");
     await context.reply(
       [
-        "*── [ UNDANGAN PATUNGAN BISNIS ] ──*",
-        `Pengundang : ${tagOf(invite.initiatorJid)}`,
-        `Mitra      : ${tags}`,
-        `Modal      : ${formatRupiah(invite.capitalPerPerson)} per orang`,
+        "*UNDANGAN PATUNGAN BISNIS*",
+        `*Pengundang*: ${tagOf(invite.initiatorJid)}`,
+        `*Mitra*: ${tags}`,
+        `*Modal*: ${formatRupiah(invite.capitalPerPerson)} per orang`,
         "",
         `Semua mitra di atas wajib ketik *.terimabisnis* (atau *.tolakbisnis*) dalam *${formatRemainingDuration(invite.expiresInMs)}*!`,
       ].join("\n"),
@@ -105,14 +105,14 @@ async function handleAcceptBusiness(context: CommandContext): Promise<void> {
     const teamTags = res.participants.map(tagOf).join(", ");
     await context.reply(
       [
-        res.profitable ? "*── [ BISNIS UNTUNG BESAR ] ──*" : "*── [ BISNIS KENA KOREKSI ] ──*",
-        `Usaha  : *${res.ventureName}*`,
-        `Mitra  : ${teamTags}`,
+        res.profitable ? "*BISNIS UNTUNG BESAR*" : "*BISNIS KENA KOREKSI*",
+        `*Usaha*: ${res.ventureName}`,
+        `*Mitra*: ${teamTags}`,
         "",
         res.profitable
-          ? `• Profit per Orang : +${formatRupiah(res.netDeltaPerPerson)}`
-          : `• Rugi per Orang   : -${formatRupiah(absBigInt(res.netDeltaPerPerson))}`,
-        `• XP per Orang     : +${String(res.xpGained)} XP`,
+          ? `- Profit per Orang: +${formatRupiah(res.netDeltaPerPerson)}`
+          : `- Rugi per Orang: -${formatRupiah(absBigInt(res.netDeltaPerPerson))}`,
+        `- XP per Orang: +${String(res.xpGained)} XP`,
       ].join("\n"),
       { mentions: res.participants },
     );

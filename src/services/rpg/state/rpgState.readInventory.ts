@@ -162,9 +162,9 @@ export function readRpgInventory(obj: Record<string, unknown>) {
 
   const enchantDivinePity =
     typeof obj.enchantDivinePity === "number" &&
-    Number.isInteger(obj.enchantDivinePity) &&
+    Number.isFinite(obj.enchantDivinePity) &&
     obj.enchantDivinePity > 0
-      ? Math.min(20, obj.enchantDivinePity)
+      ? Math.min(20, Math.round(obj.enchantDivinePity * 2) / 2)
       : 0;
 
   const lastSoloBossAt =

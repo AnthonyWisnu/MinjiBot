@@ -209,8 +209,8 @@ void test("handleAddLimitAll: allows Super Owner in private chat", async () => {
 
   assert.equal(replies.length, 1);
   assert.match(replies[0]!, /Limit berhasil ditambahkan ke semua member/);
-  assert.match(replies[0]!, /Grup\s+:\s+Komunitas Alpha/);
-  assert.match(replies[0]!, /Kode Grup\s+:\s+GRP1/);
+  assert.match(replies[0]!, /Grup:\s+Komunitas Alpha/);
+  assert.match(replies[0]!, /Kode Grup:\s+GRP1/);
   assert.match(replies[0]!, /\+25 limit/);
   assert.match(replies[0]!, /12 member/);
 });

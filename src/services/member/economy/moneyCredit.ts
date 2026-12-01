@@ -8,6 +8,7 @@ import {
   scaleMoneyByLevel,
 } from "../../../utils/currency";
 import { DuplicateOperationError, InvalidAmountError, type CreditMoneyInput } from "../../../types/memberEconomy";
+import { resolveEffectiveLevel } from "../level.service";
 import { EconomySetters } from "./economySetters";
 import { generateCorrelationId } from "./economyRules";
 
@@ -31,7 +32,7 @@ export abstract class MoneyCredit extends EconomySetters {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, input.groupJid, input.userJid);
       const profile = await this.profileRepo.findOrCreate(input.groupJid, input.userJid, tx);
-      const level = Math.max(1, profile.level);
+      const level = resolveEffectiveLevel(profile);
       const scaleReward = input.scaleByLevel && input.type !== "GAME_REWARD";
       const levelMultiplier = scaleReward ? computeLevelMoneyMultiplier(level) : 1;
       const rawScaled = scaleReward ? scaleMoneyByLevel(input.amount, level) : input.amount;

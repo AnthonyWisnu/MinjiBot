@@ -71,6 +71,7 @@ export interface AttackPlayerResult {
   sentToUgd: boolean;
   ugdMinutes: number;
   moneyLooted: bigint;
+  failFinePaid?: bigint;
   attackerMoney: bigint;
   targetMoney: bigint;
 }

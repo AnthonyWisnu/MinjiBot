@@ -53,7 +53,7 @@ export function createFase4Harness(
       groupJid: seed.groupJid ?? GROUP_JID,
       userJid: seed.userJid ?? USER_A,
       level: seed.level ?? 45,
-      experience: seed.experience ?? 50_000,
+      experience: seed.experience ?? (seed.level !== undefined ? 0 : 50_000),
       moneyBalance: seed.moneyBalance ?? 5_000_000_000n,
       totalMoneyEarned: seed.totalMoneyEarned ?? 5_000_000_000n,
       ...seed,

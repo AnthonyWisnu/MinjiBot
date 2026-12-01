@@ -1,5 +1,6 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { AppUserError } from "../../../errors/appUserError";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import {
   CAREER_CATALOG,
   CAREER_MAP,
@@ -40,7 +41,7 @@ export abstract class CareerOverviewService extends CareerContext {
                   : null,
             }
           : null,
-      playerLevel: Math.max(1, profile.level),
+      playerLevel: resolveEffectiveLevel(profile),
       prestige: state.prestige,
       catalog: CAREER_CATALOG,
     };
@@ -56,7 +57,7 @@ export abstract class CareerOverviewService extends CareerContext {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < spec.minLevel) {
         throw new AppUserError(
           `Profesi *${spec.title}* membutuhkan minimal Level ${String(spec.minLevel)} (levelmu: Lv.${String(playerLevel)}). Naikkan lewat .levelup!`,

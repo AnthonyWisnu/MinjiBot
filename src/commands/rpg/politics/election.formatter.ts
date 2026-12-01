@@ -12,6 +12,7 @@ import {
   formatRupiah,
 } from "../../../utils/currency";
 import type { SendEventBannerOptions } from "../../../utils/eventBannerSender";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./politicsContext";
 
 export function buildElectionFinalizedBanner(
@@ -24,22 +25,22 @@ export function buildElectionFinalizedBanner(
   );
   const mentions = Array.from(new Set([winnerJid, ...fin.ranking.map((r) => r.userJid)]));
   const caption = [
-    "*── [ PELANTIKAN PRESIDEN GRUP ] ──*",
-    `Presiden Terpilih : ${tagOf(winnerJid)}`,
-    `Slogan            : "${fin.winnerSlogan}"`,
-    `Perolehan Suara   : *${String(fin.winnerVotes)}* / ${String(fin.totalVotes)} suara`,
-    `Bonus Pelantikan  : +${String(fin.xpAwarded)} XP`,
-    `Masa Jabatan      : 7 Hari`,
+    uiHeader("PELANTIKAN PRESIDEN GRUP"),
+    uiField("Presiden Terpilih", tagOf(winnerJid)),
+    uiField("Slogan", `"${fin.winnerSlogan}"`),
+    uiBoldField("Perolehan Suara", `${String(fin.winnerVotes)} / ${String(fin.totalVotes)} suara`),
+    uiField("Bonus Pelantikan", `+${String(fin.xpAwarded)} XP`),
+    uiField("Masa Jabatan", "7 Hari"),
     "",
-    "*Hasil Rekapitulasi:*",
+    uiSection("Hasil Rekapitulasi"),
     ...rankLines,
     "",
-    "Cek istana: *.presiden* | Cairkan Kas Negara: *.bagianggaran [jumlah]*",
+    uiQuickNav([".presiden", ".bagianggaran [jumlah]"]),
   ].join("\n");
 
   return {
     scene: "istana_presiden",
-    headline: "PRESIDEN BARU DILANTIK!",
+    headline: "PRESIDEN BARU DILANTIK",
     subjectName: tagOf(winnerJid),
     targetUserJid: winnerJid,
     details: [
@@ -53,11 +54,11 @@ export function buildElectionFinalizedBanner(
 
 export function formatPresidentServingMessage(presidentJid: string, remainingMs: number): string {
   return [
-    "*── [ PEMILU BELUM DIBUKA ] ──*",
-    `Presiden Aktif : ${tagOf(presidentJid)}`,
-    `Sisa Jabatan   : ${formatRemainingDuration(remainingMs)}`,
+    uiHeader("PEMILU BELUM DIBUKA"),
+    uiField("Presiden Aktif", tagOf(presidentJid)),
+    uiField("Sisa Jabatan", formatRemainingDuration(remainingMs)),
     "",
-    "Pemilu baru otomatis bisa dimulai setelah masa jabatan berakhir, atau rebut tahta lewat *.kudeta*!",
+    "Pemilu baru bisa dimulai setelah masa jabatan berakhir, atau rebut tahta lewat .kudeta.",
   ].join("\n");
 }
 
@@ -66,23 +67,23 @@ export function buildAutoFinalizedBanner(
   winnerJid: string,
 ): SendEventBannerOptions {
   const caption = [
-    "*── [ HASIL PEMILU GRUP ] ──*",
-    `Presiden Baru : ${tagOf(winnerJid)}`,
-    `Perolehan     : *${String(res.winnerVotes)}* / ${String(res.totalVotes)} suara`,
-    `Bonus         : +${String(res.winnerXpBonus)} XP`,
-    `Masa Jabatan  : 7 Hari`,
+    uiHeader("HASIL PEMILU GRUP"),
+    uiField("Presiden Baru", tagOf(winnerJid)),
+    uiBoldField("Perolehan", `${String(res.winnerVotes)} / ${String(res.totalVotes)} suara`),
+    uiField("Bonus", `+${String(res.winnerXpBonus)} XP`),
+    uiField("Masa Jabatan", "7 Hari"),
     "",
-    "Cek status: *.presiden* | Salurkan subsidi: *.bagianggaran*",
+    uiQuickNav([".presiden", ".bagianggaran"]),
   ].join("\n");
 
   return {
     scene: "istana_presiden",
-    headline: "PRESIDEN BARU DILANTIK!",
+    headline: "PRESIDEN BARU DILANTIK",
     subjectName: tagOf(winnerJid),
     targetUserJid: winnerJid,
     details: [
       `Suara: ${String(res.winnerVotes)} / ${String(res.totalVotes)}`,
-      "Masa Jabatan 7 Hari Dimulai!",
+      "Masa Jabatan 7 Hari Dimulai",
     ],
     caption,
     mentions: [winnerJid],
@@ -96,29 +97,24 @@ export function formatActiveElectionMessage(
     res.candidates.length > 0
       ? res.candidates.map((c) =>
           [
-            `*${String(c.index)}.* ${tagOf(c.userJid)}`,
-            `  ├ Suara  : *${String(c.votes)}* (${String(c.percent)}%)`,
-            `  └ Slogan : _"${c.slogan}"_`,
+            `*${String(c.index)}.* ${tagOf(c.userJid)} (*${String(c.votes)}* suara | ${String(c.percent)}%)`,
+            uiBullet(`Slogan: _"${c.slogan}"_`),
           ].join("\n"),
         )
       : [
-          `  _Belum ada calon (Min Lv.${String(CANDIDATE_MIN_LEVEL)}, biaya ${formatCompactRupiah(CANDIDATE_REGISTRATION_FEE)})._`,
+          uiBullet(`_Belum ada calon (Min Lv.${String(CANDIDATE_MIN_LEVEL)}, biaya ${formatCompactRupiah(CANDIDATE_REGISTRATION_FEE)})._`),
         ];
 
   return {
     text: [
-      res.mode === "started" ? "╭─〔 PEMILU GRUP DIBUKA! 〕─╮" : "╭─〔 PEMILU GRUP AKTIF 〕─╮",
-      `│ Sisa Waktu : ${formatRemainingDuration(res.remainingMs)}`,
-      `│ Partisipasi: ${String(res.totalVotes)} pemilih`,
-      res.mode === "started" ? "╰──────────────────────────╯" : "╰────────────────────────╯",
+      uiHeader(res.mode === "started" ? "PEMILU GRUP DIBUKA" : "PEMILU GRUP AKTIF"),
+      uiField("Sisa Waktu", formatRemainingDuration(res.remainingMs)),
+      uiField("Partisipasi", `${String(res.totalVotes)} pemilih`),
       "",
-      "*Daftar Calon Presiden:*",
+      uiSection("Daftar Calon Presiden"),
       ...candLines,
       "",
-      "*Perintah Cepat:*",
-      "• `.daftarcalon <slogan>`",
-      "• `.coblos @calon` atau `.coblos <no>` (+50 XP)",
-      "• `.pemilu lantik` (Admin/Owner)",
+      uiQuickNav([".daftarcalon <slogan>", ".coblos @calon", ".pemilu lantik"]),
     ].join("\n"),
     mentions: res.candidates.map((c) => c.userJid),
   };
@@ -126,23 +122,23 @@ export function formatActiveElectionMessage(
 
 export function formatCandidateRegisteredMessage(res: RegisterCandidateResult): string {
   return [
-    "*── [ PENDAFTARAN CAPRES SAH ] ──*",
-    `Nomor Urut : *#${String(res.candidateNumber)}*`,
-    `Kandidat   : ${tagOf(res.candidateJid)}`,
-    `Slogan     : "${res.slogan}"`,
-    `Biaya      : -${formatRupiah(res.feePaid)} (masuk Kas Negara)`,
-    `Dompetmu   : ${formatRupiah(res.currentMoney)}`,
+    uiHeader("PENDAFTARAN CAPRES SAH"),
+    uiBoldField("Nomor Urut", `#${String(res.candidateNumber)}`),
+    uiField("Kandidat", tagOf(res.candidateJid)),
+    uiField("Slogan", `"${res.slogan}"`),
+    uiField("Biaya", `-${formatRupiah(res.feePaid)} (masuk Kas Negara)`),
+    uiField("Dompetmu", formatRupiah(res.currentMoney)),
     "",
-    `Ajak warga grup mencoblosmu lewat *.coblos @${res.candidateJid.split("@")[0] ?? ""}* atau *.coblos ${String(res.candidateNumber)}*!`,
+    `Ajak warga grup mencoblosmu lewat .coblos @${res.candidateJid.split("@")[0] ?? ""} atau .coblos ${String(res.candidateNumber)}.`,
   ].join("\n");
 }
 
 export function formatVoteCastMessage(res: CastVoteResult): string {
   return [
-    "*── [ SUARA SAH TERCATAT ] ──*",
-    `Pemilih     : ${tagOf(res.voterJid)}`,
-    `Memilih     : ${tagOf(res.candidateJid)}`,
-    `Suara Calon : *${String(res.candidateVotes)}* / ${String(res.totalVotes)} total suara`,
-    `Apresiasi   : +${String(res.xpGained)} XP partisipasi Pemilu!`,
+    uiHeader("SUARA SAH TERCATAT"),
+    uiField("Pemilih", tagOf(res.voterJid)),
+    uiField("Memilih", tagOf(res.candidateJid)),
+    uiBoldField("Suara Calon", `${String(res.candidateVotes)} / ${String(res.totalVotes)} total suara`),
+    uiField("Apresiasi", `+${String(res.xpGained)} XP partisipasi Pemilu`),
   ].join("\n");
 }

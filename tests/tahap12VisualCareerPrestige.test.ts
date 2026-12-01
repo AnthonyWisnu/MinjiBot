@@ -22,10 +22,11 @@ function createHarness(initial: Partial<GroupMemberProfile>[] = []) {
     id: p.id ?? `p_${String(seq++)}`,
     groupJid: p.groupJid ?? "120@g.us",
     userJid: p.userJid ?? "6281@s.whatsapp.net",
+    displayName: p.displayName ?? null,
     pointsBalance: p.pointsBalance ?? 0,
     limitBalance: p.limitBalance ?? 100,
     reservedLimit: p.reservedLimit ?? 0,
-    experience: p.experience ?? 50_000,
+    experience: p.experience ?? (p.level !== undefined ? 0 : 50_000),
     moneyBalance: p.moneyBalance ?? 50_000_000_000n,
     bankBalance: p.bankBalance ?? 5_000_000_000n,
     totalMoneyEarned: p.totalMoneyEarned ?? 50_000_000_000n,
@@ -350,8 +351,8 @@ void test("Opsi B strict level gates block under-leveled .shift, .promosi, .divi
     },
   ]);
 
-  await assert.rejects(() => service.workShift("120@g.us", "6289@s.whatsapp.net", t0), /Level 160/);
-  await assert.rejects(() => service.promoteCareer("120@g.us", "6289@s.whatsapp.net"), /Level 160/);
+  await assert.rejects(() => service.workShift("120@g.us", "6289@s.whatsapp.net", t0), /Level 110/);
+  await assert.rejects(() => service.promoteCareer("120@g.us", "6289@s.whatsapp.net"), /Level 110/);
   await assert.rejects(() => service.claimDividend("120@g.us", "6289@s.whatsapp.net", t0), /Level 30/);
   await assert.rejects(() => service.performRebirth("120@g.us", "6289@s.whatsapp.net"), /Level 100/);
 });

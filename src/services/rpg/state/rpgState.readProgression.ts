@@ -173,6 +173,10 @@ export function readRpgProgression(obj: Record<string, unknown>) {
     shiftCount: 0,
     alchemyXp: 0,
     petCareXp: 0,
+    worldBossHits: 0,
+    paidSinkXp: 0,
+    farmXp: 0,
+    giveawayReceived: "0",
   };
   if (
     obj.dailyActivity &&
@@ -188,6 +192,12 @@ export function readRpgProgression(obj: Record<string, unknown>) {
     dailyActivity.shiftCount = readPositiveInt(rawAct.shiftCount, 20);
     dailyActivity.alchemyXp = readPositiveInt(rawAct.alchemyXp, 5_000);
     dailyActivity.petCareXp = readPositiveInt(rawAct.petCareXp, 5_000);
+    dailyActivity.worldBossHits = readPositiveInt(rawAct.worldBossHits, 100);
+    dailyActivity.paidSinkXp = readPositiveInt(rawAct.paidSinkXp, 20_000);
+    dailyActivity.farmXp = readPositiveInt(rawAct.farmXp, 20_000);
+    if (typeof rawAct.giveawayReceived === "string" && /^\d+$/.test(rawAct.giveawayReceived)) {
+      dailyActivity.giveawayReceived = rawAct.giveawayReceived;
+    }
   }
 
   const autoWealthTaxDay =

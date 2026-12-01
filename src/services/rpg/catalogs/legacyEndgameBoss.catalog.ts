@@ -11,6 +11,7 @@ export interface SoloEndgameBossSpec {
   minGearLevel: number;
   minPlayerLevel?: number;
   minAllPetsLevel?: number;
+  minPetsLevel40Count?: number;
   requireDivineEnchant?: boolean;
   logisticMean?: number;
   logisticScale?: number;
@@ -128,11 +129,11 @@ export const SOLO_ENDGAME_BOSS_SPECS: Record<SoloEndgameBossId, SoloEndgameBossS
     command: ".fightwarden",
     cooldownKey: "fight_chrono_warden",
     minGearLevel: 40,
-    minPlayerLevel: 180,
-    minAllPetsLevel: 40,
-    powerMin: 4_150,
-    powerMax: 5_150,
-    logisticMean: 4_650,
+    minPlayerLevel: 120,
+    minPetsLevel40Count: 3,
+    powerMin: 4_100,
+    powerMax: 5_100,
+    logisticMean: 4_600,
     logisticScale: 500,
     hpDamageOnWin: 68,
     hpDamageOnLose: 98,
@@ -162,12 +163,12 @@ export const SOLO_ENDGAME_BOSS_SPECS: Record<SoloEndgameBossId, SoloEndgameBossS
     command: ".fightsovereign",
     cooldownKey: "fight_celestial_sovereign",
     minGearLevel: 45,
-    minPlayerLevel: 250,
-    minAllPetsLevel: 40,
+    minPlayerLevel: 160,
+    minPetsLevel40Count: 3,
     requireDivineEnchant: true,
-    powerMin: 5_350,
-    powerMax: 6_350,
-    logisticMean: 5_850,
+    powerMin: 5_300,
+    powerMax: 6_300,
+    logisticMean: 5_800,
     logisticScale: 500,
     hpDamageOnWin: 76,
     hpDamageOnLose: 105,

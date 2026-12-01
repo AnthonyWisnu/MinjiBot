@@ -5,6 +5,7 @@ import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRupiah, minBigInt, percentOfBigInt } from "../../../utils/currency";
 import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import {
   MAX_PROPERTY_TRADE_QTY,
   PROPERTY_CATALOG,
@@ -46,7 +47,7 @@ export abstract class PropertyTrade extends PropertyOverviewService {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < spec.minLevel) {
         throw new AppUserError(
           `Membeli *${spec.name}* membutuhkan minimal *Level ${String(spec.minLevel)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan lewat *.levelup*!`,

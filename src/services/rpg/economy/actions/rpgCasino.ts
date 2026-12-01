@@ -13,6 +13,7 @@ import {
 } from "../../../../utils/currency";
 import { applyGroupXpEvent } from "../../../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../../member/level.service";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
 import { getRemainingCooldownMs, parseRpgState, serializeRpgState, withUpdatedCooldown } from "../../rpgState";
 import { CASINO_MIN_BET, CASINO_MAX_BET } from "./rpgEconomy.constants";
@@ -54,7 +55,7 @@ export abstract class RpgCasino extends Bansos {
         );
       }
 
-      const cap = minBigInt(CASINO_MAX_BET, getCasinoBetCap(profile.level));
+      const cap = minBigInt(CASINO_MAX_BET, getCasinoBetCap(resolveEffectiveLevel(profile)));
       const betAmount = betInput === "all" ? minBigInt(profile.moneyBalance, cap) : betInput;
 
       if (betAmount < CASINO_MIN_BET || betAmount > cap) {

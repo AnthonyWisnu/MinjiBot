@@ -3,6 +3,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import {
   applyPrestigeMoneyBoost,
   getStartupDividendPayout,
@@ -74,7 +75,7 @@ export abstract class Startup extends CareerAdvancement {
       if (state.startup) {
         throw new AppUserError(`Kamu sudah memiliki startup *${state.startup.name}*!`);
       }
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < STARTUP_MIN_PLAYER_LEVEL) {
         throw new AppUserError(
           `Mendirikan startup membutuhkan minimal *Level ${String(STARTUP_MIN_PLAYER_LEVEL)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan lewat *.levelup*!`,
@@ -142,7 +143,7 @@ export abstract class Startup extends CareerAdvancement {
       if (!state.startup) {
         throw new AppUserError("Kamu belum punya startup. Buat dulu dengan .buatstartup <nama>.");
       }
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < STARTUP_MIN_PLAYER_LEVEL) {
         throw new AppUserError(
           `Mengelola startup membutuhkan minimal *Level ${String(STARTUP_MIN_PLAYER_LEVEL)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan lewat *.levelup*!`,
@@ -215,7 +216,7 @@ export abstract class Startup extends CareerAdvancement {
       if (!state.startup) {
         throw new AppUserError("Kamu belum punya startup. Buat dulu dengan .buatstartup <nama>.");
       }
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < STARTUP_MIN_PLAYER_LEVEL) {
         throw new AppUserError(
           `Mengelola startup membutuhkan minimal *Level ${String(STARTUP_MIN_PLAYER_LEVEL)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan lewat *.levelup*!`,

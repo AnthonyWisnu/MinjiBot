@@ -2,6 +2,7 @@ import { liveCryptoService } from "../../../services/info/liveCrypto.service";
 import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, formatPct, resolveSender, tagOf } from "./expansionContext";
 
@@ -12,30 +13,32 @@ export async function handlePortofolio(context: CommandContext): Promise<void> {
     const pf = await rpgExpansionService.getFullPortfolio(context.chatJid, sender);
     const stockLines =
       pf.stocks.length > 0
-        ? pf.stocks.map(
-            (s) =>
-              `- *${s.ticker}*: ${String(s.lots)} lot | Nilai ${formatCompactRupiah(s.marketValue)} (${formatPct(s.pnlPercent)})`,
+        ? pf.stocks.map((s) =>
+            uiBullet(
+              `*${s.ticker}*: ${String(s.lots)} lot | Nilai ${formatCompactRupiah(s.marketValue)} (${formatPct(s.pnlPercent)})`,
+            ),
           )
-        : ["Belum ada saham. Lihat .saham"];
+        : [uiBullet("Belum ada saham. Lihat .saham")];
 
     await context.reply(
       [
-        "╭─〔 PORTOFOLIO KEKAYAAN 〕─╮",
-        `│ Investor  : ${tagOf(sender)}`,
-        `│ Net Worth : *${formatCompactRupiah(pf.netWorth)}*`,
-        "╰──────────────────────────╯",
+        uiHeader("PORTOFOLIO KEKAYAAN"),
+        uiField("Investor", tagOf(sender)),
+        uiBoldField("Net Worth", formatCompactRupiah(pf.netWorth)),
         "",
-        "*Rincian Aset:*",
-        `  ├ Dompet   : ${formatCompactRupiah(pf.moneyBalance)}`,
-        `  ├ Bank     : ${formatCompactRupiah(pf.bankBalance)}`,
-        `  ├ Deposito : ${formatCompactRupiah(pf.depositoValue)}`,
-        `  ├ Saham    : ${formatCompactRupiah(pf.totalStocksValue)}`,
-        `  ├ Kripto   : ${formatCompactRupiah(pf.totalCryptoValue)}`,
-        `  ├ Properti : ${formatCompactRupiah(pf.totalPropertyValue)} (${String(pf.totalPropertyOwned)} unit)`,
-        `  └ Kartu    : ${String(pf.uniqueCards)} unik (${String(pf.totalCardCopies)} lbr)`,
+        uiSection("Rincian Aset"),
+        uiBullet(`Dompet: ${formatCompactRupiah(pf.moneyBalance)}`),
+        uiBullet(`Bank: ${formatCompactRupiah(pf.bankBalance)}`),
+        uiBullet(`Deposito: ${formatCompactRupiah(pf.depositoValue)}`),
+        uiBullet(`Saham: ${formatCompactRupiah(pf.totalStocksValue)}`),
+        uiBullet(`Kripto: ${formatCompactRupiah(pf.totalCryptoValue)}`),
+        uiBullet(`Properti: ${formatCompactRupiah(pf.totalPropertyValue)} (${String(pf.totalPropertyOwned)} unit)`),
+        uiBullet(`Kartu: ${String(pf.uniqueCards)} unik (${String(pf.totalCardCopies)} lbr)`),
         "",
-        "*Kepemilikan Saham:*",
+        uiSection("Kepemilikan Saham"),
         ...stockLines,
+        "",
+        uiQuickNav([".saham", ".deposito", ".networth"]),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -49,7 +52,7 @@ export async function handleHargaKripto(context: CommandContext): Promise<void> 
     const query = context.argsText.trim();
     const tickers = await liveCryptoService.getPrices(query);
     const lines = tickers.map((t, idx) => {
-      const trend = t.change24h > 0 ? "▲" : t.change24h < 0 ? "▼" : "•";
+      const tag = t.change24h > 0 ? "[NAIK]" : t.change24h < 0 ? "[TURUN]" : "[STABIL]";
       const idrText =
         t.idr >= 1 ? `Rp ${Math.round(t.idr).toLocaleString("id-ID")}` : `Rp ${t.idr.toFixed(6)}`;
       const usdText =
@@ -57,21 +60,19 @@ export async function handleHargaKripto(context: CommandContext): Promise<void> 
           ? `$${t.usd.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
           : `$${t.usd.toFixed(6)}`;
       return [
-        `*${String(idx + 1)}. ${t.symbol}*, ${t.name}`,
-        `  ├ IDR : *${idrText}*`,
-        `  └ USD : ${usdText} (${trend} ${formatPct(t.change24h)} 24j)`,
+        `${String(idx + 1)}. *${t.symbol}* (${t.name}) ${tag}`,
+        uiBullet(`IDR: *${idrText}* | USD: ${usdText} (${formatPct(t.change24h)} 24j)`),
       ].join("\n");
     });
 
     await context.reply(
       [
-        "╭─〔 HARGA KRIPTO LIVE 〕─╮",
-        "│ Sumber: CoinGecko Real-Time",
-        "╰────────────────────────╯",
+        uiHeader("HARGA KRIPTO LIVE"),
+        "Sumber: CoinGecko Real-Time",
         "",
         ...lines,
         "",
-        "*Cek Koin:* `.hargakripto <btc|eth|sol|doge|ton|pepe|sui>`",
+        uiQuickNav([".hargakripto <btc|eth|sol|doge|ton|pepe|sui>"]),
       ].join("\n"),
     );
   } catch (error: unknown) {

@@ -10,13 +10,17 @@ import {
   minBigInt,
 } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { SEDEKAH_COOLDOWN_MS } from "../cooldownCatalog";
 import { selectNonTop10NetWorthCandidates } from "../netWorth";
 import { DEFAULT_GROUP_TREASURY } from "../rpgEconomy.service";
 import {
   getRemainingCooldownMs,
+  getRemainingDailyGiveawayAllowance,
+  parseRpgState,
   serializeRpgState,
+  withDailyActivityUpdated,
   withDonatedAdded,
   withUpdatedCooldown,
 } from "../rpgState";
@@ -141,20 +145,27 @@ export abstract class TreasuryDonations extends PointShop {
         tx,
       );
 
+      const todayKey = toWibDateKey(nowDate);
       let distributedTotal = 0n;
       const settledRecipients: SedekahRecipientEntry[] = [];
       for (const payout of payouts) {
         const recProfile = await this.profileRepo.findOrCreate(groupJid, payout.userJid, tx);
-        const credit = clampMoneyCredit(recProfile.moneyBalance, payout.amount);
-        if (credit !== payout.amount) {
-          throw new AppUserError("Saldo salah satu penerima terlalu penuh untuk menerima sedekah.");
-        }
+        const recState = parseRpgState(recProfile.rpgState);
+        const allowance = getRemainingDailyGiveawayAllowance(recState, todayKey);
+        const cappedAmount = minBigInt(payout.amount, allowance);
+        if (cappedAmount <= 0n) continue;
+        const credit = clampMoneyCredit(recProfile.moneyBalance, cappedAmount);
+        if (credit <= 0n) continue;
 
+        const nextRecState = withDailyActivityUpdated(recState, todayKey, {
+          giveawayReceivedDelta: credit,
+        });
         const updatedRec = await tx.groupMemberProfile.update({
           where: { id: recProfile.id },
           data: {
             moneyBalance: { increment: credit },
             totalMoneyEarned: { increment: credit },
+            rpgState: serializeRpgState(nextRecState),
           },
         });
         await this.txRepo.create(
@@ -176,15 +187,37 @@ export abstract class TreasuryDonations extends PointShop {
         distributedTotal += credit;
         settledRecipients.push({ userJid: recProfile.userJid, amount: credit });
       }
+      if (settledRecipients.length === 0) {
+        throw new AppUserError(
+          "Semua calon penerima sedekah sudah mencapai batas penerimaan giveaway harian (Rp 5 Jt/hari WIB).",
+        );
+      }
+      const unspentRefund = amount - distributedTotal;
+      let finalTotalDonated = BigInt(nextState.totalDonated);
+      if (unspentRefund > 0n) {
+        const correctedState = withUpdatedCooldown(
+          withDonatedAdded(state, distributedTotal),
+          "sedekah",
+          nowMs,
+        );
+        finalTotalDonated = BigInt(correctedState.totalDonated);
+        await tx.groupMemberProfile.update({
+          where: { id: profile.id },
+          data: {
+            moneyBalance: { increment: unspentRefund },
+            rpgState: serializeRpgState(correctedState),
+          },
+        });
+      }
 
       return {
-        amountDonated: amount,
+        amountDonated: distributedTotal,
         distributedTotal,
         recipients: settledRecipients,
         usedSmallGroupFallback: selection.usedSmallGroupFallback,
         xpGained,
-        totalDonatedAllTime: BigInt(nextState.totalDonated),
-        currentMoney: updated.moneyBalance,
+        totalDonatedAllTime: finalTotalDonated,
+        currentMoney: updated.moneyBalance + unspentRefund,
         treasuryBalance,
       };
     });

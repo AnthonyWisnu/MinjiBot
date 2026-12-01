@@ -1,12 +1,15 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
+import { toWibDateKey } from "../../../utils/wibDate";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import {
   isBuffActive,
   MAX_FARM_PLOTS,
   parseRpgState,
+  reserveCappedDailyXp,
   serializeRpgState,
   withFarm,
   type FarmPlotState,
@@ -90,7 +93,7 @@ export abstract class FarmPlanting extends RaidSkills {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < crop.minLevel) {
         throw new AppUserError(
           `Menanam *${crop.label}* membutuhkan minimal *Level ${String(crop.minLevel)}* (levelmu saat ini Lv.${String(playerLevel)}). Naikkan lewat *.levelup*!`,
@@ -188,15 +191,23 @@ export abstract class FarmPlanting extends RaidSkills {
         );
       }
 
-      const xpGained = applyXpMultipliers(
-        25 * wateredCount,
+      const rawWaterXp = applyXpMultipliers(
+        10 * wateredCount,
         state.skills.int,
         isBuffActive(state, "ramuanxp", nowMs),
         groupJid,
         nowMs,
         state.legacyStars,
       );
-      const nextState = withFarm(state, { plots: nextPlots, harvest: state.farm.harvest });
+      const farmState = withFarm(state, { plots: nextPlots, harvest: state.farm.harvest });
+      const xpReservation = reserveCappedDailyXp(
+        farmState,
+        toWibDateKey(new Date(nowMs)),
+        "farmXp",
+        rawWaterXp,
+      );
+      const xpGained = xpReservation.xpGranted;
+      const nextState = xpReservation.nextState;
 
       await tx.groupMemberProfile.update({
         where: { id: profile.id },

@@ -29,10 +29,10 @@ export class LevelUpNotifierService {
     const mention = `@${username}`;
 
     const text = [
-      "🎉 *[ LEVEL UP! ]* 🏆",
+      "*[ LEVEL UP ]*",
       "",
-      `Selamat kepada ${mention} yang berhasil naik ke tier *${event.newRank.toUpperCase()}* (${event.newXp.toLocaleString("id-ID")} XP)!`,
-      "Gelar baru dan statusmu di grup telah disematkan. Terus tingkatkan keaktifanmu!",
+      `Selamat kepada ${mention} yang berhasil naik ke tier *${event.newRank.toUpperCase()}* (${event.newXp.toLocaleString("id-ID")} XP).`,
+      "Gelar baru dan statusmu di grup telah diperbarui.",
     ].join("\n");
 
     try {

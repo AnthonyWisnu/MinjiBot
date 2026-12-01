@@ -4,6 +4,7 @@ import { formatRemainingDuration } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { BUDGET_COOLDOWN_MS, COUP_GROUP_COOLDOWN_MS } from "../cooldownCatalog";
 import {
+  ELECTION_EARLY_CLOSE_MIN_ELAPSED_MS,
   PRESIDENCY_TERM_MS,
   PRESIDENCY_INAUGURATION_XP,
 } from "./politics.constants";
@@ -16,14 +17,22 @@ import { summarizeElectionCandidates } from "./politics.rules";
 import { ElectionVoting } from "./electionVoting";
 
 export abstract class Presidency extends ElectionVoting {
-  finalizeElection(groupJid: string, isPrivileged: boolean, now = new Date()) {
-    return this.politicsMutex.run(groupJid, () => this.finalizeElectionLocked(groupJid, isPrivileged, now));
+  finalizeElection(
+    groupJid: string,
+    isPrivileged: boolean,
+    now = new Date(),
+    isSuperOwner = false,
+  ) {
+    return this.politicsMutex.run(groupJid, () =>
+      this.finalizeElectionLocked(groupJid, isPrivileged, now, isSuperOwner),
+    );
   }
 
   protected async finalizeElectionLocked(
     groupJid: string,
     isPrivileged: boolean,
     now: Date = new Date(),
+    isSuperOwner = false,
   ): Promise<ElectionFinalizeResult> {
     await this.hydratePoliticsState(groupJid);
     const nowMs = now.getTime();
@@ -35,6 +44,14 @@ export abstract class Presidency extends ElectionVoting {
       throw new AppUserError(
         `Pemilu masih berlangsung (${formatRemainingDuration(session.endsAt - nowMs)} lagi). Hanya Admin/Owner yang dapat melantik lebih awal.`,
       );
+    }
+    if (nowMs < session.endsAt && !isSuperOwner) {
+      const elapsedMs = Math.max(0, nowMs - session.startedAt);
+      if (elapsedMs < ELECTION_EARLY_CLOSE_MIN_ELAPSED_MS) {
+        throw new AppUserError(
+          `Pemilu baru bisa ditutup lebih awal setelah berjalan minimal 6 jam (sisa ${formatRemainingDuration(ELECTION_EARLY_CLOSE_MIN_ELAPSED_MS - elapsedMs)}).`,
+        );
+      }
     }
 
     const ranking = summarizeElectionCandidates(session);

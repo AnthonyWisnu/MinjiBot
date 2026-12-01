@@ -54,7 +54,7 @@ export function createPhaseBHarness(
       limitBalance: s.limitBalance ?? 100,
       level: s.level ?? 40,
       createdAt: new Date("1969-12-01T00:00:00Z"),
-      experience: s.experience ?? 50_000,
+      experience: s.experience ?? (s.level !== undefined ? 0 : 50_000),
       ...s,
     });
     profiles.set(userJid, built);

@@ -6,6 +6,7 @@ import { clampMoneyCredit, formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { parseRpgState, serializeRpgState, withCrateDelta, withUpdatedCooldown } from "../../rpg/rpgState";
 import { getJakartaDayInt } from "./casinoRules";
 import { RussianRoulette } from "./russianRoulette";
@@ -21,8 +22,11 @@ export abstract class DailySpin extends RussianRoulette {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, normUser);
       const prof = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
-      if (prof.level < 5) {
-        throw new AppUserError("Roda Keberuntungan (.spin) terbuka mulai Level 5!");
+      const effectiveLevel = resolveEffectiveLevel(prof);
+      if (effectiveLevel < 5) {
+        throw new AppUserError(
+          `Roda Keberuntungan (.spin) terbuka mulai *Lv.5*.\nProgres saat ini: Lv.${String(effectiveLevel)}/5. Kumpulkan XP dari .mulung atau game.`,
+        );
       }
       const state = parseRpgState(prof.rpgState);
       if ((state.cooldowns.spin_day ?? 0) === todayInt) {
@@ -139,10 +143,10 @@ export abstract class DailySpin extends RussianRoulette {
         txRepo: this.txRepo, now: new Date(nowMs),
       });
       return [
-        "*── [ RODA KEBERUNTUNGAN ] ──*",
-        `Hadiah : *${label}*`,
-        `Bonus  : +${String(spinXp)} XP`,
-        `Dompet : ${formatRupiah(settledProfile.moneyBalance)} | Limit: ${String(updated.limitBalance)}`,
+        "*RODA KEBERUNTUNGAN*",
+        `*Hadiah*: ${label}`,
+        `*Bonus*: +${String(spinXp)} XP`,
+        `*Dompet*: ${formatRupiah(settledProfile.moneyBalance)} | Limit: ${String(updated.limitBalance)}`,
       ].join("\n");
     });
   }

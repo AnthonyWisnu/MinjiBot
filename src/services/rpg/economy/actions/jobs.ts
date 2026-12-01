@@ -7,6 +7,7 @@ import { applyGroupXpEvent } from "../../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../../member/economy/xpBoost.policy";
 import { isFlashWeatherActive } from "../../../group/groupFlashEvent.cache";
 import { generateCorrelationId } from "../../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../../member/level.service";
 import { toWibDateKey } from "../../../../utils/wibDate";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../../careerPrestigeCatalog";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
@@ -76,7 +77,7 @@ export abstract class Jobs extends GroupTreasuryService {
           `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRemaining)}* lagi)! Tunggu bebas atau ketik *.bebaspenjara*.`,
         );
       }
-      const playerLevel = Math.max(1, profile.level);
+      const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < def.minLevel) {
         throw new AppUserError(
           `Pekerjaan *${def.title}* (\`.${jobType}\`) membutuhkan minimal *Level ${String(def.minLevel)}* (levelmu saat ini Lv.${String(playerLevel)}).\nNaikkan lewat *.levelup* atau kerjakan *.mulung* (Min Lv.1)!`,
@@ -123,7 +124,7 @@ export abstract class Jobs extends GroupTreasuryService {
 
       const totalMoneyMultPct = BigInt(100 + gearMoneyPct + kyubiActivePct);
       const rawScaledMoney = applyPrestigeMoneyBoost(
-        scaleMoneyByLevel((baseMoney * totalMoneyMultPct) / 100n, profile.level),
+        scaleMoneyByLevel((baseMoney * totalMoneyMultPct) / 100n, playerLevel),
         state.prestige,
       );
       const scaledMoney = isDiminished ? rawScaledMoney / 2n : rawScaledMoney;

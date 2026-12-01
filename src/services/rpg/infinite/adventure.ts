@@ -6,6 +6,7 @@ import { clampMoneyCredit, formatRemainingDuration, scaleMoneyByLevel } from "..
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../member/economy/xpBoost.policy";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { toWibDateKey } from "../../../utils/wibDate";
 import { INFINITE_RPG_COOLDOWNS_MS } from "../cooldownCatalog";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../careerPrestigeCatalog";
@@ -109,10 +110,11 @@ export abstract class Adventure extends PetExpedition {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const effectiveLevel = resolveEffectiveLevel(profile);
       const state = parseRpgState(profile.rpgState);
-      if (profile.level < 10) {
+      if (effectiveLevel < 10) {
         throw new AppUserError(
-          `Petualangan (.adventure) membutuhkan minimal *Level 10* (levelmu saat ini Lv.${String(profile.level)}). Kumpulkan XP dari *.mulung* / *.levelup* dulu!`,
+          `Petualangan (.adventure) membutuhkan minimal *Level 10* (levelmu saat ini Lv.${String(effectiveLevel)}). Kumpulkan XP dari *.mulung* dulu!`,
         );
       }
 
@@ -205,7 +207,7 @@ export abstract class Adventure extends PetExpedition {
       const execMoneyPct = executionerCrit ? ENCHANT_EXECUTIONER_MONEY_PCT : 0;
       const boostedBase =
         (baseMoney * BigInt(100 + swordBonusPct + kyubiAdvBonusPct + execMoneyPct)) / 100n;
-      const rawAdvMoney = applyPrestigeMoneyBoost(scaleMoneyByLevel(boostedBase, profile.level), state.prestige);
+      const rawAdvMoney = applyPrestigeMoneyBoost(scaleMoneyByLevel(boostedBase, effectiveLevel), state.prestige);
       const moneyGained = clampMoneyCredit(
         profile.moneyBalance,
         isDiminished ? rawAdvMoney / 2n : rawAdvMoney,
@@ -255,7 +257,7 @@ export abstract class Adventure extends PetExpedition {
         todayKey,
         { adventureCount: 1 },
       );
-      if (hpAfter === 0 && profile.level >= 15) {
+      if (hpAfter === 0 && effectiveLevel >= 15) {
         nextState = withUgdUntil(nextState, nowMs + 10 * 60 * 1000);
       }
       nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
@@ -269,7 +271,7 @@ export abstract class Adventure extends PetExpedition {
       if (fatalGuard.survivalNote) {
         enchantNotes.push(fatalGuard.survivalNote);
       }
-      if (hpAfter === 0 && profile.level >= 15) {
+      if (hpAfter === 0 && effectiveLevel >= 15) {
         enchantNotes.push("Masuk UGD 10 menit karena HP habis (.bebasugd / Elixir)");
       }
       if (isDiminished) {

@@ -13,6 +13,7 @@ export interface RaidProfileStore {
     userJid: string,
     tx?: unknown,
   ): Promise<GroupMemberProfile | null>;
+  listAllByGroup?(groupJid: string): Promise<GroupMemberProfile[]>;
   listTopByBossDamage?(
     groupJid: string,
     limit?: number,

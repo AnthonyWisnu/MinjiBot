@@ -1,6 +1,7 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
@@ -19,6 +20,7 @@ import {
 } from "../rpgCatalog";
 import {
   parseRpgState,
+  reserveCappedDailyXp,
   serializeRpgState,
   TOOL_TYPES,
   withItemsDelta,
@@ -28,6 +30,8 @@ import {
 } from "../rpgState";
 import type { EnchantOverviewEntry, EnchantOverviewResult, EnchantToolResult } from "./combatAndGear.types";
 import { UpgradeTools } from "./upgradeTools";
+
+const TIER_ORDER: readonly ToolEnchantTier[] = ["rare", "epic", "mythic", "divine"];
 
 function rollEnchantTier(tierRoll: number, useStone: boolean, canDivine: boolean): ToolEnchantTier {
   const raw: ToolEnchantTier = useStone
@@ -106,7 +110,8 @@ export abstract class ToolEnchant extends UpgradeTools {
 
     const chosen = pool[this.random.intBetween(0, pool.length - 1)] ?? fallbackEnchant;
     const tierRoll = this.random.intBetween(1, 100);
-    const xpGained = applyGroupXpEvent(groupJid, 350);
+    const rawXpGained = applyGroupXpEvent(groupJid, 350);
+    const todayKey = toWibDateKey(new Date());
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {
@@ -150,16 +155,25 @@ export abstract class ToolEnchant extends UpgradeTools {
       }
 
       const canRollDivine = current.level >= DIVINE_ENCHANT_MIN_TOOL_LEVEL;
+      const pityIncrement = canRollDivine ? (useAlchemyStone ? 1 : 0.5) : 0;
       const pityTriggered =
-        useAlchemyStone && canRollDivine && state.enchantDivinePity >= ENCHANT_DIVINE_PITY_THRESHOLD - 1;
-      const tier: ToolEnchantTier = pityTriggered
+        canRollDivine && state.enchantDivinePity + pityIncrement >= ENCHANT_DIVINE_PITY_THRESHOLD;
+      const rolledTier: ToolEnchantTier = pityTriggered
         ? "divine"
         : rollEnchantTier(tierRoll, useAlchemyStone, canRollDivine);
-      const nextPity = !useAlchemyStone || !canRollDivine
+      // Anti-downgrade saat pakai Batu Tempa: tier tidak boleh turun dari enchant alat sebelumnya
+      const existingTier = current.enchant?.tier ?? null;
+      const tier: ToolEnchantTier =
+        useAlchemyStone &&
+        existingTier &&
+        TIER_ORDER.indexOf(existingTier) > TIER_ORDER.indexOf(rolledTier)
+          ? existingTier
+          : rolledTier;
+      const nextPity = !canRollDivine
         ? state.enchantDivinePity
         : tier === "divine"
           ? 0
-          : state.enchantDivinePity + 1;
+          : Math.min(ENCHANT_DIVINE_PITY_THRESHOLD, state.enchantDivinePity + pityIncrement);
 
       const previousEnchantTag = current.enchant ? formatToolEnchantTag(tool, current.enchant) : null;
       const withTool = withToolState(withItemsDelta(state, deltas), tool, {
@@ -167,13 +181,20 @@ export abstract class ToolEnchant extends UpgradeTools {
         durability: current.durability,
         enchant: { id: chosen.id, tier },
       });
-      const nextState = { ...withTool, enchantDivinePity: nextPity };
+      const xpReservation = reserveCappedDailyXp(
+        { ...withTool, enchantDivinePity: nextPity },
+        todayKey,
+        "paidSinkXp",
+        rawXpGained,
+      );
+      const xpGained = xpReservation.xpGranted;
+      const nextState = xpReservation.nextState;
 
       const debitRes = await tx.groupMemberProfile.updateMany({
         where: { id: profile.id, moneyBalance: { gte: TOOL_ENCHANT_MONEY_COST } },
         data: {
           moneyBalance: { decrement: TOOL_ENCHANT_MONEY_COST },
-          experience: { increment: xpGained },
+          ...(xpGained > 0 ? { experience: { increment: xpGained } } : {}),
           rpgState: serializeRpgState(nextState),
         },
       });

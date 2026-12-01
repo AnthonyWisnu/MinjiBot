@@ -2,6 +2,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { calculatePlayerCombatPower } from "../rpgInfinite.service";
 import {
@@ -29,18 +30,19 @@ export abstract class RaidSkills extends WorldBossAttack {
     nowMs: number = Date.now(),
   ): Promise<SkillOverviewResult> {
     const profile = await this.profileRepo.findOrCreate(groupJid, userJid);
+    const effectiveLevel = resolveEffectiveLevel(profile);
     const state = parseRpgState(profile.rpgState);
-    const totalSkillPoints = getTotalSkillPointsForLevel(profile.level);
+    const totalSkillPoints = getTotalSkillPointsForLevel(effectiveLevel);
     const spentSkillPoints = getSpentSkillPoints(state);
     const freeSkillPoints = Math.max(0, totalSkillPoints - spentSkillPoints);
 
     return {
-      level: Math.max(1, profile.level),
+      level: effectiveLevel,
       totalSkillPoints,
       spentSkillPoints,
       freeSkillPoints,
       skills: { ...state.skills },
-      combatPower: calculatePlayerCombatPower(profile.level, state, undefined, nowMs),
+      combatPower: calculatePlayerCombatPower(effectiveLevel, state, undefined, nowMs),
     };
   }
 
@@ -64,8 +66,9 @@ export abstract class RaidSkills extends WorldBossAttack {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const effectiveLevel = resolveEffectiveLevel(profile);
       const state = parseRpgState(profile.rpgState);
-      const totalSp = getTotalSkillPointsForLevel(profile.level);
+      const totalSp = getTotalSkillPointsForLevel(effectiveLevel);
       const spentSp = getSpentSkillPoints(state);
       const freeSp = Math.max(0, totalSp - spentSp);
       const currentVal = state.skills[key];
@@ -99,7 +102,7 @@ export abstract class RaidSkills extends WorldBossAttack {
         added: amount,
         newStatValue: nextState.skills[key],
         freeSkillPoints: freeSp - spCost,
-        combatPower: calculatePlayerCombatPower(profile.level, nextState, undefined, nowMs),
+        combatPower: calculatePlayerCombatPower(effectiveLevel, nextState, undefined, nowMs),
       };
     });
   }

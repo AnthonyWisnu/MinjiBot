@@ -2,14 +2,18 @@ import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service"
 import {
   DEPOSITO_DAILY_INTEREST_PERCENT,
   DEPOSITO_EARLY_PENALTY_PERCENT,
+  DEPOSITO_LOCK_MS,
   DEPOSITO_MAX_INTEREST_DAYS,
   DEPOSITO_MAX_PRINCIPAL,
   DEPOSITO_MIN_AMOUNT,
 } from "../../../services/rpg/rpgExpansionCatalog";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah, parseBigIntAmountOrAll } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
+
+const DEPOSITO_LOCK_DAYS = Math.max(1, Math.round(DEPOSITO_LOCK_MS / (24 * 60 * 60 * 1000)));
 
 export async function handleDeposito(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
@@ -22,17 +26,16 @@ export async function handleDeposito(context: CommandContext): Promise<void> {
       if (!info.active) {
         await context.reply(
           [
-            "╭─〔 BANK DEPOSITO 〕─╮",
-            `│ Nasabah : ${tagOf(sender)}`,
-            `│ Status  : Belum aktif`,
-            `│ Bunga   : *${String(DEPOSITO_DAILY_INTEREST_PERCENT)}% / 24 jam* (maks ${String(DEPOSITO_MAX_INTEREST_DAYS)} hari)`,
-            `│ Minimal : ${formatCompactRupiah(DEPOSITO_MIN_AMOUNT)}`,
-            `│ Maksimal: ${formatCompactRupiah(DEPOSITO_MAX_PRINCIPAL)}`,
-            `│ Cair sebelum 7 hari: penalti ${String(DEPOSITO_EARLY_PENALTY_PERCENT)}% dari pokok`,
-            `│ Dompet  : *${formatCompactRupiah(info.moneyBalance)}*`,
-            "╰────────────────────╯",
+            uiHeader("BANK DEPOSITO"),
+            uiField("Nasabah", tagOf(sender)),
+            uiField("Status", "Belum aktif"),
+            uiField("Bunga", `*${String(DEPOSITO_DAILY_INTEREST_PERCENT)}% / 24 jam* (maks ${String(DEPOSITO_MAX_INTEREST_DAYS)} hari)`),
+            uiField("Minimal", formatCompactRupiah(DEPOSITO_MIN_AMOUNT)),
+            uiField("Maksimal", formatCompactRupiah(DEPOSITO_MAX_PRINCIPAL)),
+            uiField("Penalti Awal", `${String(DEPOSITO_EARLY_PENALTY_PERCENT)}% dari pokok jika cair < ${String(DEPOSITO_LOCK_DAYS)} hari`),
+            uiBoldField("Dompet", formatCompactRupiah(info.moneyBalance)),
             "",
-            "*Cara Buka:* `.deposito <jumlah|all>`",
+            uiQuickNav([".deposito <jumlah|all>"]),
           ].join("\n"),
           { mentions: [sender] },
         );
@@ -41,16 +44,15 @@ export async function handleDeposito(context: CommandContext): Promise<void> {
 
       await context.reply(
         [
-          "╭─〔 BANK DEPOSITO AKTIF 〕─╮",
-          `│ Nasabah  : ${tagOf(sender)}`,
-          `│ Pokok    : *${formatCompactRupiah(info.principal)}*`,
-          `│ Durasi   : ${String(info.daysHeld)} hari (${String(info.ratePercent)}%/hari)`,
-          `│ Bunga    : *+${formatCompactRupiah(info.accruedInterest)}*`,
-          `│ Penalti cair sekarang: ${formatCompactRupiah(info.earlyPenalty)}`,
-          `│ Nilai    : *${formatCompactRupiah(info.totalWithdrawValue)}*`,
-          "╰──────────────────────────╯",
+          uiHeader("BANK DEPOSITO AKTIF"),
+          uiField("Nasabah", tagOf(sender)),
+          uiBoldField("Pokok", formatCompactRupiah(info.principal)),
+          uiField("Durasi", `${String(info.daysHeld)} hari (${String(info.ratePercent)}%/hari)`),
+          uiBoldField("Bunga", `+${formatCompactRupiah(info.accruedInterest)}`),
+          uiField("Penalti Cair Awal", formatCompactRupiah(info.earlyPenalty)),
+          uiBoldField("Total Cair", formatCompactRupiah(info.totalWithdrawValue)),
           "",
-          "*Cairkan:* `.cairdeposito` atau `.deposito cair`",
+          uiQuickNav([".cairdeposito", ".deposito cair"]),
         ].join("\n"),
         { mentions: [sender] },
       );
@@ -73,14 +75,14 @@ export async function handleDeposito(context: CommandContext): Promise<void> {
     const res = await rpgExpansionService.openDeposito(context.chatJid, sender, parsed);
     await context.reply(
       [
-        "*── [ DEPOSITO DIBUKA ] ──*",
-        `Nasabah : ${tagOf(sender)}`,
-        `Pokok   : ${formatRupiah(res.principal)}`,
-        `Bunga   : ${String(res.ratePercent)}% setiap 24 jam (maks ${String(DEPOSITO_MAX_INTEREST_DAYS)} hari)`,
-        `Penalti : ${String(DEPOSITO_EARLY_PENALTY_PERCENT)}% dari pokok jika dicairkan sebelum 7 hari`,
-        `Dompet  : ${formatRupiah(res.currentMoney)}`,
+        uiHeader("DEPOSITO DIBUKA"),
+        uiField("Nasabah", tagOf(sender)),
+        uiField("Pokok", formatRupiah(res.principal)),
+        uiField("Bunga", `${String(res.ratePercent)}% setiap 24 jam (maks ${String(DEPOSITO_MAX_INTEREST_DAYS)} hari)`),
+        uiField("Penalti", `${String(DEPOSITO_EARLY_PENALTY_PERCENT)}% dari pokok jika cair < ${String(DEPOSITO_LOCK_DAYS)} hari`),
+        uiField("Dompet", formatRupiah(res.currentMoney)),
         "",
-        "Ketik *.deposito* untuk cek bunga atau *.cairdeposito* untuk mencairkan.",
+        uiQuickNav([".deposito", ".cairdeposito"]),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -96,14 +98,14 @@ export async function handleCairDeposito(context: CommandContext): Promise<void>
     const res = await rpgExpansionService.withdrawDeposito(context.chatJid, sender);
     await context.reply(
       [
-        "*── [ PENCAIRAN DEPOSITO ] ──*",
-        `Nasabah : ${tagOf(sender)}`,
-        `Pokok   : ${formatRupiah(res.principal)}`,
-        `Durasi  : ${String(res.daysHeld)} hari penuh`,
-        `Bunga   : +${formatRupiah(res.interest)}`,
-        `Penalti : -${formatRupiah(res.earlyPenalty)}`,
-        `Diterima: +${formatRupiah(res.totalReceived)}`,
-        `Dompet  : ${formatRupiah(res.currentMoney)}`,
+        uiHeader("PENCAIRAN DEPOSITO"),
+        uiField("Nasabah", tagOf(sender)),
+        uiField("Pokok", formatRupiah(res.principal)),
+        uiField("Durasi", `${String(res.daysHeld)} hari penuh`),
+        uiField("Bunga", `+${formatRupiah(res.interest)}`),
+        uiField("Penalti", `-${formatRupiah(res.earlyPenalty)}`),
+        uiBoldField("Diterima", `+${formatRupiah(res.totalReceived)}`),
+        uiField("Dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),
       { mentions: [sender] },
     );

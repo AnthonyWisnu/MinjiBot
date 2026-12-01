@@ -10,44 +10,45 @@ import {
   PRESTIGE_REWARD_POINTS,
 } from "../../../services/rpg/careerPrestigeCatalog";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./careerContext";
 
 export function formatPrestigeOverviewMessage(sender: string, info: PrestigeOverview): string {
   return [
-    "╭─〔 STATUS PRESTIGE 〕─╮",
-    `│ Pemain   : ${tagOf(sender)}`,
-    `│ Bintang  : *★${String(info.prestige)} / ★${String(info.maxPrestige)}*`,
-    `│ Boost    : *+${String(info.currentBoostPercent)}%* Uang & XP`,
-    `│ Level    : Lv.${String(info.playerLevel)} (Min Lv.${String(PRESTIGE_MIN_PLAYER_LEVEL)})`,
-    "╰──────────────────────╯",
+    uiHeader("STATUS PRESTIGE"),
+    uiField("Pemain", tagOf(sender)),
+    uiBoldField("Bintang", `★${String(info.prestige)} / ★${String(info.maxPrestige)}`),
+    uiBoldField("Boost", `+${String(info.currentBoostPercent)}% XP Musiman`),
+    uiField("Level", `Lv.${String(info.playerLevel)} (Min Lv.${String(PRESTIGE_MIN_PLAYER_LEVEL)})`),
     "",
     ...(info.nextCost
       ? [
-          `*Target Prestige ★${String(info.prestige + 1)}:*`,
-          `  ├ Biaya : *${formatCompactRupiah(info.nextCost)}*`,
-          `  └ Bonus : +${String(PRESTIGE_BONUS_PERCENT_PER_STAR)}% permanen, +${String(PRESTIGE_REWARD_LIMIT)} Limit, +${String(PRESTIGE_REWARD_POINTS)} Poin`,
+          uiSection(`Target Prestige ★${String(info.prestige + 1)}`),
+          uiBullet(`Biaya: *${formatCompactRupiah(info.nextCost)}*`),
+          uiBullet(
+            `Bonus: +${String(PRESTIGE_BONUS_PERCENT_PER_STAR)}% permanen, +${String(PRESTIGE_REWARD_LIMIT)} Limit, +${String(PRESTIGE_REWARD_POINTS)} Poin`,
+          ),
           "",
-          "*Naik Bintang:* `.rebirth`",
+          uiQuickNav([".rebirth"]),
         ]
-      : ["*PRESTIGE TERTINGGI TERCAPAI!*"]),
+      : ["*PRESTIGE TERTINGGI TERCAPAI*"]),
   ].join("\n");
 }
 
 export function formatRebirthCaption(sender: string, res: RebirthResult): string {
   return [
-    "*── [ REBIRTH PRESTIGE SUKSES! ] ──*",
-    `${tagOf(sender)} menembus *PRESTIGE ★${String(res.newPrestige)}*!`,
-    `Boost Permanen : *+${String(res.newBoostPercent)}%* Uang & XP`,
-    `Hadiah Langsung: +${String(res.limitBonus)} Limit | +${String(res.pointsBonus)} Poin`,
-    `Biaya Rebirth  : -${formatRupiah(res.costPaid)}`,
-    `Dompet         : ${formatRupiah(res.currentMoney)}`,
+    uiHeader("REBIRTH PRESTIGE SUKSES"),
+    `${tagOf(sender)} menembus *PRESTIGE ★${String(res.newPrestige)}*.`,
+    uiBoldField("Boost Musiman", `+${String(res.newBoostPercent)}% XP (+Legacy Star permanen)`),
+    uiField("Hadiah Langsung", `+${String(res.limitBonus)} Limit | +${String(res.pointsBonus)} Poin`),
+    uiField("Biaya Rebirth", `-${formatRupiah(res.costPaid)}`),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
   ].join("\n");
 }
 
 export function formatTopPrestigeMessage(rows: readonly TopPrestigeEntry[]): string {
   const lines = rows.map(
-    (r, idx) =>
-      `${String(idx + 1)}. ${tagOf(r.userJid)} — *★${String(r.prestige)}* (Lv.${String(r.level)})`,
+    (r, idx) => `${String(idx + 1)}. ${tagOf(r.userJid)}: *★${String(r.prestige)}* (Lv.${String(r.level)})`,
   );
-  return ["*── [ TOP PRESTIGE GRUP ] ──*", "", ...lines].join("\n");
+  return [uiHeader("TOP PRESTIGE GRUP"), "", ...lines].join("\n");
 }

@@ -2,6 +2,7 @@ import type { GroupMemberProfile } from "@prisma/client";
 
 import { percentOfBigInt } from "../../utils/currency";
 import { roleGuard } from "../../guards/roleGuard";
+import { resolveEffectiveLevel } from "../member/level.service";
 import { isUserJid, normalizeUserJid } from "../../utils/jid";
 import { getStartupValuation } from "./careerPrestigeCatalog";
 import { computeCryptoPriceMapAt } from "./cryptoMarket.service";
@@ -168,10 +169,24 @@ export function getTop10NetWorthJids(
   return new Set(ranked.slice(0, 10).map((entry) => normalizeUserJid(entry.profile.userJid)));
 }
 
+export const BANSOS_FREE_NET_WORTH_THRESHOLD = 2_000_000n;
+const ACTIVE_SEASON_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isActiveSeasonMember(
+  profile: Pick<GroupMemberProfile, "experience" | "level" | "lastActiveAt">,
+  nowMs: number = Date.now(),
+): boolean {
+  return (
+    profile.experience > 0 ||
+    resolveEffectiveLevel(profile) > 1 ||
+    nowMs - profile.lastActiveAt.getTime() <= ACTIVE_SEASON_WINDOW_MS
+  );
+}
+
 /**
- * Memilih kandidat penerima sedekah/bansos/subsidi di luar Top 10 Net Worth.
- * Jika grup memiliki <= 10 anggota eligible (fallback), kecualikan paruh atas peringkat
- * agar grup kecil (misal 6-10 orang) tetap bisa menyalurkan bantuan ke peringkat bawah.
+ * Memilih kandidat penerima sedekah/bansos/subsidi secara adil lintas ukuran grup:
+ * - Hanya menghitung warga aktif Season (experience > 0 / level > 1 / aktif <= 7 hari) bila tersedia.
+ * - Mengecualikan Top 25% warga aktif (min 1, maks 10) agar grup kecil (10 org) dan besar (200 org) sama-sama adil.
  */
 export function selectNonTop10NetWorthCandidates(
   profiles: GroupMemberProfile[],
@@ -180,12 +195,18 @@ export function selectNonTop10NetWorthCandidates(
 ): {
   ranked: RankedNetWorthEntry[];
   top10Jids: Set<string>;
+  topExcludedCount: number;
   candidates: RankedNetWorthEntry[];
   usedSmallGroupFallback: boolean;
 } {
-  const ranked = rankProfilesByNetWorth(profiles, now);
+  const nowMs = now.getTime();
+  const activeOnly = profiles.filter((p) => isActiveSeasonMember(p, nowMs));
+  const pool = activeOnly.length > 0 ? activeOnly : profiles;
+  const ranked = rankProfilesByNetWorth(pool, now);
+  const topExcludedCount =
+    ranked.length <= 1 ? 0 : Math.max(1, Math.min(10, Math.ceil(ranked.length * 0.25)));
   const top10Jids = new Set(
-    ranked.slice(0, 10).map((entry) => normalizeUserJid(entry.profile.userJid)),
+    ranked.slice(0, topExcludedCount).map((entry) => normalizeUserJid(entry.profile.userJid)),
   );
   const excludeSet = new Set<string>();
   for (const jid of excludeJids) {
@@ -198,13 +219,14 @@ export function selectNonTop10NetWorthCandidates(
     return norm.length > 0 && isUserJid(norm) && !excludeSet.has(norm);
   });
 
-  const strictNonTop10 = eligibleRanked.filter((entry) => entry.rank > 10);
-  if (strictNonTop10.length > 0) {
+  const nonTop = eligibleRanked.filter((entry) => entry.rank > topExcludedCount);
+  if (nonTop.length > 0) {
     return {
       ranked,
       top10Jids,
-      candidates: strictNonTop10,
-      usedSmallGroupFallback: false,
+      topExcludedCount,
+      candidates: nonTop,
+      usedSmallGroupFallback: topExcludedCount < 10,
     };
   }
 
@@ -212,6 +234,7 @@ export function selectNonTop10NetWorthCandidates(
     return {
       ranked,
       top10Jids,
+      topExcludedCount,
       candidates: [],
       usedSmallGroupFallback: true,
     };
@@ -223,6 +246,7 @@ export function selectNonTop10NetWorthCandidates(
   return {
     ranked,
     top10Jids,
+    topExcludedCount,
     candidates: eligibleRanked.slice(fallbackExcludeTop),
     usedSmallGroupFallback: true,
   };

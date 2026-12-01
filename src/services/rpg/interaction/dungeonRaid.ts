@@ -7,6 +7,7 @@ import { isFlashWeatherActive } from "../../group/groupFlashEvent.cache";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { capXpBoost } from "../../member/economy/xpBoost.policy";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { applyPrestigeMoneyBoost, applyPrestigeXpBoost } from "../careerPrestigeCatalog";
 import { calculatePlayerCombatPower } from "../rpgInfinite.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
@@ -75,6 +76,7 @@ export abstract class DungeonRaid extends DungeonLobbyService {
       await lockMemberProfilesInTx(tx, groupJid, ...lobby.players);
       const loaded: {
         profile: GroupMemberProfile;
+        effectiveLevel: number;
         state: ReturnType<typeof parseRpgState>;
         execCrit: boolean;
       }[] = [];
@@ -83,9 +85,10 @@ export abstract class DungeonRaid extends DungeonLobbyService {
 
       for (const jid of lobby.players) {
         const profile = await this.profileRepo.findOrCreate(groupJid, jid, tx);
+        const effectiveLevel = resolveEffectiveLevel(profile);
         const state = parseRpgState(profile.rpgState);
-        validateDungeonParticipant(profile.level, state, lobby.minLevel, nowMs);
-        const basePower = calculatePlayerCombatPower(profile.level, state);
+        validateDungeonParticipant(effectiveLevel, state, lobby.minLevel, nowMs);
+        const basePower = calculatePlayerCombatPower(effectiveLevel, state);
         const swActive = state.tools.sword.level > 0 && state.tools.sword.durability > 0;
         const armActive = state.tools.armor.level > 0 && state.tools.armor.durability > 0;
         const swEnchant = swActive ? state.tools.sword.enchant : null;
@@ -108,7 +111,7 @@ export abstract class DungeonRaid extends DungeonLobbyService {
         const bonusRoll = this.random.intBetween(8, 28);
         baseTeamPower += basePower + bonusRoll;
         teamPower += memberPower + bonusRoll;
-        loaded.push({ profile, state, execCrit });
+        loaded.push({ profile, effectiveLevel, state, execCrit });
       }
 
       // Skala boss dungeon wajib setara total teamPower; Berserk memakai power dasar (92%-112%)
@@ -126,15 +129,15 @@ export abstract class DungeonRaid extends DungeonLobbyService {
       const powerBonusPct = computeDungeonPowerBonusPct(effectiveBossPower);
       const won = teamPower >= bossPower;
       const teamMaxLevel = loaded.reduce(
-        (maxLv, entry) => Math.max(maxLv, Math.max(1, entry.profile.level)),
+        (maxLv, entry) => Math.max(maxLv, entry.effectiveLevel),
         1,
       );
       const members: DungeonRunResult["members"] = [];
 
-      for (const { profile, state, execCrit } of loaded) {
+      for (const { profile, effectiveLevel, state, execCrit } of loaded) {
         const levelSharePct =
-          teamSize > 1 && profile.level < teamMaxLevel
-            ? Math.max(35, Math.min(100, Math.round((Math.max(1, profile.level) * 100) / teamMaxLevel)))
+          teamSize > 1 && effectiveLevel < teamMaxLevel
+            ? Math.max(35, Math.min(100, Math.round((effectiveLevel * 100) / teamMaxLevel)))
             : 100;
         const featured = getFeaturedPet(state);
         const dungeonPets = resolveDungeonPetSynergy(state);
@@ -174,7 +177,7 @@ export abstract class DungeonRaid extends DungeonLobbyService {
           this.random.chance(0.35),
         );
         let nextState = withUpdatedCooldown(withHp(state, hpAfter), "dungeon", nowMs);
-        if (hpAfter === 0 && profile.level >= 15) {
+        if (hpAfter === 0 && effectiveLevel >= 15) {
           nextState = withUgdUntil(nextState, nowMs + 10 * 60 * 1000);
         }
         nextState = withToolsDurabilityDelta(nextState, { sword: wearDelta, armor: wearDelta });
@@ -198,7 +201,7 @@ export abstract class DungeonRaid extends DungeonLobbyService {
             10_000_000_000n;
           moneyGained = clampMoneyCredit(
             profile.moneyBalance,
-            applyPrestigeMoneyBoost(scaleMoneyByLevel(boosted, profile.level), state.prestige),
+            applyPrestigeMoneyBoost(scaleMoneyByLevel(boosted, effectiveLevel), state.prestige),
           );
 
           const rawBaseXp = Math.round(

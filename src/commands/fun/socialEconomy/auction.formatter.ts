@@ -1,30 +1,30 @@
 import { AUCTION_MIN_START } from "../../../services/fun/socialEconomy.service";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./socialEconomyContext";
 
 export function formatAuctionHelp(): string {
   return [
-    "╭─〔 BALAI LELANG GRUP 〕─╮",
-    `│ Harga Awal Min : *${formatCompactRupiah(AUCTION_MIN_START)}*`,
-    "╰────────────────────────╯",
+    uiHeader("BALAI LELANG GRUP"),
+    uiBoldField("Harga Awal Min", formatCompactRupiah(AUCTION_MIN_START)),
     "",
-    "*Perintah Lelang:*",
-    "  ├ `.lelang buka <barang> | <harga>`",
-    "  ├ `.bid <nominal>` — Ajukan tawaran",
-    "  ├ `.lelang info` — Cek lelang aktif",
-    "  ├ `.lelang tutup` — Selesaikan & bayar",
-    "  └ `.lelang batal` — Batalkan lelang",
+    uiSection("Perintah Lelang"),
+    uiBullet(".lelang buka <barang> | <harga>"),
+    uiBullet(".bid <nominal> | Ajukan tawaran"),
+    uiBullet(".lelang info | Cek lelang aktif"),
+    uiBullet(".lelang tutup | Selesaikan & bayar"),
+    uiBullet(".lelang batal | Batalkan lelang"),
   ].join("\n");
 }
 
 export function formatAuctionOpened(itemName: string, sellerJid: string, startPrice: bigint): string {
   return [
-    "*── [ LELANG DIBUKA! ] ──*",
-    `Barang     : *${itemName}*`,
-    `Penjual    : ${tagOf(sellerJid)}`,
-    `Harga Awal : *${formatRupiah(startPrice)}*`,
+    uiHeader("LELANG DIBUKA"),
+    uiBoldField("Barang", itemName),
+    uiField("Penjual", tagOf(sellerJid)),
+    uiBoldField("Harga Awal", formatRupiah(startPrice)),
     "",
-    "Ajukan tawaran dengan *.bid <nominal>*!",
+    uiQuickNav([".bid <nominal>"]),
   ].join("\n");
 }
 
@@ -35,17 +35,16 @@ export function formatAuctionInfo(session: {
   highestBidderJid?: string | null;
 }): { text: string; mentions: string[] } {
   const bidderLine = session.highestBidderJid
-    ? `│ Penawar : ${tagOf(session.highestBidderJid)}`
-    : "│ Penawar : _Belum ada_";
+    ? uiField("Penawar", tagOf(session.highestBidderJid))
+    : uiField("Penawar", "_Belum ada_");
   const text = [
-    "╭─〔 INFO LELANG AKTIF 〕─╮",
-    `│ Barang  : *${session.itemName}*`,
-    `│ Penjual : ${tagOf(session.sellerJid)}`,
-    `│ Harga   : *${formatCompactRupiah(session.currentBid)}*`,
+    uiHeader("INFO LELANG AKTIF"),
+    uiBoldField("Barang", session.itemName),
+    uiField("Penjual", tagOf(session.sellerJid)),
+    uiBoldField("Harga", formatCompactRupiah(session.currentBid)),
     bidderLine,
-    "╰────────────────────────╯",
     "",
-    "*Ikut Menawar:* `.bid <nominal>`",
+    uiQuickNav([".bid <nominal>"]),
   ].join("\n");
   const mentions = [
     session.sellerJid,
@@ -61,19 +60,19 @@ export function formatAuctionSold(
   currentBid: bigint,
 ): string {
   return [
-    "*── [ LELANG TERJUAL! ] ──*",
-    `Barang   : *${itemName}*`,
-    `Pemenang : ${tagOf(winnerJid)}`,
-    `Penjual  : ${tagOf(sellerJid)}`,
-    `Harga    : *${formatRupiah(currentBid)}* (lunas otomatis!)`,
+    uiHeader("LELANG TERJUAL"),
+    uiBoldField("Barang", itemName),
+    uiField("Pemenang", tagOf(winnerJid)),
+    uiField("Penjual", tagOf(sellerJid)),
+    uiField("Harga", `*${formatRupiah(currentBid)}* (lunas otomatis)`),
   ].join("\n");
 }
 
 export function formatNewBid(itemName: string, sender: string, currentBid: bigint): string {
   return [
-    "*── [ TAWARAN BARU! ] ──*",
-    `Barang  : *${itemName}*`,
-    `Penawar : ${tagOf(sender)}`,
-    `Nominal : *${formatRupiah(currentBid)}*`,
+    uiHeader("TAWARAN BARU"),
+    uiBoldField("Barang", itemName),
+    uiField("Penawar", tagOf(sender)),
+    uiBoldField("Nominal", formatRupiah(currentBid)),
   ].join("\n");
 }

@@ -11,6 +11,7 @@ import {
   percentOfBigInt,
 } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { BOUNTY_HUNT_COOLDOWN_MS } from "../cooldownCatalog";
 import { calculatePlayerCombatPower } from "../rpgInfinite.service";
@@ -73,6 +74,17 @@ export abstract class BountyHunt extends BountyBoard {
             "Target tersebut tidak sedang menjadi buronan. Cek daftar aktif di *.listbounty*.",
           );
         }
+        const isContributor =
+          normalizeUserJid(entry.lastPosterJid) === normHunter ||
+          Boolean(
+            entry.contributors &&
+              Object.keys(entry.contributors).some((jid) => normalizeUserJid(jid) === normHunter),
+          );
+        if (isContributor) {
+          throw new AppUserError(
+            "Pemasang atau penyumbang bounty tidak boleh memburu buronannya sendiri.",
+          );
+        }
 
         const hunter = await this.profileRepo.findOrCreate(groupJid, normHunter, tx);
       const target = await this.profileRepo.findOrCreate(groupJid, normTarget, tx);
@@ -110,9 +122,14 @@ export abstract class BountyHunt extends BountyBoard {
       }
 
       const hunterBase =
-        calculatePlayerCombatPower(hunter.level, hunterState, undefined, nowMs) +
+        calculatePlayerCombatPower(resolveEffectiveLevel(hunter), hunterState, undefined, nowMs) +
         Math.round(computeSkillAgiCritRate(hunterState.skills.agi) * 1_800);
-      const targetRaw = calculatePlayerCombatPower(target.level, targetState, undefined, nowMs);
+      const targetRaw = calculatePlayerCombatPower(
+        resolveEffectiveLevel(target),
+        targetState,
+        undefined,
+        nowMs,
+      );
       const targetFortressRaw = Math.round(targetRaw * getArmorFortressPvpMult(targetState));
       const targetBase = isBuffActive(targetState, "perisaibaja", nowMs)
         ? Math.round(targetFortressRaw * 1.25)

@@ -102,7 +102,7 @@ export class QuickQuizService {
         alreadyActive: true,
         session: existing,
         text: [
-          `*── [ ${QUICK_QUIZ_LABELS[existing.kind]} MASIH AKTIF ] ──*`,
+          `*${QUICK_QUIZ_LABELS[existing.kind]} MASIH AKTIF*`,
           existing.question.prompt,
           "",
           "_Swipe/reply pesan ini untuk menjawab, atau ketik .nyerah / .<game> skip._",
@@ -143,7 +143,7 @@ export class QuickQuizService {
     this.sessions.delete(groupJid);
     return {
       text: [
-        `*── [ ${QUICK_QUIZ_LABELS[session.kind]} SELESAI ] ──*`,
+        `*${QUICK_QUIZ_LABELS[session.kind]} SELESAI*`,
         `Jawaban yang benar: *${session.question.answers[0] ?? "-"}*`,
       ].join("\n"),
     };

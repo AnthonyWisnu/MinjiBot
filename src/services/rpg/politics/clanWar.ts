@@ -7,6 +7,7 @@ import {
   type GroupMemberProfile,
 } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
+import { roleGuard } from "../../../guards/roleGuard";
 import { parseClanMembers } from "../../../repositories/groupClan.repository";
 import {
   clampMoneyCredit,
@@ -15,6 +16,8 @@ import {
   percentOfBigInt,
 } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { toWibDateKey } from "../../../utils/wibDate";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { CLAN_WAR_COOLDOWN_MS } from "../cooldownCatalog";
 import { calculatePlayerCombatPower } from "../rpgInfinite.service";
@@ -26,6 +29,10 @@ import {
   CLAN_WAR_MAX_LOOT,
   CLAN_WAR_WIN_BONUS_MONEY,
   CLAN_WAR_WIN_BONUS_XP,
+  CLAN_WAR_MIN_ELIGIBLE_MEMBERS,
+  CLAN_WAR_TOP_POWER_SLOTS,
+  CLAN_WAR_DEFENDER_COOLDOWN_MS,
+  CLAN_WAR_DAILY_WINS_CAP,
 } from "./politics.constants";
 import type { ClanWarResult } from "./politics.types";
 import { slugifyClanTarget, pruneMapOldest } from "./politics.rules";
@@ -88,6 +95,14 @@ export abstract class ClanWar extends ClanProgression {
           `Pasukan geng *${attackerClan.name}* masih memulihkan stamina. Perang berikutnya tersedia ${formatRemainingDuration(rem)} lagi.`,
         );
       }
+      const defenderCdKey = `def:${defenderClan.id}`;
+      const lastDefendedAt = groupWarCooldowns?.get(defenderCdKey) ?? 0;
+      if (lastDefendedAt > 0 && nowMs - lastDefendedAt < CLAN_WAR_DEFENDER_COOLDOWN_MS) {
+        const rem = CLAN_WAR_DEFENDER_COOLDOWN_MS - (nowMs - lastDefendedAt);
+        throw new AppUserError(
+          `Geng *${defenderClan.name}* masih dalam masa pemulihan pertahanan (8 jam). Dapat diserang lagi dalam ${formatRemainingDuration(rem)}.`,
+        );
+      }
 
       const attackerMembers = [...new Set(parseClanMembers(attackerClan.memberJids))];
       const defenderMembers = [...new Set(parseClanMembers(defenderClan.memberJids))];
@@ -95,47 +110,54 @@ export abstract class ClanWar extends ClanProgression {
       const profiles = await this.profileRepo.listByGroupAndUsers(groupJid, allUserJids);
       const profileMap = new Map<string, GroupMemberProfile>(profiles.map((p) => [p.userJid, p]));
 
+      // V3.5: Power geng dihitung dari rata-rata Top-5 petarung terbaik (adil untuk geng 2-5 org vs geng 15 org)
       const computeTeamPower = (
         members: string[],
         clanLevel: number,
       ): { power: number; mvpJid: string | null } => {
-        let rawSum = 0;
-        let bestMemberPower = -1;
-        let mvpJid: string | null = members[0] ?? null;
+        const scored = members
+          .map((jid) => {
+            const prof = profileMap.get(jid);
+            const memberPower = prof
+              ? calculatePlayerCombatPower(
+                  resolveEffectiveLevel(prof),
+                  parseRpgState(prof.rpgState),
+                  undefined,
+                  nowMs,
+                )
+              : 25;
+            return { jid, memberPower };
+          })
+          .sort((a, b) => b.memberPower - a.memberPower);
 
-        for (const jid of members) {
-          const prof = profileMap.get(jid);
-          const memberPower = prof
-            ? calculatePlayerCombatPower(
-                Math.max(1, prof.level),
-                parseRpgState(prof.rpgState),
-                undefined,
-                nowMs,
-              )
+        const topSlice = scored.slice(0, CLAN_WAR_TOP_POWER_SLOTS);
+        const avgPower =
+          topSlice.length > 0
+            ? topSlice.reduce((sum, item) => sum + item.memberPower, 0) / topSlice.length
             : 25;
-          rawSum += memberPower;
-          if (memberPower > bestMemberPower) {
-            bestMemberPower = memberPower;
-            mvpJid = jid;
-          }
-        }
-
-        const base = Math.max(100, rawSum);
+        const base = Math.max(100, avgPower * CLAN_WAR_TOP_POWER_SLOTS);
         const levelMult = 1 + (Math.max(1, clanLevel) * CLAN_POWER_BONUS_PER_LEVEL_PERCENT) / 100;
         const tacticalFactor = this.random.intBetween(85, 115) / 100;
         return {
           power: Math.round(base * levelMult * tacticalFactor),
-          mvpJid,
+          mvpJid: topSlice[0]?.jid ?? members[0] ?? null,
         };
       };
 
       const eligible = (members: string[]) =>
-        members.filter((jid) => (profileMap.get(jid)?.level ?? 0) >= 15);
+        members.filter((jid) => {
+          if (roleGuard.isSuperOwner(jid)) return false;
+          const prof = profileMap.get(jid);
+          return prof ? resolveEffectiveLevel(prof) >= 15 : false;
+        });
       const eligibleAttackers = eligible(attackerMembers);
       const eligibleDefenders = eligible(defenderMembers);
-      if (eligibleAttackers.length < 3 || eligibleDefenders.length < 3) {
+      if (
+        eligibleAttackers.length < CLAN_WAR_MIN_ELIGIBLE_MEMBERS ||
+        eligibleDefenders.length < CLAN_WAR_MIN_ELIGIBLE_MEMBERS
+      ) {
         throw new AppUserError(
-          "Perang geng memerlukan tiga anggota level 15 atau lebih di masing-masing geng.",
+          `Perang geng memerlukan minimal ${String(CLAN_WAR_MIN_ELIGIBLE_MEMBERS)} anggota Lv.15+ di masing-masing geng (gengmu: ${String(eligibleAttackers.length)}/${String(CLAN_WAR_MIN_ELIGIBLE_MEMBERS)}, lawan: ${String(eligibleDefenders.length)}/${String(CLAN_WAR_MIN_ELIGIBLE_MEMBERS)}).`,
         );
       }
       const atkLevel = Math.max(1, attackerClan.level);
@@ -232,7 +254,19 @@ export abstract class ClanWar extends ClanProgression {
 
         const clanCredit = clampMoneyCredit(freshWinner.treasuryBalance, pot - paidToMembers);
         const treasuryLoot = clanCredit + paidToMembers;
-        const wins = { warWins: { increment: 1 }, treasuryBalance: { increment: clanCredit } };
+        let updatedGroupWarCooldowns = this.clanWarCooldownsByGroup.get(groupJid);
+        if (!updatedGroupWarCooldowns) {
+          updatedGroupWarCooldowns = new Map<string, number>();
+          this.clanWarCooldownsByGroup.set(groupJid, updatedGroupWarCooldowns);
+        }
+        const todayKey = toWibDateKey(now);
+        const dailyWinKey = `wins:${todayKey}:${freshWinner.id}`;
+        const winsToday = updatedGroupWarCooldowns.get(dailyWinKey) ?? 0;
+        const canCreditWarWin = winsToday < CLAN_WAR_DAILY_WINS_CAP;
+        const wins = {
+          ...(canCreditWarWin ? { warWins: { increment: 1 } } : {}),
+          treasuryBalance: { increment: clanCredit },
+        };
         const debit = { treasuryBalance: { decrement: treasuryLoot } };
         if (tx.groupClan) {
           const debited = await tx.groupClan.updateMany({
@@ -246,19 +280,18 @@ export abstract class ClanWar extends ClanProgression {
           await this.clanRepo.update(freshLoser.id, debit);
           await this.clanRepo.update(freshWinner.id, wins);
         }
-        let updatedGroupWarCooldowns = this.clanWarCooldownsByGroup.get(groupJid);
-        if (!updatedGroupWarCooldowns) {
-          updatedGroupWarCooldowns = new Map<string, number>();
-          this.clanWarCooldownsByGroup.set(groupJid, updatedGroupWarCooldowns);
-        }
         updatedGroupWarCooldowns.set(attackerClan.id, nowMs);
+        updatedGroupWarCooldowns.set(defenderCdKey, nowMs);
+        if (canCreditWarWin) {
+          updatedGroupWarCooldowns.set(dailyWinKey, winsToday + 1);
+        }
         pruneMapOldest(updatedGroupWarCooldowns, MAX_CLAN_WAR_COOLDOWNS_PER_GROUP);
         await this.persistPoliticsState(groupJid, nowMs, tx);
 
         return {
           treasuryLoot,
           rewardedMemberJids,
-          winnerWarWins: freshWinner.warWins + 1,
+          winnerWarWins: freshWinner.warWins + (canCreditWarWin ? 1 : 0),
           winnerAfterTreasury: freshWinner.treasuryBalance + clanCredit,
           loserAfterTreasury: freshLoser.treasuryBalance - treasuryLoot,
         };

@@ -122,11 +122,16 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
 
     await assert.rejects(
       () => h.service.finalizeElection(GROUP_JID, true, t0),
+      /minimal 6 jam/,
+    );
+    const tAfter6h = new Date(t0.getTime() + 6 * 3_600_000 + 1_000);
+    await assert.rejects(
+      () => h.service.finalizeElection(GROUP_JID, true, tAfter6h),
       /minimal 3 pemilih/,
     );
     await h.service.castVote(GROUP_JID, USER_A, USER_A, t0);
     await h.service.castVote(GROUP_JID, USER_B, USER_B, t0);
-    const fin = await h.service.finalizeElection(GROUP_JID, true, t0);
+    const fin = await h.service.finalizeElection(GROUP_JID, true, tAfter6h);
     assert.equal(fin.winnerJid, USER_A);
     assert.equal(fin.winnerVotes, 2);
     assert.equal(fin.xpAwarded, PRESIDENCY_INAUGURATION_XP);

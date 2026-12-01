@@ -78,6 +78,16 @@ export class RoleGuard {
     return this.matchAndLearnSuperOwner(candidateJids);
   }
 
+  getAllSuperOwnerJids(): string[] {
+    const directSet = this.getDirectSuperOwnerSet();
+    const all = new Set<string>(directSet);
+    for (const [primary, aliases] of this.superOwnerAliasesByPrimary) {
+      if (!directSet.has(primary)) continue;
+      for (const alias of aliases) all.add(alias);
+    }
+    return Array.from(all);
+  }
+
   private getDirectSuperOwnerSet(): Set<string> {
     const set = new Set(this.superOwnerJids);
     const envJids = process.env.SUPER_OWNER_JIDS;

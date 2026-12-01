@@ -3,13 +3,21 @@ interface DamageEntry {
   damage: number;
 }
 
+export function computeWorldBossMinShareRatio(attackerCount: number): number {
+  if (attackerCount <= 1) return 0;
+  return Math.min(0.03, 0.5 / attackerCount);
+}
+
 export function computeWorldBossPayouts(
   rankings: readonly DamageEntry[],
   pool: bigint,
   finisherJid: string,
 ): Map<string, bigint> {
   const totalDamage = rankings.reduce((sum, entry) => sum + entry.damage, 0);
-  const contenders = rankings.filter(({ damage }) => damage > 0 && damage * 100 >= totalDamage * 3);
+  const minShare = computeWorldBossMinShareRatio(rankings.length);
+  const contenders = rankings.filter(
+    ({ damage }) => damage > 0 && (totalDamage <= 0 || damage / totalDamage >= minShare),
+  );
   if (contenders.length === 0) return new Map();
   const mvp = contenders[0]?.userJid;
   const finisherEligible = contenders.some(({ userJid }) => userJid === finisherJid);

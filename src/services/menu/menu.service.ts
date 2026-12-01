@@ -40,9 +40,9 @@ export class MenuService extends MenuCategories {
     return [
       `Halo @~${rawNumber}`,
       `*── [ MINJIBOT V3 ] ──*`,
-      `Hari   : ${dayName}, ${dateFormatted}`,
-      `Waktu  : ${timeFormatted} WIB`,
-      `Server : ${String(cpuCores)} Core | RAM ${freeMemGb}/${totalMemGb} GB`,
+      `Hari: ${dayName}, ${dateFormatted}`,
+      `Waktu: ${timeFormatted} WIB`,
+      `Server: ${String(cpuCores)} Core | RAM ${freeMemGb}/${totalMemGb} GB`,
     ].join("\n");
   }
 

@@ -54,6 +54,7 @@ export interface SeasonResetResult {
   previousSeasonNumber: number;
   season: SeasonState;
   archived: boolean;
+  betaRestart?: boolean;
   profilesReset: number;
   groupsReset: number;
   clansReset: number;

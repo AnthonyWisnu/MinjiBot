@@ -30,8 +30,9 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
     await politics1.castVote(GROUP_JID, USER_B, USER_A, now);
     await politics1.castVote(GROUP_JID, USER_A, USER_A, now);
     await politics1.castVote(GROUP_JID, USER_C, USER_A, now);
-    await politics1.finalizeElection(GROUP_JID, true, now);
-    await politics1.distributeBudget(GROUP_JID, USER_A, 5_000_000n, now);
+    const after6h = new Date(now.getTime() + 6 * 3_600_000 + 1_000);
+    await politics1.finalizeElection(GROUP_JID, true, after6h);
+    await politics1.distributeBudget(GROUP_JID, USER_A, 5_000_000n, after6h);
 
     // 2. Lottery: buy 2 tickets
     const arena1 = new ArenaGiveawayShopService(
@@ -73,7 +74,7 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
       h.deterministicRandom,
       h.db,
     );
-    const presAfterRestart = await politics2.getPresidentStatus(GROUP_JID, now);
+    const presAfterRestart = await politics2.getPresidentStatus(GROUP_JID, after6h);
     assert.ok(presAfterRestart.president);
     assert.equal(presAfterRestart.president.presidentJid, USER_A);
     assert.equal(presAfterRestart.president.slogan, "Anti Inflasi!");

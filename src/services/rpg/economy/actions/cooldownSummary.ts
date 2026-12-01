@@ -1,4 +1,6 @@
 import { TIMESTAMP_COOLDOWN_DEFS, COOLDOWN_ORDER } from "./cooldownSummary.catalog";
+import { applyCooldownVisibility } from "./cooldownVisibility.helper";
+import { resolveEffectiveLevel } from "../../../member/level.service";
 import { menfessService } from "../../../fun/menfess.service";
 import { openRouterService } from "../../../ai/openRouter.service";
 import { msUntilNextWibMidnight, toWibDateKey } from "../../../../utils/wibDate";
@@ -252,11 +254,18 @@ export abstract class CooldownSummaryService extends RpgCasino {
         openRouterService.getRemainingCooldownMs(groupJid, userJid, nowMs),
     });
 
-    const entries = COOLDOWN_ORDER.map((key) => entriesByKey.get(key)).filter(
+    const rawEntries = COOLDOWN_ORDER.map((key) => entriesByKey.get(key)).filter(
       (entry): entry is CooldownEntry => entry !== undefined,
     );
+    const effectiveLevel = resolveEffectiveLevel(profile);
+    const entries = applyCooldownVisibility(rawEntries, {
+      effectiveLevel,
+      accountAgeMs: Math.max(0, nowMs - profile.createdAt.getTime()),
+      state,
+    });
 
     return {
+      playerLevel: effectiveLevel,
       jailedRemainingMs: getRemainingJailMs(state, nowMs),
       ugdRemainingMs: getRemainingUgdMs(state, nowMs),
       expedition,

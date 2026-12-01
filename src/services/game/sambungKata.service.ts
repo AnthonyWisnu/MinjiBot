@@ -111,12 +111,12 @@ export class SambungKataService {
       return {
         session: existing,
         text: [
-          "*── [ SAMBUNG KATA AKTIF ] ──*",
-          `Kata terakhir : *${existing.currentWord}*`,
-          `Huruf awal    : *${nextLetter}*`,
-          `Rantai        : ${String(existing.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
+          "*SAMBUNG KATA AKTIF*",
+          `Kata terakhir: *${existing.currentWord}*`,
+          `Huruf awal: *${nextLetter}*`,
+          `Rantai: ${String(existing.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
           "",
-          `_Swipe/reply pesan ini dengan kata berawalan huruf *${nextLetter}*!_`,
+          `_Swipe/reply pesan ini dengan kata berawalan huruf *${nextLetter}*._`,
         ].join("\n"),
       };
     }
@@ -143,10 +143,10 @@ export class SambungKataService {
     return {
       session,
       text: [
-        "*── [ SAMBUNG KATA DIMULAI ] ──*",
-        `Kata Pertama : *${starter}*`,
-        `Lanjutkan    : Kata berawalan huruf *${nextLetter}* (min 3 huruf)`,
-        `Hadiah       : ${formatRupiah(SAMBUNG_KATA_REWARD_PER_WORD)}/kata (Combo ${String(SAMBUNG_KATA_COMBO_TARGET)}x = Bonus ${formatRupiah(SAMBUNG_KATA_COMBO_BONUS)}!)`,
+        "*SAMBUNG KATA DIMULAI*",
+        `Kata Pertama: *${starter}*`,
+        `Lanjutkan: Kata berawalan huruf *${nextLetter}* (min 3 huruf)`,
+        `Hadiah: ${formatRupiah(SAMBUNG_KATA_REWARD_PER_WORD)}/kata (Combo ${String(SAMBUNG_KATA_COMBO_TARGET)}x = Bonus ${formatRupiah(SAMBUNG_KATA_COMBO_BONUS)})`,
         "",
         "_Swipe/reply pesan ini langsung dengan kata sambunganmu, atau ketik .sambungkata stop._",
       ].join("\n"),
@@ -229,6 +229,7 @@ export class SambungKataService {
         groupJid, userJid: normUser, money: moneyReward, points: pointsReward, xp: xpReward,
         idempotencyKey: `sambung:${groupJid}:${correlationId}`, quotaRoundId, correlationId,
         note: isComboWin ? "sambungkata_combo" : "sambungkata_word", now: new Date(nowMs),
+        recordResult: isComboWin,
       })
       : null;
     if (!settlement) await Promise.all([
@@ -267,9 +268,9 @@ export class SambungKataService {
         finished: true,
         mentions: [normUser],
         text: [
-          "*── [ COMBO SAMBUNG KATA 10X! ] ──*",
+          "*COMBO SAMBUNG KATA 10X*",
           `${tag} menutup rantai dengan kata *${cleaned}*!`,
-          `Hadiah Combo : *${formatRupiah(settlement?.money ?? moneyReward)}* + ${String(settlement?.points ?? pointsReward)} Poin + ${String(settlement?.xp ?? xpReward)} XP`,
+          `Hadiah Combo: *${formatRupiah(settlement?.money ?? moneyReward)}* + ${String(settlement?.points ?? pointsReward)} Poin + ${String(settlement?.xp ?? xpReward)} XP`,
           "",
           "Ketik *.sambungkata* untuk mulai ronde baru!",
         ].join("\n"),
@@ -282,9 +283,9 @@ export class SambungKataService {
       finished: false,
       mentions: [normUser],
       text: [
-        "*── [ SAMBUNG KATA ] ──*",
+        "*SAMBUNG KATA*",
         `${tag}: *${cleaned}* (+${formatRupiah(settlement?.money ?? moneyReward)} & +${String(settlement?.xp ?? xpReward)} XP)`,
-        `Rantai : ${String(session.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
+        `Rantai: ${String(session.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
         `Lanjut huruf: *${nextLetter}*`,
       ].join("\n"),
     };

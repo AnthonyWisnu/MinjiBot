@@ -37,7 +37,7 @@ export class ActivityTrackerInterceptor implements MessageInterceptor {
       );
 
       // In-memory write-behind batching (PERF-01: 0 DB calls per chat message)
-      activityBufferService.recordMessage(chatJid, senderUserJid);
+      activityBufferService.recordMessage(chatJid, senderUserJid, context.message.pushName);
     } catch (error: unknown) {
       logger.warn({ error, chatJid }, "Error resolving sender JID in ActivityTrackerInterceptor");
     }

@@ -6,6 +6,7 @@ import type {
 import {
   STARTUP_CREATE_COST,
   STARTUP_DIVIDEND_COOLDOWN_MS,
+  STARTUP_MAX_LEVEL,
   STARTUP_MIN_PLAYER_LEVEL,
   STARTUP_RECRUIT_COST,
 } from "../../../services/rpg/careerPrestigeCatalog";
@@ -14,43 +15,41 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { tagOf } from "./careerContext";
 
 export function formatStartupOverviewMessage(sender: string, info: StartupOverview): string {
   if (!info.startup) {
     return [
-      "╭─〔 STARTUP & PERUSAHAAN 〕─╮",
-      `│ Founder : ${tagOf(sender)}`,
-      "│ Status  : Belum punya startup",
-      `│ Syarat  : Min Lv.${String(STARTUP_MIN_PLAYER_LEVEL)}`,
-      `│ Modal   : *${formatCompactRupiah(STARTUP_CREATE_COST)}*`,
-      `│ Dompet  : ${formatCompactRupiah(info.moneyBalance)}`,
-      "╰───────────────────────────╯",
+      uiHeader("STARTUP & PERUSAHAAN"),
+      uiField("Founder", tagOf(sender)),
+      uiField("Status", "Belum punya startup"),
+      uiField("Syarat", `Min Lv.${String(STARTUP_MIN_PLAYER_LEVEL)}`),
+      uiBoldField("Modal", formatCompactRupiah(STARTUP_CREATE_COST)),
+      uiField("Dompet", formatCompactRupiah(info.moneyBalance)),
       "",
-      "*Perintah Cepat:*",
-      "• `.buatstartup <nama>`",
-      "• `.topstartup` (peringkat valuasi)",
+      uiQuickNav([".buatstartup <nama>", ".topstartup"]),
     ].join("\n");
   }
 
   const s = info.startup;
   return [
-    "╭─〔 DASHBOARD STARTUP 〕─╮",
-    `│ Nama     : *${s.name}*`,
-    `│ Founder  : ${tagOf(sender)}`,
-    `│ Level    : Lv.${String(s.level)} / 10`,
-    `│ Karyawan : ${String(s.employees)} / ${String(s.maxEmployees)} org`,
-    `│ Valuasi  : *${formatCompactRupiah(s.valuation)}*`,
-    `│ Dividen  : *${formatCompactRupiah(s.dividendPayout)}* / ${formatRemainingDuration(STARTUP_DIVIDEND_COOLDOWN_MS)}`,
-    `│ Status   : ${s.dividendCooldownMs > 0 ? `CD ${formatRemainingDuration(s.dividendCooldownMs)}` : "*Siap `.dividen`!*"}`,
+    uiHeader("DASHBOARD STARTUP"),
+    uiBoldField("Nama", s.name),
+    uiField("Founder", tagOf(sender)),
+    uiField("Level", `Lv.${String(s.level)} / ${String(STARTUP_MAX_LEVEL)}`),
+    uiField("Karyawan", `${String(s.employees)} / ${String(s.maxEmployees)} org`),
+    uiBoldField("Valuasi", formatCompactRupiah(s.valuation)),
+    uiField("Dividen", `*${formatCompactRupiah(s.dividendPayout)}* / ${formatRemainingDuration(STARTUP_DIVIDEND_COOLDOWN_MS)}`),
+    uiField(
+      "Status",
+      s.dividendCooldownMs > 0 ? `CD ${formatRemainingDuration(s.dividendCooldownMs)}` : "*Siap .dividen*",
+    ),
     ...(s.nextUpgradeCost
-      ? [`│ Upgrade  : ${formatCompactRupiah(s.nextUpgradeCost)}`]
-      : ["│ Upgrade  : *MAX LEVEL*"]),
-    "╰────────────────────────╯",
+      ? [uiField("Upgrade", formatCompactRupiah(s.nextUpgradeCost))]
+      : [uiBoldField("Upgrade", "MAX LEVEL")]),
     "",
-    "*Perintah Cepat:*",
-    "• `.dividen` | `.rekruit [jml]`",
-    "• `.upgradestartup` | `.topstartup`",
+    uiQuickNav([".dividen", ".rekruit [jml]", ".upgradestartup", ".topstartup"]),
   ].join("\n");
 }
 
@@ -59,13 +58,13 @@ export function formatStartupCreatedMessage(
   res: { name: string; costPaid: bigint; currentMoney: bigint },
 ): string {
   return [
-    "*── [ STARTUP RESMI BERDIRI! ] ──*",
-    `Founder    : ${tagOf(sender)}`,
-    `Perusahaan : *${res.name}* (Lv.1 | 1 Karyawan)`,
-    `Modal      : -${formatRupiah(res.costPaid)}`,
-    `Dompet     : ${formatRupiah(res.currentMoney)}`,
+    uiHeader("STARTUP RESMI BERDIRI"),
+    uiField("Founder", tagOf(sender)),
+    uiBoldField("Perusahaan", `${res.name} (Lv.1 | 1 Karyawan)`),
+    uiField("Modal", `-${formatRupiah(res.costPaid)}`),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
     "",
-    "Tarik profit rutin dengan *.dividen*, tambah tim lewat *.rekruit*, dan naikkan level lewat *.upgradestartup*!",
+    uiQuickNav([".dividen", ".rekruit", ".upgradestartup"]),
   ].join("\n");
 }
 
@@ -77,12 +76,12 @@ export function formatStartupRecruitMessage(res: {
   currentMoney: bigint;
 }): string {
   return [
-    "*── [ REKRUIT KARYAWAN ] ──*",
-    `Perusahaan : *${res.startupName}*`,
-    `Direkrut   : +${String(res.added)} orang (${formatCompactRupiah(STARTUP_RECRUIT_COST)}/org)`,
-    `Total Tim  : ${String(res.totalEmployees)} karyawan`,
-    `Biaya      : -${formatRupiah(res.costPaid)}`,
-    `Dompet     : ${formatRupiah(res.currentMoney)}`,
+    uiHeader("REKRUIT KARYAWAN"),
+    uiBoldField("Perusahaan", res.startupName),
+    uiField("Direkrut", `+${String(res.added)} orang (${formatCompactRupiah(STARTUP_RECRUIT_COST)}/org)`),
+    uiField("Total Tim", `${String(res.totalEmployees)} karyawan`),
+    uiField("Biaya", `-${formatRupiah(res.costPaid)}`),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
   ].join("\n");
 }
 
@@ -94,11 +93,11 @@ export function formatStartupUpgradeMessage(res: {
   currentMoney: bigint;
 }): string {
   return [
-    "*── [ UPGRADE STARTUP ] ──*",
-    `Perusahaan: *${res.startupName}*`,
-    `Level Baru: *Lv.${String(res.newLevel)}* (Kapasitas ${String(res.maxEmployees)} karyawan)`,
-    `Biaya     : -${formatRupiah(res.costPaid)}`,
-    `Dompet    : ${formatRupiah(res.currentMoney)}`,
+    uiHeader("UPGRADE STARTUP"),
+    uiBoldField("Perusahaan", res.startupName),
+    uiBoldField("Level Baru", `Lv.${String(res.newLevel)} (Kapasitas ${String(res.maxEmployees)} karyawan)`),
+    uiField("Biaya", `-${formatRupiah(res.costPaid)}`),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
   ].join("\n");
 }
 
@@ -110,35 +109,29 @@ export function formatStartupDividendCaption(
     res.debtSeized > 0n
       ? [
           "",
-          "*RAZIA DEBT COLLECTOR PINJOL!*",
+          "*RAZIA DEBT COLLECTOR PINJOL*",
           `Disita: -${formatRupiah(res.debtSeized)} (Sisa utang: ${formatRupiah(res.remainingDebt)})`,
         ]
       : [];
 
   return [
-    "*── [ PENCAIRAN DIVIDEN ] ──*",
-    `Founder    : ${tagOf(sender)}`,
-    `Perusahaan : *${res.startupName}* (Lv.${String(res.level)} | ${String(res.employees)} karyawan)`,
-    `Dividen    : +${formatRupiah(res.dividendGross)}`,
-    `Bonus XP   : +${String(res.xpEarned)} XP`,
-    `Dompet     : ${formatRupiah(res.currentMoney)}`,
+    uiHeader("PENCAIRAN DIVIDEN"),
+    uiField("Founder", tagOf(sender)),
+    uiBoldField("Perusahaan", `${res.startupName} (Lv.${String(res.level)} | ${String(res.employees)} karyawan)`),
+    uiField("Dividen", `+${formatRupiah(res.dividendGross)}`),
+    uiField("Bonus XP", `+${String(res.xpEarned)} XP`),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
     ...debtLines,
   ].join("\n");
 }
 
 export function formatTopStartupMessage(rows: readonly TopStartupEntry[]): string {
   const lines = rows.map((r, idx) =>
-    [
-      `*${String(idx + 1)}. ${r.startupName}* (Lv.${String(r.level)})`,
-      `  ├ Founder : ${tagOf(r.userJid)}`,
-      `  └ Valuasi : *${formatCompactRupiah(r.valuation)}*`,
-    ].join("\n"),
+    `${String(idx + 1)}. *${r.startupName}* (Lv.${String(r.level)}) | ${tagOf(r.userJid)} | *${formatCompactRupiah(r.valuation)}*`,
   );
   return [
-    "╭─〔 TOP STARTUP GRUP 〕─╮",
-    `│ Peringkat ${String(rows.length)} Perusahaan Terbesar`,
-    "╰───────────────────────╯",
+    uiHeader("TOP STARTUP GRUP", `${String(rows.length)} besar`),
     "",
-    ...lines,
+    ...(lines.length > 0 ? lines : [uiBullet("Belum ada perusahaan terdaftar.")]),
   ].join("\n");
 }

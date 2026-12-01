@@ -1,6 +1,7 @@
 import type { GroupMemberProfile } from "@prisma/client";
 import { minBigInt } from "../../../utils/currency";
 import { resolveRank } from "../../member/rank.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { PINJOL_MAX_BY_RANK } from "../careerPrestigeCatalog";
 import { computeMemberNetWorthBreakdown, getLoanTotalDue } from "../netWorth";
 import { parseRpgState, withLoan, type MemberRpgState } from "../rpgState";
@@ -10,7 +11,7 @@ export function getLoanCollateralLimit(profile: GroupMemberProfile, now: Date): 
   const state = parseRpgState(profile.rpgState);
   const hasCollateral =
     state.career !== null || Object.values(state.properties).some((quantity) => quantity > 0);
-  if (profile.level < P2P_MIN_LEVEL || !hasCollateral) return 0n;
+  if (resolveEffectiveLevel(profile) < P2P_MIN_LEVEL || !hasCollateral) return 0n;
   const ceiling = computeMemberNetWorthBreakdown(profile, now).netWorth / 2n;
   return minBigInt(ceiling, PINJOL_MAX_BY_RANK[resolveRank(profile.experience)]);
 }

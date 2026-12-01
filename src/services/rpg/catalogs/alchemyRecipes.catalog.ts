@@ -29,9 +29,9 @@ export const ALCHEMY_RECIPES: readonly AlchemyRecipeSpec[] = [
   {
     id: "batutempa",
     label: "Batu Tempa Alkemis",
-    ingredients: { besi: 12, emas: 5, berlian: 2 },
+    ingredients: { besi: 8, emas: 3, berlian: 1 },
     xp: 180,
-    effectDesc: "Material bantu .enchant <alat> batu (Epic 45% & Mythic 28%)",
+    effectDesc: "Material bantu .enchant <alat> batu (Epic 45%, Mythic 28%, jaga tier lama)",
   },
   {
     id: "jampasir",

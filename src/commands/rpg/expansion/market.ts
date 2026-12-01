@@ -3,6 +3,7 @@ import {
   MAX_STOCK_BUY_LOTS_PER_TX,
   MAX_STOCK_LOTS_PER_TICKER,
   MAX_STOCK_PORTFOLIO_VALUE,
+  STOCK_DIVIDEND_RATE_BPS,
 } from "../../../services/rpg/rpgExpansionCatalog";
 import type { CommandContext } from "../../../types/command";
 import {
@@ -10,55 +11,54 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { WEALTH_TAX_DESCRIPTION } from "../../formatters/wealthTax.formatter";
 import { ensureActiveGroup, resolveSender, tagOf, formatPct } from "./expansionContext";
+
+const DIVIDEND_PCT_LABEL = (STOCK_DIVIDEND_RATE_BPS / 100).toFixed(1).replace(".", ",");
 
 export async function handleSaham(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const overview = rpgExpansionService.getStockMarketOverview();
   const { session } = overview;
   const lines = overview.quotes.map((q) => {
-    const trend = q.changePercent > 0 ? "▲" : q.changePercent < 0 ? "▼" : "•";
+    const trendTag = q.changePercent > 0 ? "[NAIK]" : q.changePercent < 0 ? "[TURUN]" : "[STABIL]";
     const shockTag = q.shocked === "pump" ? " RALLY" : q.shocked === "crash" ? " KOREKSI" : "";
     return [
-      `*${q.ticker}*, ${q.name}${shockTag}`,
-      `  └ ${trend} *${formatCompactRupiah(q.lotPrice)}*/lot (${formatPct(q.changePercent)})`,
+      `*${q.ticker}* (${q.name})${shockTag}`,
+      uiBullet(`*${formatCompactRupiah(q.lotPrice)}*/lot ${trendTag} (${formatPct(q.changePercent)})`),
     ].join("\n");
   });
 
   const statusHeaderLines = session.isOpen
     ? [
-        `│ Status      : BUKA (${session.openTimeLabel})`,
-        `│ Update Acak : ${formatRemainingDuration(overview.nextRefreshMs)} lagi (1 lot = 100 lbr)`,
-        `│ Sesi Tutup  : ${formatRemainingDuration(session.nextTransitionMs)} lagi`,
+        uiField("Status", `BUKA (${session.openTimeLabel})`),
+        uiField("Update", `${formatRemainingDuration(overview.nextRefreshMs)} lagi (1 lot = 100 lbr)`),
+        uiField("Sesi Tutup", `${formatRemainingDuration(session.nextTransitionMs)} lagi`),
       ]
     : [
-        `│ Status      : TUTUP (${session.openTimeLabel})`,
-        `│ Harga Beku  : Harga penutupan (buka ${formatRemainingDuration(session.nextTransitionMs)} lagi)`,
+        uiField("Status", `TUTUP (${session.openTimeLabel})`),
+        uiField("Harga Beku", `Harga penutupan (buka ${formatRemainingDuration(session.nextTransitionMs)} lagi)`),
       ];
 
   await context.reply(
     [
-      "╭─〔 BURSA SAHAM LOKAL 〕─╮",
+      uiHeader("BURSA SAHAM LOKAL"),
       ...statusHeaderLines,
-      `│ Tren Pasar  : ${overview.quotes[0]?.regime ?? "sideways"}`,
-      `│ Biaya Beli  : ${String(overview.buyFeePercent)}% · Dividen 0,4% per 7 hari`,
-      `│ Pajak Jual  : ${String(overview.sellTaxPercent)}% (+10% laba)`,
-      "│ Penyelesaian: 2 jam bursa aktif per lot",
-      "│ Jeda Order  : 3 menit, pembelian maks 1.500 lot/emiten/hari",
-      `│ Batas Beli  : Maks ${MAX_STOCK_BUY_LOTS_PER_TX.toLocaleString("id-ID")}/beli · ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")}/emiten`,
-      `│ Batas Porto : Maks ${formatCompactRupiah(MAX_STOCK_PORTFOLIO_VALUE)} total nilai saham`,
-      "╰────────────────────────╯",
+      uiField("Tren Pasar", overview.quotes[0]?.regime ?? "sideways"),
+      uiField("Biaya Beli", `${String(overview.buyFeePercent)}% | Dividen ${DIVIDEND_PCT_LABEL}% per 7 hari`),
+      uiField("Pajak Jual", `${String(overview.sellTaxPercent)}% (+10% laba)`),
+      uiField("Penyelesaian", "2 jam bursa aktif/lot | Jeda 3m (maks 1.500 lot/emiten/hari)"),
+      uiField(
+        "Batas",
+        `Maks ${MAX_STOCK_BUY_LOTS_PER_TX.toLocaleString("id-ID")}/beli | ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")}/emiten | Porto ${formatCompactRupiah(MAX_STOCK_PORTFOLIO_VALUE)}`,
+      ),
       "",
       ...lines,
       "",
-      "*Perintah Cepat:*",
-      "• `.belisaham <kode> <lot>`",
-      "• `.jualsaham <kode> <lot|all>`",
-      "• `.dividensaham` (lot ditahan 7 hari, pajak dividen 10%)",
-      "• `.portofolio`",
-      ...(!session.isOpen ? ["• _Pasar Kripto (`.crypto`) tetap aktif 24 jam!_"] : []),
+      uiQuickNav([".belisaham <kode> <lot>", ".jualsaham <kode> <lot|all>", ".dividensaham", ".portofolio"]),
+      ...(!session.isOpen ? ["_Pasar Kripto (.crypto) tetap aktif 24 jam._"] : []),
     ].join("\n"),
   );
 }
@@ -78,15 +78,15 @@ export async function handleBeliSaham(context: CommandContext): Promise<void> {
     const res = await rpgExpansionService.buyStock(context.chatJid, sender, ticker, lots);
     await context.reply(
       [
-        "*── [ ORDER BELI SAHAM ] ──*",
-        `Investor : ${tagOf(sender)}`,
-        `Emiten     : *${res.quote.ticker}* (${res.quote.name})`,
-        `Jumlah     : ${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`,
-        `Nilai Saham: ${formatRupiah(res.grossMoney)}`,
-        `Biaya Bursa: +${formatRupiah(res.feeAmount)} (1% ke Kas Grup)`,
-        `Total Bayar: -${formatRupiah(res.totalMoney)}`,
-        `Kepemilikan: ${String(res.remainingLots)} lot (Avg ${formatRupiah(res.avgPrice)})`,
-        `Dompet     : ${formatRupiah(res.currentMoney)}`,
+        uiHeader("ORDER BELI SAHAM"),
+        uiField("Investor", tagOf(sender)),
+        uiBoldField("Emiten", `${res.quote.ticker} (${res.quote.name})`),
+        uiField("Jumlah", `${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`),
+        uiField("Nilai Saham", formatRupiah(res.grossMoney)),
+        uiField("Biaya Bursa", `+${formatRupiah(res.feeAmount)} (1% ke Kas Grup)`),
+        uiBoldField("Total Bayar", `-${formatRupiah(res.totalMoney)}`),
+        uiField("Kepemilikan", `${String(res.remainingLots)} lot (Avg ${formatRupiah(res.avgPrice)})`),
+        uiField("Dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -115,19 +115,17 @@ export async function handleJualSaham(context: CommandContext): Promise<void> {
     const capitalGainTax = res.capitalGainTax ?? 0n;
     await context.reply(
       [
-        "*── [ ORDER JUAL SAHAM ] ──*",
-        `Investor: ${tagOf(sender)}`,
-        `Emiten     : *${res.quote.ticker}* (${res.quote.name})`,
-        `Terjual    : ${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`,
-        `Nilai Kotor: ${formatRupiah(res.grossMoney)}`,
-        `Pajak Bursa: -${formatRupiah(exchangeFee)} (ke Kas Grup)`,
-        ...(capitalGainTax > 0n
-          ? [`Pajak Laba : -${formatRupiah(capitalGainTax)} (10% profit ke Kas Grup)`]
-          : []),
-        `Diterima   : +${formatRupiah(res.totalMoney)}`,
-        `Laba/Rugi  : ${pnlLabel}`,
-        `Sisa Lot   : ${String(res.remainingLots)} lot`,
-        `Dompet     : ${formatRupiah(res.currentMoney)}`,
+        uiHeader("ORDER JUAL SAHAM"),
+        uiField("Investor", tagOf(sender)),
+        uiBoldField("Emiten", `${res.quote.ticker} (${res.quote.name})`),
+        uiField("Terjual", `${String(res.lots)} lot @ ${formatRupiah(res.quote.lotPrice)}`),
+        uiField("Nilai Kotor", formatRupiah(res.grossMoney)),
+        uiField("Pajak Bursa", `-${formatRupiah(exchangeFee)} (ke Kas Grup)`),
+        ...(capitalGainTax > 0n ? [uiField("Pajak Laba", `-${formatRupiah(capitalGainTax)} (10% profit)`)] : []),
+        uiBoldField("Diterima", `+${formatRupiah(res.totalMoney)}`),
+        uiField("Laba/Rugi", pnlLabel),
+        uiField("Sisa Lot", `${String(res.remainingLots)} lot`),
+        uiField("Dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -141,26 +139,26 @@ export async function handleDividenSaham(context: CommandContext): Promise<void>
   try {
     const sender = await resolveSender(context);
     const res = await rpgExpansionService.claimStockDividend(context.chatJid, sender);
-    const tickerLines = res.eligibleTickers.map(
-      (item) => `- ${item.ticker} (${String(item.lots)} lot): +${formatCompactRupiah(item.dividend)}`,
+    const tickerLines = res.eligibleTickers.map((item) =>
+      uiBullet(`${item.ticker} (${String(item.lots)} lot): +${formatCompactRupiah(item.dividend)}`),
     );
     await context.reply(
       [
-        "*[ DIVIDEN SAHAM MINGGUAN ]*",
-        `Investor: ${tagOf(sender)}`,
-        `Portofolio layak (tahan >= 7 hari): ${formatCompactRupiah(res.eligibleMarketValue)}`,
+        uiHeader("DIVIDEN SAHAM MINGGUAN"),
+        uiField("Investor", tagOf(sender)),
+        uiField("Portofolio Layak (tahan >= 7 hari)", formatCompactRupiah(res.eligibleMarketValue)),
         "",
-        "Rincian per emiten (0,4% per 7 hari):",
+        `Rincian per emiten (${DIVIDEND_PCT_LABEL}% per 7 hari):`,
         ...tickerLines,
-        `Dividen kotor: +${formatRupiah(res.dividendMoney)}`,
-        `Pajak dividen (10% ke Kas Grup): -${formatRupiah(res.dividendTax)}`,
+        uiBoldField("Dividen Kotor", `+${formatRupiah(res.dividendMoney)}`),
+        uiField("Pajak Dividen (10% ke Kas Grup)", `-${formatRupiah(res.dividendTax)}`),
         ...(res.ineligibleTickers.length > 0
-          ? [`Belum 7 hari (dilewati): ${res.ineligibleTickers.join(", ")}`]
+          ? [uiField("Belum 7 hari", res.ineligibleTickers.join(", "))]
           : []),
         ...(res.autoWealthTaxPaid > 0n
-          ? [`AutoTax: -${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`]
+          ? [uiField("AutoTax", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
           : []),
-        `Dompet: ${formatRupiah(res.currentMoney)}`,
+        uiField("Dompet", formatRupiah(res.currentMoney)),
         "Klaim berikutnya: 7 hari lagi",
       ].join("\n"),
       { mentions: [sender] },

@@ -197,7 +197,13 @@ export class SeasonRepository {
   }
 
   resetGroups(treasuryBalance: bigint, tx: PrismaTransactionClient) {
-    return tx.tenantGroup.updateMany({ data: { treasuryBalance, worldBossState: Prisma.DbNull } });
+    return tx.tenantGroup.updateMany({
+      data: {
+        treasuryBalance,
+        worldBossState: Prisma.DbNull,
+        taintedForSeasonNumber: null,
+      },
+    });
   }
 
   async updateGroupEventsBatch(

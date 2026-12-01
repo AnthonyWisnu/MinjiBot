@@ -19,6 +19,16 @@ export function createSharedPersistenceHarness() {
     amount: bigint;
   }[] = [];
 
+  let globalSeasonState: {
+    id: string;
+    startedAt: Date;
+    globalEventState: unknown;
+  } = {
+    id: "global",
+    startedAt: new Date("2026-11-01T00:00:00Z"),
+    globalEventState: null,
+  };
+
   let tenant: TenantGroup = buildTenantGroup({
     groupJid: GROUP_JID,
     treasuryBalance: 20_000_000_000_000n,
@@ -157,9 +167,24 @@ export function createSharedPersistenceHarness() {
     tenantGroup: tenantGroupMock,
   };
 
+  const seasonStateMock = {
+    findUnique: () => Promise.resolve({ ...globalSeasonState }),
+    upsert: (args: {
+      create: { id: string; startedAt: Date; globalEventState?: unknown };
+      update: { globalEventState?: unknown };
+    }) => {
+      globalSeasonState = {
+        ...globalSeasonState,
+        globalEventState: args.update.globalEventState ?? args.create.globalEventState ?? null,
+      };
+      return Promise.resolve({ ...globalSeasonState });
+    },
+  };
+
   const db = {
     $transaction: <T>(fn: (txArg: typeof tx) => Promise<T>): Promise<T> => fn(tx),
     tenantGroup: tenantGroupMock,
+    seasonState: seasonStateMock,
   };
 
   const profileRepo = {
@@ -234,6 +259,7 @@ export function createSharedPersistenceHarness() {
     ledger,
     seedProfile,
     getTenant: () => tenant,
+    getGlobalSeasonState: () => globalSeasonState,
     db,
     profileRepo,
     txRepo,

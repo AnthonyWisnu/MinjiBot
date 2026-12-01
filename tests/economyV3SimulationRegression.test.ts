@@ -20,7 +20,7 @@ import {
 import { JOB_DEFINITIONS } from "../src/services/rpg/economy/actions/jobDefinitions";
 import { computeAutoWealthTax } from "../src/services/rpg/autoWealthTax";
 import { getToolUpgradeRequirements, PET_EVOLUTION_PATHS, SOLO_ENDGAME_BOSS_SPECS } from "../src/services/rpg/rpgCatalog";
-import { DAILY_QUEST_SPECS, PROPERTY_CATALOG, RANK_SALARY_TABLE } from "../src/services/rpg/rpgExpansionCatalog";
+import { DAILY_QUEST_SPECS, PROPERTY_CATALOG, PROPERTY_SELL_REFUND_PERCENT, RANK_SALARY_TABLE } from "../src/services/rpg/rpgExpansionCatalog";
 import { computeLevelMoneyMultiplier } from "../src/utils/currency";
 import { capXpBoost } from "../src/services/member/economy/xpBoost.policy";
 import { resolveRank } from "../src/services/member/rank.service";
@@ -94,7 +94,7 @@ function simulateSeason30Days(archetype: PlayerArchetype): SimSummary {
     let val = startupLv > 0 ? getStartupValuation(startupLv, startupStaff) : 0n;
     for (const spec of PROPERTY_CATALOG) {
       const qty = ownedProperties[spec.id] ?? 0;
-      if (qty > 0) val += ((spec.price * 40n) / 100n) * BigInt(qty);
+      if (qty > 0) val += ((spec.price * BigInt(PROPERTY_SELL_REFUND_PERCENT)) / 100n) * BigInt(qty);
     }
     return val;
   };
@@ -196,17 +196,17 @@ function simulateSeason30Days(archetype: PlayerArchetype): SimSummary {
     // 7. Solo Boss & Raid Harian
     if (level >= 15) {
       const bossMoney =
-        level >= 250 && gearLevel >= 45
+        level >= 160 && gearLevel >= 45
           ? BigInt(SOLO_ENDGAME_BOSS_SPECS.celestial_sovereign.minMoney)
-          : level >= 180 && gearLevel >= 40
+          : level >= 120 && gearLevel >= 40
             ? BigInt(SOLO_ENDGAME_BOSS_SPECS.chrono_warden.minMoney)
             : level >= 80
               ? 1_400_000n
               : 450_000n;
       const bossXp =
-        level >= 250 && gearLevel >= 45
+        level >= 160 && gearLevel >= 45
           ? SOLO_ENDGAME_BOSS_SPECS.celestial_sovereign.xp
-          : level >= 180 && gearLevel >= 40
+          : level >= 120 && gearLevel >= 40
             ? SOLO_ENDGAME_BOSS_SPECS.chrono_warden.xp
             : level >= 80
               ? 2_200
@@ -318,14 +318,17 @@ void test("Tahap 6 - Simulasi Regresi 30 Hari Season 1: kurva level 300-500, gap
     `Hardcore H30 level tidak seimbang: Lv.${String(hardcore.level)}`,
   );
 
-  // 4. Gap antar pemain terjaga ketat (< 2x antara Hardcore vs Aktif)
+  // 4. Gap antar pemain terjaga ketat (Level < 1.5x, Gross < 2.0x, Total Equity NetWorth+Gear/Pet < 2.2x)
   const levelGap = hardcore.level / Math.max(1, aktif.level);
   const grossGap = Number(hardcore.grossMoneyEarned) / Number(aktif.grossMoneyEarned);
-  const nwGap = Number(hardcore.netWorth) / Math.max(1, Number(aktif.netWorth));
-  const detail = `aktif(Lv.${String(aktif.level)}, NW=${String(aktif.netWorth)}, Gross=${String(aktif.grossMoneyEarned)}, Gear=${String(aktif.gearLevelReached)}), hardcore(Lv.${String(hardcore.level)}, NW=${String(hardcore.netWorth)}, Gross=${String(hardcore.grossMoneyEarned)}, Gear=${String(hardcore.gearLevelReached)})`;
+  const aktifEquity = aktif.netWorth + aktif.gearSunkCost;
+  const hardcoreEquity = hardcore.netWorth + hardcore.gearSunkCost;
+  const equityGap = Number(hardcoreEquity) / Math.max(1, Number(aktifEquity));
+  const detail = `aktif(Lv.${String(aktif.level)}, NW=${String(aktif.netWorth)}, Equity=${String(aktifEquity)}, Gross=${String(aktif.grossMoneyEarned)}, Gear=${String(aktif.gearLevelReached)}), hardcore(Lv.${String(hardcore.level)}, NW=${String(hardcore.netWorth)}, Equity=${String(hardcoreEquity)}, Gross=${String(hardcore.grossMoneyEarned)}, Gear=${String(hardcore.gearLevelReached)})`;
   assert.ok(levelGap < 1.5, `Gap level terlalu lebar: ${levelGap.toFixed(2)}x | ${detail}`);
   assert.ok(grossGap < 2.0, `Gap gross output Hardcore/Aktif >= 2x: ${grossGap.toFixed(2)}x | ${detail}`);
-  assert.ok(nwGap < 2.2, `Gap Net Worth Hardcore/Aktif terlalu lebar: ${nwGap.toFixed(2)}x | ${detail}`);
+  assert.ok(equityGap < 2.2, `Gap Total Equity Hardcore/Aktif terlalu lebar: ${equityGap.toFixed(2)}x | ${detail}`);
+  assert.ok(hardcore.netWorth < 600_000_000n, `Net Worth Hardcore bocor ke inflasi: ${detail}`);
 
   // 5. Exploiter (spam game, shift, kerja, casino) tidak melampaui Hardcore jujur
   assert.ok(

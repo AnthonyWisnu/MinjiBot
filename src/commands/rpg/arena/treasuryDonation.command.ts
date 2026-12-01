@@ -25,17 +25,17 @@ async function handleSedekah(context: CommandContext): Promise<void> {
     const sender = await resolveSender(context);
     const res = await arenaGiveawayShopService.donateToTreasury(context.chatJid, sender, amount);
     const recipientLines = res.recipients.map(
-      (r) => `• ${tagOf(r.userJid)} : *+${formatRupiah(r.amount)}*`,
+      (r) => `- ${tagOf(r.userJid)}: *+${formatRupiah(r.amount)}*`,
     );
     const mentions = Array.from(new Set([sender, ...res.recipients.map((r) => r.userJid)]));
     await context.reply(
       [
-        "*── [ SEDEKAH ACAK NON-TOP-10 ] ──*",
-        `Dermawan     : ${tagOf(sender)}`,
-        `Disumbangkan : *${formatRupiah(res.amountDonated)}*`,
-        `Berkah XP    : *+${String(res.xpGained)} XP*`,
-        `Total Amalmu : ${formatCompactRupiah(res.totalDonatedAllTime)} (Cek *.topdermawan*)`,
-        `Sisa Dompet  : ${formatRupiah(res.currentMoney)}`,
+        "*SEDEKAH ACAK NON-TOP-10*",
+        `*Dermawan*: ${tagOf(sender)}`,
+        `*Disumbangkan*: ${formatRupiah(res.amountDonated)}`,
+        `*Berkah XP*: +${String(res.xpGained)} XP`,
+        `*Total Amalmu*: ${formatCompactRupiah(res.totalDonatedAllTime)} (Cek *.topdermawan*)`,
+        `*Sisa Dompet*: ${formatRupiah(res.currentMoney)}`,
         "",
         `Penerima Beruntung (${String(res.recipients.length)} warga):`,
         ...recipientLines,

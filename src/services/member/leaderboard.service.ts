@@ -2,6 +2,7 @@ import type { GroupMemberProfile } from "@prisma/client";
 
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { resolveRank } from "./rank.service";
+import { resolveEffectiveLevel } from "./level.service";
 import { roleGuard } from "../../guards/roleGuard";
 import { normalizeUserJid } from "../../utils/jid";
 import { rankProfilesByNetWorth } from "../rpg/netWorth";
@@ -113,7 +114,7 @@ export class LeaderboardService {
     const posFn = this.profileRepo.getPositionByLevel?.bind(this.profileRepo);
     const rawTop = listFn ? await listFn(groupJid, TOP_N + 5) : [];
     const top = rawTop.filter((p) => !roleGuard.isSuperOwner(p.userJid)).slice(0, TOP_N);
-    const entries = top.map((p, i) => this.toEntry(i + 1, p, Math.max(1, p.level)));
+    const entries = top.map((p, i) => this.toEntry(i + 1, p, resolveEffectiveLevel(p)));
 
     const isCallerSuperOwner = roleGuard.isSuperOwner(callerJid);
     const callerInTop = top.some(

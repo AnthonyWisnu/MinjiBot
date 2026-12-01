@@ -26,6 +26,7 @@ function makeProfile(overrides: Partial<GroupMemberProfile> = {}): GroupMemberPr
     id: overrides.id ?? "p1",
     groupJid: overrides.groupJid ?? "120@g.us",
     userJid: overrides.userJid ?? "6281@s.whatsapp.net",
+    displayName: overrides.displayName ?? null,
     pointsBalance: overrides.pointsBalance ?? 0,
     limitBalance: overrides.limitBalance ?? 100,
     reservedLimit: overrides.reservedLimit ?? 0,
@@ -74,8 +75,8 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
 
   let profile = makeProfile({
     id: "p_auto",
-    moneyBalance: 500_000n, // wallet only 500rb
-    bankBalance: 2_200_000n, // bank has 2.2jt
+    moneyBalance: 50_000n, // wallet only 50rb
+    bankBalance: 350_000n, // bank has 350rb (combined 400rb)
     rpgState: serializeRpgState(st) as never,
   });
   const txLogs: { amount: bigint; note?: string }[] = [];
@@ -142,30 +143,30 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
     },
   );
 
-  // 1. Jail bail = 1.5jt -> takes 500rb from wallet + 1jt auto-debit from bank!
+  // 1. Dynamic Jail bail = 10m * 15rb = 150rb -> takes 50rb from wallet + 100rb auto-debit from bank!
   const jailRes = await service.releaseFromJail("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(jailRes.coveredByInsurance, false);
-  assert.equal(jailRes.costPaid, 1_500_000n);
-  assert.equal(jailRes.walletPaid, 500_000n);
-  assert.equal(jailRes.bankPaid, 1_000_000n);
+  assert.equal(jailRes.costPaid, 150_000n);
+  assert.equal(jailRes.walletPaid, 50_000n);
+  assert.equal(jailRes.bankPaid, 100_000n);
   assert.equal(jailRes.currentMoney, 0n);
-  assert.equal(jailRes.currentBank, 1_200_000n);
+  assert.equal(jailRes.currentBank, 250_000n);
   assert.equal(parseRpgState(profile.rpgState).jailedUntil, 0);
 
-  // 2. UGD VIP = 800rb -> wallet is 0, takes full 800rb from bank!
+  // 2. Dynamic UGD VIP = 10m * 15rb = 150rb -> wallet is 0, takes full 150rb from bank!
   const ugdRes = await service.releaseFromUgd("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(ugdRes.coveredByInsurance, false);
-  assert.equal(ugdRes.costPaid, 800_000n);
+  assert.equal(ugdRes.costPaid, 150_000n);
   assert.equal(ugdRes.walletPaid, 0n);
-  assert.equal(ugdRes.bankPaid, 800_000n);
+  assert.equal(ugdRes.bankPaid, 150_000n);
   assert.equal(ugdRes.currentMoney, 0n);
-  assert.equal(ugdRes.currentBank, 400_000n);
+  assert.equal(ugdRes.currentBank, 100_000n);
   assert.equal(parseRpgState(profile.rpgState).ugdUntil, 0);
   assert.equal(parseRpgState(profile.rpgState).hp, 100);
-  assert.ok(txLogs.some((t) => t.note === "jail_bail_bank_autodebit" && t.amount === -1_000_000n));
-  assert.ok(txLogs.some((t) => t.note === "ugd_vip_release_bank_autodebit" && t.amount === -800_000n));
+  assert.ok(txLogs.some((t) => t.note === "jail_bail_bank_autodebit" && t.amount === -100_000n));
+  assert.ok(txLogs.some((t) => t.note === "ugd_vip_release_bank_autodebit" && t.amount === -150_000n));
 
-  // 3. Put back in jail with only 400rb combined -> must reject (< 1.5jt)
+  // 3. Put back in jail with only 100rb combined -> must reject (< 150rb dynamic cost)
   const st2 = parseRpgState(profile.rpgState);
   st2.jailedUntil = now.getTime() + 600_000;
   profile = { ...profile, rpgState: serializeRpgState(st2) as never };

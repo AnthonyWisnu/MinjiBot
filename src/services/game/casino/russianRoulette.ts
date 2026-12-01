@@ -103,10 +103,10 @@ export abstract class RussianRoulette extends Suit {
         }
 
         return [
-          "*── [ RUSSIAN ROULETTE: DOR!! ] ──*",
+          "*RUSSIAN ROULETTE: DOR*",
           "Peluru tepat di kamar #1! Kamu langsung dilarikan ke *UGD selama 5 menit*.",
-          `Biaya UGD : -${formatRupiah(totalPenalty)}${bankDebit > 0n ? ` (Dompet ${formatRupiah(walletDebit)} + Bank ${formatRupiah(bankDebit)})` : ""}`,
-          `Dompet    : ${formatRupiah(updated.moneyBalance)} | Bank: ${formatRupiah(updated.bankBalance)}`,
+          `Biaya UGD: -${formatRupiah(totalPenalty)}${bankDebit > 0n ? ` (Dompet ${formatRupiah(walletDebit)} + Bank ${formatRupiah(bankDebit)})` : ""}`,
+          `Dompet: ${formatRupiah(updated.moneyBalance)} | Bank: ${formatRupiah(updated.bankBalance)}`,
         ].join("\n");
       }
 
@@ -143,10 +143,10 @@ export abstract class RussianRoulette extends Suit {
         txRepo: this.txRepo, now: new Date(nowMs),
       });
       return [
-        "*── [ RUSSIAN ROULETTE: KLIK... SELAMAT! ] ──*",
-        `Kamar #${String(chamber)} kosong! Nyalimu berbuah manis!`,
-        `Hadiah : *+${formatRupiah(credit)}* (+${String(surviveXp)} XP)`,
-        `Dompet : ${formatRupiah(settledProfile.moneyBalance)}`,
+        "*RUSSIAN ROULETTE: SELAMAT*",
+        `Kamar #${String(chamber)} kosong! Nyalimu berbuah manis.`,
+        `Hadiah: *+${formatRupiah(credit)}* (+${String(surviveXp)} XP)`,
+        `Dompet: ${formatRupiah(settledProfile.moneyBalance)}`,
       ].join("\n");
     });
   }
