@@ -20,9 +20,11 @@ import { clearMarketRegimeCacheForSeason } from "../../rpg/market/marketRegime.h
 import { politicsClanAnalyticsService } from "../../rpg/politicsClanAnalytics.service";
 import { raidFarmBuffBountyService } from "../../rpg/raidFarmBuffBounty.service";
 import { rpgGroupInteractionService } from "../../rpg/rpgGroupInteraction.service";
+import { activityBufferService } from "../../stats/activityBuffer.service";
 import { tenantRuntimeCacheService } from "../../tenant/tenantRuntimeCache.service";
 
 export function purgeSeasonCaches(): void {
+  activityBufferService.clearForSeasonReset();
   tenantGuard.clearCacheForSeasonReset();
   tenantRuntimeCacheService.clear();
   politicsClanAnalyticsService.clearCacheForSeasonReset();

@@ -164,6 +164,10 @@ export class ActivityBufferService {
     }
     return total;
   }
+
+  clearForSeasonReset(): void {
+    this.buffer.clear();
+  }
 }
 
 export const activityBufferService = new ActivityBufferService();

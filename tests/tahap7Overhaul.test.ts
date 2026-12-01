@@ -3,6 +3,7 @@ import test from "node:test";
 import { TenantStatus, type GroupMemberProfile } from "@prisma/client";
 
 import { formatTopGlobal } from "../src/commands/member/season.formatter";
+import { formatMaskedGlobalIdentity } from "../src/utils/displayName";
 import { formatCooldownSummaryMessage } from "../src/commands/rpg/core/cooldownStatus.formatter";
 import { groupEconomyControlCommands } from "../src/commands/rpg/groupEconomyControl.command";
 import { clearCacheForSeasonReset as clearFlashCache } from "../src/services/group/groupFlashEvent.cache";
@@ -154,10 +155,15 @@ void test("Tahap 7.3 & 7.2: .topglobal enforces >=5 active players gate, dedupli
   assert.ok(crossView.text.includes("SultanPro"));
   assert.ok(crossView.text.includes("[Komunitas Besar]"));
 
-  // Viewer in same group DOES get @mention
+  // Viewer in same group DOES get @mention and omits redundant [Group Name] tag (Opsi A)
   const sameView = formatTopGlobal(entries, "NET_WORTH", 1, "big@g.us");
   assert.ok(sameView.mentions.includes(multiUser));
   assert.ok(sameView.text.includes("@628123456789"));
+  assert.ok(!sameView.text.includes("[Komunitas Besar]"));
+
+  // Placeholder WhatsApp pushNames like "no name" fall back to Warga (...xxxx)
+  assert.equal(formatMaskedGlobalIdentity("6282246781991@s.whatsapp.net", "no name"), "Warga (...1991)");
+  assert.equal(formatMaskedGlobalIdentity("6282246781991@s.whatsapp.net", "Budi"), "*Budi* (...1991)");
 });
 
 void test("Tahap 7.2: global weather & eventxp lock manual triggers to Super Owner and sync across all groups", async (t) => {

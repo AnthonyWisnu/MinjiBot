@@ -105,7 +105,9 @@ export function formatTopGlobal(
   if (entries.length === 0) return { text: `${header}\nBelum ada peserta yang memenuhi syarat pada kategori ini.`, mentions: [] };
   const mentions: string[] = [];
   const rows = entries.map((entry) => {
-    const origin = entry.groupName ? ` [${truncateMobileLabel(entry.groupName, 20)}]` : "";
+    const isSameGroup = Boolean(viewerGroupJid && entry.groupJid === viewerGroupJid);
+    const origin =
+      !isSameGroup && entry.groupName ? ` [${truncateMobileLabel(entry.groupName, 20)}]` : "";
     return `${String(entry.rank)}. ${formatEntrySubject(entry, mentions, viewerGroupJid)}${origin} - *${formatCategoryScore(category, entry.score)}*`;
   });
   return { text: [header, ...rows, "", "Gunakan .topglobal [sultan|level|xp|boss|menang|geng] [s1]."].join("\n"), mentions };

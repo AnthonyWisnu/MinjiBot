@@ -1,4 +1,15 @@
 const MAX_DISPLAY_NAME_LEN = 24;
+const PLACEHOLDER_DISPLAY_NAMES = new Set([
+  "no name",
+  "noname",
+  "unnamed",
+  "unknown",
+  "user",
+  "pengguna",
+  "tanpa nama",
+  "anonim",
+  "anonymous",
+]);
 
 /**
  * Membersihkan pushName WhatsApp agar aman ditampilkan di pesan teks & leaderboard.
@@ -10,7 +21,10 @@ export function sanitizeDisplayName(raw?: string | null): string | null {
     .replace(/[@*_~`[\]<>|]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!cleaned) return null;
+  if (!cleaned || /^[-._+\s]+$/.test(cleaned)) return null;
+  if (PLACEHOLDER_DISPLAY_NAMES.has(cleaned.toLowerCase())) {
+    return null;
+  }
   if (/^\+?\d{6,}$/.test(cleaned.replace(/[\s-]/g, ""))) {
     return null;
   }
