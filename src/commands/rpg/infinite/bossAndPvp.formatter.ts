@@ -5,7 +5,7 @@ import {
   type SoloBossOverviewResult,
 } from "../../../services/rpg/rpgInfinite.service";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
-import { uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
+import { uiBullet, uiDivider, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatItemList, tagOf } from "./rpgInfiniteContext";
 
 export function formatSoloBossOverviewMessage(sender: string, overview: SoloBossOverviewResult): string {
@@ -13,20 +13,19 @@ export function formatSoloBossOverviewMessage(sender: string, overview: SoloBoss
     const cdText = b.remainingMs > 0 ? `CD ${formatRemainingDuration(b.remainingMs)}` : "Siap";
     const statusTag = b.eligible ? "[TERBUKA]" : "[TERKUNCI]";
     const reqText = b.requirementsLabel
-      ? `\n  Syarat: ${b.requirementsLabel} ${statusTag}`
+      ? `\n  • Syarat: ${b.requirementsLabel} ${statusTag}`
       : b.minGearLevel
-        ? `\n  Syarat: Gear Lv.${String(b.minGearLevel)}+ ${statusTag}`
+        ? `\n  • Syarat: Gear Lv.${String(b.minGearLevel)}+ ${statusTag}`
         : "";
-    return `${uiBullet(`*${b.command}* (${b.bossName})`)}\n  Power: ${b.powerRange} | CD ${b.cooldownLabel} | ${cdText}${reqText}`;
+    return `${uiBullet(`*${b.command}* (${b.bossName})`)}\n  • Power: ${b.powerRange} · CD ${b.cooldownLabel} · ${cdText}${reqText}`;
   });
   return [
     uiHeader("ARENA SOLO BOSS RPG V3"),
     uiField("Penantang", tagOf(sender)),
-    `Power: *${String(overview.playerPower)}* | Sword Lv.${String(overview.swordLevel)} | Armor Lv.${String(overview.armorLevel)}`,
+    `Power: *${String(overview.playerPower)}* · Sword Lv.${String(overview.swordLevel)} · Armor Lv.${String(overview.armorLevel)}`,
     uiField("Jeda Antar Boss", `*${formatRemainingDuration(GLOBAL_BOSS_RECOVERY_MS)}*`),
-    "",
-    ...lines,
-    "",
+    uiDivider(),
+    lines.join("\n\n"),
     uiQuickNav([".fightkucing", ".fightnaga", ".fightwarden", ".fightsovereign"]),
   ].join("\n");
 }

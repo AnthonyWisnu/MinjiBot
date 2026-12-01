@@ -4,27 +4,26 @@ import type {
   UseBuffBatchResult,
 } from "../../../services/rpg/raidFarmBuffBounty.service";
 import { formatCompactRupiah, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 
 export function formatBlackMarketOverviewMessage(ov: BlackMarketOverviewResult): string {
   const lines = ov.items.map((item, idx) => {
     const activeNote =
       item.activeRemainingMs > 0
-        ? ` | Aktif ${formatRemainingDuration(item.activeRemainingMs)}`
+        ? ` · Aktif ${formatRemainingDuration(item.activeRemainingMs)}`
         : "";
     return [
-      `*${String(idx + 1)}. ${item.spec.label}* (${item.spec.id})`,
-      uiBullet(`Harga: *${formatCompactRupiah(item.spec.price)}* | Tas: ${String(item.ownedQty)}${activeNote}`),
-      uiBullet(`Efek: ${item.spec.effect}`),
+      `• *${String(idx + 1)}. ${item.spec.label}* (${item.spec.id})`,
+      `  • Harga: *${formatCompactRupiah(item.spec.price)}* · Tas: ${String(item.ownedQty)}${activeNote}`,
+      `  • Efek: ${item.spec.effect}`,
     ].join("\n");
   });
 
   return [
     uiHeader("BLACK MARKET BUFF"),
     uiBoldField("Dompet", formatCompactRupiah(ov.currentMoney)),
-    "",
-    ...lines,
-    "",
+    uiDivider(),
+    lines.join("\n\n"),
     uiQuickNav([".belibuff <kode|all> [jml]", ".gunakan <kode|all>", ".buffaktif"]),
   ].join("\n");
 }

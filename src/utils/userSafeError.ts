@@ -7,7 +7,8 @@ const MAX_SAFE_MESSAGE_LENGTH = 400;
 
 const TECHNICAL_PATTERNS: readonly RegExp[] = [
   /(?:^|[\s"'`(])\.env(?=$|[\s"'`).,:;])/i,
-  /\b(?:api|bigint|cookie|cookies|database|dependency|ffmpeg|gallery-dl|ig|instagram|jid|librsvg|libvips|path|port|postgres|postgresql|prisma|server|sharp|sql|tiktok|token|vps|youtube|yt-dlp)\b/i,
+  /\b(?:api|bigint|cookie|cookies|database|dependency|directpath|ffmpeg|gallery-dl|ig|instagram|jid|librsvg|libvips|mediaurl|path|port|postgres|postgresql|prisma|server|sharp|sql|tiktok|token|vps|youtube|yt-dlp)\b/i,
+  /\bno valid media\b/i,
   /\bNaN\b/,
   /@(?:s\.whatsapp\.net|lid|g\.us)\b/i,
   /\b(?:enoent|eacces|eperm|eexist|eisdir|enotdir|emfile|enospc|econnrefused|econnreset|etimedout|ehostunreach|enotfound|epipe|esrch)\b/i,

@@ -1,11 +1,19 @@
 /**
  * Helper UI Mobile-First (aman layar 360dp WhatsApp):
  * - Bebas emoji, bebas emdash/endash, bebas bingkai ASCII, bebas spasi alignment titik dua.
+ * - Menggunakan titik tengah (bullet) dan pembatas tipis agar tiap poin mudah dibaca.
  */
+
+export const UI_DIVIDER = "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄";
+
+export function uiDivider(): string {
+  return UI_DIVIDER;
+}
 
 export function uiHeader(title: string, subtitle?: string): string {
   const cleanTitle = title.trim().toUpperCase();
-  return subtitle ? `*[ ${cleanTitle} ]* (${subtitle.trim()})` : `*[ ${cleanTitle} ]*`;
+  const heading = subtitle ? `*[ ${cleanTitle} ]* (${subtitle.trim()})` : `*[ ${cleanTitle} ]*`;
+  return `${heading}\n${UI_DIVIDER}`;
 }
 
 export function uiSection(title: string): string {
@@ -21,7 +29,7 @@ export function uiBoldField(label: string, value: string): string {
 }
 
 export function uiBullet(text: string): string {
-  return `- ${text}`;
+  return `• ${text}`;
 }
 
 export function uiBar(current: number, max: number, width = 10): string {
@@ -36,5 +44,5 @@ export function uiLockBadge(unlocked: boolean, requirementLabel: string): string
 }
 
 export function uiQuickNav(commands: readonly string[]): string {
-  return `Perintah: ${commands.join(" | ")}`;
+  return `${UI_DIVIDER}\nPerintah: ${commands.join(" · ")}`;
 }

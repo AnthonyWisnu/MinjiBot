@@ -1,7 +1,7 @@
 import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
 
@@ -13,9 +13,9 @@ export async function handleMisi(context: CommandContext): Promise<void> {
     const lines = overview.items.map((item, idx) => {
       const status = item.claimed ? "[DIKLAIM]" : item.completed ? "[SIAP]" : "[BELUM]";
       return [
-        `*${String(idx + 1)}. ${status} ${item.spec.title}*`,
-        uiBullet(`Tugas: ${item.spec.description}`),
-        uiBullet(`Hadiah: ${formatCompactRupiah(item.spec.rewardMoney)} + ${String(item.spec.rewardLimit)} Limit + ${String(item.spec.rewardXp)} XP`),
+        `• *${String(idx + 1)}. ${status} ${item.spec.title}*`,
+        `  • Tugas: ${item.spec.description}`,
+        `  • Hadiah: ${formatCompactRupiah(item.spec.rewardMoney)} + ${String(item.spec.rewardLimit)} Limit + ${String(item.spec.rewardXp)} XP`,
       ].join("\n");
     });
 
@@ -30,9 +30,9 @@ export async function handleMisi(context: CommandContext): Promise<void> {
         uiField("Pemain", tagOf(sender)),
         uiField("Tanggal", `${overview.dateKey} WIB`),
         uiBoldField("Siap", `${String(overview.claimableCount)} / ${String(overview.items.length)} misi`),
-        "",
-        ...lines,
-        "",
+        uiDivider(),
+        lines.join("\n\n"),
+        uiDivider(),
         footer,
       ].join("\n"),
       { mentions: [sender] },

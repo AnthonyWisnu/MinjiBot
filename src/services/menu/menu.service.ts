@@ -40,9 +40,9 @@ export class MenuService extends MenuCategories {
     return [
       `Halo @~${rawNumber}`,
       `*── [ MINJIBOT V3 ] ──*`,
-      `Hari: ${dayName}, ${dateFormatted}`,
-      `Waktu: ${timeFormatted} WIB`,
-      `Server: ${String(cpuCores)} Core | RAM ${freeMemGb}/${totalMemGb} GB`,
+      `• Hari: ${dayName}, ${dateFormatted}`,
+      `• Waktu: ${timeFormatted} WIB`,
+      `• Server: ${String(cpuCores)} Core · RAM ${freeMemGb}/${totalMemGb} GB`,
     ].join("\n");
   }
 
@@ -97,28 +97,28 @@ export class MenuService extends MenuCategories {
     const roleTag = context.role.replace("_", " ");
     const adminHint =
       context.role === "SUPER_OWNER"
-        ? "\nKontrol Owner: .panel | .setglobalgroup <on|off> | .season reset | .ownermenu"
+        ? "\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n• Kontrol Owner: .panel · .setglobalgroup <on|off> · .season reset · .ownermenu"
         : context.role === "TENANT_OWNER" || context.role === "TENANT_ADMIN"
-          ? "\nKontrol Admin: .panel | .welcome | .antilink | .antispam | .warn"
+          ? "\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n• Kontrol Admin: .panel · .welcome · .antilink · .antispam · .warn"
           : "";
 
     return [
-      `Grup: ${groupName} | Role: ${roleTag}`,
-      "",
+      `• Grup: ${groupName} · Role: ${roleTag}`,
+      "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
       "*Mulai Cepat V3:*",
       "1. .season (cek periode Season 30 hari)",
       "2. .topglobal (klasemen Sultan/Level/XP/Geng)",
       "3. .profile (kartu profil visual & Net Worth)",
       "4. .daily (klaim modal harian)",
       "5. .carifitur <kata> (cari ratusan fitur)",
-      "",
+      "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
       "*Sub-Menu Kategori:*",
-      ".menu ai | .menu rpg | .menu bisnis",
-      ".menu game | .menu kasino | .menu sosial",
-      ".menu fun | .menu anime | .menu media",
-      ".menu util | .menu islami | .menu info | .menu grup",
+      "• .menu ai · .menu rpg · .menu bisnis",
+      "• .menu game · .menu kasino · .menu sosial",
+      "• .menu fun · .menu anime · .menu media",
+      "• .menu util · .menu islami · .menu info · .menu grup",
       adminHint,
-      "",
+      "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
       "Ketik *.menu all* untuk melihat seluruh daftar command lengkap.",
     ]
       .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))

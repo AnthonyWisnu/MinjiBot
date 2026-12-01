@@ -2,7 +2,7 @@ import { liveCryptoService } from "../../../services/info/liveCrypto.service";
 import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, formatPct, resolveSender, tagOf } from "./expansionContext";
 
@@ -15,7 +15,7 @@ export async function handlePortofolio(context: CommandContext): Promise<void> {
       pf.stocks.length > 0
         ? pf.stocks.map((s) =>
             uiBullet(
-              `*${s.ticker}*: ${String(s.lots)} lot | Nilai ${formatCompactRupiah(s.marketValue)} (${formatPct(s.pnlPercent)})`,
+              `*${s.ticker}*: ${String(s.lots)} lot · Nilai ${formatCompactRupiah(s.marketValue)} (${formatPct(s.pnlPercent)})`,
             ),
           )
         : [uiBullet("Belum ada saham. Lihat .saham")];
@@ -25,7 +25,7 @@ export async function handlePortofolio(context: CommandContext): Promise<void> {
         uiHeader("PORTOFOLIO KEKAYAAN"),
         uiField("Investor", tagOf(sender)),
         uiBoldField("Net Worth", formatCompactRupiah(pf.netWorth)),
-        "",
+        uiDivider(),
         uiSection("Rincian Aset"),
         uiBullet(`Dompet: ${formatCompactRupiah(pf.moneyBalance)}`),
         uiBullet(`Bank: ${formatCompactRupiah(pf.bankBalance)}`),
@@ -34,10 +34,9 @@ export async function handlePortofolio(context: CommandContext): Promise<void> {
         uiBullet(`Kripto: ${formatCompactRupiah(pf.totalCryptoValue)}`),
         uiBullet(`Properti: ${formatCompactRupiah(pf.totalPropertyValue)} (${String(pf.totalPropertyOwned)} unit)`),
         uiBullet(`Kartu: ${String(pf.uniqueCards)} unik (${String(pf.totalCardCopies)} lbr)`),
-        "",
+        uiDivider(),
         uiSection("Kepemilikan Saham"),
         ...stockLines,
-        "",
         uiQuickNav([".saham", ".deposito", ".networth"]),
       ].join("\n"),
       { mentions: [sender] },
@@ -60,8 +59,8 @@ export async function handleHargaKripto(context: CommandContext): Promise<void> 
           ? `$${t.usd.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
           : `$${t.usd.toFixed(6)}`;
       return [
-        `${String(idx + 1)}. *${t.symbol}* (${t.name}) ${tag}`,
-        uiBullet(`IDR: *${idrText}* | USD: ${usdText} (${formatPct(t.change24h)} 24j)`),
+        `• *${String(idx + 1)}. ${t.symbol}* (${t.name}) ${tag}`,
+        `  • IDR: *${idrText}* · USD: ${usdText} (${formatPct(t.change24h)} 24j)`,
       ].join("\n");
     });
 
@@ -69,9 +68,8 @@ export async function handleHargaKripto(context: CommandContext): Promise<void> 
       [
         uiHeader("HARGA KRIPTO LIVE"),
         "Sumber: CoinGecko Real-Time",
-        "",
-        ...lines,
-        "",
+        uiDivider(),
+        lines.join("\n\n"),
         uiQuickNav([".hargakripto <btc|eth|sol|doge|ton|pepe|sui>"]),
       ].join("\n"),
     );

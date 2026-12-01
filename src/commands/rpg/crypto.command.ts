@@ -4,6 +4,7 @@ import { MAX_CRYPTO_UNITS_PER_COIN, MAX_CRYPTO_UNITS_PER_TX } from "../../servic
 import { formatSellTaxTierLabel } from "../../services/rpg/dynamicMarket.engine";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatRemainingDuration, formatRupiah } from "../../utils/currency";
+import { uiBullet, uiDivider, uiHeader, uiQuickNav } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 async function handleCrypto(context: CommandContext): Promise<void> {
@@ -15,17 +16,19 @@ async function handleCrypto(context: CommandContext): Promise<void> {
   if (["market", "harga", "list"].includes(sub)) {
     const overview = cryptoMarketService.getMarketOverview();
     await context.reply([
-      "*Pasar kripto, buka 24 jam*",
-      `Pembaruan harga: ${formatRemainingDuration(overview.nextRefreshMs)} lagi`,
-      `Biaya beli: ${String(overview.buyFeePercent)}%`,
-      "Pajak jual: 15% sebelum 2 jam, 8% sebelum 6 jam, lalu 2% (+spread 2,5% saat RALLY/KOREKSI).",
-      "Laba penjualan dikenai pajak tambahan 10%. Jeda transaksi 5 menit (maks 1.500 unit/koin/hari).",
-      `Maksimal ${String(MAX_CRYPTO_UNITS_PER_TX)} unit per transaksi dan ${String(MAX_CRYPTO_UNITS_PER_COIN)} unit per koin.`,
-      "",
-      ...overview.quotes.map((quote) => `${quote.symbol} (${quote.name}): ${formatRupiah(quote.price)} (${quote.changePercent > 0 ? "+" : ""}${String(quote.changePercent)}%)`),
-      "",
-      ".crypto buy <koin> <unit> | .crypto sell <koin> <unit|all>",
-      ".crypto portofolio",
+      uiHeader("PASAR KRIPTO 24 JAM"),
+      `Update harga: ${formatRemainingDuration(overview.nextRefreshMs)} lagi · Biaya beli ${String(overview.buyFeePercent)}%`,
+      "Pajak jual: 15% (<2j), 8% (<6j), lalu 2% (+spread 2,5% saat RALLY/KOREKSI) + 10% laba",
+      `Batas: Jeda 5m · maks 1.500/hari · ${String(MAX_CRYPTO_UNITS_PER_TX)}/tx · ${String(MAX_CRYPTO_UNITS_PER_COIN)}/koin`,
+      uiDivider(),
+      overview.quotes
+        .map((quote) =>
+          uiBullet(
+            `*${quote.symbol}* (${quote.name}): *${formatRupiah(quote.price)}* (${quote.changePercent > 0 ? "+" : ""}${String(quote.changePercent)}%)`,
+          ),
+        )
+        .join("\n\n"),
+      uiQuickNav([".crypto buy <koin> <unit>", ".crypto sell <koin> <unit|all>", ".crypto portofolio"]),
     ].join("\n"));
     return;
   }
@@ -35,11 +38,13 @@ async function handleCrypto(context: CommandContext): Promise<void> {
   if (["portofolio", "porto", "aset", "wallet"].includes(sub)) {
     const portfolio = await cryptoMarketService.getPortfolio(context.chatJid, senderJid);
     await context.reply([
-      "*Portofolio kripto*",
-      `Nilai kripto: ${formatRupiah(portfolio.totalValue)}`,
+      uiHeader("PORTOFOLIO KRIPTO"),
+      `Nilai kripto: *${formatRupiah(portfolio.totalValue)}*`,
       `Dompet: ${formatRupiah(portfolio.moneyBalance)}`,
-      ...portfolio.items.map((item) => `${item.symbol}: ${String(item.units)} unit, nilai ${formatRupiah(item.marketValue)}`),
-      ...(portfolio.items.length === 0 ? ["Belum ada koin."] : []),
+      uiDivider(),
+      ...(portfolio.items.length > 0
+        ? portfolio.items.map((item) => uiBullet(`*${item.symbol}*: ${String(item.units)} unit · ${formatRupiah(item.marketValue)}`))
+        : [uiBullet("Belum ada koin.")]),
     ].join("\n"));
     return;
   }

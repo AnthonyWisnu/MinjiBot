@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TenantStatus, type GroupMemberProfile } from "@prisma/client";
 
+import { formatStickerError } from "../src/commands/media/sticker/stickerHelper";
 import { formatTopGlobal } from "../src/commands/member/season.formatter";
 import { formatMaskedGlobalIdentity } from "../src/utils/displayName";
+import { UI_DIVIDER } from "../src/utils/mobileUi";
+import { formatUserSafeError } from "../src/utils/userSafeError";
 import { formatCooldownSummaryMessage } from "../src/commands/rpg/core/cooldownStatus.formatter";
 import { groupEconomyControlCommands } from "../src/commands/rpg/groupEconomyControl.command";
 import { clearCacheForSeasonReset as clearFlashCache } from "../src/services/group/groupFlashEvent.cache";
@@ -314,7 +317,14 @@ void test("Tahap 7.3 & 7.4: enchant anti-downgrade, paidSink/farm XP caps, .buru
   assert.ok(defOut.includes(".mulung"));
   assert.ok(!defOut.includes(".nambang")); // locked for Lv.3 -> hidden in ready section
   assert.ok(defOut.includes(".megakorupsi")); // active CD -> still shown!
+  assert.ok(defOut.includes(UI_DIVIDER));
+  assert.ok(defOut.includes("• "));
   const lockedOut = formatCooldownSummaryMessage(USER_A, summary, "locked");
   assert.ok(lockedOut.includes(".nambang"));
   assert.ok(lockedOut.includes("Min Lv.30"));
+
+  // .s directPath/expired media error returns friendly Indonesian message instead of leaking raw Baileys English
+  const mediaErr = new Error("No valid media URL or directPath present in message");
+  assert.match(formatStickerError(mediaErr), /kedaluwarsa|kirim ulang/i);
+  assert.equal(formatUserSafeError(mediaErr, "Fallback media error."), "Fallback media error.");
 });

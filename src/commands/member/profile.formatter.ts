@@ -7,6 +7,7 @@ import { computeMemberNetWorthBreakdown } from "../../services/rpg/netWorth";
 import { getPetDisplayName } from "../../services/rpg/rpgCatalog";
 import { getFeaturedPet, getLegacyStarXpBonusPercent, getPrimaryNpcPartner, parseRpgState } from "../../services/rpg/rpgState";
 import { formatCompactRupiah, formatRupiah, toBigIntSafe } from "../../utils/currency";
+import { uiBullet, uiDivider, uiHeader, uiQuickNav, uiSection } from "../../utils/mobileUi";
 
 const BOT_WALLET_MONEY = 88_750_420_500_000n;
 const BOT_BANK_BALANCE = 1_250_840_915_000_000n;
@@ -87,33 +88,40 @@ export function formatProfileView(
   const legacyText = `${String(rpgState.legacyStars)} Bintang (+${String(getLegacyStarXpBonusPercent(rpgState))}% XP) | ${String(rpgState.seasonBadges.length)} Badge`;
 
   return [
-    "*[ PROFIL MEMBER ]*",
-    `User: ${label} | Role: ${role}`,
-    ...(rpgState.customTitle ? [`Gelar: *${rpgState.customTitle}*`] : []),
-    `Level: Lv.${String(currentLevel)} (${rank})${groupRank ? ` | Rank #${String(groupRank)}` : ""}`,
-    `XP: ${profile.experience.toLocaleString("id-ID")} / ${nextLevelXp.toLocaleString("id-ID")} XP`,
-    `Dompet: ${formatSultanRupiah(profile.moneyBalance)} | Bank: ${formatSultanRupiah(profile.bankBalance)}`,
-    `Net Worth: *${formatCompactRupiah(netWorth)}*`,
-    `Poin: ${profile.pointsBalance.toLocaleString("id-ID")} Poin | Limit: ${String(profile.limitBalance)} Limit`,
-    `Streak: ${String(profile.currentStreak)} hari | Game Menang: ${winRate}`,
-    featuredPet
-      ? `Pet Andalan: *${getPetDisplayName(featuredPet.id, featuredPet.stage)}* (Lv.${String(featuredPet.level)} | Power ${String(featuredPet.power)})`
-      : "Pet Andalan: Belum punya (.petshop)",
-    `Veteran & Season: ${legacyText}`,
-    ...(themeSpec.id !== "midnight" ? [`Tema Kartu: *${themeSpec.name}*`] : []),
-    partnerLine,
-    `Profil Dibuat: ${createdAtWib}`,
+    uiHeader("PROFIL MEMBER"),
+    uiBullet(`User: ${label} · Role: ${role}`),
+    ...(rpgState.customTitle ? [uiBullet(`Gelar: *${rpgState.customTitle}*`)] : []),
+    uiBullet(`Level: Lv.${String(currentLevel)} (${rank})${groupRank ? ` · Rank #${String(groupRank)}` : ""}`),
+    uiBullet(`XP: ${profile.experience.toLocaleString("id-ID")} / ${nextLevelXp.toLocaleString("id-ID")} XP`),
+    uiDivider(),
+    uiSection("Ekonomi & Aset"),
+    uiBullet(`Dompet: ${formatSultanRupiah(profile.moneyBalance)}`),
+    uiBullet(`Bank: ${formatSultanRupiah(profile.bankBalance)}`),
+    uiBullet(`Net Worth: *${formatCompactRupiah(netWorth)}*`),
+    uiBullet(`Poin: ${profile.pointsBalance.toLocaleString("id-ID")} · Limit: ${String(profile.limitBalance)}`),
+    uiDivider(),
+    uiSection("Progres & Sosial"),
+    uiBullet(`Streak: ${String(profile.currentStreak)} hari · Menang: ${winRate}`),
+    uiBullet(
+      featuredPet
+        ? `Pet: *${getPetDisplayName(featuredPet.id, featuredPet.stage)}* (Lv.${String(featuredPet.level)} · Power ${String(featuredPet.power)})`
+        : "Pet: Belum punya (.petshop)",
+    ),
+    uiBullet(`Season: ${legacyText}`),
+    ...(themeSpec.id !== "midnight" ? [uiBullet(`Tema: *${themeSpec.name}*`)] : []),
+    uiBullet(partnerLine),
+    uiBullet(`Terdaftar: ${createdAtWib}`),
   ].join("\n");
 }
 
 export function formatWalletView(view: ProfileView, label: string, isSuperOwner = false): string {
   if (isSuperOwner) {
     return [
-      "*[ DOMPET & KEKAYAAN ]*",
-      `Pemilik: ${label}`,
-      "Dompet: Rp 999.999.999.999 (Rp 1 T) | Bank: Rp 999.999.999.999 (Rp 1 T)",
-      "Total Aset: Rp 1.999.999.999.998 (Rp 2 T)",
-      "Poin: 999.999 Poin | Limit: Unlimited | Level: Lv.MAX (Immortal [MAX])",
+      uiHeader("DOMPET & KEKAYAAN"),
+      uiBullet(`Pemilik: ${label}`),
+      uiBullet("Dompet: Rp 999.999.999.999 (Rp 1 T) · Bank: Rp 999.999.999.999 (Rp 1 T)"),
+      uiBullet("Total Aset: Rp 1.999.999.999.998 (Rp 2 T)"),
+      uiBullet("Poin: 999.999 Poin · Limit: Unlimited · Level: Lv.MAX (Immortal [MAX])"),
     ].join("\n");
   }
 
@@ -133,15 +141,17 @@ export function formatWalletView(view: ProfileView, label: string, isSuperOwner 
       : "Jomblo";
 
   return [
-    "*[ DOMPET & KEKAYAAN ]*",
-    `Pemilik: ${label}`,
-    `Uang Dompet: ${formatSultanRupiah(money)}`,
-    `Bank / ATM: ${formatSultanRupiah(bank)}`,
-    `Total Likuid: ${formatSultanRupiah(money + bank)} | Net Worth: *${formatCompactRupiah(netWorth)}*`,
-    `Poin Game: ${profile.pointsBalance.toLocaleString("id-ID")} Poin | Limit: ${String(profile.limitBalance)} Limit`,
-    `Level: Lv.${String(currentLevel)} (${rank}) | XP: ${profile.experience.toLocaleString("id-ID")} / ${nextLevelXp.toLocaleString("id-ID")}`,
-    `Pasangan: ${partnerLabel}`,
-    "Tips: .atm <jumlah> untuk simpan aman ke Bank, .tukar <poin> ubah Uang jadi Poin, .levelup untuk naik level.",
+    uiHeader("DOMPET & KEKAYAAN"),
+    uiBullet(`Pemilik: ${label}`),
+    uiBullet(`Uang Dompet: ${formatSultanRupiah(money)}`),
+    uiBullet(`Bank / ATM: ${formatSultanRupiah(bank)}`),
+    uiBullet(`Total Likuid: ${formatSultanRupiah(money + bank)}`),
+    uiBullet(`Net Worth: *${formatCompactRupiah(netWorth)}*`),
+    uiDivider(),
+    uiBullet(`Poin Game: ${profile.pointsBalance.toLocaleString("id-ID")} · Limit: ${String(profile.limitBalance)}`),
+    uiBullet(`Level: Lv.${String(currentLevel)} (${rank}) · XP: ${profile.experience.toLocaleString("id-ID")} / ${nextLevelXp.toLocaleString("id-ID")}`),
+    uiBullet(`Pasangan: ${partnerLabel}`),
+    uiQuickNav([".atm <jml>", ".tukar <poin>", ".levelup"]),
   ].join("\n");
 }
 
@@ -150,11 +160,12 @@ export function formatRankListText(): string {
   const lines = orderedTiers.map(([rankName, xpNeed], idx) => {
     const exactLv = calculateReachableLevel(xpNeed);
     const minLv = xpRequiredForLevel(exactLv) < xpNeed ? exactLv + 1 : exactLv;
-    return `${String(idx + 1)}. *${rankName}* - ${xpNeed.toLocaleString("id-ID")} XP (~Lv.${String(minLv)})`;
+    return `• ${String(idx + 1)}. *${rankName}* · ${xpNeed.toLocaleString("id-ID")} XP (~Lv.${String(minLv)})`;
   });
   return [
-    "*[ DAFTAR TIER RANK RPG ]*",
+    uiHeader("DAFTAR TIER RANK RPG"),
     ...lines,
+    uiDivider(),
     "Rank ditentukan dari total XP.",
   ].join("\n");
 }

@@ -76,6 +76,9 @@ export function parseMemeText(text: string): { topText: string; bottomText: stri
 }
 
 export function formatStickerError(error: unknown): string {
+  if (error instanceof Error && /no valid media url|directpath/i.test(error.message)) {
+    return "Media pada pesan tersebut tidak tersedia atau sudah kedaluwarsa di WhatsApp. Kirim ulang gambar/video tersebut lalu reply dengan .s.";
+  }
   return formatUserSafeError(error, "Konversi media gagal diproses.");
 }
 

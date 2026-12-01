@@ -1,6 +1,6 @@
 import type { CooldownEntry, CooldownSummary } from "../../../services/rpg/rpgEconomy.service";
 import { formatRemainingDuration } from "../../../utils/currency";
-import { uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBullet, uiDivider, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 
 export type CooldownViewMode = "default" | "locked" | "all";
 
@@ -13,7 +13,7 @@ function formatReadyCategoryItems(items: CooldownEntry[], summarizeBosses: boole
   if (!summarizeBosses) {
     return items
       .map((e) => `\`${e.label}\` (${formatCooldownBadge(e.durationMs, e.durationLabel)})`)
-      .join(", ");
+      .join(" · ");
   }
   const bossItems = items.filter((e) => e.key.startsWith("fight_"));
   const regularItems = items.filter((e) => !e.key.startsWith("fight_"));
@@ -23,7 +23,7 @@ function formatReadyCategoryItems(items: CooldownEntry[], summarizeBosses: boole
   if (bossItems.length > 0) {
     parts.push(`*Solo Boss* (${String(bossItems.length)} siap via .fight)`);
   }
-  return parts.join(", ");
+  return parts.join(" · ");
 }
 
 /** Memformat ringkasan status cooldown RPG member yang ramah layar HP 360dp. */
@@ -60,35 +60,39 @@ export function formatCooldownSummaryMessage(
 
   const lines: string[] = [
     uiHeader("STATUS COOLDOWN LENGKAP"),
-    `${uiField("Member", targetTag)} | Lv.${String(summary.playerLevel ?? 1)}`,
-    `Terbuka: *${String(visibleEntries.length)}* | Siap: *${String(readyCds.length)}* | CD: *${String(activeCds.length)}* | Terkunci: *${String(lockedEntries.length)}*`,
+    `${uiField("Member", targetTag)} · Lv.${String(summary.playerLevel ?? 1)}`,
+    `Terbuka: *${String(visibleEntries.length)}* · Siap: *${String(readyCds.length)}* · CD: *${String(activeCds.length)}* · Terkunci: *${String(lockedEntries.length)}*`,
   ];
 
+  const conditionLines: string[] = [];
   if (summary.jailedRemainingMs > 0) {
-    lines.push(uiField("Penjara", `*${formatRemainingDuration(summary.jailedRemainingMs)}* (.bebaspenjara)`));
+    conditionLines.push(uiBullet(uiField("Penjara", `*${formatRemainingDuration(summary.jailedRemainingMs)}* (.bebaspenjara)`)));
   }
   if (summary.ugdRemainingMs > 0) {
-    lines.push(uiField("UGD", `*${formatRemainingDuration(summary.ugdRemainingMs)}* (.bebasugd)`));
+    conditionLines.push(uiBullet(uiField("UGD", `*${formatRemainingDuration(summary.ugdRemainingMs)}* (.bebasugd)`)));
   }
   if (summary.expedition) {
     const expText = summary.expedition.ready
       ? `*${summary.expedition.petLabel}* siap .ekspedisipet klaim`
       : `${summary.expedition.petLabel} (${formatRemainingDuration(summary.expedition.remainingMs)})`;
-    lines.push(uiField("Ekspedisi", expText));
+    conditionLines.push(uiBullet(uiField("Ekspedisi", expText)));
   }
   if (summary.farmSummary) {
     const farmText =
       summary.farmSummary.readyCount > 0
         ? `*${String(summary.farmSummary.readyCount)}/${String(summary.farmSummary.plantedCount)}* petak siap panen`
         : `Panen dalam *${formatRemainingDuration(summary.farmSummary.nextReadyRemainingMs)}*`;
-    lines.push(uiField("Ladang", farmText));
+    conditionLines.push(uiBullet(uiField("Ladang", farmText)));
   }
   if (totalBossesUnlocked > 0) {
-    lines.push(uiField("Solo Boss", `${String(readyBossCount)}/${String(totalBossesUnlocked)} siap (.fight)`));
+    conditionLines.push(uiBullet(uiField("Solo Boss", `${String(readyBossCount)}/${String(totalBossesUnlocked)} siap (.fight)`)));
+  }
+  if (conditionLines.length > 0) {
+    lines.push(uiDivider(), ...conditionLines);
   }
 
   if (activeCds.length > 0) {
-    lines.push("", uiSection(`Sedang Cooldown (${String(activeCds.length)})`));
+    lines.push(uiDivider(), uiSection(`Sedang Cooldown (${String(activeCds.length)})`));
     for (const entry of activeCds) {
       const cdBadge = formatCooldownBadge(entry.durationMs, entry.durationLabel);
       lines.push(
@@ -106,14 +110,16 @@ export function formatCooldownSummaryMessage(
       ["arena", "Arena, Sosial & AI"],
     ];
 
-    lines.push("", uiSection(`Siap Dipakai (${String(readyCds.length)})`));
+    lines.push(uiDivider(), uiSection(`Siap Dipakai (${String(readyCds.length)})`));
+    const catBlocks: string[] = [];
     for (const [catKey, catTitle] of categoryDefs) {
       const items = readyCds.filter((e) => e.category === catKey);
       if (items.length === 0) continue;
-      lines.push(uiBullet(`*${catTitle}:* ${formatReadyCategoryItems(items, mode === "default")}`));
+      catBlocks.push(`${uiBullet(`*${catTitle}*`)}\n  ${formatReadyCategoryItems(items, mode === "default")}`);
     }
+    lines.push(catBlocks.join("\n\n"));
   }
 
-  lines.push("", uiQuickNav([".cd terkunci", ".cd all", ".cd @member"]));
+  lines.push(uiQuickNav([".cd terkunci", ".cd all", ".cd @member"]));
   return lines.join("\n");
 }

@@ -10,6 +10,7 @@ import type {
 import { formatCompactRupiah } from "../../utils/currency";
 import { formatMaskedGlobalIdentity, truncateMobileLabel } from "../../utils/displayName";
 import { formatNullableText } from "../../utils/format";
+import { UI_DIVIDER } from "../../utils/mobileUi";
 
 const CATEGORY_MAP: Record<string, SeasonCategory> = {
   sultan: "NET_WORTH", kaya: "NET_WORTH", networth: "NET_WORTH", aset: "NET_WORTH",
@@ -83,14 +84,15 @@ export function formatSeasonOverview(
   const globalText = group ? (group.excludedFromGlobal ? "Non-Global (dikecualikan)" : "Aktif di Top Global") : "-";
   return [
     "*[ INFO SEASON ]*",
-    `Season aktif: *${overview.seasonName}* (Ke-${String(overview.currentSeasonNumber)})`,
-    `Mulai: ${wibDate.format(overview.startedAt)} WIB`,
-    `Berakhir: ${overview.endsAt ? `${wibDate.format(overview.endsAt)} WIB` : "Belum dijadwalkan"}`,
-    `Sisa waktu: *${formatDurationLeft(overview.remainingMs)}*`,
-    `Durasi standar: ${String(overview.durationDays)} hari (Auto-reset: ${overview.autoResetEnabled ? "Aktif" : "Nonaktif"})`,
-    ...(group ? [`Grup ini (${formatNullableText(group.name)}): ${globalText}`] : []),
-    "",
-    "Klasemen: .topglobal [sultan|level|xp|boss|menang|geng]",
+    UI_DIVIDER,
+    `• Season aktif: *${overview.seasonName}* (Ke-${String(overview.currentSeasonNumber)})`,
+    `• Mulai: ${wibDate.format(overview.startedAt)} WIB`,
+    `• Berakhir: ${overview.endsAt ? `${wibDate.format(overview.endsAt)} WIB` : "Belum dijadwalkan"}`,
+    `• Sisa waktu: *${formatDurationLeft(overview.remainingMs)}*`,
+    `• Durasi standar: ${String(overview.durationDays)} hari (Auto-reset: ${overview.autoResetEnabled ? "Aktif" : "Nonaktif"})`,
+    ...(group ? [`• Grup ini (${formatNullableText(group.name)}): ${globalText}`] : []),
+    UI_DIVIDER,
+    "Klasemen: .topglobal [sultan · level · xp · boss · menang · geng]",
     "Arsip juara: .seasonhistory",
   ].join("\n");
 }
@@ -101,16 +103,16 @@ export function formatTopGlobal(
   seasonNumber: number,
   viewerGroupJid?: string,
 ): { text: string; mentions: string[] } {
-  const header = `*[ TOP GLOBAL SEASON ${String(seasonNumber)}: ${CATEGORY_LABELS[category].toUpperCase()} ]*`;
+  const header = `*[ TOP GLOBAL SEASON ${String(seasonNumber)}: ${CATEGORY_LABELS[category].toUpperCase()} ]*\n${UI_DIVIDER}`;
   if (entries.length === 0) return { text: `${header}\nBelum ada peserta yang memenuhi syarat pada kategori ini.`, mentions: [] };
   const mentions: string[] = [];
   const rows = entries.map((entry) => {
     const isSameGroup = Boolean(viewerGroupJid && entry.groupJid === viewerGroupJid);
     const origin =
       !isSameGroup && entry.groupName ? ` [${truncateMobileLabel(entry.groupName, 20)}]` : "";
-    return `${String(entry.rank)}. ${formatEntrySubject(entry, mentions, viewerGroupJid)}${origin} - *${formatCategoryScore(category, entry.score)}*`;
+    return `• *#${String(entry.rank)}* ${formatEntrySubject(entry, mentions, viewerGroupJid)}${origin} · *${formatCategoryScore(category, entry.score)}*`;
   });
-  return { text: [header, ...rows, "", "Gunakan .topglobal [sultan|level|xp|boss|menang|geng] [s1]."].join("\n"), mentions };
+  return { text: [header, rows.join("\n\n"), UI_DIVIDER, "Gunakan .topglobal [sultan · level · xp · boss · menang · geng] [s1]."].join("\n"), mentions };
 }
 
 export function formatSeasonHistoryList(archives: readonly SeasonArchive[]): string {

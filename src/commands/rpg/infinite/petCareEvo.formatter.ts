@@ -8,20 +8,20 @@ import {
   type PetEvolutionResult,
 } from "../../../services/rpg/rpgInfinite.service";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiDivider, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatItemList, tagOf } from "./rpgInfiniteContext";
 
 export function formatEggCatalogMessage(): string {
   const lines = PET_EGG_CATALOG.map((e, idx) => {
-    const pool = e.pool.map((p) => `${p.pet} ${String(p.weight)}%`).join(", ");
-    return `*${String(idx + 1)}. ${e.label}* (${e.id}) - *${formatCompactRupiah(e.price)}* (Min Lv.${String(e.minLevel)})\n  Peluang: ${pool}`;
+    const pool = e.pool.map((p) => `${p.pet} ${String(p.weight)}%`).join(" · ");
+    return `• *${String(idx + 1)}. ${e.label}* (${e.id}) · *${formatCompactRupiah(e.price)}* (Min Lv.${String(e.minLevel)})\n  • Peluang: ${pool}`;
   });
   return [
-    "*[ PENETASAN TELUR PET ]*",
+    uiHeader("PENETASAN TELUR PET"),
     `100% menetas! Duplikat memberi EXP Pet (Maks Lv.${String(MAX_PET_LEVEL)}).`,
-    "",
-    ...lines,
-    "",
-    "Perintah: .telurpet <biasa|langka|mitos> | .kandang",
+    uiDivider(),
+    lines.join("\n\n"),
+    uiQuickNav([".telurpet <biasa|langka|mitos>", ".kandang"]),
   ].join("\n");
 }
 
@@ -68,23 +68,22 @@ export function formatPetCareResult(res: PetCareResult): string {
 export function formatEvolutionOverview(sender: string, ov: PetEvolutionOverviewResult): string {
   const blocks = ov.entries.map((e, idx) => {
     const header = e.owned
-      ? `*${String(idx + 1)}. ${e.currentName}* (${e.id}) - Lv.${String(e.level)} | Stage ${String(e.stage)}/${String(MAX_PET_STAGE)} | Power ${String(e.currentPower)}`
-      : `*${String(idx + 1)}. ${e.currentName}* (${e.id}) - Belum dimiliki`;
-    const pathLine = `  Jalur: ${e.stages.map((s) => `${s.name} (Lv.${String(s.minPetLevel)})`).join(" -> ")}`;
-    const perkLine = `  Perk: ${e.perkTitle} (${e.currentPerk})`;
+      ? `• *${String(idx + 1)}. ${e.currentName}* (${e.id}) · Lv.${String(e.level)} · Stage ${String(e.stage)}/${String(MAX_PET_STAGE)} · Power ${String(e.currentPower)}`
+      : `• *${String(idx + 1)}. ${e.currentName}* (${e.id}) · Belum dimiliki`;
+    const pathLine = `  • Jalur: ${e.stages.map((s) => `${s.name} (Lv.${String(s.minPetLevel)})`).join(" -> ")}`;
+    const perkLine = `  • Perk: ${e.perkTitle} (${e.currentPerk})`;
     const nextLine = e.nextStage
-      ? `  Next: *${e.nextStage.name}* | Syarat Lv.${String(e.nextStage.minPetLevel)} | ${formatCompactRupiah(e.nextStage.costMoney)} + ${formatItemList(e.nextStage.materials)} ${e.nextStage.readyAllRequirements ? "[SIAP]" : e.nextStage.readyByLevel ? "[Bahan/Uang Kurang]" : ""}`
-      : `  Next: Maksimal (Stage ${String(MAX_PET_STAGE)} Celestial)`;
+      ? `  • Next: *${e.nextStage.name}* · Lv.${String(e.nextStage.minPetLevel)} · ${formatCompactRupiah(e.nextStage.costMoney)} + ${formatItemList(e.nextStage.materials)} ${e.nextStage.readyAllRequirements ? "[SIAP]" : e.nextStage.readyByLevel ? "[Bahan/Uang Kurang]" : ""}`
+      : `  • Next: Maksimal (Stage ${String(MAX_PET_STAGE)} Celestial)`;
     return [header, pathLine, perkLine, nextLine].join("\n");
   });
   return [
-    "*[ EVOLUSI PET MANUAL ]*",
-    `Pemilik: ${tagOf(sender)} | Dompet: ${formatCompactRupiah(ov.moneyBalance)}`,
+    uiHeader("EVOLUSI PET MANUAL"),
+    `Pemilik: ${tagOf(sender)} · Dompet: ${formatCompactRupiah(ov.moneyBalance)}`,
     `Batas: Lv.${String(MAX_PET_LEVEL)} (${String(MAX_PET_STAGE)} Tahap Evo)`,
-    "",
-    ...blocks,
-    "",
-    "Cara Evolusi: .evolusi <pet> (contoh: .evolusi phonix)",
+    uiDivider(),
+    blocks.join("\n\n"),
+    uiQuickNav([".evolusi <pet>", ".kandang"]),
   ].join("\n");
 }
 

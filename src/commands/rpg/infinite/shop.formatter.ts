@@ -8,10 +8,11 @@ import {
 } from "../../../services/rpg/rpgInfinite.service";
 import type { ShopItemSpec } from "../../../services/rpg/rpgCatalog";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBullet, uiDivider, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 
 export function formatShopCatalogMessage(catalog: readonly ShopItemSpec[]): string {
   const fmtBuy = (i: ShopItemSpec) =>
-    `- *${i.label}* (${i.id}): Beli *${formatCompactRupiah(i.buyPrice ?? 0n)}* | Jual ${formatCompactRupiah(i.sellPrice)}`;
+    uiBullet(`*${i.label}* (${i.id}): Beli *${formatCompactRupiah(i.buyPrice ?? 0n)}* · Jual ${formatCompactRupiah(i.sellPrice)}`);
   const supplies = catalog.filter((i) => i.category === "supply");
   const crates = catalog.filter((i) => i.category === "crate");
   const materials = catalog.filter(
@@ -19,23 +20,22 @@ export function formatShopCatalogMessage(catalog: readonly ShopItemSpec[]): stri
   );
   const sellOnly = catalog.filter((i) => i.buyPrice === null && i.category === "food");
   return [
-    "*[ TOKO RPG SULTAN ]*",
+    uiHeader("TOKO RPG SULTAN"),
     `Kuota Peti: maks ${String(MAX_DAILY_SHOP_CRATE_BUY)}/hari WIB`,
-    `Katup Anti-Apes: maks ${String(MAX_DAILY_SHOP_BERLIAN_BUY)} Berlian & ${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)} Batu Tempa / hari WIB`,
-    "",
-    "*Kebutuhan & Pet:*",
+    `Katup Anti-Apes: maks ${String(MAX_DAILY_SHOP_BERLIAN_BUY)} Berlian & ${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)} Batu Tempa/hari`,
+    uiDivider(),
+    uiSection("Kebutuhan & Pet"),
     ...supplies.map(fmtBuy),
-    "",
-    "*Peti Gacha (Item, XP & Peluang Pet):*",
+    uiDivider(),
+    uiSection("Peti Gacha (Item, XP & Peluang Pet)"),
     ...crates.map(fmtBuy),
-    "",
-    "*Material Crafting & Tempa:*",
+    uiDivider(),
+    uiSection("Material Crafting & Tempa"),
     ...materials.map(fmtBuy),
-    "",
-    "*Hasil Panen & Masak (Jual Saja):*",
-    ...sellOnly.map((i) => `- ${i.id} (${i.label}): ${formatCompactRupiah(i.sellPrice)}`),
-    "",
-    "Perintah: .shop buy <kode> [jml] | .shop sell <kode> [jml|all] | .shop sellall [bahan|all]",
+    uiDivider(),
+    uiSection("Hasil Panen & Masak (Jual Saja)"),
+    ...sellOnly.map((i) => uiBullet(`${i.id} (${i.label}): ${formatCompactRupiah(i.sellPrice)}`)),
+    uiQuickNav([".shop buy <kode> [jml]", ".shop sell <kode> [jml|all]", ".shop sellall [bahan|all]"]),
   ].join("\n");
 }
 

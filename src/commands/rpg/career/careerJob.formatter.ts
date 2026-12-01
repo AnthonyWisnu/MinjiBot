@@ -8,7 +8,7 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBoldField, uiDivider, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./careerContext";
 
 export function formatCareerOverviewMessage(sender: string, info: CareerOverview): string {
@@ -30,19 +30,18 @@ export function formatCareerOverviewMessage(sender: string, info: CareerOverview
 
   const listLines = info.catalog.map((c, idx) =>
     [
-      `*${String(idx + 1)}. ${c.title}* (${c.id})`,
-      uiBullet(`Syarat: Min Lv.${String(c.minLevel)} | Gaji: *${formatCompactRupiah(c.basePay)}*/shift`),
+      `• *${String(idx + 1)}. ${c.title}* (${c.id})`,
+      `  • Syarat: Min Lv.${String(c.minLevel)} · Gaji: *${formatCompactRupiah(c.basePay)}*/shift`,
     ].join("\n"),
   );
 
   return [
     uiHeader("PUSAT KARIR GRUP"),
-    uiField("Pemain", `${tagOf(sender)} (Lv.${String(info.playerLevel)} | ★${String(info.prestige)})`),
+    uiField("Pemain", `${tagOf(sender)} (Lv.${String(info.playerLevel)} · ★${String(info.prestige)})`),
     ...statusBlock,
-    "",
+    uiDivider(),
     uiSection("Daftar Lowongan Profesi"),
-    ...listLines,
-    "",
+    listLines.join("\n\n"),
     uiQuickNav([".lamar <kode>", ".shift", ".promosi", ".resign"]),
   ].join("\n");
 }

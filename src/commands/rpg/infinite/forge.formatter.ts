@@ -10,6 +10,7 @@ import {
   type ToolUpgradeBatchResult,
 } from "../../../services/rpg/rpgInfinite.service";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiDivider, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatItemList, tagOf } from "./rpgInfiniteContext";
 
 export function formatForgeCatalogMessage(
@@ -20,26 +21,27 @@ export function formatForgeCatalogMessage(
   const cards = Object.values(TOOL_SPECS).map((s, idx) => {
     if (mode === "craft") {
       const mats = Object.entries(s.craftMaterials).map(([k, v]) => `${String(v)} ${k}`).join(", ");
-      return `*${String(idx + 1)}. ${s.label}* (${s.id})\n  Bahan: ${mats} | Biaya: *${formatCompactRupiah(s.craftCostMoney)}*\n  Efek: ${s.bonusDesc}`;
+      return `• *${String(idx + 1)}. ${s.label}* (${s.id})\n  • Bahan: ${mats} · Biaya: *${formatCompactRupiah(s.craftCostMoney)}*\n  • Efek: ${s.bonusDesc}`;
     }
     const owned = byId.get(s.id);
     const curLv = owned?.level ?? 0;
     if (curLv >= MAX_TOOL_LEVEL) {
-      return `*${String(idx + 1)}. ${s.label}* (${s.id}) | Lv.${String(curLv)} [MAX]\n  Efek: ${s.bonusDesc}`;
+      return `• *${String(idx + 1)}. ${s.label}* (${s.id}) · Lv.${String(curLv)} [MAX]\n  • Efek: ${s.bonusDesc}`;
     }
     const targetLv = curLv > 0 ? curLv + 1 : 2;
     const nextReq = getToolUpgradeRequirements(s.id, targetLv);
     const mats = formatItemList(nextReq.materials);
     const lvLabel = curLv > 0 ? `Lv.${String(curLv)} -> Lv.${String(targetLv)}` : `Belum punya (Lv.1->2)`;
-    return `*${String(idx + 1)}. ${s.label}* (${s.id}) | ${lvLabel}\n  Next Lv.${String(targetLv)}: *${formatCompactRupiah(nextReq.moneyCost)}* + ${mats}\n  Efek: ${s.bonusDesc}`;
+    return `• *${String(idx + 1)}. ${s.label}* (${s.id}) · ${lvLabel}\n  • Next Lv.${String(targetLv)}: *${formatCompactRupiah(nextReq.moneyCost)}* + ${mats}\n  • Efek: ${s.bonusDesc}`;
   });
   return [
-    mode === "craft" ? "*[ BENGKEL CRAFT ALAT ]*" : `*[ UPGRADE ALAT RPG (MAKS LV.${String(MAX_TOOL_LEVEL)}) ]*`,
-    ...cards,
-    "",
-    mode === "craft"
-      ? "Perintah: .craft <kode|all> (contoh: .craft sword | .craft all)"
-      : `Perintah: .upgrade <kode> [jml|max] (Lv.${String(ENCHANT_MIN_TOOL_LEVEL)}+ bisa .enchant; Lv.40+ bisa Divine)`,
+    uiHeader(mode === "craft" ? "BENGKEL CRAFT ALAT" : `UPGRADE ALAT RPG (MAKS LV.${String(MAX_TOOL_LEVEL)})`),
+    cards.join("\n\n"),
+    uiQuickNav([
+      mode === "craft"
+        ? ".craft <kode|all> (.craft sword)"
+        : `.upgrade <kode> [jml|max] (Lv.${String(ENCHANT_MIN_TOOL_LEVEL)}+ .enchant)`,
+    ]),
   ].join("\n");
 }
 
@@ -101,20 +103,20 @@ export function formatEnchantOverviewMessage(ov: EnchantOverviewResult): string 
     const status =
       t.level <= 0 ? "Belum dimiliki" : t.eligible ? `Siap Tempa (Lv.${String(t.level)})` : `Kurang Lv.${String(ov.minToolLevel)}`;
     const cur = t.currentEnchantTag ? `Enchant aktif: *${t.currentEnchantTag}* (${t.currentEnchantEffect ?? "-"})` : "Enchant aktif: Belum ada";
-    const pool = t.availableEnchants.map((e) => e.name).join(" / ");
-    return `*${String(idx + 1)}. ${t.label}* (${t.id}) - ${status}\n  ${cur}\n  Daftar: ${pool}`;
+    const pool = t.availableEnchants.map((e) => e.name).join(" · ");
+    return `• *${String(idx + 1)}. ${t.label}* (${t.id}) · ${status}\n  • ${cur}\n  • Daftar: ${pool}`;
   });
   return [
-    "*[ TEMPA ENCHANT ALAT V3 ]*",
-    `Syarat: Alat min *Lv.${String(ov.minToolLevel)}* (Tier Divine butuh min *Lv.${String(ov.divineMinToolLevel)}*)`,
-    `Biaya: *${formatCompactRupiah(ov.costMoney)}* + ${formatItemList(ov.materials)} | Dompet: ${formatCompactRupiah(ov.moneyBalance)}`,
-    `Batu Tempa Alkemis: ${String(ov.forgeStoneCount)} pcs | Pity Divine: *${String(ov.pityCount)}/${String(ov.pityThreshold)}*`,
-    "",
-    ...blocks,
-    "",
-    "Peluang Normal (+0.5 pity Lv.40+): Rare 50% | Epic 32% | Mythic 14% | Divine 4%",
-    `Batu Tempa (.enchant <alat> batu): Epic 45% | Mythic 28% | Anti-downgrade tier | +1 pity (ke-${String(ov.pityThreshold)} = Divine)`,
-    "Cara tempa: .enchant <sword|armor|pickaxe|fishingrod> [batu]",
+    uiHeader("TEMPA ENCHANT ALAT V3"),
+    `Syarat: Alat min *Lv.${String(ov.minToolLevel)}* (Tier Divine min *Lv.${String(ov.divineMinToolLevel)}*)`,
+    `Biaya: *${formatCompactRupiah(ov.costMoney)}* + ${formatItemList(ov.materials)} · Dompet: ${formatCompactRupiah(ov.moneyBalance)}`,
+    `Batu Tempa: ${String(ov.forgeStoneCount)} pcs · Pity Divine: *${String(ov.pityCount)}/${String(ov.pityThreshold)}*`,
+    uiDivider(),
+    blocks.join("\n\n"),
+    uiDivider(),
+    "Peluang Normal (+0.5 pity Lv.40+): Rare 50% · Epic 32% · Mythic 14% · Divine 4%",
+    `Batu Tempa (.enchant <alat> batu): Epic 45% · Mythic 28% · Anti-downgrade tier · +1 pity`,
+    uiQuickNav([".enchant <sword|armor|pickaxe|fishingrod> [batu]"]),
   ].join("\n");
 }
 

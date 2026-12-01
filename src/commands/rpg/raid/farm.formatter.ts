@@ -9,7 +9,7 @@ import {
   type WaterFarmResult,
 } from "../../../services/rpg/raidFarmBuffBounty.service";
 import { formatCompactRupiah, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 
 export function formatFarmOverviewMessage(ov: FarmOverviewResult): string {
   const plotLines =
@@ -25,7 +25,7 @@ export function formatFarmOverviewMessage(ov: FarmOverviewResult): string {
   const harvestLines =
     ov.harvest.length > 0
       ? [
-          "",
+          uiDivider(),
           uiSection("Gudang Hasil Panen"),
           ...ov.harvest.map((h) =>
             uiBullet(`${h.label} x${String(h.qty)} (~${formatCompactRupiah(h.subtotal)})`),
@@ -34,21 +34,20 @@ export function formatFarmOverviewMessage(ov: FarmOverviewResult): string {
       : [];
 
   const seedLines = FARM_CROP_CATALOG.map((c, idx) =>
-    `${String(idx + 1)}. *${c.label}* (${c.id}): Bibit *${formatCompactRupiah(c.seedPrice)}* | ${String(c.growMinutes)}m | Min Lv.${String(c.minLevel)}`,
+    uiBullet(`${String(idx + 1)}. *${c.label}* (${c.id}): *${formatCompactRupiah(c.seedPrice)}* · ${String(c.growMinutes)}m · Min Lv.${String(c.minLevel)}`),
   );
 
   return [
     uiHeader("LADANG KOMODITAS"),
-    uiField("Petak", `${String(ov.plots.length)} / ${String(ov.maxPlots)} terisi | Silo maks 60/jenis`),
+    uiField("Petak", `${String(ov.plots.length)} / ${String(ov.maxPlots)} terisi · Silo maks 60/jenis`),
     uiBoldField("Gudang Estimasi", formatCompactRupiah(ov.estimatedSellTotal)),
-    "",
+    uiDivider(),
     uiSection("Petak Tanam"),
     ...plotLines,
     ...harvestLines,
-    "",
+    uiDivider(),
     uiSection("Katalog Bibit"),
     ...seedLines,
-    "",
     uiQuickNav([".tanam <bibit> [jml]", ".siram", ".panenladang", ".pasarharga", ".jualsemua"]),
   ].join("\n");
 }

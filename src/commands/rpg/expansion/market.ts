@@ -11,7 +11,7 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { WEALTH_TAX_DESCRIPTION } from "../../formatters/wealthTax.formatter";
 import { ensureActiveGroup, resolveSender, tagOf, formatPct } from "./expansionContext";
@@ -26,8 +26,8 @@ export async function handleSaham(context: CommandContext): Promise<void> {
     const trendTag = q.changePercent > 0 ? "[NAIK]" : q.changePercent < 0 ? "[TURUN]" : "[STABIL]";
     const shockTag = q.shocked === "pump" ? " RALLY" : q.shocked === "crash" ? " KOREKSI" : "";
     return [
-      `*${q.ticker}* (${q.name})${shockTag}`,
-      uiBullet(`*${formatCompactRupiah(q.lotPrice)}*/lot ${trendTag} (${formatPct(q.changePercent)})`),
+      `• *${q.ticker}* (${q.name})${shockTag}`,
+      `  • *${formatCompactRupiah(q.lotPrice)}*/lot ${trendTag} (${formatPct(q.changePercent)})`,
     ].join("\n");
   });
 
@@ -47,16 +47,15 @@ export async function handleSaham(context: CommandContext): Promise<void> {
       uiHeader("BURSA SAHAM LOKAL"),
       ...statusHeaderLines,
       uiField("Tren Pasar", overview.quotes[0]?.regime ?? "sideways"),
-      uiField("Biaya Beli", `${String(overview.buyFeePercent)}% | Dividen ${DIVIDEND_PCT_LABEL}% per 7 hari`),
+      uiField("Biaya Beli", `${String(overview.buyFeePercent)}% · Dividen ${DIVIDEND_PCT_LABEL}% per 7 hari`),
       uiField("Pajak Jual", `${String(overview.sellTaxPercent)}% (+10% laba)`),
-      uiField("Penyelesaian", "2 jam bursa aktif/lot | Jeda 3m (maks 1.500 lot/emiten/hari)"),
+      uiField("Penyelesaian", "2 jam bursa aktif/lot · Jeda 3m (maks 1.500 lot/emiten/hari)"),
       uiField(
         "Batas",
-        `Maks ${MAX_STOCK_BUY_LOTS_PER_TX.toLocaleString("id-ID")}/beli | ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")}/emiten | Porto ${formatCompactRupiah(MAX_STOCK_PORTFOLIO_VALUE)}`,
+        `Maks ${MAX_STOCK_BUY_LOTS_PER_TX.toLocaleString("id-ID")}/beli · ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")}/emiten · Porto ${formatCompactRupiah(MAX_STOCK_PORTFOLIO_VALUE)}`,
       ),
-      "",
-      ...lines,
-      "",
+      uiDivider(),
+      lines.join("\n\n"),
       uiQuickNav([".belisaham <kode> <lot>", ".jualsaham <kode> <lot|all>", ".dividensaham", ".portofolio"]),
       ...(!session.isOpen ? ["_Pasar Kripto (.crypto) tetap aktif 24 jam._"] : []),
     ].join("\n"),

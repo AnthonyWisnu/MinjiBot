@@ -6,7 +6,7 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
+import { uiBoldField, uiDivider, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { WEALTH_TAX_DESCRIPTION } from "../../formatters/wealthTax.formatter";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
@@ -25,9 +25,9 @@ export async function handleProperti(context: CommandContext): Promise<void> {
           ? `*${String(item.owned)}/${String(item.spec.maxOwned)}*`
           : `0/${String(item.spec.maxOwned)}`;
       return [
-        `*${String(idx + 1)}. ${item.spec.name}* (${item.spec.id})`,
-        uiBullet(`Harga: *${formatCompactRupiah(item.spec.price)}* (Min Lv.${String(item.spec.minLevel)}) | Punya: ${ownedBadge}`),
-        uiBullet(`Income: ${formatCompactRupiah(item.spec.incomePerHour)}/jam (${formatCompactRupiah(perDay)}/hari)`),
+        `• *${String(idx + 1)}. ${item.spec.name}* (${item.spec.id})`,
+        `  • Harga: *${formatCompactRupiah(item.spec.price)}* (Min Lv.${String(item.spec.minLevel)}) · Punya: ${ownedBadge}`,
+        `  • Income: ${formatCompactRupiah(item.spec.incomePerHour)}/jam (${formatCompactRupiah(perDay)}/hari)`,
       ].join("\n");
     });
 
@@ -39,12 +39,11 @@ export async function handleProperti(context: CommandContext): Promise<void> {
         uiField("Total Aset", `${String(overview.totalOwned)} unit`),
         uiField("Passive", `${formatCompactRupiah(overview.totalHourlyIncome)}/jam (${formatCompactRupiah(dailyIncome)}/hari)`),
         uiBoldField("Siap Panen", formatCompactRupiah(overview.pendingHarvest)),
-        "",
-        ...listLines,
-        "",
+        uiDivider(),
+        listLines.join("\n\n"),
         uiQuickNav([
           ".beliproperti <kode> [jml|max]",
-          `.jualproperti <kode> [jml|max] (refund ${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
+          `.jualproperti <kode> [jml|max] (${String(PROPERTY_SELL_REFUND_PERCENT)}%)`,
           ".panen",
         ]),
       ].join("\n"),

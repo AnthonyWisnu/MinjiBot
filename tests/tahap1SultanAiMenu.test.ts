@@ -270,7 +270,7 @@ void test("Tahap 1 Mobile-First Menu: headers <= 28 chars, numbered full list, s
   );
   assert.ok(compactMenu.length < 2000, `Menu default harus < 2000 karakter, dapat ${String(compactMenu.length)}`);
   assert.match(compactMenu, /MINJIBOT V3/);
-  assert.match(compactMenu, /\.menu ai \| \.menu rpg \| \.menu bisnis/);
+  assert.match(compactMenu, /\.menu ai · \.menu rpg · \.menu bisnis/);
 
   const fullMenu = await menu.buildMenu(
     buildCommandContext({
