@@ -2,15 +2,49 @@ import yts from "yt-search";
 
 import { logger } from "../../config/logger";
 import { AppUserError } from "../../errors/appUserError";
+import {
+  formatSecondsToDurationText,
+  lookupYouTubeViaYtDlp,
+  searchYouTubeViaInnertube,
+  type YoutubeSearchResult,
+} from "./youtubeSearch.helper";
 
-export interface YoutubeSearchResult {
-  channelTitle: string;
-  durationSeconds: number;
-  durationText: string;
-  title: string;
-  url: string;
-  videoId: string;
+export type { YoutubeSearchResult };
+
+export interface YoutubeSearchServiceDeps {
+  innertubeSearch?: (query: string) => Promise<YoutubeSearchResult[]>;
+  ytsSearch?: (query: string) => Promise<YoutubeSearchResult[]>;
+  ytsLookupById?: (videoId: string) => Promise<YoutubeSearchResult | null>;
+  ytDlpLookup?: (target: string, includeCookies?: boolean) => Promise<YoutubeSearchResult[]>;
 }
+
+const DEFAULT_DEPS: Required<YoutubeSearchServiceDeps> = {
+  innertubeSearch: (query) => searchYouTubeViaInnertube(query),
+  ytsSearch: async (query) => {
+    const res = await yts(query);
+    return res.videos.map((video) => ({
+      channelTitle: video.author.name,
+      durationSeconds: video.seconds,
+      durationText: video.timestamp || formatSecondsToDurationText(video.seconds),
+      title: video.title,
+      url: video.url,
+      videoId: video.videoId,
+    }));
+  },
+  ytsLookupById: async (videoId) => {
+    const video = await yts({ videoId });
+    if (!video.videoId || !video.title) return null;
+    return {
+      channelTitle: video.author.name,
+      durationSeconds: video.seconds,
+      durationText: video.timestamp || formatSecondsToDurationText(video.seconds),
+      title: video.title,
+      url: video.url,
+      videoId: video.videoId,
+    };
+  },
+  ytDlpLookup: (target, includeCookies = false) => lookupYouTubeViaYtDlp(target, includeCookies),
+};
 
 export function extractYoutubeVideoId(url: URL): string | null {
   const host = url.hostname.toLowerCase();
@@ -32,6 +66,12 @@ export function extractYoutubeVideoId(url: URL): string | null {
 }
 
 export class YoutubeSearchService {
+  private readonly deps: Required<YoutubeSearchServiceDeps>;
+
+  constructor(deps: YoutubeSearchServiceDeps = {}) {
+    this.deps = { ...DEFAULT_DEPS, ...deps };
+  }
+
   async searchVideos(query: string, limit: number): Promise<YoutubeSearchResult[]> {
     const normalizedQuery = query.trim();
     if (!normalizedQuery) {
@@ -39,8 +79,9 @@ export class YoutubeSearchService {
     }
 
     const startedAt = Date.now();
-    const result = await yts(normalizedQuery);
-    const videos = result.videos.slice(0, limit);
+    let videos = await this.trySearchProviders(normalizedQuery, limit);
+    videos = videos.slice(0, limit);
+
     if (videos.length === 0) {
       throw new Error("Video YouTube tidak ditemukan.");
     }
@@ -54,14 +95,7 @@ export class YoutubeSearchService {
       "Pencarian YouTube selesai",
     );
 
-    return videos.map((video) => ({
-      channelTitle: video.author.name,
-      durationSeconds: video.seconds,
-      durationText: video.timestamp,
-      title: video.title,
-      url: video.url,
-      videoId: video.videoId,
-    }));
+    return videos;
   }
 
   async getVideoByUrl(url: URL): Promise<YoutubeSearchResult> {
@@ -71,8 +105,34 @@ export class YoutubeSearchService {
     }
 
     const startedAt = Date.now();
-    const video = await yts({ videoId });
-    if (!video.videoId || !video.title) {
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+
+    let resolved: YoutubeSearchResult | null = null;
+    try {
+      const candidates = await this.deps.innertubeSearch(watchUrl);
+      resolved = candidates.find((item) => item.videoId === videoId) ?? null;
+    } catch (err: unknown) {
+      logger.warn({ err, videoId }, "Innertube lookup gagal, mencoba fallback yt-search");
+    }
+
+    if (!resolved) {
+      try {
+        resolved = await this.deps.ytsLookupById(videoId);
+      } catch (err: unknown) {
+        logger.warn({ err, videoId }, "yt-search lookup gagal, mencoba fallback yt-dlp");
+      }
+    }
+
+    if (!resolved) {
+      try {
+        const ytdlpItems = await this.deps.ytDlpLookup(watchUrl, true);
+        resolved = ytdlpItems[0] ?? null;
+      } catch (err: unknown) {
+        logger.warn({ err, videoId }, "yt-dlp lookup metadata YouTube gagal");
+      }
+    }
+
+    if (!resolved) {
       throw new Error("Video YouTube tidak ditemukan.");
     }
 
@@ -84,14 +144,34 @@ export class YoutubeSearchService {
       "Lookup metadata YouTube selesai",
     );
 
-    return {
-      channelTitle: video.author.name,
-      durationSeconds: video.seconds,
-      durationText: video.timestamp,
-      title: video.title,
-      url: video.url,
-      videoId: video.videoId,
-    };
+    return resolved;
+  }
+
+  private async trySearchProviders(query: string, limit: number): Promise<YoutubeSearchResult[]> {
+    try {
+      const innertubeResults = await this.deps.innertubeSearch(query);
+      if (innertubeResults.length > 0) {
+        return innertubeResults;
+      }
+    } catch (err: unknown) {
+      logger.warn({ err, query }, "Innertube search gagal, mencoba fallback yt-search");
+    }
+
+    try {
+      const ytsResults = await this.deps.ytsSearch(query);
+      if (ytsResults.length > 0) {
+        return ytsResults;
+      }
+    } catch (err: unknown) {
+      logger.warn({ err, query }, "yt-search gagal, mencoba fallback yt-dlp search");
+    }
+
+    try {
+      return await this.deps.ytDlpLookup(`ytsearch${String(Math.max(1, limit))}:${query}`, false);
+    } catch (err: unknown) {
+      logger.warn({ err, query }, "yt-dlp search fallback gagal");
+      return [];
+    }
   }
 }
 

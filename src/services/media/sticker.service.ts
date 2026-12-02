@@ -8,6 +8,8 @@ import { mediaQueueService } from "../../utils/boundedQueue";
 import { MAX_SAFE_ANIMATED_PAGES, MAX_SAFE_IMAGE_PIXELS } from "../../utils/imageSafety";
 import { createTempDir, removeTempDir } from "../../utils/tempFile";
 import {
+  SOUND_STICKER_MAX_SECONDS,
+  SOUND_STICKER_PRESETS,
   STICKER_SIZE,
   type VideoStickerWithSoundResult,
   animatedStickerToVideoBuffer,
@@ -79,12 +81,25 @@ export class StickerService {
 
       try {
         await writeFile(inputPath, inputBuffer);
-        const { webpBuffer, usedSeconds } = await encodeAnimatedStickerInTempDir(inputPath, outputPath);
+        const { webpBuffer, usedSeconds } = await encodeAnimatedStickerInTempDir(
+          inputPath,
+          outputPath,
+          SOUND_STICKER_PRESETS,
+        );
         const brandedWebp = await addStickerMetadata(webpBuffer);
-        const extractedAudio = await extractOpusAudioTrack(inputPath, audioOutputPath, usedSeconds);
+        const extractedAudio = await extractOpusAudioTrack(
+          inputPath,
+          audioOutputPath,
+          SOUND_STICKER_MAX_SECONDS,
+        );
 
         if (!extractedAudio) return { webpBuffer: brandedWebp, hasAudio: false };
-        return { webpBuffer: brandedWebp, hasAudio: true, audioBuffer: extractedAudio, durationSeconds: usedSeconds };
+        return {
+          webpBuffer: brandedWebp,
+          hasAudio: true,
+          audioBuffer: extractedAudio,
+          durationSeconds: Math.max(usedSeconds, SOUND_STICKER_MAX_SECONDS),
+        };
       } finally {
         await removeTempDir(tempDir);
       }

@@ -37,7 +37,14 @@ import {
   MAX_YOUTUBE_DURATION_SEC,
   MAX_YOUTUBE_MUSIC_DURATION_SEC,
 } from "../src/services/media/downloaders/downloader.types";
-import { extractYoutubeVideoId } from "../src/services/media/youtubeSearch.service";
+import {
+  extractYoutubeVideoId,
+  YoutubeSearchService,
+} from "../src/services/media/youtubeSearch.service";
+import {
+  parseDurationTextToSeconds,
+  parseInnertubeSearchPayload,
+} from "../src/services/media/youtubeSearch.helper";
 import { videoNormalizeService } from "../src/services/media/videoNormalize.service";
 import { matchesAllowedDomain } from "../src/utils/urlValidator";
 
@@ -188,4 +195,74 @@ test("youtubeSearchService: extractYoutubeVideoId parses youtube, youtu.be, shor
     extractYoutubeVideoId(new URL("https://www.youtube.com/shorts/short999")),
     "short999",
   );
+});
+
+test("youtubeSearchService: Innertube parser & fallbacks prevent Header overflow errors", async () => {
+  assert.equal(parseDurationTextToSeconds("3:02"), 182);
+  assert.equal(parseDurationTextToSeconds("1:02:03"), 3723);
+  assert.equal(parseDurationTextToSeconds("LIVE"), 0);
+
+  const parsed = parseInnertubeSearchPayload({
+    contents: {
+      twoColumnSearchResultsRenderer: {
+        primaryContents: {
+          sectionListRenderer: {
+            contents: [
+              {
+                itemSectionRenderer: {
+                  contents: [
+                    {
+                      videoRenderer: {
+                        videoId: "FpIsc2N0CNw",
+                        title: { runs: [{ text: "Ricky Montgomery - This December" }] },
+                        lengthText: { simpleText: "3:02" },
+                        ownerText: { runs: [{ text: "Ricky Montgomery" }] },
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0]?.durationSeconds, 182);
+  assert.equal(parsed[0]?.channelTitle, "Ricky Montgomery");
+
+  const primaryOkService = new YoutubeSearchService({
+    innertubeSearch: () => Promise.resolve(parsed),
+    ytsSearch: () => Promise.reject(new Error("Parse Error: Header overflow")),
+    ytsLookupById: () => Promise.reject(new Error("Parse Error: Header overflow")),
+    ytDlpLookup: () => Promise.resolve([]),
+  });
+  const searchRes = await primaryOkService.searchVideos("December", 3);
+  assert.equal(searchRes[0]?.videoId, "FpIsc2N0CNw");
+
+  const fallbackService = new YoutubeSearchService({
+    innertubeSearch: () => Promise.reject(new Error("Innertube unavailable")),
+    ytsSearch: () => Promise.reject(new Error("Parse Error: Header overflow")),
+    ytsLookupById: () => Promise.reject(new Error("Parse Error: Header overflow")),
+    ytDlpLookup: () =>
+      Promise.resolve([
+        {
+          videoId: "gzxk4KepBOc",
+          title: "Fallback Song",
+          channelTitle: "Artist",
+          durationSeconds: 229,
+          durationText: "3:49",
+          url: "https://www.youtube.com/watch?v=gzxk4KepBOc",
+        },
+      ]),
+  });
+  const ytDlpSearchRes = await fallbackService.searchVideos("December", 3);
+  assert.equal(ytDlpSearchRes[0]?.videoId, "gzxk4KepBOc");
+
+  const byUrlRes = await fallbackService.getVideoByUrl(
+    new URL("https://music.youtube.com/watch?v=gzxk4KepBOc"),
+  );
+  assert.equal(byUrlRes.videoId, "gzxk4KepBOc");
+  assert.equal(byUrlRes.durationSeconds, 229);
 });

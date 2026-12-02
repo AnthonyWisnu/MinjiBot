@@ -11,6 +11,7 @@ import { createTempDir, removeTempDir } from "../../../utils/tempFile";
 
 export const STICKER_SIZE = 512;
 const ANIMATED_STICKER_SECONDS = 6;
+export const SOUND_STICKER_MAX_SECONDS = 10;
 const ANIMATED_STICKER_MAX_BYTES = 850 * 1024;
 const SOUND_STICKER_AUDIO_MAX_BYTES = 500 * 1024;
 
@@ -18,7 +19,7 @@ export type VideoStickerWithSoundResult =
   | { webpBuffer: Buffer; hasAudio: false }
   | { webpBuffer: Buffer; hasAudio: true; audioBuffer: Buffer; durationSeconds: number };
 
-interface AnimatedStickerPreset {
+export interface AnimatedStickerPreset {
   seconds: number;
   fps: number;
   quality: number;
@@ -28,6 +29,13 @@ const ANIMATED_STICKER_PRESETS: readonly AnimatedStickerPreset[] = [
   { seconds: 6, fps: 15, quality: 55 },
   { seconds: 6, fps: 12, quality: 38 },
   { seconds: 4, fps: 10, quality: 25 },
+];
+
+export const SOUND_STICKER_PRESETS: readonly AnimatedStickerPreset[] = [
+  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 12, quality: 45 },
+  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 10, quality: 30 },
+  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 8, quality: 22 },
+  { seconds: ANIMATED_STICKER_SECONDS, fps: 10, quality: 22 },
 ];
 
 export async function runStickerFfmpeg(args: string[]): Promise<void> {
@@ -75,11 +83,12 @@ async function encodeAnimatedStickerPreset(
 export async function encodeAnimatedStickerInTempDir(
   inputPath: string,
   outputPath: string,
+  presets: readonly AnimatedStickerPreset[] = ANIMATED_STICKER_PRESETS,
 ): Promise<{ webpBuffer: Buffer; usedSeconds: number }> {
   let latestBuffer: Buffer | null = null;
-  let latestSeconds = ANIMATED_STICKER_SECONDS;
+  let latestSeconds = presets[0]?.seconds ?? ANIMATED_STICKER_SECONDS;
 
-  for (const preset of ANIMATED_STICKER_PRESETS) {
+  for (const preset of presets) {
     await encodeAnimatedStickerPreset(inputPath, outputPath, preset);
     latestBuffer = await readFile(outputPath);
     latestSeconds = preset.seconds;
@@ -125,7 +134,7 @@ export async function extractOpusAudioTrack(
 
 async function convertAnimatedInputToVideo(inputPath: string, outputPath: string): Promise<void> {
   await runStickerFfmpeg([
-    "-y", "-threads", "1", "-t", String(ANIMATED_STICKER_SECONDS), "-i", inputPath, "-an",
+    "-y", "-threads", "1", "-t", String(SOUND_STICKER_MAX_SECONDS), "-i", inputPath, "-an",
     "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
     "-c:v", "libx264", "-profile:v", "main", "-level", "4.1", "-preset", "veryfast",
     "-movflags", "+faststart", outputPath,

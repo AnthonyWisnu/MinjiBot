@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { proto, type WASocket } from "@whiskeysockets/baileys";
+import { getAudioDuration, proto, type WASocket } from "@whiskeysockets/baileys";
 import ffmpegStatic from "ffmpeg-static";
 import webp from "node-webpmux";
 import sharp from "sharp";
@@ -25,10 +25,11 @@ import { runExternalProcess } from "../src/utils/processRunner";
 import { createTempDir, removeTempDir } from "../src/utils/tempFile";
 import { buildCommandContext } from "./helpers/factories";
 
-async function generateSyntheticMp4(withAudio: boolean): Promise<Buffer> {
+async function generateSyntheticMp4(withAudio: boolean, durationSeconds = 1.4): Promise<Buffer> {
   const ffmpegPath = env.FFMPEG_PATH ?? ffmpegStatic ?? "ffmpeg";
   const tempDir = await createTempDir("sound-sticker-test");
   const outPath = path.join(tempDir, withAudio ? "with-audio.mp4" : "silent.mp4");
+  const durStr = String(durationSeconds);
 
   try {
     const args = withAudio
@@ -37,11 +38,11 @@ async function generateSyntheticMp4(withAudio: boolean): Promise<Buffer> {
           "-f",
           "lavfi",
           "-i",
-          "color=c=0x8ACE00:s=320x320:d=1.4",
+          `color=c=0x8ACE00:s=320x320:d=${durStr}`,
           "-f",
           "lavfi",
           "-i",
-          "sine=frequency=440:duration=1.4",
+          `sine=frequency=440:duration=${durStr}`,
           "-c:v",
           "libx264",
           "-pix_fmt",
@@ -285,4 +286,18 @@ void test("handleSticker: memberi petunjuk perbedaan .s dan .sa saat tidak ada m
   assert.equal(ctxNoMedia.replies.length, 1);
   assert.match(ctxNoMedia.replies[0] ?? "", /\.s/);
   assert.match(ctxNoMedia.replies[0] ?? "", /\.sa/);
+});
+
+void test("StickerService.createVideoStickerWithSound: mendukung audio & visual hingga 10 detik untuk .sa", async () => {
+  const longMp4Buffer = await generateSyntheticMp4(true, 12);
+  const result = await stickerService.createVideoStickerWithSound(longMp4Buffer);
+
+  assert.equal(result.hasAudio, true);
+  assert.ok(result.webpBuffer.byteLength <= 850 * 1024);
+  const meta = await sharp(result.webpBuffer, { animated: true }).metadata();
+  assert.equal(meta.format, "webp");
+  assert.ok((meta.pages ?? 1) <= 150, "Frame count tidak boleh melewati MAX_SAFE_ANIMATED_PAGES (150)");
+
+  const actualAudioSec = await getAudioDuration(result.audioBuffer);
+  assert.ok(actualAudioSec !== undefined && actualAudioSec >= 8.5 && actualAudioSec <= 10.5, `Expected ~10s audio, got ${String(actualAudioSec)}`);
 });
