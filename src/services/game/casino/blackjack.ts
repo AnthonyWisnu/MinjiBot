@@ -3,7 +3,7 @@ import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { SESSION_TTL_MS, MAX_ACTIVE_TABLES } from "./casino.constants";
 import type { BlackjackSession } from "./casino.types";
-import { computeBlackjackTotal, formatHand } from "./casinoRules";
+import { computeBlackjackTotal, formatCard, formatHand } from "./casinoRules";
 import { CasinoSettlement } from "./casinoSettlement";
 
 export abstract class Blackjack extends CasinoSettlement {
@@ -98,7 +98,7 @@ export abstract class Blackjack extends CasinoSettlement {
           "*BLACKJACK 21*",
           `Taruhan: ${formatRupiah(bet)} (dikunci)`,
           `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-          `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
+          `Bandar: ${dealerUp ? formatCard(dealerUp) : "[?]"} [??]`,
           "",
           "Reply pesan ini: *hit* (tambah kartu), *stand* (berhenti), atau *double* (gandakan taruhan).",
         ].join("\n"),
@@ -173,7 +173,7 @@ export abstract class Blackjack extends CasinoSettlement {
           text: [
             "*BLACKJACK 21*",
             `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-            `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
+            `Bandar: ${dealerUp ? formatCard(dealerUp) : "[?]"} [??]`,
             "",
             "Reply *hit* atau *stand*.",
           ].join("\n"),

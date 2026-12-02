@@ -201,7 +201,8 @@ void describe("Prioritas 4: Kontrol Inflasi (.ekonomigrup), Tema Profil (.temapr
     assert.equal(report.top3Holders[0]?.userJid, USER_A);
   });
 
-  void it("Happy Hour .eventxp menggandakan XP nyata di MemberEconomyService.creditXp & sync dari TenantGroup", async () => {
+  void it("Happy Hour .eventxp menggandakan XP nyata di MemberEconomyService.creditXp & sync dari TenantGroup", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T05:00:00Z") });
     clearGroupXpEventCacheForTests();
     const h = createSharedPersistenceHarness();
     h.seedProfile(USER_A, { experience: 1000 });

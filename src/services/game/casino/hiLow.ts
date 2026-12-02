@@ -3,7 +3,7 @@ import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { SESSION_TTL_MS, MAX_ACTIVE_TABLES } from "./casino.constants";
 import type { HiLowSession } from "./casino.types";
-import { computeHiLowProfitPercent } from "./casinoRules";
+import { computeHiLowProfitPercent, formatCard } from "./casinoRules";
 import { Blackjack } from "./blackjack";
 
 export abstract class HiLow extends Blackjack {
@@ -73,7 +73,7 @@ export abstract class HiLow extends Blackjack {
         text: [
           "*TEBAK KARTU HI-LOW*",
           `Taruhan: ${formatRupiah(bet)} (dikunci)`,
-          `Kartu Pertama: *[${firstCard.rank}${firstCard.suit}]* (Nilai ${String(firstCard.value)})`,
+          `Kartu Pertama: *${formatCard(firstCard)}* (Nilai ${String(firstCard.value)})`,
           `Payout Menang: Tinggi *${highLabel}* | Rendah *${lowLabel}* _(seri = bandar menang)_`,
           "",
           "Kartu berikutnya lebih *tinggi* atau *rendah*?",
@@ -101,7 +101,7 @@ export abstract class HiLow extends Blackjack {
       const odds = computeHiLowProfitPercent(session.firstCard.value, guess);
       if (odds.winCount <= 0) {
         throw new AppUserError(
-          `Nilai kartu [${session.firstCard.rank}${session.firstCard.suit}] sudah di ujung batas! Pilih *${guess === "tinggi" ? "rendah" : "tinggi"}*.`,
+          `Nilai kartu ${formatCard(session.firstCard)} sudah di ujung batas! Pilih *${guess === "tinggi" ? "rendah" : "tinggi"}*.`,
         );
       }
 
@@ -127,7 +127,7 @@ export abstract class HiLow extends Blackjack {
 
       return [
         isWin ? "*HI-LOW: MENANG*" : "*HI-LOW: KALAH*",
-        `Kartu 1: [${session.firstCard.rank}${session.firstCard.suit}] -> Kartu 2: *[${nextCard.rank}${nextCard.suit}]*`,
+        `Kartu 1: ${formatCard(session.firstCard)} -> Kartu 2: *${formatCard(nextCard)}*`,
         `Tebakan: ${guess.toUpperCase()} (${isSameRank ? "Nilai sama = Bandar Menang" : `Profit +${String(odds.profitPercent)}%`})`,
         isWin
           ? `Hadiah: *+${formatRupiah(netProfit)}* bersih (Total cair ${formatRupiah(payout)}, +${String(xpCredited)} XP)`

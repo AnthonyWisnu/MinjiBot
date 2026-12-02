@@ -1,3 +1,5 @@
+import { EXTRA_UNDERCOVER_WORD_PAIRS } from "./undercoverWords.catalog";
+
 export type UndercoverRole = "warga" | "undercover";
 
 export type UndercoverPhase = "lobby" | "voting";
@@ -81,6 +83,7 @@ export const WORD_PAIRS: readonly [string, string][] = [
   ["Kereta Api", "Bus"],
   ["Laptop", "Tablet"],
   ["Cokelat", "Keju"],
+  ...EXTRA_UNDERCOVER_WORD_PAIRS,
 ];
 
 import type { GameWinInput, GameWinSettlement } from "../../member/economy/gameRewardsEconomy";

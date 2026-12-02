@@ -1,6 +1,6 @@
 import type { NpcProposeResult } from "./npc.types";
 import { NPC_COMPAT_THRESHOLD, NPC_SLOT_UPGRADE_COSTS, NPC_PROPOSE_COST } from "./npc.constants";
-import { formatNpcRelationLabel } from "./npc.utils";
+import { formatNpcRelationLabel, matchesNpcQuery } from "./npc.utils";
 import { normalizeUserJid } from "../../../utils/jid";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
@@ -46,8 +46,8 @@ export abstract class NpcProposal extends NpcCompatibility {
         );
       }
 
-      const q = (optionalNameQuery ?? "").trim().toLowerCase();
-      if (q && !ticket.name.toLowerCase().includes(q) && !ticket.sourceTitle.toLowerCase().includes(q)) {
+      const q = (optionalNameQuery ?? "").trim();
+      if (q && !matchesNpcQuery(ticket.name, ticket.sourceTitle, q)) {
         throw new AppUserError(
           `Tiket >=90% aktifmu saat ini adalah untuk *${ticket.name}* (${String(ticket.score)}%). Ketik *.tembaknpc* langsung untuk menembaknya, atau roll ulang *.cocoknpc ${optionalNameQuery ?? ""}*.`,
         );

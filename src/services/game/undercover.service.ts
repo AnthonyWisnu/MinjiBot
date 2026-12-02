@@ -2,6 +2,7 @@ import { AppUserError } from "../../errors/appUserError";
 import { formatRemainingDuration } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
 import { generateCorrelationId, MemberEconomyService } from "../member/memberEconomy.service";
+import { resolveDefaultDeckPersistPath, ShuffleDeckManager } from "./bank/mathAndDeck.helper";
 import { settleSocialGameWinner } from "./rewards/socialGameRewards";
 import { UNDERCOVER_MIN_PLAYERS, UNDERCOVER_MAX_PLAYERS, UNDERCOVER_TTL_MS, UNDERCOVER_WARGA_REWARD, UNDERCOVER_SPY_REWARD, MAX_UNDERCOVER_ROOMS, WORD_PAIRS, shuffleArray } from "./undercover/undercover.models";
 import type { UndercoverRole, UndercoverSession, UndercoverPlayer, UndercoverEconomy, UndercoverVoteResolution, UndercoverWinnerSummary } from "./undercover/undercover.models";
@@ -16,6 +17,9 @@ export class UndercoverService {
   constructor(
     private readonly economy: UndercoverEconomy = new MemberEconomyService(),
     private readonly shuffleFn: <T>(arr: T[]) => T[] = shuffleArray,
+    private readonly deckManager: ShuffleDeckManager = new ShuffleDeckManager(
+      resolveDefaultDeckPersistPath("undercover-decks.json"),
+    ),
   ) {}
 
   clearCacheForSeasonReset(): void {
@@ -147,7 +151,7 @@ export class UndercoverService {
       throw new AppUserError(`Ronde Undercover baru saja selesai! Bisa *.uc mulai* lagi dalam *${formatRemainingDuration(rem)}*.`);
     }
 
-    const pair = WORD_PAIRS[Math.floor(Math.random() * WORD_PAIRS.length)] ?? ["Kopi", "Teh"];
+    const pair = this.deckManager.draw(`${groupJid}:undercover`, WORD_PAIRS);
     const swapOrder = Math.random() < 0.5;
     session.citizenWord = swapOrder ? pair[1] : pair[0];
     session.undercoverWord = swapOrder ? pair[0] : pair[1];

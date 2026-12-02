@@ -1,3 +1,11 @@
+import {
+  type DeckSnapshot,
+  loadPersistedDeckSnapshots,
+  savePersistedDeckSnapshots,
+} from "./deckPersistence.helper";
+
+export { resolveDefaultDeckPersistPath } from "./deckPersistence.helper";
+
 export interface Question {
   prompt: string;
   answers: string[];
@@ -6,13 +14,43 @@ export interface Question {
 }
 
 const MAX_TRACKED_DECKS = 5000;
+const DECK_FLUSH_DELAY_MS = 1000;
 
 /**
  * Mengatur giliran soal per `(groupJid, gameType)` memakai Fisher-Yates shuffle
  * sehingga soal tidak berulang sebelum seluruh dek soal pada grup itu habis terpakai.
  */
 export class ShuffleDeckManager {
-  private readonly decks = new Map<string, { length: number; queue: number[]; lastIndex?: number }>();
+  private readonly decks: Map<string, DeckSnapshot>;
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private readonly persistFilePath?: string) {
+    this.decks = persistFilePath
+      ? loadPersistedDeckSnapshots(persistFilePath)
+      : new Map<string, DeckSnapshot>();
+  }
+
+  flush(): void {
+    if (this.flushTimer) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    if (!this.persistFilePath) return;
+    savePersistedDeckSnapshots(this.persistFilePath, this.decks);
+  }
+
+  private schedulePersist(): void {
+    if (!this.persistFilePath || this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      if (this.persistFilePath) {
+        savePersistedDeckSnapshots(this.persistFilePath, this.decks);
+      }
+    }, DECK_FLUSH_DELAY_MS);
+    if (typeof this.flushTimer.unref === "function") {
+      this.flushTimer.unref();
+    }
+  }
 
   draw<T>(deckKey: string, items: readonly T[]): T {
     if (items.length === 0) {
@@ -55,6 +93,7 @@ export class ShuffleDeckManager {
     deck.lastIndex = pickedIndex;
     const item = items[pickedIndex];
     if (!item) throw new Error("Data game tidak ditemukan pada indeks dek.");
+    this.schedulePersist();
     return item;
   }
 }

@@ -30,7 +30,7 @@ export abstract class CasinoState {
 
   protected drawCard(): BlackjackCard {
     const r = RANKS[this.random.intBetween(0, RANKS.length - 1)] ?? { rank: "A", value: 11 };
-    const s = SUITS[this.random.intBetween(0, SUITS.length - 1)] ?? "Sekop";
+    const s = SUITS[this.random.intBetween(0, SUITS.length - 1)] ?? "♠️";
     return { rank: r.rank, suit: s, value: r.value };
   }
 

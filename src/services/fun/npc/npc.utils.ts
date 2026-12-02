@@ -2,6 +2,8 @@ import type { GroupNpcClaimEntry } from "./npc.types";
 import { type NpcCharacterGender, type NpcPartnerRelation, type NpcPartnerEntry } from "../../rpg/rpgState";
 import { normalizeUserJid } from "../../../utils/jid";
 import { type Prisma } from "@prisma/client";
+import { ANIME_CHARACTER_ALIASES } from "../../info/geek/characterAlias.catalog";
+import { normalizeCharacterQuery } from "../../info/geek/characterSearch.helper";
 export function normalizeGender(raw: string | null | undefined): NpcCharacterGender {
   const val = (raw ?? "").trim().toLowerCase();
   if (val === "female" || val === "f" || val === "perempuan" || val === "wanita") return "female";
@@ -88,21 +90,56 @@ export function serializePersistedNpcClaims(
   return out;
 }
 
+export function matchesNpcQuery(
+  name: string,
+  sourceTitle: string,
+  rawQuery: string,
+): boolean {
+  const q = normalizeCharacterQuery(rawQuery);
+  if (!q) return true;
+
+  const aliased = ANIME_CHARACTER_ALIASES[q];
+  const candidateQueries = aliased ? [q, normalizeCharacterQuery(aliased)] : [q];
+
+  const normName = normalizeCharacterQuery(name);
+  const normSource = normalizeCharacterQuery(sourceTitle);
+  const nameTokens = normName.split(" ").filter((t) => t.length >= 2);
+
+  for (const cq of candidateQueries) {
+    if (!cq) continue;
+    if (normName.includes(cq) || normSource.includes(cq)) {
+      return true;
+    }
+    const qTokens = cq.split(" ").filter((t) => t.length >= 2);
+    if (
+      qTokens.length > 0 &&
+      qTokens.every((qt) =>
+        nameTokens.some((nt) => nt.startsWith(qt) || (nt.length >= 3 && qt.startsWith(nt))),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function selectPartnerFromList(
   partners: readonly NpcPartnerEntry[],
   query?: string,
 ): NpcPartnerEntry | null {
   if (partners.length === 0) return null;
-  const q = (query ?? "").trim().toLowerCase();
-  if (!q) return partners[0] ?? null;
-  if (/^\d+$/.test(q)) {
-    const idx = Number.parseInt(q, 10) - 1;
+  const trimmed = (query ?? "").trim();
+  if (!trimmed) return partners[0] ?? null;
+  if (/^\d+$/.test(trimmed)) {
+    const idx = Number.parseInt(trimmed, 10) - 1;
     return partners[idx] ?? null;
   }
+
+  const exactNorm = normalizeCharacterQuery(trimmed);
   return (
-    partners.find((p) => p.name.toLowerCase() === q) ??
-    partners.find((p) => p.name.toLowerCase().includes(q)) ??
-    partners.find((p) => p.sourceTitle.toLowerCase().includes(q)) ??
+    partners.find((p) => normalizeCharacterQuery(p.name) === exactNorm) ??
+    partners.find((p) => normalizeCharacterQuery(p.name).includes(exactNorm)) ??
+    partners.find((p) => matchesNpcQuery(p.name, p.sourceTitle, trimmed)) ??
     null
   );
 }

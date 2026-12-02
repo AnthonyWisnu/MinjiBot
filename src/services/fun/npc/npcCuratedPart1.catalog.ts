@@ -16,13 +16,13 @@ export const CURATED_GAME_NPCS_PART1: readonly CuratedNpcCharacter[] = [
   {
     key: "game:raiden-shogun",
     name: "Raiden Shogun",
-    aliases: ["raiden", "ei", "baal", "shogun"],
+    aliases: ["raiden", "ei", "raiden ei", "baal", "shogun"],
     sourceTitle: "Genshin Impact",
     kind: "game",
     gender: "female",
     accentColor: "#9333EA",
     tagline: "Archon Electro penguasa Inazuma yang anggun dan tegas.",
-    anilistSearchHint: "Raiden Ei",
+    anilistSearchHint: "Raiden Shogun",
   },
   {
     key: "game:furina",

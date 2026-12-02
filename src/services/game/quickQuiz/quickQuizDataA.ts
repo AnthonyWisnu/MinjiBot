@@ -1,3 +1,10 @@
+import { EXTRA_SUSUNKATA_WORDS } from "./susunkataWords.catalog";
+import {
+  EXTRA_FLAG_QUESTIONS,
+  EXTRA_KIMIA_ELEMENTS,
+  EXTRA_WORLD_CAPITALS,
+} from "./geoAndScience.catalog";
+
 export interface QuickQuizQuestion {
   prompt: string;
   answers: string[];
@@ -35,6 +42,7 @@ export const SUSUNKATA_WORDS: readonly { word: string; clue: string }[] = [
   { word: "GARUDA", clue: "Burung lambang negara Indonesia" },
   { word: "ASTRONOT", clue: "Penjelajah luar angkasa" },
   { word: "UNIVERSITAS", clue: "Perguruan tinggi tempat mahasiswa kuliah" },
+  ...EXTRA_SUSUNKATA_WORDS,
 ];
 
 export const KIMIA_ELEMENTS: readonly [string, string][] = [
@@ -47,6 +55,7 @@ export const KIMIA_ELEMENTS: readonly [string, string][] = [
   ["Kr", "Kripton"], ["Ag", "Perak"], ["Sn", "Timah"], ["I", "Iodin"], ["Xe", "Xenon"],
   ["Cs", "Sesium"], ["Ba", "Barium"], ["W", "Tungsten"], ["Pt", "Platina"], ["Au", "Emas"],
   ["Hg", "Raksa"], ["Pb", "Timbal"], ["Rn", "Radon"], ["Ra", "Radium"], ["U", "Uranium"],
+  ...EXTRA_KIMIA_ELEMENTS,
 ];
 
 export const PROVINSI_RI: readonly [string, string[]][] = [
@@ -60,6 +69,7 @@ export const PROVINSI_RI: readonly [string, string[]][] = [
   ["Bengkulu", ["Bengkulu"]],
   ["Lampung", ["Bandar Lampung", "Bandarlampung"]],
   ["Bangka Belitung", ["Pangkalpinang", "Pangkal Pinang"]],
+  ["DKI Jakarta", ["Jakarta"]],
   ["Banten", ["Serang"]],
   ["Jawa Barat", ["Bandung"]],
   ["Jawa Tengah", ["Semarang"]],
@@ -100,6 +110,7 @@ export const WORLD_CAPITALS: readonly [string, string[]][] = [
   ["Kanada", ["Ottawa"]], ["Brasil", ["Brasilia"]], ["Argentina", ["Buenos Aires"]],
   ["Meksiko", ["Mexico City"]], ["Swiss", ["Bern"]], ["Swedia", ["Stockholm"]],
   ["Norwegia", ["Oslo"]], ["Portugal", ["Lisbon", "Lisboa"]], ["Yunani", ["Athena", "Athens"]],
+  ...EXTRA_WORLD_CAPITALS,
 ];
 
 export const FLAG_QUESTIONS: readonly QuickQuizQuestion[] = [
@@ -128,4 +139,5 @@ export const FLAG_QUESTIONS: readonly QuickQuizQuestion[] = [
   { prompt: "🇳🇱 Bendera negara manakah ini?", answers: ["Belanda", "Netherlands"] },
   { prompt: "🇨🇭 Bendera negara manakah ini?", answers: ["Swiss", "Switzerland"] },
   { prompt: "🇲🇽 Bendera negara manakah ini?", answers: ["Meksiko", "Mexico"] },
+  ...EXTRA_FLAG_QUESTIONS,
 ];

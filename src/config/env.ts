@@ -54,7 +54,7 @@ export const envSchema = z.object({
   GALLERY_DL_BIN: z.string().default("gallery-dl"),
   OPENROUTER_API_KEY: optionalPathSchema,
   OPENROUTER_MODEL: z.string().trim().min(1).default("google/gemini-2.5-flash-lite"),
-  AI_DAILY_QUOTA_PER_GROUP: z.coerce.number().int().positive().default(80),
+  AI_DAILY_QUOTA_PER_GROUP: z.coerce.number().int().positive().default(10),
   QR_WEB_ENABLED: booleanStringSchema,
   QR_WEB_HOST: z.string().trim().min(1).default("127.0.0.1"),
   QR_WEB_PORT: z.coerce.number().int().min(1).max(65535).default(3004),

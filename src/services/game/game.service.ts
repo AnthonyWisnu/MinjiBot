@@ -22,6 +22,7 @@ import {
   loadDefaultQuizBank,
   normalizeFamily100Question,
 } from "./gameBank";
+import { resolveDefaultDeckPersistPath } from "./bank/mathAndDeck.helper";
 import { type GameRewardService, gameRewardService } from "./gameReward.service";
 import { identityResolverService } from "../identity/identityResolver.service";
 
@@ -33,7 +34,7 @@ export class GameService {
   private readonly quizSessions = new Map<string, QuizSession>();
   private readonly ticTacToeSessions = new Map<string, TicTacToeSession>();
   private readonly inFlightResolutions = new Set<string>();
-  private readonly deckManager = new ShuffleDeckManager();
+  private readonly deckManager: ShuffleDeckManager;
   private readonly quizBank: QuizBankData;
   private readonly katlaValidSet: ReadonlySet<string>;
   private lastSweepAt = 0;
@@ -44,7 +45,9 @@ export class GameService {
     private readonly randomInt: (min: number, max: number) => number = defaultRandomInt,
     quizBankOverride?: BankQuizOverride,
     katlaBankOverride?: KatlaBankData,
+    deckManager?: ShuffleDeckManager,
   ) {
+    this.deckManager = deckManager ?? new ShuffleDeckManager(resolveDefaultDeckPersistPath("game-decks.json"));
     this.quizBank = {
       kuis: quizBankOverride?.kuis ?? DEFAULT_BANK.kuis,
       family100: quizBankOverride?.family100

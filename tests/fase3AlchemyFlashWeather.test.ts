@@ -12,7 +12,8 @@ import { createDefaultRpgState, parseRpgState, serializeRpgState, withFarm, with
 import { buildCommandContext } from "./helpers/factories";
 import { GROUP_JID, USER_A, createFase3Harness } from "./helpers/alchemyWeather.fixture";
 
-void test("Fase 3 Lab Alkemis (.racik & .pakai): craft eksklusif, sellall guard, elixir/kapsulpet/jampasir, dan Batu Tempa .enchant", async () => {
+void test("Fase 3 Lab Alkemis (.racik & .pakai): craft eksklusif, sellall guard, elixir/kapsulpet/jampasir, dan Batu Tempa .enchant", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T05:00:00Z") });
   clearFlashWeatherCacheForTests();
   try {
     // 1. Item alkemis hasil racik tidak dijual di .shop (kecuali batutempa dibatasi katup 1/hr)

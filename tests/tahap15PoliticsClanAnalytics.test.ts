@@ -83,7 +83,8 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
     }
   });
 
-  it("menjalankan siklus Pemilu lengkap: mulai -> daftar calon -> coblos (+50 XP) -> lantik -> bagianggaran", async () => {
+  it("menjalankan siklus Pemilu lengkap: mulai -> daftar calon -> coblos (+50 XP) -> lantik -> bagianggaran", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T05:00:00Z") });
     const h = createHarness({
       profiles: [
         makeProfile(USER_A, { moneyBalance: 100_000_000n, level: 16, experience: 3_000 }),

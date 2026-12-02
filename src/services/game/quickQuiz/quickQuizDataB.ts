@@ -1,4 +1,15 @@
 import type { QuickQuizQuestion } from "./quickQuizDataA";
+import {
+  EXTRA_SIAPAKAH_AKU,
+  EXTRA_TEBAK_KALIMAT,
+  EXTRA_TEBAK_LAGU,
+  EXTRA_TEBAK_LIRIK,
+} from "./triviaAndLyrics.catalog";
+import {
+  EXTRA_ASAH_OTAK,
+  EXTRA_BENAR_SALAH,
+  EXTRA_TEKA_TEKI,
+} from "./logicAndFacts.catalog";
 
 export const SIAPAKAH_AKU: readonly QuickQuizQuestion[] = [
   { prompt: "Aku punya jarum tapi tidak bisa menjahit, punya angka tapi tidak bisa berhitung. Siapakah aku?", answers: ["Jam", "Jam dinding"] },
@@ -16,6 +27,7 @@ export const SIAPAKAH_AKU: readonly QuickQuizQuestion[] = [
   { prompt: "Aku punya kunci tapi tidak bisa membuka pintu apa pun. Siapakah aku?", answers: ["Piano", "Keyboard"] },
   { prompt: "Aku berjalan tanpa kaki, menangis tanpa mata. Siapakah aku?", answers: ["Awan"] },
   { prompt: "Tinggi saat muda dan pendek saat tua. Siapakah aku?", answers: ["Lilin"] },
+  ...EXTRA_SIAPAKAH_AKU,
 ];
 
 export const TEBAK_KALIMAT: readonly QuickQuizQuestion[] = [
@@ -34,6 +46,7 @@ export const TEBAK_KALIMAT: readonly QuickQuizQuestion[] = [
   { prompt: "Lengkapi peribahasa: Nila setitik rusak ____ sebelanga", answers: ["Susu"] },
   { prompt: "Lengkapi peribahasa: Sedikit demi sedikit lama-lama menjadi ____", answers: ["Bukit"] },
   { prompt: "Lengkapi peribahasa: Di mana bumi dipijak, di situ langit ____", answers: ["Dijunjung"] },
+  ...EXTRA_TEBAK_KALIMAT,
 ];
 
 export const TEBAK_LIRIK: readonly QuickQuizQuestion[] = [
@@ -49,6 +62,7 @@ export const TEBAK_LIRIK: readonly QuickQuizQuestion[] = [
   { prompt: "Lanjutkan lirik: 'Gugur satu tumbuh ____'", answers: ["Seribu"] },
   { prompt: "Lanjutkan lirik: 'Hati-hati di jalan, semoga kau ____'", answers: ["Bahagia", "Selamat"] },
   { prompt: "Lanjutkan lirik: 'Kangen... semua kata rindumu semakin membuatku tak ____'", answers: ["Berdaya"] },
+  ...EXTRA_TEBAK_LIRIK,
 ];
 
 export const TEBAK_LAGU: readonly QuickQuizQuestion[] = [
@@ -64,6 +78,7 @@ export const TEBAK_LAGU: readonly QuickQuizQuestion[] = [
   { prompt: "Judul lagu dari lirik: 'Pegang tanganku bersama jatuh cinta, kali kedua pada yang sama' (Raisa)?", answers: ["Kali Kedua"] },
   { prompt: "Judul lagu dari lirik: 'Bertaut... bun, hidup berjalan seperti bajingan' (Nadin Amizah)?", answers: ["Bertaut"] },
   { prompt: "Judul lagu dari lirik: 'Kau hancurkan aku dengan sikapmu, tak sadarkah kau telah menyakitiku' (Armada)?", answers: ["Asal Kau Bahagia", "Hargai Aku"] },
+  ...EXTRA_TEBAK_LAGU,
 ];
 
 export const TEKA_TEKI: readonly QuickQuizQuestion[] = [
@@ -79,6 +94,7 @@ export const TEKA_TEKI: readonly QuickQuizQuestion[] = [
   { prompt: "Buah apa yang selalu membawa barang?", answers: ["Salak", "Sa-lak", "Anggur", "Jambu"] },
   { prompt: "Ikan apa yang paling sering berhenti?", answers: ["Ikan paus", "Paus"] },
   { prompt: "Ayam apa yang paling besar?", answers: ["Ayam semesta", "Alam semesta"] },
+  ...EXTRA_TEKA_TEKI,
 ];
 
 export const ASAH_OTAK: readonly QuickQuizQuestion[] = [
@@ -97,6 +113,7 @@ export const ASAH_OTAK: readonly QuickQuizQuestion[] = [
   { prompt: "Alat untuk mengukur gempa bumi disebut?", answers: ["Seismograf", "Seismometer"] },
   { prompt: "Vitamin yang banyak terdapat pada buah jeruk adalah vitamin?", answers: ["C", "Vitamin C"] },
   { prompt: "Candi Hindu terbesar di Indonesia adalah Candi?", answers: ["Prambanan"] },
+  ...EXTRA_ASAH_OTAK,
 ];
 
 export const BENAR_SALAH: readonly QuickQuizQuestion[] = [
@@ -115,4 +132,5 @@ export const BENAR_SALAH: readonly QuickQuizQuestion[] = [
   { prompt: "Benar atau Salah: Candi Borobudur terletak di Provinsi Jawa Timur.", answers: ["Salah", "S", "False"], hint: "Terletak di Magelang, Jawa Tengah!" },
   { prompt: "Benar atau Salah: H2O adalah rumus kimia untuk air.", answers: ["Benar", "B", "True"] },
   { prompt: "Benar atau Salah: Tahun kabisat terjadi setiap 4 tahun sekali (dengan pengecualian abad).", answers: ["Benar", "B", "True"] },
+  ...EXTRA_BENAR_SALAH,
 ];

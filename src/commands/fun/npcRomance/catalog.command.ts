@@ -41,28 +41,43 @@ export async function handleWaifuGrup(context: CommandContext): Promise<void> {
 }
 
 export async function handleKatalogGame(context: CommandContext): Promise<void> {
+  const filter = context.argsText.trim().toLowerCase();
   const byGame = new Map<string, string[]>();
   for (const c of CURATED_GAME_CHARACTERS) {
+    if (
+      filter &&
+      !c.sourceTitle.toLowerCase().includes(filter) &&
+      !c.name.toLowerCase().includes(filter)
+    ) {
+      continue;
+    }
     const arr = byGame.get(c.sourceTitle) ?? [];
     arr.push(c.name);
     byGame.set(c.sourceTitle, arr);
   }
 
+  if (byGame.size === 0) {
+    await context.reply(
+      `Tidak ditemukan karakter game dengan filter *"${context.argsText.trim()}"*.\nCoba *.kataloggame* tanpa filter untuk melihat semua franchise.`,
+    );
+    return;
+  }
+
   const lines: string[] = [];
   for (const [game, names] of byGame.entries()) {
-    lines.push(`*${game}:*\n  ${names.join(", ")}`);
+    lines.push(`*${game} (${String(names.length)}):*\n  ${names.join(", ")}`);
   }
 
   await context.reply(
     [
       "*KATALOG KARAKTER GAME & ANIME*",
-      `${String(CURATED_GAME_CHARACTERS.length)} Karakter Game + Ribuan Anime`,
+      `${String(CURATED_GAME_CHARACTERS.length)} Karakter Game + Ribuan Anime/Manga`,
       "",
       ...lines,
       "",
-      "*Anime & Manga:*",
-      "Ketik nama karakter anime apa saja untuk dicari otomatis!",
-      "Contoh: `.cocoknpc Frieren`, `.cocoknpc Gojo`, `.cocoknpc Rem`",
+      "*Tips Pencarian:*",
+      "- Bisa ketik huruf besar/kecil, tanpa strip, atau urutan terbalik",
+      "- Contoh: `.cocoknpc Frieren`, `.cocoknpc Sung Jinwoo`, `.cocoknpc Hu Tao`, `.kataloggame genshin`",
     ].join("\n"),
   );
 }

@@ -85,7 +85,8 @@ class MockTransactionalDb {
   }
 }
 
-void test("LevelUp: creditXp triggers level-up notification when crossing rank threshold", async () => {
+void test("LevelUp: creditXp triggers level-up notification when crossing rank threshold", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T05:00:00Z") });
   const profileStore = new MockProfileStore();
   const txStore = new MockTxStore();
   const db = new MockTransactionalDb(profileStore);

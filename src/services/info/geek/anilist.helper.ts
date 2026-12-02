@@ -1,5 +1,11 @@
 import { AppUserError } from "../../../errors/appUserError";
 import {
+  buildCharacterQueryVariants,
+  pickBestAniListCandidate,
+  type RawAniListCharNode,
+  searchKitsuCharacterFallback,
+} from "./characterSearch.helper";
+import {
   type AniListCharacterResult,
   type AniListMediaResult,
   type GeekNetTransport,
@@ -89,60 +95,89 @@ export async function searchAniListCharacterQuery(
   const search = queryText.trim();
   if (!search) throw new AppUserError("Masukkan nama karakter anime/manga. Contoh: .karakter Frieren");
 
+  const variants = buildCharacterQueryVariants(search);
   const gql = `
     query ($search: String) {
-      Character(search: $search) {
-        id
-        name { full native }
-        gender
-        favourites
-        description(asHtml: false)
-        siteUrl
-        image { large }
-        media(perPage: 3, sort: POPULARITY_DESC) {
-          nodes { title { romaji } }
+      Page(perPage: 8) {
+        characters(search: $search, sort: [SEARCH_MATCH, FAVOURITES_DESC]) {
+          id
+          name { full native alternative }
+          gender
+          favourites
+          description(asHtml: false)
+          siteUrl
+          image { large }
+          media(perPage: 3, sort: POPULARITY_DESC) {
+            nodes { title { romaji } }
+          }
         }
       }
     }
   `;
 
-  try {
-    const res = await transport.fetchWithTimeout(ANILIST_ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ query: gql, variables: { search } }),
-    });
-    if (res.status === 404) throw new AppUserError(`Karakter "${search}" tidak ditemukan di AniList.`);
-    if (!res.ok) throw new AppUserError("Gagal mencari karakter di AniList.");
+  let upstreamBusy = false;
 
-    const json = (await res.json()) as {
-      data?: {
-        Character?: {
-          id?: number; name?: { full?: string; native?: string | null }; gender?: string | null;
-          favourites?: number; description?: string | null; siteUrl?: string;
-          image?: { large?: string | null }; media?: { nodes?: { title?: { romaji?: string } }[] };
-        } | null;
+  for (const variant of variants) {
+    try {
+      const res = await transport.fetchWithTimeout(ANILIST_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ query: gql, variables: { search: variant } }),
+      });
+      if (res.status === 404) continue;
+      if (res.status === 429 || res.status >= 500) {
+        upstreamBusy = true;
+        break;
+      }
+      if (!res.ok) {
+        upstreamBusy = true;
+        break;
+      }
+
+      const json = (await res.json()) as {
+        data?: {
+          Page?: { characters?: RawAniListCharNode[] | null } | null;
+          Character?: RawAniListCharNode | null;
+        };
       };
-    };
 
-    const char = json.data?.Character;
-    if (!char) throw new AppUserError(`Karakter "${search}" tidak ditemukan.`);
+      const pageList = json.data?.Page?.characters ?? [];
+      const candidates = [
+        ...pageList,
+        ...(json.data?.Character ? [json.data.Character] : []),
+      ];
+      const char = pickBestAniListCandidate(candidates, variants);
+      if (!char) continue;
 
-    const imageUrl = typeof char.image?.large === "string" && char.image.large.length > 0 ? char.image.large : null;
-    return {
-      id: typeof char.id === "number" && Number.isInteger(char.id) ? char.id : null,
-      nameFull: char.name?.full ?? search,
-      nameNative: char.name?.native ?? null,
-      gender: typeof char.gender === "string" && char.gender.trim().length > 0 ? char.gender.trim() : null,
-      favourites: char.favourites ?? 0,
-      appearances: (char.media?.nodes ?? []).map((n) => n.title?.romaji ?? "").filter((s) => s.length > 0),
-      description: stripHtml(char.description, 380),
-      siteUrl: char.siteUrl ?? "",
-      imageUrl,
-      imageBuffer: await transport.downloadImageSafe(imageUrl),
-    };
-  } catch (error: unknown) {
-    if (error instanceof AppUserError) throw error;
+      const imageUrl = typeof char.image?.large === "string" && char.image.large.length > 0 ? char.image.large : null;
+      return {
+        id: typeof char.id === "number" && Number.isInteger(char.id) ? char.id : null,
+        nameFull: char.name?.full ?? variant,
+        nameNative: char.name?.native ?? null,
+        gender: typeof char.gender === "string" && char.gender.trim().length > 0 ? char.gender.trim() : null,
+        favourites: char.favourites ?? 0,
+        appearances: (char.media?.nodes ?? []).map((n) => n.title?.romaji ?? "").filter((s) => s.length > 0),
+        description: stripHtml(char.description, 380),
+        siteUrl: char.siteUrl ?? "",
+        imageUrl,
+        imageBuffer: await transport.downloadImageSafe(imageUrl),
+      };
+    } catch (error: unknown) {
+      if (error instanceof AppUserError) throw error;
+      upstreamBusy = true;
+      break;
+    }
+  }
+
+  const kitsuFallback = await searchKitsuCharacterFallback(transport, variants);
+  if (kitsuFallback) {
+    return kitsuFallback;
+  }
+
+  if (upstreamBusy) {
     throw new AppUserError("Server AniList sedang sibuk. Coba lagi sebentar ya.");
   }
+  throw new AppUserError(
+    `Karakter "${search}" tidak ditemukan di AniList. Coba ketik nama lebih lengkap (mis. "Sung Jinwoo", "Frieren", atau cek katalog game di .kataloggame).`,
+  );
 }

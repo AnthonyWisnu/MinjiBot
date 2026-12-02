@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 
 import { BoundedTtlCache } from "../../utils/ttlCache";
 import { searchAniListCharacterQuery, searchAniListMediaQuery } from "./geek/anilist.helper";
+import { normalizeCharacterQuery } from "./geek/characterSearch.helper";
 import type {
   AniListCharacterResult,
   AniListMediaResult,
@@ -41,6 +42,7 @@ type DnsLookupFn = (host: string) => Promise<{ address: string }>;
 export class GeekNetworkService {
   private readonly gamesCache = new BoundedTtlCache<FreeGameEntry[]>(10, 15 * 60 * 1000);
   private readonly ipCache = new BoundedTtlCache<IpLookupResult>(60, 15 * 60 * 1000);
+  private readonly characterCache = new BoundedTtlCache<AniListCharacterResult>(120, 12 * 60 * 60 * 1000);
   private readonly transport: GeekNetTransport;
 
   constructor(
@@ -91,8 +93,19 @@ export class GeekNetworkService {
     return searchAniListMediaQuery(this.transport, queryText, type);
   }
 
-  searchAniListCharacter(queryText: string): Promise<AniListCharacterResult> {
-    return searchAniListCharacterQuery(this.transport, queryText);
+  async searchAniListCharacter(queryText: string): Promise<AniListCharacterResult> {
+    const cacheKey = normalizeCharacterQuery(queryText);
+    if (cacheKey.length > 0) {
+      const cached = this.characterCache.get(cacheKey);
+      if (cached) {
+        return { ...cached };
+      }
+    }
+    const fresh = await searchAniListCharacterQuery(this.transport, queryText);
+    if (cacheKey.length > 0) {
+      this.characterCache.set(cacheKey, fresh);
+    }
+    return fresh;
   }
 
   lookupPokemon(rawQuery: string): Promise<PokemonResult> {

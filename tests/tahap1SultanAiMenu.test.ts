@@ -52,7 +52,8 @@ void test("Tahap 1 Currency: BigInt formatting, compact Sultan units (Jt/M/T/Q),
   assert.equal(clampMoneyCredit(MAX_SAFE_MONEY_BIGINT - 10n, 100n), 10n);
 });
 
-void test("Tahap 1 Economy: MemberEconomyService.creditMoney & GameRewardService scale rewards by level", async () => {
+void test("Tahap 1 Economy: MemberEconomyService.creditMoney & GameRewardService scale rewards by level", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T05:00:00Z") });
   let storedProfile: GroupMemberProfile = buildMemberProfile({
     id: "prof-sultan",
     level: 11, // 1.08x multiplier (max 2.80x at Lv.1000)

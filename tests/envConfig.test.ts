@@ -21,7 +21,7 @@ test("envConfig - .env.example should parse and validate cleanly against envSche
 
   assert.equal(result.data.MAX_DOWNLOAD_FILE_MB, 300);
   assert.equal(result.data.OPENROUTER_MODEL, "google/gemini-2.5-flash-lite");
-  assert.equal(result.data.AI_DAILY_QUOTA_PER_GROUP, 80);
+  assert.equal(result.data.AI_DAILY_QUOTA_PER_GROUP, 10);
   assert.equal(result.data.MAX_TIKTOK_DURATION_SEC, 4200);
   assert.equal(result.data.MAX_INSTAGRAM_DURATION_SEC, 4200);
   assert.equal(result.data.MAX_YOUTUBE_DURATION_SEC, 3600);

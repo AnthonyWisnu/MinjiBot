@@ -1,3 +1,4 @@
+import { resolveDefaultDeckPersistPath, ShuffleDeckManager } from "./bank/mathAndDeck.helper";
 import {
   FLAG_QUESTIONS,
   KIMIA_ELEMENTS,
@@ -65,8 +66,17 @@ function scrambleWord(word: string): string {
   return letters.reverse().join(" - ");
 }
 
-export function drawQuickQuizQuestion(kind: QuickQuizKind): QuickQuizQuestion {
-  const pick = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)] ?? (arr[0] as T);
+const defaultQuickQuizDeckManager = new ShuffleDeckManager(
+  resolveDefaultDeckPersistPath("quickquiz-decks.json"),
+);
+
+export function drawQuickQuizQuestion(
+  kind: QuickQuizKind,
+  groupJid = "global",
+  deckManager: ShuffleDeckManager = defaultQuickQuizDeckManager,
+): QuickQuizQuestion {
+  const deckKey = `${groupJid}:qq:${kind}`;
+  const pick = <T>(arr: readonly T[]): T => deckManager.draw(deckKey, arr);
 
   if (kind === "susunkata") {
     const item = pick(SUSUNKATA_WORDS);

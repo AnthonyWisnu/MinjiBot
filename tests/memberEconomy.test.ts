@@ -378,7 +378,8 @@ void test("MemberEconomyService.refundLimit throws InsufficientReservedLimitErro
 
 // ---- creditXp tests ----
 
-void test("MemberEconomyService.creditXp calls tx.update with experience increment", async () => {
+void test("MemberEconomyService.creditXp calls tx.update with experience increment", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T05:00:00Z") });
   const updateCalls: unknown[] = [];
   const profile = makeProfile({ experience: 0 });
   const updated = makeProfile({ experience: 50 });

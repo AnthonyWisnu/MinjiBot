@@ -75,7 +75,10 @@ export class QuickQuizService {
 
   constructor(
     private readonly economy: QuickQuizEconomy = new MemberEconomyService(),
-    private readonly drawer: (kind: QuickQuizKind) => QuickQuizQuestion = drawQuickQuizQuestion,
+    private readonly drawer: (kind: QuickQuizKind, groupJid?: string) => QuickQuizQuestion = (
+      kind,
+      groupJid,
+    ) => drawQuickQuizQuestion(kind, groupJid),
   ) {}
 
   getActiveSession(groupJid: string, nowMs = Date.now()): QuickQuizSession | null {
@@ -117,7 +120,7 @@ export class QuickQuizService {
       if (oldest) this.sessions.delete(oldest);
     }
 
-    const question = this.drawer(kind);
+    const question = this.drawer(kind, groupJid);
     const session: QuickQuizSession = {
       groupJid,
       kind,
