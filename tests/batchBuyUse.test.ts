@@ -6,6 +6,10 @@ import { INSURANCE_CATALOG } from "../src/services/rpg/careerPrestigeCatalog";
 import { CryptoMarketService } from "../src/services/rpg/cryptoMarket.service";
 import { BLACK_MARKET_CATALOG, BUFF_DURATION_MS, BUFF_MAX_STACK_MS, RaidFarmBuffBountyService } from "../src/services/rpg/raidFarmBuffBounty.service";
 import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
+import {
+  clearFlashWeatherCacheForTests,
+  setCachedFlashWeatherSection,
+} from "../src/services/group/groupFlashEvent.cache";
 import { GACHA_CARDS, GACHA_PULL_PRICE } from "../src/services/rpg/rpgExpansionCatalog";
 import { MAX_DAILY_SHOP_CRATE_BUY, RpgInfiniteService } from "../src/services/rpg/rpgInfinite.service";
 import { createDefaultRpgState, parseRpgState, serializeRpgState, type MemberRpgState } from "../src/services/rpg/rpgState";
@@ -27,12 +31,33 @@ void test("Batch Black Market: .belibuff multi-item & .gunakan batch/all menghor
     harness.db,
   );
 
-  // Multi-item purchase merges duplicate keys cleanly
-  const bought = await service.buyBlackMarketBuffBatch("120@g.us", "6281@s.whatsapp.net", [
-    { buffId: "jamukuat", quantity: 8 },
-    { buffId: "perisaibaja", quantity: 2 },
-    { buffId: "jimatcuan", quantity: 2 },
-  ]);
+  // Multi-item purchase merges duplicate keys cleanly (pin non-discount weather so test is clock-independent)
+  const nowWall = Date.now();
+  setCachedFlashWeatherSection("120@g.us", {
+    active: {
+      groupJid: "120@g.us",
+      type: "hujan_subur",
+      label: "Hujan Subur",
+      emoji: "🌧️",
+      effectDesc: "test",
+      triggeredBy: "manual",
+      actorJid: "6281@s.whatsapp.net",
+      startedAt: nowWall,
+      endsAt: nowWall + 60_000,
+    },
+    nextAutoEligibleAt: nowWall + 86_400_000,
+    lastManualTriggerAt: nowWall,
+  });
+  let bought;
+  try {
+    bought = await service.buyBlackMarketBuffBatch("120@g.us", "6281@s.whatsapp.net", [
+      { buffId: "jamukuat", quantity: 8 },
+      { buffId: "perisaibaja", quantity: 2 },
+      { buffId: "jimatcuan", quantity: 2 },
+    ]);
+  } finally {
+    clearFlashWeatherCacheForTests();
+  }
   assert.equal(bought.items.length, 3);
   const expectedCost = 450_000n * 8n + 500_000n * 2n + 600_000n * 2n;
   assert.equal(bought.totalCost, expectedCost);

@@ -1,4 +1,4 @@
-import type { ConnectionState, WASocket } from "@whiskeysockets/baileys";
+import type { BinaryNode, ConnectionState, WASocket } from "@whiskeysockets/baileys";
 
 import { logger } from "../../config/logger";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
@@ -126,7 +126,40 @@ export function registerEventSubscribers(socket: WASocket, options: EventSubscri
     });
   });
 
+  registerStatusAckSubscriber(socket);
+
   reminderScheduler.start(socket);
   seasonScheduler.start(socket);
   levelUpNotifierService.setSocket(socket);
+}
+
+/**
+ * Registers an ACK handler for incoming WhatsApp `CB:status` stanzas
+ * (group status updates and status reactions) which Baileys does not ACK natively.
+ */
+export function registerStatusAckSubscriber(socket: WASocket): void {
+  const ws = socket.ws as
+    | { on?: (event: string, listener: (node: BinaryNode) => void) => void }
+    | undefined;
+  const sendAck = socket.sendMessageAck as
+    | ((node: BinaryNode, errorCode?: number) => Promise<void>)
+    | undefined;
+
+  if (typeof ws?.on !== "function" || typeof sendAck !== "function") {
+    return;
+  }
+
+  ws.on("CB:status", (node: BinaryNode) => {
+    const attrs = node.attrs as Record<string, string | undefined> | undefined;
+    if (!attrs?.id || !attrs.from) {
+      return;
+    }
+
+    sendAck.call(socket, node).catch((error: unknown) => {
+      logger.warn(
+        { err: error, statusId: attrs.id, from: attrs.from, type: attrs.type },
+        "ACK stanza status WhatsApp gagal dikirim",
+      );
+    });
+  });
 }
