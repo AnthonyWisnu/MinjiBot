@@ -144,8 +144,8 @@ void test("Phase C2: active .eventxp 2x consistently scales XP across daily ques
       h.db as never,
     );
     const questRes = await expansion.claimDailyQuests(GID, U1, tNow);
-    // Base all 4 daily quests XP = 250 + 350 + 300 + 700 = 1_600 -> 2x = 3_200
-    assert.equal(questRes.totalXp, 3_200);
+    // Base all 4 daily quests XP = 100 + 150 + 120 + 230 = 600 -> 2x = 1_200
+    assert.equal(questRes.totalXp, 1_200);
 
     const career = new CareerPrestigeService(h.profileRepo, h.txRepo, expansion, h.db as never);
     const divRes = await career.claimDividend(GID, U2, tNow);
@@ -176,7 +176,7 @@ void test("Phase C2: active .eventxp 2x consistently scales XP across daily ques
 
     const grp = new RpgGroupInteractionService(h.profileRepo, h.txRepo, h.random, h.db as never);
     const bizRes = await grp.runGroupBusiness(GID, U1, [U2], tNow);
-    assert.equal(bizRes.xpGained, 190); // win 80 + 15 = 95 -> 2x = 190
+    assert.equal(bizRes.xpGained, 120); // win 50 + 10 = 60 -> 2x = 120
 
     const teamWar = new TeamWarService(h.profileRepo, h.txRepo, h.random, h.db as never);
     await teamWar.createLobby(GID, U1, 500_000n, nowMs);

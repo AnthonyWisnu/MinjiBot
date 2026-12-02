@@ -26,6 +26,7 @@ import {
   createDefaultRpgState,
   DAILY_FARM_XP_CAP,
   DAILY_PAID_SINK_XP_CAP,
+  parseRpgState,
   PET_TYPES,
   serializeRpgState,
   withItemsDelta,
@@ -61,7 +62,46 @@ void test("Tahap 7.1 & 7.2: daily post-reset epoch scope prevents P2002 and .sea
   assert.equal((await seasonSvc.getSeasonOverview(now)).currentSeasonNumber, 1);
 
   mock.memory.profiles = [
-    buildMemberProfile({ id: "p1", groupJid: "100@g.us", userJid: "628111@s.whatsapp.net", level: 10, experience: 1000 }),
+    buildMemberProfile({
+      id: "p1",
+      groupJid: "100@g.us",
+      userJid: "628111@s.whatsapp.net",
+      level: 10,
+      experience: 1000,
+      limitBalance: 955,
+      messageCount: 800,
+      partnerJid: "628999@s.whatsapp.net",
+      partnerSince: now,
+      rpgState: serializeRpgState({
+        ...createDefaultRpgState(),
+        legacyStars: 3,
+        prestige: 1,
+        ownedThemes: ["midnight", "gold"],
+        achievements: ["aktif_grup"],
+        permanentAlbum: { card1: 2 },
+        npcRomance: {
+          maxSlots: 2,
+          primaryKey: "anilist:1",
+          partners: [
+            {
+              kind: "anime",
+              characterKey: "anilist:1",
+              name: "Tester",
+              gender: "female",
+              sourceTitle: "Test",
+              imageUrl: null,
+              affectionLevel: 3,
+              affectionExp: 50,
+              relation: "pacar",
+              startedAt: 1000,
+              lastDateAt: 1000,
+              marriedAt: 0,
+            },
+          ],
+          pendingTicket: null,
+        },
+      }),
+    }),
   ];
 
   // Track daily claim idempotency keys across reset scopes
@@ -111,6 +151,32 @@ void test("Tahap 7.1 & 7.2: daily post-reset epoch scope prevents P2002 and .sea
   assert.equal(betaRes.betaRestart, true);
   assert.equal(betaRes.archived, false);
   assert.equal(betaRes.season.currentSeasonNumber, 1);
+  assert.equal((await seasonSvc.getSeasonHistory()).length, 0);
+  const wiped = mock.memory.profiles[0]!;
+  assert.equal(wiped.limitBalance, 100);
+  assert.equal(wiped.totalLimitsEarned, 100);
+  assert.equal(wiped.messageCount, 0);
+  assert.equal(wiped.partnerJid, null);
+  const wipedRpg = parseRpgState(wiped.rpgState);
+  assert.equal(wipedRpg.legacyStars, 0);
+  assert.deepEqual(wipedRpg.ownedThemes, createDefaultRpgState().ownedThemes);
+  assert.deepEqual(wipedRpg.achievements, []);
+  assert.deepEqual(wipedRpg.permanentAlbum, {});
+  assert.equal(wipedRpg.npcRomance.maxSlots, 1);
+  assert.deepEqual(wipedRpg.npcRomance.partners, []);
+
+  // Beta reset works even if currentSeasonNumber had moved to 2 with archives -> resets back cleanly to Season 1!
+  mock.memory.state!.currentSeasonNumber = 2;
+  mock.memory.archives.push({
+    id: "arch1", seasonNumber: 1, seasonName: "Season 1", startedAt: now, endedAt: now,
+    totalGroups: 1, totalPlayers: 1, summaryStats: {}, createdAt: now,
+  });
+  const betaBackToOne = await seasonSvc.triggerManualReset(OWNER, {
+    now: new Date(now.getTime() + 120_000),
+    betaRestart: true,
+    confirm: true,
+  });
+  assert.equal(betaBackToOne?.season.currentSeasonNumber, 1);
   assert.equal((await seasonSvc.getSeasonHistory()).length, 0);
 
   // Simulate post-beta profile cleared + new lastResetAt epoch -> same WIB day claim must NOT collide!

@@ -1,5 +1,6 @@
 import { Prisma, TenantStatus } from "@prisma/client";
 
+import { INITIAL_LIMIT_BALANCE } from "./groupMemberProfile.repository";
 import { prisma, type PrismaTransactionClient } from "./prismaClient";
 
 const GLOBAL_SEASON_ID = "global";
@@ -145,7 +146,20 @@ export class SeasonRepository {
     }
   }
 
-  resetProfileBalances(money: bigint, tx: PrismaTransactionClient) {
+  resetProfileBalances(
+    money: bigint,
+    tx: PrismaTransactionClient,
+    options?: { fullBetaWipe?: boolean; defaultLimitBalance?: number },
+  ) {
+    const betaResetData = options?.fullBetaWipe
+      ? {
+          limitBalance: options.defaultLimitBalance ?? INITIAL_LIMIT_BALANCE,
+          totalLimitsEarned: options.defaultLimitBalance ?? INITIAL_LIMIT_BALANCE,
+          partnerJid: null,
+          partnerSince: null,
+          messageCount: 0,
+        }
+      : {};
     return tx.groupMemberProfile.updateMany({
       data: {
         moneyBalance: money,
@@ -163,8 +177,14 @@ export class SeasonRepository {
         lastDailyClaimAt: null,
         lastWeeklyClaimAt: null,
         lastMonthlyClaimAt: null,
+        ...betaResetData,
       },
     });
+  }
+
+  async clearBetaArchives(tx: PrismaTransactionClient): Promise<void> {
+    await tx.seasonLeaderboardSnapshot.deleteMany();
+    await tx.seasonArchive.deleteMany();
   }
 
   async updateProfileStatesBatch(

@@ -320,4 +320,30 @@ void test("Dungeon rebalance: power-scaled rewards, Solo [BERSERK] mythic crate 
   const trioGain = midTrioRes.members[0]?.moneyGained ?? 0n;
   assert.ok(trioGain >= 1_000_000n && trioGain <= 3_500_000n);
   assert.ok(soloMember.moneyGained > trioGain * 3n);
+
+  // 5. Low-level Trio (Lv.10) mendapat scaling pemula (55%) & hanya drop Common Crate (bukan Mythic)
+  const hLowTrio = createFase4Harness(
+    [
+      { userJid: USER_A, level: 10, rpgState: serializeRpgState(createDefaultRpgState()) },
+      { userJid: USER_B, level: 10, rpgState: serializeRpgState(createDefaultRpgState()) },
+      { userJid: "628333@s.whatsapp.net", level: 10, rpgState: serializeRpgState(createDefaultRpgState()) },
+    ],
+    {
+      intValue: (min) => min,
+      chanceValue: true,
+    },
+  );
+  const lowSvc = new RpgGroupInteractionService(
+    hLowTrio.profileRepo,
+    hLowTrio.txRepo,
+    { intBetween: (min) => min, chance: (prob: number) => prob !== 0.2 },
+    hLowTrio.db,
+  );
+  await lowSvc.createOrInspectDungeonLobby(GROUP_JID, USER_A, nowMs);
+  await lowSvc.joinDungeonLobby(GROUP_JID, USER_B, nowMs + 500);
+  await lowSvc.joinDungeonLobby(GROUP_JID, "628333@s.whatsapp.net", nowMs + 800);
+  const lowTrioRes = await lowSvc.startDungeonRaid(GROUP_JID, USER_A, new Date(nowMs + 1_500));
+  assert.equal(lowTrioRes.won, true);
+  assert.equal(lowTrioRes.members[0]?.crateGained, "common");
+  assert.ok((lowTrioRes.members[0]?.moneyGained ?? 0n) < 700_000n);
 });

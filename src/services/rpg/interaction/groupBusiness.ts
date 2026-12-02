@@ -187,7 +187,7 @@ export abstract class GroupBusiness extends InteractionContext {
     const ventureName =
       BUSINESS_VENTURES[this.random.intBetween(0, BUSINESS_VENTURES.length - 1)] ??
       BUSINESS_VENTURES[0];
-    const baseGross = BigInt(this.random.intBetween(480_000, 720_000));
+    const baseGross = BigInt(this.random.intBetween(320_000, 460_000));
     const synergyBasis = BigInt(100 + uniquePartners.length * 10);
     const grossReturn = (baseGross * synergyBasis) / 100n;
     const profitEach =
@@ -195,7 +195,7 @@ export abstract class GroupBusiness extends InteractionContext {
         ? grossReturn - BUSINESS_CAPITAL_PER_PERSON
         : 0n;
     const lossEach = percentOfBigInt(BUSINESS_CAPITAL_PER_PERSON, 60);
-    const xpGained = applyGroupXpEvent(groupJid, profitable ? 80 + uniquePartners.length * 15 : 30, nowMs);
+    const xpGained = applyGroupXpEvent(groupJid, profitable ? 50 + uniquePartners.length * 10 : 25, nowMs);
     const correlationId = generateCorrelationId();
 
     return this.db.$transaction(async (tx) => {

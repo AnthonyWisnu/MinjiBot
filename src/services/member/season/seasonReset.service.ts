@@ -2,6 +2,7 @@ import { Prisma, TenantStatus, type SeasonState } from "@prisma/client";
 
 import { AppUserError } from "../../../errors/appUserError";
 import { roleGuard } from "../../../guards/roleGuard";
+import { INITIAL_LIMIT_BALANCE } from "../../../repositories/groupMemberProfile.repository";
 import { seasonRepository, type SeasonRepository } from "../../../repositories/season.repository";
 import { getUniqueNormalizedJids, normalizeUserJid } from "../../../utils/jid";
 import {
@@ -57,7 +58,10 @@ export function createSeasonEligibilityFilter(botJids: Iterable<string> = []) {
   return (jid: string) => excluded.has(normalizeUserJid(jid)) || roleGuard.isSuperOwner(jid);
 }
 
-function resetRpgState(raw: Prisma.JsonValue, badges: SeasonBadgeEntry[]) {
+function resetRpgState(raw: Prisma.JsonValue, badges: SeasonBadgeEntry[], betaRestart = false) {
+  if (betaRestart) {
+    return serializeRpgState(createDefaultRpgState());
+  }
   const state = parseRpgState(raw);
   const album = new Map(Object.entries(state.permanentAlbum));
   for (const [key, count] of Object.entries(state.cards)) {
@@ -115,9 +119,7 @@ export async function resetAllGroupsForNextSeason(
       );
     }
 
-    const currentSeasonNumber = betaRestart
-      ? Math.max(1, current.currentSeasonNumber)
-      : current.currentSeasonNumber + 1;
+    const currentSeasonNumber = betaRestart ? 1 : current.currentSeasonNumber + 1;
     const season = await repository.updateState(
       {
         currentSeasonNumber,
@@ -130,6 +132,9 @@ export async function resetAllGroupsForNextSeason(
       },
       tx,
     );
+    if (betaRestart) {
+      await repository.clearBetaArchives(tx);
+    }
     const badges = betaRestart
       ? new Map<string, SeasonBadgeEntry[]>()
       : await captureSeasonSnapshotsInTx(
@@ -141,15 +146,20 @@ export async function resetAllGroupsForNextSeason(
         );
 
     const profiles = await repository.listProfileStates(tx);
-    await repository.refundReservedLimits(profiles, tx);
+    if (!betaRestart) {
+      await repository.refundReservedLimits(profiles, tx);
+    }
     const { count: profilesReset } = await repository.resetProfileBalances(
       SEASON_RESET_MONEY_BALANCE,
       tx,
+      betaRestart
+        ? { fullBetaWipe: true, defaultLimitBalance: INITIAL_LIMIT_BALANCE }
+        : undefined,
     );
     const profileStateUpdates = profiles.flatMap((profile) => {
       const earnedBadges = badges.get(profile.id) ?? [];
       if (profile.rpgState === null && earnedBadges.length === 0) return [];
-      return [{ id: profile.id, rpgState: resetRpgState(profile.rpgState, earnedBadges) }];
+      return [{ id: profile.id, rpgState: resetRpgState(profile.rpgState, earnedBadges, betaRestart) }];
     });
     await repository.updateProfileStatesBatch(profileStateUpdates, tx);
 

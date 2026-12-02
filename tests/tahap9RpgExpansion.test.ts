@@ -68,9 +68,9 @@ void test("Tahap 9: Daily Quest completion, claim, and double-claim guard", asyn
 
   const claimed = await service.claimDailyQuests("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(claimed.claimedQuests.length, 4);
-  assert.equal(claimed.totalMoney, 300_000n);
-  assert.equal(claimed.totalLimit, 3);
-  assert.equal(claimed.currentLimit, 13);
+  assert.equal(claimed.totalMoney, 180_000n);
+  assert.equal(claimed.totalLimit, 2);
+  assert.equal(claimed.currentLimit, 12);
 
   await assert.rejects(
     () => service.claimDailyQuests("120@g.us", "6281@s.whatsapp.net", now),

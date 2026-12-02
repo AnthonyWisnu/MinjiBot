@@ -190,6 +190,9 @@ export abstract class DungeonRaid extends DungeonLobbyService {
         if (won) {
           const berserkMultBasis = berserk ? 200n : 100n;
           const execMoneyPct = execCrit ? ENCHANT_EXECUTIONER_MONEY_PCT : 0;
+          // Dungeon pemula (< Lv.20) diskalakan agar Hari ke-1 tidak langsung panen jutaan rupiah
+          const earlyScaleBasis =
+            effectiveLevel < 10 ? 40n : effectiveLevel < 15 ? 55n : effectiveLevel < 20 ? 75n : 100n;
 
           const boosted =
             (baseLootEach *
@@ -197,8 +200,9 @@ export abstract class DungeonRaid extends DungeonLobbyService {
               berserkMultBasis *
               BigInt(100 + powerBonusPct) *
               BigInt(100 + dungeonPets.kyubiMoneyPct + execMoneyPct) *
-              BigInt(levelSharePct)) /
-            10_000_000_000n;
+              BigInt(levelSharePct) *
+              earlyScaleBasis) /
+            1_000_000_000_000n;
           moneyGained = clampMoneyCredit(
             profile.moneyBalance,
             applyPrestigeMoneyBoost(scaleMoneyByLevel(boosted, effectiveLevel), state.prestige),
@@ -229,7 +233,11 @@ export abstract class DungeonRaid extends DungeonLobbyService {
             : Math.min(0.92, (0.45 + dungeonPets.kucingDropBonus) * (execCrit ? 1.65 : 1));
           if (this.random.chance(crateChance)) {
             crateGained =
-              berserk || teamSize >= 3 || effectiveBossPower >= 2_000 ? "mythic" : "uncommon";
+              effectiveBossPower >= 2_000 || (berserk && effectiveLevel >= 25)
+                ? "mythic"
+                : effectiveLevel >= 15 || (berserk && effectiveLevel >= 10)
+                  ? "uncommon"
+                  : "common";
             nextState = withCrateDelta(nextState, crateGained, 1);
           }
 

@@ -87,6 +87,11 @@ export function buildSeasonRepositoryMock(initial: Partial<SeasonMemory> = {}) {
         findUnique: async ({ where }: { where: { seasonNumber: number } }) =>
           read().archives.find((archive) => archive.seasonNumber === where.seasonNumber) ?? null,
         findMany: async () => [...read().archives].sort((a, b) => b.seasonNumber - a.seasonNumber),
+        deleteMany: async () => {
+          const count = read().archives.length;
+          read().archives = [];
+          return { count };
+        },
       },
       seasonLeaderboardSnapshot: {
         createMany: async ({
@@ -114,6 +119,11 @@ export function buildSeasonRepositoryMock(initial: Partial<SeasonMemory> = {}) {
               (!where.scope || where.scope === row.scope) &&
               (!where.category || where.category === row.category),
           ),
+        deleteMany: async () => {
+          const count = read().snapshots.length;
+          read().snapshots = [];
+          return { count };
+        },
       },
       tenantGroup: {
         count: async ({ where }: { where: Prisma.TenantGroupWhereInput }) =>

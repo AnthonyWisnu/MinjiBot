@@ -144,13 +144,13 @@ export function formatSeasonResetConfirmPrompt(currentSeasonNumber: number): str
     "*[ KONFIRMASI RESET SEASON ]*",
     `Kamu akan menutup Season ${String(currentSeasonNumber)} dan memulai Season ${String(currentSeasonNumber + 1)}.`,
     "Ketik *.season reset confirm* untuk lanjut ke Season berikutnya.",
-    "Atau ketik *.season reset beta* untuk mengulang Season saat ini dari awal tanpa arsip/badge.",
+    "Atau ketik *.season reset beta* untuk mengulang bersih ke Season 1 dari awal (tanpa arsip/badge/limit/carryover beta).",
   ].join("\n");
 }
 
 export function formatSeasonResetResult(result: SeasonResetResult): string {
   const mode = result.betaRestart
-    ? `Restart Beta: ${result.season.seasonName} diulang dari awal tanpa arsip dan tanpa badge.`
+    ? `Restart Beta Bersih: kembali ke ${result.season.seasonName} dari nol (limit=100, tanpa arsip, tanpa badge, dan tanpa carryover beta).`
     : result.archived
       ? `Arsip Season ${String(result.previousSeasonNumber)} tersimpan.`
       : "Masa Pre-Season (Season 0) ditutup tanpa arsip.";

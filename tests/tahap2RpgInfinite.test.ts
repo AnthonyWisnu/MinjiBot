@@ -265,7 +265,7 @@ void test("Tahap 2 RpgGroupInteraction: berbisnis, co-op dungeon, and serang wit
   );
   assert.equal(biz.profitable, true);
   assert.equal(biz.participants.length, 2);
-  assert.ok(biz.netDeltaPerPerson >= 280_000n);
+  assert.ok(biz.netDeltaPerPerson >= 150_000n);
 
   // 2. Co-op dungeon create -> join -> start -> win
   const created = await groupRpg.createOrInspectDungeonLobby(
@@ -347,7 +347,7 @@ void test("RpgGroupInteraction: alur undangan .berbisnis -> .terimabisnis & .tol
   const accepted = await svc.acceptGroupBusiness("120@g.us", "628222@s.whatsapp.net", t0);
   assert.equal(accepted.completed, true);
   assert.equal(accepted.result?.profitable, true);
-  assert.ok((accepted.result?.netDeltaPerPerson ?? 0n) >= 280_000n);
+  assert.ok((accepted.result?.netDeltaPerPerson ?? 0n) >= 150_000n);
 });
 
 void test("Tahap 2 commands are all registered in commandRouter", () => {
