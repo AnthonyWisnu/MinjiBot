@@ -1,4 +1,4 @@
-import { lockTenantOperation } from "../../../repositories/economyLocks.repository";
+import { lockClanRows, lockTenantOperation } from "../../../repositories/economyLocks.repository";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
 import { assertEligibleForP2pEconomy } from "../../rpg/economy/p2pSecurity.guard";
 import { MemberTransactionAsset, MemberTransactionType, type GroupClan } from "@prisma/client";
@@ -129,28 +129,48 @@ export abstract class ClanMembership extends Marriage {
     }
 
     const normUser = normalizeUserJid(userJid);
-    const current = await this.clanRepo.findByMember(groupJid, normUser);
-    if (current) {
-      throw new AppUserError(
-        `Kamu sudah anggota geng *${current.name}*. Keluar dulu dengan *.geng keluar*.`,
-      );
-    }
+    return this.db.$transaction(async (tx) => {
+      await lockTenantOperation(tx, groupJid, "politics");
+      const clansInGroup = tx.groupClan?.findMany
+        ? await tx.groupClan.findMany({ where: { groupJid } })
+        : await this.clanRepo.listByGroup(groupJid);
+      const current =
+        clansInGroup.find((c) => parseClanMembers(c.memberJids).includes(normUser)) ?? null;
+      if (current) {
+        throw new AppUserError(
+          `Kamu sudah anggota geng *${current.name}*. Keluar dulu dengan *.geng keluar*.`,
+        );
+      }
 
-    const clan = await this.clanRepo.findBySlug(groupJid, slug);
-    if (!clan) {
-      throw new AppUserError(
-        `Geng *${rawName.trim()}* tidak ditemukan. Cek daftar dengan *.geng top*.`,
-      );
-    }
+      const clan = tx.groupClan?.findUnique
+        ? await tx.groupClan.findUnique({ where: { groupJid_slug: { groupJid, slug } } })
+        : await this.clanRepo.findBySlug(groupJid, slug);
+      if (!clan) {
+        throw new AppUserError(
+          `Geng *${rawName.trim()}* tidak ditemukan. Cek daftar dengan *.geng top*.`,
+        );
+      }
 
-    const members = parseClanMembers(clan.memberJids);
-    if (members.length >= CLAN_MAX_MEMBERS) {
-      throw new AppUserError(
-        `Geng *${clan.name}* sudah penuh (${String(CLAN_MAX_MEMBERS)} anggota).`,
-      );
-    }
+      await lockClanRows(tx, [clan.id]);
+      const freshClan = tx.groupClan?.findUnique
+        ? (await tx.groupClan.findUnique({ where: { groupJid_slug: { groupJid, slug } } })) ?? clan
+        : clan;
+      const members = parseClanMembers(freshClan.memberJids);
+      if (members.includes(normUser)) {
+        throw new AppUserError(`Kamu sudah anggota geng *${freshClan.name}*.`);
+      }
+      if (members.length >= CLAN_MAX_MEMBERS) {
+        throw new AppUserError(
+          `Geng *${freshClan.name}* sudah penuh (${String(CLAN_MAX_MEMBERS)} anggota).`,
+        );
+      }
 
-    return this.clanRepo.update(clan.id, { memberJids: [...members, normUser] });
+      const nextMembers = [...members, normUser];
+      if (tx.groupClan?.update) {
+        return tx.groupClan.update({ where: { id: freshClan.id }, data: { memberJids: nextMembers } });
+      }
+      return this.clanRepo.update(freshClan.id, { memberJids: nextMembers });
+    });
   }
 
   async leaveClan(
@@ -158,28 +178,47 @@ export abstract class ClanMembership extends Marriage {
     userJid: string,
   ): Promise<{ clanName: string; dissolved: boolean; newLeaderJid: string | null }> {
     const normUser = normalizeUserJid(userJid);
-    const clan = await this.clanRepo.findByMember(groupJid, normUser);
-    if (!clan) {
-      throw new AppUserError("Kamu belum bergabung di geng mana pun.");
-    }
+    return this.db.$transaction(async (tx) => {
+      await lockTenantOperation(tx, groupJid, "politics");
+      const clansInGroup = tx.groupClan?.findMany
+        ? await tx.groupClan.findMany({ where: { groupJid } })
+        : await this.clanRepo.listByGroup(groupJid);
+      const clan =
+        clansInGroup.find((c) => parseClanMembers(c.memberJids).includes(normUser)) ?? null;
+      if (!clan) {
+        throw new AppUserError("Kamu belum bergabung di geng mana pun.");
+      }
 
-    const remaining = parseClanMembers(clan.memberJids).filter((j) => j !== normUser);
-    if (remaining.length === 0) {
-      await this.clanRepo.deleteById(clan.id);
-      return { clanName: clan.name, dissolved: true, newLeaderJid: null };
-    }
+      await lockClanRows(tx, [clan.id]);
+      const remaining = parseClanMembers(clan.memberJids).filter((j) => j !== normUser);
+      if (remaining.length === 0) {
+        if (tx.groupClan?.delete) {
+          await tx.groupClan.delete({ where: { id: clan.id } });
+        } else {
+          await this.clanRepo.deleteById(clan.id);
+        }
+        return { clanName: clan.name, dissolved: true, newLeaderJid: null };
+      }
 
-    const newLeader =
-      clan.leaderJid === normUser ? (remaining[0] ?? clan.leaderJid) : clan.leaderJid;
-    await this.clanRepo.update(clan.id, {
-      leaderJid: newLeader,
-      memberJids: remaining,
+      const newLeader =
+        clan.leaderJid === normUser ? (remaining[0] ?? clan.leaderJid) : clan.leaderJid;
+      if (tx.groupClan?.update) {
+        await tx.groupClan.update({
+          where: { id: clan.id },
+          data: { leaderJid: newLeader, memberJids: remaining },
+        });
+      } else {
+        await this.clanRepo.update(clan.id, {
+          leaderJid: newLeader,
+          memberJids: remaining,
+        });
+      }
+      return {
+        clanName: clan.name,
+        dissolved: false,
+        newLeaderJid: clan.leaderJid === normUser ? newLeader : null,
+      };
     });
-    return {
-      clanName: clan.name,
-      dissolved: false,
-      newLeaderJid: clan.leaderJid === normUser ? newLeader : null,
-    };
   }
 
   async kickClanMember(
@@ -189,23 +228,34 @@ export abstract class ClanMembership extends Marriage {
   ): Promise<{ clanName: string; kickedJid: string }> {
     const normActor = normalizeUserJid(actorJid);
     const normTarget = normalizeUserJid(targetJid);
-    const clan = await this.clanRepo.findByMember(groupJid, normActor);
-    if (clan?.leaderJid !== normActor) {
-      throw new AppUserError("Hanya Ketua Geng yang bisa mengeluarkan anggota.");
-    }
-    if (normTarget === normActor) {
-      throw new AppUserError("Ketua geng tidak bisa kick diri sendiri. Gunakan *.geng keluar*.");
-    }
+    return this.db.$transaction(async (tx) => {
+      await lockTenantOperation(tx, groupJid, "politics");
+      const clansInGroup = tx.groupClan?.findMany
+        ? await tx.groupClan.findMany({ where: { groupJid } })
+        : await this.clanRepo.listByGroup(groupJid);
+      const clan =
+        clansInGroup.find((c) => parseClanMembers(c.memberJids).includes(normActor)) ?? null;
+      if (clan?.leaderJid !== normActor) {
+        throw new AppUserError("Hanya Ketua Geng yang bisa mengeluarkan anggota.");
+      }
+      if (normTarget === normActor) {
+        throw new AppUserError("Ketua geng tidak bisa kick diri sendiri. Gunakan *.geng keluar*.");
+      }
 
-    const members = parseClanMembers(clan.memberJids);
-    if (!members.includes(normTarget)) {
-      throw new AppUserError("Member tersebut bukan anggota gengmu.");
-    }
+      await lockClanRows(tx, [clan.id]);
+      const members = parseClanMembers(clan.memberJids);
+      if (!members.includes(normTarget)) {
+        throw new AppUserError("Member tersebut bukan anggota gengmu.");
+      }
 
-    await this.clanRepo.update(clan.id, {
-      memberJids: members.filter((j) => j !== normTarget),
+      const nextMembers = members.filter((j) => j !== normTarget);
+      if (tx.groupClan?.update) {
+        await tx.groupClan.update({ where: { id: clan.id }, data: { memberJids: nextMembers } });
+      } else {
+        await this.clanRepo.update(clan.id, { memberJids: nextMembers });
+      }
+      return { clanName: clan.name, kickedJid: normTarget };
     });
-    return { clanName: clan.name, kickedJid: normTarget };
   }
 
   async donateToClan(

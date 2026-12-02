@@ -1,5 +1,6 @@
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { InsufficientPointsError, InvalidAmountError } from "../../types/memberEconomy";
+import { identityResolverService } from "../../services/identity/identityResolver.service";
 import {
   limitPurchaseService,
   LIMIT_PRICE_POINTS,
@@ -33,9 +34,15 @@ async function executeLimitPurchase(context: CommandContext): Promise<void> {
   const amount = parseInt(rawAmount, 10);
 
   try {
-    const result = await limitPurchaseService.buyLimit(
+    const senderJid = await identityResolverService.resolveCanonicalUserJid(
+      context.socket,
       context.chatJid,
       context.senderUserJid,
+      context.senderAltJids,
+    );
+    const result = await limitPurchaseService.buyLimit(
+      context.chatJid,
+      senderJid || context.senderUserJid,
       amount,
     );
     await context.reply(formatPurchaseResult(result));
@@ -63,7 +70,16 @@ async function executeBuyAllLimits(context: CommandContext): Promise<void> {
   }
 
   try {
-    const result = await limitPurchaseService.buyAllLimits(context.chatJid, context.senderUserJid);
+    const senderJid = await identityResolverService.resolveCanonicalUserJid(
+      context.socket,
+      context.chatJid,
+      context.senderUserJid,
+      context.senderAltJids,
+    );
+    const result = await limitPurchaseService.buyAllLimits(
+      context.chatJid,
+      senderJid || context.senderUserJid,
+    );
     await context.reply(formatPurchaseResult(result));
   } catch (error: unknown) {
     if (error instanceof InsufficientPointsError) {

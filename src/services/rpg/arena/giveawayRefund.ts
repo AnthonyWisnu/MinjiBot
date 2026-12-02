@@ -5,11 +5,61 @@ import { clampMoneyCredit } from "../../../utils/currency";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { parseRpgState, serializeRpgState } from "../rpgState";
+import type { ArenaTx } from "./arena.ports";
 import { ArenaState } from "./arenaState";
 
 export abstract class GiveawayRefund extends ArenaState {
   refundExpiredDropsForGroup(groupJid: string, nowMs = Date.now()) {
     return this.runDropOperation(groupJid, () => this.refundExpiredDropsLocked(groupJid, nowMs));
+  }
+
+  protected async refundDanaAmountToCreatorInTx(
+    tx: ArenaTx,
+    groupJid: string,
+    creatorJid: string,
+    amount: bigint,
+    input: { idempotencyKey: string; note: string; allowClamp?: boolean },
+  ): Promise<bigint> {
+    if (amount <= 0n) return 0n;
+    const correlationId = generateCorrelationId();
+    await lockMemberProfilesInTx(tx, groupJid, creatorJid);
+    const creator = await this.profileRepo.findOrCreate(groupJid, creatorJid, tx);
+    const refundCredit = clampMoneyCredit(creator.moneyBalance, amount);
+    if (!input.allowClamp && refundCredit < amount) {
+      throw new AppUserError("Saldo pembuat terlalu penuh untuk menerima refund Dana Kaget.");
+    }
+    if (refundCredit <= 0n) return 0n;
+
+    const state = parseRpgState(creator.rpgState);
+    const donated = BigInt(state.totalDonated);
+    const remainingDonated = donated > refundCredit ? donated - refundCredit : 0n;
+    const saved = await tx.groupMemberProfile.update({
+      where: { id: creator.id },
+      data: {
+        moneyBalance: { increment: refundCredit },
+        rpgState: serializeRpgState({
+          ...state,
+          totalDonated: remainingDonated.toString(),
+        }),
+      },
+    });
+    await this.txRepo.create(
+      {
+        profileId: creator.id,
+        groupJid,
+        userJid: creatorJid,
+        asset: MemberTransactionAsset.MONEY,
+        type: MemberTransactionType.CORRECTION,
+        amount: refundCredit,
+        balanceBefore: creator.moneyBalance,
+        balanceAfter: saved.moneyBalance,
+        correlationId,
+        idempotencyKey: input.idempotencyKey,
+        note: input.note,
+      },
+      tx,
+    );
+    return refundCredit;
   }
 
   protected async refundExpiredDropsLocked(groupJid: string, nowMs: number) {
@@ -28,48 +78,16 @@ export abstract class GiveawayRefund extends ArenaState {
         : null;
       const outcome = await this.db.$transaction(async (tx) => {
         await this.checkDropsInTx(tx, groupJid);
-        let amount = 0n;
-        if (dana.remainingAmount > 0n && !alreadyRefunded) {
-          const correlationId = generateCorrelationId();
-          await lockMemberProfilesInTx(tx, groupJid, dana.creatorJid);
-          const creator = await this.profileRepo.findOrCreate(groupJid, dana.creatorJid, tx);
-          const refundCredit = clampMoneyCredit(creator.moneyBalance, dana.remainingAmount);
-          if (refundCredit < dana.remainingAmount) {
-            throw new AppUserError("Saldo pembuat terlalu penuh untuk menerima refund Dana Kaget.");
-          }
-          if (refundCredit > 0n) {
-            const state = parseRpgState(creator.rpgState);
-            const donated = BigInt(state.totalDonated);
-            const remainingDonated = donated > refundCredit ? donated - refundCredit : 0n;
-            const saved = await tx.groupMemberProfile.update({
-              where: { id: creator.id },
-              data: {
-                moneyBalance: { increment: refundCredit },
-                rpgState: serializeRpgState({
-                  ...state,
-                  totalDonated: remainingDonated.toString(),
-                }),
-              },
-            });
-            await this.txRepo.create(
-              {
-                profileId: creator.id,
+        const amount =
+          dana.remainingAmount > 0n && !alreadyRefunded
+            ? await this.refundDanaAmountToCreatorInTx(
+                tx,
                 groupJid,
-                userJid: dana.creatorJid,
-                asset: MemberTransactionAsset.MONEY,
-                type: MemberTransactionType.CORRECTION,
-                amount: refundCredit,
-                balanceBefore: creator.moneyBalance,
-                balanceAfter: saved.moneyBalance,
-                correlationId,
-                idempotencyKey,
-                note: "danakaget_expired_refund",
-              },
-              tx,
-            );
-            amount = refundCredit;
-          }
-        }
+                dana.creatorJid,
+                dana.remainingAmount,
+                { idempotencyKey, note: "danakaget_expired_refund", allowClamp: false },
+              )
+            : 0n;
         const persisted = await this.writeDropsInTx(
           tx,
           groupJid,

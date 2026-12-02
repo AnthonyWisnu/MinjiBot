@@ -6,6 +6,7 @@ import type { RoleGuard } from "../../guards/roleGuard";
 import type { TenantGuard } from "../../guards/tenantGuard";
 import type { CommandContext } from "../../types/command";
 import type { GameService } from "../game/game.service";
+import { identityResolverService } from "../identity/identityResolver.service";
 
 export interface ReplyGuardDeps {
   game: GameService;
@@ -19,6 +20,19 @@ export async function authorizeInteractiveGame(
   rawContext: CommandContext,
   commandName: string,
 ): Promise<boolean> {
+  const hasSocket = Boolean(rawContext.socket as unknown);
+  if (rawContext.isGroup && hasSocket) {
+    const canonical = await identityResolverService.resolveCanonicalUserJid(
+      rawContext.socket,
+      rawContext.chatJid,
+      rawContext.senderUserJid,
+      rawContext.senderAltJids,
+    );
+    if (canonical && canonical !== rawContext.senderUserJid) {
+      rawContext.senderAltJids = [...new Set([rawContext.senderUserJid, ...rawContext.senderAltJids])];
+      rawContext.senderUserJid = canonical;
+    }
+  }
   rawContext.commandName = commandName;
   rawContext.role = await deps.role.resolveRole({
     chatJid: rawContext.chatJid,

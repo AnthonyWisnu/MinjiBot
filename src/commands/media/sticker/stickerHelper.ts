@@ -1,7 +1,6 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
-
 import { logger } from "../../../config/logger";
 import type { CommandContext } from "../../../types/command";
+import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { isMediaCommandAllowed } from "../../../utils/dmAccess";
 import {
   resolveMediaTarget,
@@ -98,13 +97,9 @@ async function downloadTargetMedia(
   target: MediaTarget,
   moduleName: string,
 ): Promise<Buffer> {
-  return downloadMediaMessage(
-    target.message,
-    "buffer",
-    {},
-    {
-      logger: logger.child({ module: moduleName }),
-      reuploadRequest: context.socket.updateMediaMessage,
-    },
-  );
+  return downloadBoundedMediaBuffer(target.message, MAX_STICKER_INPUT_MB * BYTES_PER_MB, {
+    logger: logger.child({ module: moduleName }),
+    reuploadRequest: context.socket.updateMediaMessage,
+    errorMessage: `Ukuran media maksimal ${String(MAX_STICKER_INPUT_MB)} MB.`,
+  });
 }

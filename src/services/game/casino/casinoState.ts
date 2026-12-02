@@ -3,6 +3,7 @@ import { GroupMemberProfileRepository } from "../../../repositories/groupMemberP
 import { GroupMemberTransactionRepository } from "../../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../../repositories/prismaClient";
 import { formatRupiah } from "../../../utils/currency";
+import { KeyedMutex } from "../../../utils/keyedMutex";
 import { defaultRandom, type RandomProvider } from "../../member/randomProvider";
 import { CASINO_MIN_BET, CASINO_MAX_BET } from "./casino.constants";
 import type { BlackjackCard, BlackjackSession, HiLowSession, SuitChallenge } from "./casino.types";
@@ -17,6 +18,8 @@ export abstract class CasinoState {
   protected readonly suitChallenges = new Map<string, SuitChallenge>();
 
   protected readonly pendingRefunds = new Set<Promise<void>>();
+
+  protected readonly sessionMutex = new KeyedMutex();
 
   constructor(
     protected readonly profileRepo: CasinoProfileStore = new GroupMemberProfileRepository(),

@@ -1,8 +1,10 @@
 import type { GroupMemberProfile, HeavyFeatureType } from "@prisma/client";
 
-import { getFeatureCost } from "./heavyFeatureCost";
-import { MemberEconomyService, generateCorrelationId } from "./memberEconomy.service";
+import type { TenantFeatureKey } from "../../types/feature";
 import { InsufficientLimitError } from "../../types/memberEconomy";
+import { getIdentityCandidateJids } from "../../utils/jid";
+import { getFeatureCost, getFeatureTenantKey } from "./heavyFeatureCost";
+import { MemberEconomyService, generateCorrelationId } from "./memberEconomy.service";
 
 export interface HeavyFeatureReservation {
   groupJid: string;
@@ -11,12 +13,22 @@ export interface HeavyFeatureReservation {
   correlationId: string;
 }
 
+export interface ResolvePrivateGroupOptions {
+  senderAltJids?: readonly string[];
+  isFeatureEnabled?: (groupJid: string, featureKey: TenantFeatureKey) => Promise<boolean>;
+  isGroupMember?: (groupJid: string) => Promise<boolean>;
+}
+
 // Minimal interfaces for DI and testing.
 interface LimitEconomyService {
   findBestLimitProfileForPrivateChat(
     userJid: string,
     minLimit: number,
   ): Promise<GroupMemberProfile | null>;
+  findEligiblePrivateProfiles?(
+    candidateJids: readonly string[],
+    minLimit: number,
+  ): Promise<GroupMemberProfile[]>;
   reserveLimit(input: {
     groupJid: string;
     userJid: string;
@@ -100,20 +112,57 @@ export class HeavyFeatureLimitService {
     });
   }
 
+  async resolvePrivateChatReservationTarget(
+    userJid: string,
+    feature: HeavyFeatureType,
+    options?: ResolvePrivateGroupOptions,
+  ): Promise<{ groupJid: string; userJid: string } | null> {
+    const cost = getFeatureCost(feature);
+    if (cost === 0) return null;
+
+    if (!options) {
+      const profile = await this.economyService.findBestLimitProfileForPrivateChat(userJid, cost);
+      return profile ? { groupJid: profile.groupJid, userJid: profile.userJid } : null;
+    }
+
+    const candidates = getIdentityCandidateJids(userJid, [...(options.senderAltJids ?? [])]);
+    const profiles = this.economyService.findEligiblePrivateProfiles
+      ? await this.economyService.findEligiblePrivateProfiles(candidates, cost)
+      : (
+          await Promise.all(
+            candidates.map((c) => this.economyService.findBestLimitProfileForPrivateChat(c, cost)),
+          )
+        ).filter((p): p is GroupMemberProfile => p !== null);
+
+    profiles.sort((a, b) => b.limitBalance - a.limitBalance);
+    const featureKey = getFeatureTenantKey(feature);
+
+    for (const profile of profiles) {
+      if (featureKey && options.isFeatureEnabled) {
+        const enabled = await options.isFeatureEnabled(profile.groupJid, featureKey);
+        if (!enabled) continue;
+      }
+      if (options.isGroupMember) {
+        const member = await options.isGroupMember(profile.groupJid);
+        if (!member) continue;
+      }
+      return { groupJid: profile.groupJid, userJid: profile.userJid };
+    }
+
+    return null;
+  }
+
   /**
    * For private chat: resolve groupJid from the profile with highest limit balance
-   * that can cover the feature cost.
-   * Returns null if no eligible profile found.
+   * that can cover the feature cost, passes tenant feature settings, and is an active group member.
    */
   async resolvePrivateChatGroupJid(
     userJid: string,
     feature: HeavyFeatureType,
+    options?: ResolvePrivateGroupOptions,
   ): Promise<string | null> {
-    const cost = getFeatureCost(feature);
-    if (cost === 0) return null;
-
-    const profile = await this.economyService.findBestLimitProfileForPrivateChat(userJid, cost);
-    return profile?.groupJid ?? null;
+    const target = await this.resolvePrivateChatReservationTarget(userJid, feature, options);
+    return target?.groupJid ?? null;
   }
 
   /**

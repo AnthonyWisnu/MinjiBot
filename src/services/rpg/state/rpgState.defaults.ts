@@ -95,6 +95,7 @@ export function createDefaultRpgState(): MemberRpgState {
       worldBossHits: 0,
       paidSinkXp: 0,
       farmXp: 0,
+      cookXp: 0,
       giveawayReceived: "0",
     },
     activeFoodBuff: null,

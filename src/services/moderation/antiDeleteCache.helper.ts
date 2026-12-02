@@ -1,5 +1,6 @@
-import { downloadMediaMessage, type WAMessage } from "@whiskeysockets/baileys";
+import type { WAMessage } from "@whiskeysockets/baileys";
 
+import { downloadBoundedMediaBuffer } from "../../utils/boundedMediaDownload";
 import { extractMessageKeyAltJids, getMessageSenderJid, getPreferredUserJid, normalizeJid } from "../../utils/jid";
 import { extractTextFromMessageContent } from "../../utils/messageText";
 
@@ -126,10 +127,9 @@ export class AntiDeleteMessageStore {
       const fileLength = Number(
         unwrapped.imageMessage?.fileLength ?? unwrapped.stickerMessage?.fileLength ?? 0,
       );
-      if (fileLength > 0 && fileLength <= MAX_MEDIA_CACHE_BYTES) {
-        downloadMediaMessage(msg, "buffer", {})
-          .then((buf) => {
-            const mediaBuffer = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+      if (fileLength <= MAX_MEDIA_CACHE_BYTES) {
+        downloadBoundedMediaBuffer(msg, MAX_MEDIA_CACHE_BYTES)
+          .then((mediaBuffer) => {
             if (mediaBuffer.byteLength <= 0 || mediaBuffer.byteLength > MAX_MEDIA_CACHE_BYTES) return;
             const currentEntry = this.messageCache.get(key);
             if (currentEntry) {

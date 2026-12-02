@@ -1,8 +1,7 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
-
 import { logger } from "../../config/logger";
 import { audioEffectService, type AudioEffectType } from "../../services/media/audioEffect.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { downloadBoundedMediaBuffer } from "../../utils/boundedMediaDownload";
 import { isMediaCommandAllowed } from "../../utils/dmAccess";
 import { resolveMediaTarget, type MediaTarget } from "../../utils/mediaTarget";
 import { formatUserSafeError } from "../../utils/userSafeError";
@@ -112,15 +111,9 @@ async function handleAudioEffect(context: CommandContext, effect: AudioEffectTyp
 }
 
 async function downloadTargetMedia(context: CommandContext, target: MediaTarget): Promise<Buffer> {
-  const buffer = await downloadMediaMessage(
-    target.message,
-    "buffer",
-    {},
-    {
-      logger: logger.child({ module: "audio-fx-download" }),
-      reuploadRequest: context.socket.updateMediaMessage,
-    },
-  );
-
-  return Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  return downloadBoundedMediaBuffer(target.message, MAX_AUDIO_INPUT_MB * BYTES_PER_MB, {
+    logger: logger.child({ module: "audio-fx-download" }),
+    reuploadRequest: context.socket.updateMediaMessage,
+    errorMessage: `Ukuran media maksimal ${String(MAX_AUDIO_INPUT_MB)} MB.`,
+  });
 }

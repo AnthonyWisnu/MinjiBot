@@ -1,3 +1,4 @@
+import type { KeyedMutex } from "../../../utils/keyedMutex";
 import type { RandomProvider } from "../../member/randomProvider";
 import type { WarDb, WarProfileStore, WarTxStore } from "../teamWarSettlement";
 
@@ -48,6 +49,7 @@ export interface TeamWarStore {
   sessions: Map<string, TeamWarSession>;
   lastWarEndedAt: Map<string, number>;
   pendingRefunds: Set<Promise<void>>;
+  mutex: KeyedMutex;
 }
 
 export const WAR_MIN_BET = 250_000n;

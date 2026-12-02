@@ -1,6 +1,7 @@
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import { GroupMemberTransactionRepository } from "../../repositories/groupMemberTransaction.repository";
 import { prisma } from "../../repositories/prismaClient";
+import { KeyedMutex } from "../../utils/keyedMutex";
 import { defaultRandom, type RandomProvider } from "../member/randomProvider";
 import { executeWarAttack } from "./teamWar/teamWarCombat.helper";
 import {
@@ -43,6 +44,7 @@ export class TeamWarService {
     sessions: new Map<string, TeamWarSession>(),
     lastWarEndedAt: new Map<string, number>(),
     pendingRefunds: new Set<Promise<void>>(),
+    mutex: new KeyedMutex(),
   };
   private readonly deps: TeamWarDeps;
 

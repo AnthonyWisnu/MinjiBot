@@ -23,85 +23,87 @@ export abstract class Blackjack extends CasinoSettlement {
     bet: bigint,
     nowMs = Date.now(),
   ): Promise<{ finished: boolean; session: BlackjackSession; text: string }> {
-    await this.sweepAndRefund(nowMs);
-    this.validateBet(bet);
     const normUser = normalizeUserJid(userJid);
     const key = `${groupJid}::${normUser}`;
-    if (this.bjSessions.has(key)) {
-      throw new AppUserError("Kamu masih punya meja Blackjack aktif! Reply *hit* atau *stand*.");
-    }
+    return this.sessionMutex.run(`bj:${key}`, async () => {
+      await this.sweepAndRefund(nowMs);
+      this.validateBet(bet);
+      if (this.bjSessions.has(key)) {
+        throw new AppUserError("Kamu masih punya meja Blackjack aktif! Reply *hit* atau *stand*.");
+      }
 
-    await this.escrowBet({
-      groupJid,
-      userJid: normUser,
-      bet,
-      note: "blackjack_bet_lock",
-      nowMs,
-    });
-
-    const session: BlackjackSession = {
-      groupJid,
-      userJid: normUser,
-      bet,
-      playerHand: [this.drawCard(), this.drawCard()],
-      dealerHand: [this.drawCard(), this.drawCard()],
-      expiresAt: nowMs + SESSION_TTL_MS,
-    };
-
-    const pTotal = computeBlackjackTotal(session.playerHand);
-    if (pTotal === 21) {
-      const dTotal = computeBlackjackTotal(session.dealerHand);
-      const isPush = dTotal === 21;
-      const netDelta = isPush ? 0n : (bet * 120n) / 100n;
-      const { newBalance, xpCredited } = await this.settleEscrowedBet({
+      await this.escrowBet({
         groupJid,
         userJid: normUser,
-        principal: bet,
-        netDelta,
-        xp: isPush ? 30 : 90,
-        note: isPush ? "blackjack_natural_push" : "blackjack_natural",
+        bet,
+        note: "blackjack_bet_lock",
         nowMs,
       });
-      return {
-        finished: true,
-        session,
-        text: [
-          isPush ? "*BLACKJACK NATURAL: SERI*" : "*BLACKJACK NATURAL 21*",
-          `Kartumu: ${formatHand(session.playerHand)} (21)`,
-          `Bandar: ${formatHand(session.dealerHand)} (${String(dTotal)})`,
-          isPush
-            ? `Hasil: Seri 21, taruhan dikembalikan utuh (+${String(xpCredited)} XP)`
-            : `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`,
-          `Dompet: ${formatRupiah(newBalance)}`,
-        ].join("\n"),
-      };
-    }
 
-    if (this.bjSessions.size >= MAX_ACTIVE_TABLES) {
-      const oldest = this.bjSessions.keys().next().value;
-      if (oldest) {
-        const evicted = this.bjSessions.get(oldest);
-        this.bjSessions.delete(oldest);
-        if (evicted) {
-          this.enqueueEscrowRefund(evicted.groupJid, evicted.userJid, evicted.bet, "blackjack_capacity_refund");
+      const session: BlackjackSession = {
+        groupJid,
+        userJid: normUser,
+        bet,
+        playerHand: [this.drawCard(), this.drawCard()],
+        dealerHand: [this.drawCard(), this.drawCard()],
+        expiresAt: nowMs + SESSION_TTL_MS,
+      };
+
+      const pTotal = computeBlackjackTotal(session.playerHand);
+      if (pTotal === 21) {
+        const dTotal = computeBlackjackTotal(session.dealerHand);
+        const isPush = dTotal === 21;
+        const netDelta = isPush ? 0n : (bet * 120n) / 100n;
+        const { newBalance, xpCredited } = await this.settleEscrowedBet({
+          groupJid,
+          userJid: normUser,
+          principal: bet,
+          netDelta,
+          xp: isPush ? 30 : 90,
+          note: isPush ? "blackjack_natural_push" : "blackjack_natural",
+          nowMs,
+        });
+        return {
+          finished: true,
+          session,
+          text: [
+            isPush ? "*BLACKJACK NATURAL: SERI*" : "*BLACKJACK NATURAL 21*",
+            `Kartumu: ${formatHand(session.playerHand)} (21)`,
+            `Bandar: ${formatHand(session.dealerHand)} (${String(dTotal)})`,
+            isPush
+              ? `Hasil: Seri 21, taruhan dikembalikan utuh (+${String(xpCredited)} XP)`
+              : `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`,
+            `Dompet: ${formatRupiah(newBalance)}`,
+          ].join("\n"),
+        };
+      }
+
+      if (this.bjSessions.size >= MAX_ACTIVE_TABLES) {
+        const oldest = this.bjSessions.keys().next().value;
+        if (oldest) {
+          const evicted = this.bjSessions.get(oldest);
+          this.bjSessions.delete(oldest);
+          if (evicted) {
+            this.enqueueEscrowRefund(evicted.groupJid, evicted.userJid, evicted.bet, "blackjack_capacity_refund");
+          }
         }
       }
-    }
 
-    this.bjSessions.set(key, session);
-    const dealerUp = session.dealerHand[0];
-    return {
-      finished: false,
-      session,
-      text: [
-        "*BLACKJACK 21*",
-        `Taruhan: ${formatRupiah(bet)} (dikunci)`,
-        `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-        `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
-        "",
-        "Reply pesan ini: *hit* (tambah kartu), *stand* (berhenti), atau *double* (gandakan taruhan).",
-      ].join("\n"),
-    };
+      this.bjSessions.set(key, session);
+      const dealerUp = session.dealerHand[0];
+      return {
+        finished: false,
+        session,
+        text: [
+          "*BLACKJACK 21*",
+          `Taruhan: ${formatRupiah(bet)} (dikunci)`,
+          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
+          `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
+          "",
+          "Reply pesan ini: *hit* (tambah kartu), *stand* (berhenti), atau *double* (gandakan taruhan).",
+        ].join("\n"),
+      };
+    });
   }
 
   async actionBlackjack(
@@ -110,123 +112,124 @@ export abstract class Blackjack extends CasinoSettlement {
     action: "hit" | "stand" | "double",
     nowMs = Date.now(),
   ): Promise<{ finished: boolean; text: string }> {
-    await this.sweepAndRefund(nowMs);
     const normUser = normalizeUserJid(userJid);
     const key = `${groupJid}::${normUser}`;
-    const session = this.bjSessions.get(key);
-    if (!session) {
-      throw new AppUserError("Kamu tidak punya meja Blackjack aktif. Mulai dengan *.blackjack <taruhan>*.");
-    }
-
-    if (action === "double") {
-      if (session.playerHand.length !== 2) {
-        throw new AppUserError("Double Down hanya bisa dilakukan di giliran awal (2 kartu pertama).");
+    return this.sessionMutex.run(`bj:${key}`, async () => {
+      await this.sweepAndRefund(nowMs);
+      const session = this.bjSessions.get(key);
+      if (!session) {
+        throw new AppUserError("Kamu tidak punya meja Blackjack aktif. Mulai dengan *.blackjack <taruhan>*.");
       }
-      const extraBet = session.bet;
-      const doubled = extraBet * 2n;
-      await this.escrowBet({
-        groupJid,
-        userJid: normUser,
-        bet: extraBet,
-        totalBetCapCheck: doubled,
-        checkCooldown: false,
-        note: "blackjack_double_lock",
-        nowMs,
-      });
-      session.bet = doubled;
-      session.playerHand.push(this.drawCard());
-    } else if (action === "hit") {
-      session.playerHand.push(this.drawCard());
-    }
 
-    const pTotal = computeBlackjackTotal(session.playerHand);
-    if (pTotal > 21) {
-      const { newBalance } = await this.settleEscrowedBet({
+      if (action === "double") {
+        if (session.playerHand.length !== 2) {
+          throw new AppUserError("Double Down hanya bisa dilakukan di giliran awal (2 kartu pertama).");
+        }
+        const extraBet = session.bet;
+        const doubled = extraBet * 2n;
+        await this.escrowBet({
+          groupJid,
+          userJid: normUser,
+          bet: extraBet,
+          totalBetCapCheck: doubled,
+          checkCooldown: false,
+          note: "blackjack_double_lock",
+          nowMs,
+        });
+        session.bet = doubled;
+        session.playerHand.push(this.drawCard());
+      } else if (action === "hit") {
+        session.playerHand.push(this.drawCard());
+      }
+
+      const pTotal = computeBlackjackTotal(session.playerHand);
+      if (pTotal > 21) {
+        this.bjSessions.delete(key);
+        const { newBalance } = await this.settleEscrowedBet({
+          groupJid,
+          userJid: normUser,
+          principal: session.bet,
+          netDelta: -session.bet,
+          xp: 15,
+          note: "blackjack_bust",
+          nowMs,
+        });
+        return {
+          finished: true,
+          text: [
+            "*BLACKJACK: BUST*",
+            `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}* > 21)`,
+            `Kalah: *-${formatRupiah(session.bet)}*`,
+            `Dompet: ${formatRupiah(newBalance)}`,
+          ].join("\n"),
+        };
+      }
+
+      if (action === "hit" && pTotal < 21) {
+        session.expiresAt = nowMs + SESSION_TTL_MS;
+        const dealerUp = session.dealerHand[0];
+        return {
+          finished: false,
+          text: [
+            "*BLACKJACK 21*",
+            `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
+            `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
+            "",
+            "Reply *hit* atau *stand*.",
+          ].join("\n"),
+        };
+      }
+
+      while (computeBlackjackTotal(session.dealerHand) < 17) {
+        session.dealerHand.push(this.drawCard());
+      }
+
+      const dTotal = computeBlackjackTotal(session.dealerHand);
+      let outcome: "win" | "lose" | "push";
+      if (dTotal > 21 || pTotal > dTotal) {
+        outcome = "win";
+      } else if (pTotal < dTotal) {
+        outcome = "lose";
+      } else {
+        outcome = "push";
+      }
+
+      const netDelta = outcome === "win" ? (session.bet * 95n) / 100n : outcome === "lose" ? -session.bet : 0n;
+      const xp = outcome === "win" ? 65 : 20;
+      this.bjSessions.delete(key);
+      const { newBalance, xpCredited } = await this.settleEscrowedBet({
         groupJid,
         userJid: normUser,
         principal: session.bet,
-        netDelta: -session.bet,
-        xp: 15,
-        note: "blackjack_bust",
+        netDelta,
+        xp,
+        note: `blackjack_${outcome}`,
         nowMs,
       });
-      this.bjSessions.delete(key);
+
+      const headline =
+        outcome === "win"
+          ? "*BLACKJACK: MENANG*"
+          : outcome === "lose"
+            ? "*BLACKJACK: KALAH*"
+            : "*BLACKJACK: SERI (PUSH)*";
+      const resultLine =
+        outcome === "win"
+          ? `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
+          : outcome === "lose"
+            ? `Kalah: *-${formatRupiah(session.bet)}*`
+            : "Hasil: Taruhan dikembalikan utuh.";
+
       return {
         finished: true,
         text: [
-          "*BLACKJACK: BUST*",
-          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}* > 21)`,
-          `Kalah: *-${formatRupiah(session.bet)}*`,
+          headline,
+          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
+          `Bandar: ${formatHand(session.dealerHand)} (*${String(dTotal)}*)`,
+          resultLine,
           `Dompet: ${formatRupiah(newBalance)}`,
         ].join("\n"),
       };
-    }
-
-    if (action === "hit" && pTotal < 21) {
-      session.expiresAt = nowMs + SESSION_TTL_MS;
-      const dealerUp = session.dealerHand[0];
-      return {
-        finished: false,
-        text: [
-          "*BLACKJACK 21*",
-          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-          `Bandar: [${dealerUp ? `${dealerUp.rank}${dealerUp.suit}` : "?"}] [??]`,
-          "",
-          "Reply *hit* atau *stand*.",
-        ].join("\n"),
-      };
-    }
-
-    // Dealer draws until 17+
-    while (computeBlackjackTotal(session.dealerHand) < 17) {
-      session.dealerHand.push(this.drawCard());
-    }
-
-    const dTotal = computeBlackjackTotal(session.dealerHand);
-    let outcome: "win" | "lose" | "push";
-    if (dTotal > 21 || pTotal > dTotal) {
-      outcome = "win";
-    } else if (pTotal < dTotal) {
-      outcome = "lose";
-    } else {
-      outcome = "push";
-    }
-
-    const netDelta = outcome === "win" ? (session.bet * 95n) / 100n : outcome === "lose" ? -session.bet : 0n;
-    const xp = outcome === "win" ? 65 : 20;
-    const { newBalance, xpCredited } = await this.settleEscrowedBet({
-      groupJid,
-      userJid: normUser,
-      principal: session.bet,
-      netDelta,
-      xp,
-      note: `blackjack_${outcome}`,
-      nowMs,
     });
-    this.bjSessions.delete(key);
-
-    const headline =
-      outcome === "win"
-        ? "*BLACKJACK: MENANG*"
-        : outcome === "lose"
-          ? "*BLACKJACK: KALAH*"
-          : "*BLACKJACK: SERI (PUSH)*";
-    const resultLine =
-      outcome === "win"
-        ? `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
-        : outcome === "lose"
-          ? `Kalah: *-${formatRupiah(session.bet)}*`
-          : "Hasil: Taruhan dikembalikan utuh.";
-
-    return {
-      finished: true,
-      text: [
-        headline,
-        `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-        `Bandar: ${formatHand(session.dealerHand)} (*${String(dTotal)}*)`,
-        resultLine,
-        `Dompet: ${formatRupiah(newBalance)}`,
-      ].join("\n"),
-    };
   }
 }

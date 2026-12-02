@@ -30,6 +30,7 @@ async function handleAfk(context: CommandContext): Promise<void> {
         "",
         "Sistem akan mencatat pesan jika ada yang mencarimu. Ketik pesan apapun di grup untuk mematikan mode AFK.",
       ].join("\n"),
+      { mentions: [] },
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Status AFK gagal diproses."));

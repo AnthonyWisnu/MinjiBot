@@ -1,7 +1,6 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
-
 import { logger } from "../../../config/logger";
 import type { CommandContext } from "../../../types/command";
+import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { isMediaCommandAllowed } from "../../../utils/dmAccess";
 import type { MediaTarget } from "../../../utils/mediaTarget";
 
@@ -26,13 +25,13 @@ export async function downloadLightMakerBuffer(
   if (target.fileLength && target.fileLength > MAX_MAKER_INPUT_MB * BYTES_PER_MB) {
     throw new Error(`Ukuran media terlalu besar (maksimal ${String(MAX_MAKER_INPUT_MB)} MB).`);
   }
-  const buffer = await downloadMediaMessage(
+  const buffer = await downloadBoundedMediaBuffer(
     target.message,
-    "buffer",
-    {},
+    MAX_MAKER_INPUT_MB * BYTES_PER_MB,
     {
       logger: logger.child({ module: moduleName }),
       reuploadRequest: context.socket.updateMediaMessage,
+      errorMessage: `Ukuran media terlalu besar (maksimal ${String(MAX_MAKER_INPUT_MB)} MB).`,
     },
   );
   if (buffer.byteLength > MAX_MAKER_INPUT_MB * BYTES_PER_MB) {

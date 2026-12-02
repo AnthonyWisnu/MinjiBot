@@ -1,5 +1,3 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
-
 import { logger } from "../../config/logger";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { avatarService } from "../../services/media/avatar.service";
@@ -9,6 +7,7 @@ import {
   type MemeTemplateKind,
 } from "../../services/media/photoMeme.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { downloadBoundedMediaBuffer } from "../../utils/boundedMediaDownload";
 import { isMediaCommandAllowed } from "../../utils/dmAccess";
 import { resolveMediaTarget } from "../../utils/mediaTarget";
 import { formatUserSafeError } from "../../utils/userSafeError";
@@ -33,15 +32,11 @@ async function resolvePhotoOrAvatar(
     if (mediaTarget.fileLength && mediaTarget.fileLength > MAX_INPUT_BYTES) {
       throw new Error("Ukuran gambar terlalu besar (maksimal 15 MB).");
     }
-    const buffer = await downloadMediaMessage(
-      mediaTarget.message,
-      "buffer",
-      {},
-      {
-        logger: logger.child({ module: "photo-meme-download" }),
-        reuploadRequest: context.socket.updateMediaMessage,
-      },
-    );
+    const buffer = await downloadBoundedMediaBuffer(mediaTarget.message, MAX_INPUT_BYTES, {
+      logger: logger.child({ module: "photo-meme-download" }),
+      reuploadRequest: context.socket.updateMediaMessage,
+      errorMessage: "Ukuran gambar terlalu besar (maksimal 15 MB).",
+    });
     if (buffer.byteLength > MAX_INPUT_BYTES) {
       throw new Error("Ukuran gambar terlalu besar (maksimal 15 MB).");
     }

@@ -24,12 +24,33 @@ import {
   getIdentityCandidateJids,
   getMessageSenderJid,
 } from "../../utils/jid";
-import { extractTextFromMessageContent } from "../../utils/messageText";
+import { extractInspectableTextForAntiLink } from "../../utils/messageText";
 import { tenantFeatureService } from "../tenant/tenantFeature.service";
 import { antiDeleteService } from "./antiDelete.service";
 
 const WHATSAPP_INVITE_PATTERN =
-  /(?:https?:\/\/)?(?:chat\.whatsapp\.com|whatsapp\.com\/channel)\/[A-Za-z0-9_-]+/i;
+  /(?:https?:\/\/)?(?:www\.)?(?:chat\.whatsapp\.com\/[A-Za-z0-9_-]+|whatsapp\.com\/channel\/[A-Za-z0-9_-]+|wa\.me\/[A-Za-z0-9+?=&_-]+)/i;
+
+function normalizeAntiLinkText(raw: string): string {
+  let cleaned = raw.replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, "");
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const decoded = decodeURIComponent(cleaned.replace(/\+(?=[A-Za-z0-9%])/g, " "));
+      if (decoded === cleaned) break;
+      cleaned = decoded.replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, "");
+    } catch {
+      cleaned = cleaned.replace(/%[0-9A-Fa-f]{2}/g, (hex) => {
+        try {
+          return decodeURIComponent(hex);
+        } catch {
+          return hex;
+        }
+      });
+      break;
+    }
+  }
+  return cleaned;
+}
 
 export interface AntiLinkConfigResult {
   tenantGroup: TenantGroup;
@@ -85,8 +106,8 @@ export class AntiLinkService {
       return false;
     }
 
-    const text = extractTextFromMessageContent(message.message);
-    if (!WHATSAPP_INVITE_PATTERN.test(text)) {
+    const rawText = extractInspectableTextForAntiLink(message.message);
+    if (!WHATSAPP_INVITE_PATTERN.test(normalizeAntiLinkText(rawText))) {
       return false;
     }
 

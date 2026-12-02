@@ -1,5 +1,6 @@
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { DuplicateOperationError } from "../../types/memberEconomy";
+import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { dailyClaimService } from "../../services/member/dailyClaim.service";
 import type { DailyClaimResult } from "../../services/member/dailyClaim.service";
 import { formatRupiah } from "../../utils/currency";
@@ -34,7 +35,16 @@ async function executeDaily(context: CommandContext): Promise<void> {
   }
 
   try {
-    const result = await dailyClaimService.claimDaily(context.chatJid, context.senderUserJid);
+    const senderJid = await identityResolverService.resolveCanonicalUserJid(
+      context.socket,
+      context.chatJid,
+      context.senderUserJid,
+      context.senderAltJids,
+    );
+    const result = await dailyClaimService.claimDaily(
+      context.chatJid,
+      senderJid || context.senderUserJid,
+    );
     await context.reply(formatDailyResult(result));
   } catch (error: unknown) {
     if (error instanceof DuplicateOperationError) {

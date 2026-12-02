@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { env } from "../../../config/env";
 import { logger } from "../../../config/logger";
 import { AppUserError } from "../../../errors/appUserError";
+import { mapWithConcurrency, mediaQueueService } from "../../../utils/boundedQueue";
 import { fetchBufferWithLimit } from "../../../utils/httpStream";
 import { MAX_SAFE_IMAGE_PIXELS } from "../../../utils/imageSafety";
 import { formatDurationLimitLabel } from "../../../utils/time";
@@ -106,13 +107,15 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
     const totalCount = json.data.images.length;
     const targetUrls = json.data.images.slice(0, MAX_TIKTOK_SLIDES);
 
-    const imageResults = await Promise.all(
-      targetUrls.map(async (rawImgUrl, i): Promise<DownloadedMediaItem | null> => {
+    const maxSlideBytes = Math.min(env.MAX_DOWNLOAD_FILE_MB * BYTES_PER_MB, 25 * BYTES_PER_MB);
+    const imageResults = await mapWithConcurrency(
+      targetUrls,
+      3,
+      async (rawImgUrl, i): Promise<DownloadedMediaItem | null> => {
         const imgUrl = resolveTikWmMediaUrl(rawImgUrl);
         try {
-          const maxBytes = env.MAX_DOWNLOAD_FILE_MB * BYTES_PER_MB;
           const { buffer: fetchedBuf } = await fetchBufferWithLimit(imgUrl, {
-            maxBytes,
+            maxBytes: maxSlideBytes,
             timeoutMs: env.DOWNLOADER_TIMEOUT_MS,
             allowedDomains: TIKTOK_MEDIA_ALLOWED_DOMAINS,
             headers: {
@@ -123,22 +126,23 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
           if (fetchedBuf.byteLength <= 0) return null;
 
           let imgBuffer = fetchedBuf;
-          let mime = "image/jpeg";
-          let ext = ".jpg";
+          const mime = "image/jpeg";
+          const ext = ".jpg";
 
           try {
-            const meta = await sharp(imgBuffer, {
-              limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
-            }).metadata();
-            if (meta.format === "webp" || meta.format === "png") {
-              imgBuffer = Buffer.from(
-                await sharp(imgBuffer, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-                  .jpeg({ quality: 95 })
-                  .toBuffer(),
-              );
-              mime = "image/jpeg";
-              ext = ".jpg";
-            }
+            imgBuffer = await mediaQueueService.imageComputeQueue.run(async () => {
+              const meta = await sharp(fetchedBuf, {
+                limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
+              }).metadata();
+              if (meta.format === "webp" || meta.format === "png") {
+                return Buffer.from(
+                  await sharp(fetchedBuf, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+                    .jpeg({ quality: 95 })
+                    .toBuffer(),
+                );
+              }
+              return fetchedBuf;
+            });
           } catch {
             // Biarkan buffer asli jika sharp tidak mengenali
           }
@@ -153,7 +157,7 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
           logger.warn({ err, imgUrl }, "Gagal mengunduh slide gambar TikTok");
           return null;
         }
-      }),
+      },
     );
 
     const items = imageResults.filter((item): item is DownloadedMediaItem => item !== null);

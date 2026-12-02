@@ -15,6 +15,7 @@ import {
   getDailyActivityForDay,
   MAX_PLAYER_HP,
   parseRpgState,
+  reserveCappedDailyXp,
   serializeRpgState,
   withActiveFoodBuff,
   withDailyActivityUpdated,
@@ -32,6 +33,7 @@ export abstract class AlchemyCraft extends Gathering {
     userJid: string,
     rawRecipeId: string,
     quantity = 1,
+    now: Date = new Date(),
   ): Promise<CookResult> {
     if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 50) {
       throw new AppUserError("Jumlah masakan harus antara 1 sampai 50.");
@@ -65,13 +67,21 @@ export abstract class AlchemyCraft extends Gathering {
         );
       }
 
-      const nextState = withItemsDelta(state, deltas);
-      const xpGained = recipe.xp * quantity;
+      const todayKey = toWibDateKey(now);
+      const rawXpGained = applyGroupXpEvent(groupJid, recipe.xp * quantity, now.getTime());
+      const xpReservation = reserveCappedDailyXp(
+        withItemsDelta(state, deltas),
+        todayKey,
+        "cookXp",
+        rawXpGained,
+      );
+      const xpGained = xpReservation.xpGranted;
+      const nextState = xpReservation.nextState;
 
       await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: {
-          experience: { increment: xpGained },
+          ...(xpGained > 0 ? { experience: { increment: xpGained } } : {}),
           rpgState: serializeRpgState(nextState),
         },
       });

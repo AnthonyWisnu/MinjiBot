@@ -1,9 +1,11 @@
 import { geekNetworkService } from "../../../services/info/geekNetwork.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { sendMediaOrText } from "./geekContext";
 
 async function handleAnime(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
     await context.reply("Format: .anime <judul>\nContoh: .anime Frieren");
@@ -30,6 +32,7 @@ async function handleAnime(context: CommandContext): Promise<void> {
 }
 
 async function handleManga(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
     await context.reply("Format: .manga <judul>\nContoh: .manga One Piece");
@@ -56,6 +59,7 @@ async function handleManga(context: CommandContext): Promise<void> {
 }
 
 async function handleKarakter(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
     await context.reply("Format: .karakter <nama>\nContoh: .karakter Gojo Satoru");

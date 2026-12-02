@@ -28,59 +28,61 @@ export async function createWarLobby(
   betPerPlayer: bigint,
   nowMs: number,
 ): Promise<TeamWarSession> {
-  sweepExpiredWars(store, deps, nowMs);
-  await flushWarRefunds(store);
-  if (store.sessions.has(groupJid)) {
-    throw new AppUserError("Sudah ada sesi .war aktif di grup ini! Ketik *.war status*.");
-  }
-  if (betPerPlayer < WAR_MIN_BET || betPerPlayer > WAR_MAX_BET) {
-    throw new AppUserError(
-      `Taruhan perang antara ${formatRupiah(WAR_MIN_BET)} sampai ${formatRupiah(WAR_MAX_BET)}.`,
-    );
-  }
-
-  const normHost = normalizeUserJid(hostJid);
-  assertWarSessionCooldown(store, groupJid, normHost, nowMs);
-  const { swordLevel, armorLevel } = await escrowWarEntry({
-    db: deps.db,
-    profileRepo: deps.profileRepo,
-    txRepo: deps.txRepo,
-    groupJid,
-    userJid: normHost,
-    betPerPlayer,
-    nowMs,
-  });
-
-  if (store.sessions.size >= MAX_WAR_ROOMS) {
-    const oldest = store.sessions.keys().next().value;
-    if (oldest) {
-      const evicted = store.sessions.get(oldest);
-      store.sessions.delete(oldest);
-      if (evicted) enqueueWarRefund(store, deps, evicted, "team_war_capacity_refund");
+  return store.mutex.run(groupJid, async () => {
+    sweepExpiredWars(store, deps, nowMs);
+    await flushWarRefunds(store);
+    if (store.sessions.has(groupJid)) {
+      throw new AppUserError("Sudah ada sesi .war aktif di grup ini! Ketik *.war status*.");
     }
-  }
+    if (betPerPlayer < WAR_MIN_BET || betPerPlayer > WAR_MAX_BET) {
+      throw new AppUserError(
+        `Taruhan perang antara ${formatRupiah(WAR_MIN_BET)} sampai ${formatRupiah(WAR_MAX_BET)}.`,
+      );
+    }
 
-  const session: TeamWarSession = {
-    groupJid,
-    hostJid: normHost,
-    betPerPlayer,
-    phase: "lobby",
-    fighters: [
-      {
-        userJid: normHost,
-        team: "a",
-        hp: 100,
-        swordLevel,
-        armorLevel,
-        lastAttackAt: 0,
-      },
-    ],
-    createdAt: nowMs,
-    expiresAt: nowMs + WAR_TTL_MS,
-  };
+    const normHost = normalizeUserJid(hostJid);
+    assertWarSessionCooldown(store, groupJid, normHost, nowMs);
+    const { swordLevel, armorLevel } = await escrowWarEntry({
+      db: deps.db,
+      profileRepo: deps.profileRepo,
+      txRepo: deps.txRepo,
+      groupJid,
+      userJid: normHost,
+      betPerPlayer,
+      nowMs,
+    });
 
-  store.sessions.set(groupJid, session);
-  return session;
+    if (store.sessions.size >= MAX_WAR_ROOMS) {
+      const oldest = store.sessions.keys().next().value;
+      if (oldest) {
+        const evicted = store.sessions.get(oldest);
+        store.sessions.delete(oldest);
+        if (evicted) enqueueWarRefund(store, deps, evicted, "team_war_capacity_refund");
+      }
+    }
+
+    const session: TeamWarSession = {
+      groupJid,
+      hostJid: normHost,
+      betPerPlayer,
+      phase: "lobby",
+      fighters: [
+        {
+          userJid: normHost,
+          team: "a",
+          hp: 100,
+          swordLevel,
+          armorLevel,
+          lastAttackAt: 0,
+        },
+      ],
+      createdAt: nowMs,
+      expiresAt: nowMs + WAR_TTL_MS,
+    };
+
+    store.sessions.set(groupJid, session);
+    return session;
+  });
 }
 
 export async function joinWarTeam(
@@ -91,48 +93,62 @@ export async function joinWarTeam(
   team: WarTeam,
   nowMs: number,
 ): Promise<TeamWarSession> {
-  sweepExpiredWars(store, deps, nowMs);
-  await flushWarRefunds(store);
-  const session = store.sessions.get(groupJid);
-  if (!session) {
-    throw new AppUserError("Belum ada lobby perang! Ketik *.war buat <taruhan>* untuk mulai.");
-  }
-  if (session.phase !== "lobby") {
-    throw new AppUserError("Perang sedang berlangsung! Tunggu selesai untuk ikut ronde baru.");
-  }
+  return store.mutex.run(groupJid, async () => {
+    sweepExpiredWars(store, deps, nowMs);
+    await flushWarRefunds(store);
+    const session = store.sessions.get(groupJid);
+    if (!session) {
+      throw new AppUserError("Belum ada lobby perang! Ketik *.war buat <taruhan>* untuk mulai.");
+    }
+    if (session.phase !== "lobby") {
+      throw new AppUserError("Perang sedang berlangsung! Tunggu selesai untuk ikut ronde baru.");
+    }
 
-  const normUser = normalizeUserJid(userJid);
-  assertWarSessionCooldown(store, groupJid, normUser, nowMs);
-  if (session.fighters.some((f) => f.userJid === normUser)) {
-    throw new AppUserError("Kamu sudah terdaftar di perang ini.");
-  }
+    const normUser = normalizeUserJid(userJid);
+    assertWarSessionCooldown(store, groupJid, normUser, nowMs);
+    if (session.fighters.some((f) => f.userJid === normUser)) {
+      throw new AppUserError("Kamu sudah terdaftar di perang ini.");
+    }
 
-  const teamCount = session.fighters.filter((f) => f.team === team).length;
-  if (teamCount >= WAR_MAX_PER_TEAM) {
-    throw new AppUserError(
-      `Tim ${team.toUpperCase()} sudah penuh (maks ${String(WAR_MAX_PER_TEAM)} pemain).`,
-    );
-  }
+    const teamCount = session.fighters.filter((f) => f.team === team).length;
+    if (teamCount >= WAR_MAX_PER_TEAM) {
+      throw new AppUserError(
+        `Tim ${team.toUpperCase()} sudah penuh (maks ${String(WAR_MAX_PER_TEAM)} pemain).`,
+      );
+    }
 
-  const { swordLevel, armorLevel } = await escrowWarEntry({
-    db: deps.db,
-    profileRepo: deps.profileRepo,
-    txRepo: deps.txRepo,
-    groupJid,
-    userJid: normUser,
-    betPerPlayer: session.betPerPlayer,
-    nowMs,
+    const { swordLevel, armorLevel } = await escrowWarEntry({
+      db: deps.db,
+      profileRepo: deps.profileRepo,
+      txRepo: deps.txRepo,
+      groupJid,
+      userJid: normUser,
+      betPerPlayer: session.betPerPlayer,
+      nowMs,
+    });
+
+    const fighter = {
+      userJid: normUser,
+      team,
+      hp: 100,
+      swordLevel,
+      armorLevel,
+      lastAttackAt: 0,
+    };
+    const live = store.sessions.get(groupJid);
+    if (
+      live !== session
+      || live.phase !== "lobby"
+      || live.fighters.some((f) => f.userJid === normUser)
+      || live.fighters.filter((f) => f.team === team).length >= WAR_MAX_PER_TEAM
+    ) {
+      enqueueWarRefund(store, deps, { ...session, fighters: [fighter] }, "team_war_join_abort_refund");
+      throw new AppUserError("Lobby perang sudah berubah/mulai saat mendaftar; taruhanmu dikembalikan.");
+    }
+
+    live.fighters.push(fighter);
+    return live;
   });
-
-  session.fighters.push({
-    userJid: normUser,
-    team,
-    hp: 100,
-    swordLevel,
-    armorLevel,
-    lastAttackAt: 0,
-  });
-  return session;
 }
 
 export function startWarSession(

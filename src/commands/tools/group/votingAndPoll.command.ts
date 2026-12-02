@@ -64,7 +64,7 @@ async function handleCastVote(context: CommandContext, choice: "up" | "down"): P
     const senderJid = await resolveCanonicalSender(context);
     const session = await groupToolsService.castVotePersisted(context.chatJid, senderJid, choice);
     const summary = renderVoteSummary(session.topic, session.upvoters, session.downvoters);
-    await context.reply(summary.text);
+    await context.reply(summary.text, { mentions: summary.mentions });
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mencatat suara voting."));
   }
@@ -75,7 +75,7 @@ async function handleCheckVote(context: CommandContext): Promise<void> {
   try {
     const session = await groupToolsService.getVotePersisted(context.chatJid);
     const summary = renderVoteSummary(session.topic, session.upvoters, session.downvoters);
-    await context.reply(summary.text);
+    await context.reply(summary.text, { mentions: summary.mentions });
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mengecek hasil voting."));
   }
@@ -92,7 +92,9 @@ async function handleDeleteVote(context: CommandContext): Promise<void> {
       privileged,
     );
     const summary = renderVoteSummary(closed.topic, closed.upvoters, closed.downvoters);
-    await context.reply(`${summary.text}\n\n_Sesi voting telah ditutup._`);
+    await context.reply(`${summary.text}\n\n_Sesi voting telah ditutup._`, {
+      mentions: summary.mentions,
+    });
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal menutup voting."));
   }

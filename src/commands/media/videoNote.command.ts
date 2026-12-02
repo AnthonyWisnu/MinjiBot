@@ -1,8 +1,7 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
-
 import { logger } from "../../config/logger";
 import { videoNoteService } from "../../services/media/videoNote.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { downloadBoundedMediaBuffer } from "../../utils/boundedMediaDownload";
 import { isMediaCommandAllowed } from "../../utils/dmAccess";
 import { resolveMediaTarget } from "../../utils/mediaTarget";
 import { formatUserSafeError } from "../../utils/userSafeError";
@@ -39,16 +38,15 @@ async function handleVideoNote(context: CommandContext): Promise<void> {
     }
 
     await context.reply("Sedang memproses video note bersuara, mohon tunggu...");
-    const downloaded = await downloadMediaMessage(
+    const inputBuffer = await downloadBoundedMediaBuffer(
       target.message,
-      "buffer",
-      {},
+      MAX_VIDEO_NOTE_INPUT_MB * BYTES_PER_MB,
       {
         logger: logger.child({ module: "ptv-download" }),
         reuploadRequest: context.socket.updateMediaMessage,
+        errorMessage: `Ukuran video maksimal ${String(MAX_VIDEO_NOTE_INPUT_MB)} MB.`,
       },
     );
-    const inputBuffer = Buffer.isBuffer(downloaded) ? downloaded : Buffer.from(downloaded);
 
     if (inputBuffer.byteLength > MAX_VIDEO_NOTE_INPUT_MB * BYTES_PER_MB) {
       await context.reply(`Ukuran video maksimal ${String(MAX_VIDEO_NOTE_INPUT_MB)} MB.`);

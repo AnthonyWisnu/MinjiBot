@@ -23,6 +23,7 @@ import {
   normalizeFamily100Question,
 } from "./gameBank";
 import { type GameRewardService, gameRewardService } from "./gameReward.service";
+import { identityResolverService } from "../identity/identityResolver.service";
 
 export type { BankQuizOverride, GameMessageResponse, QuizType } from "./core/gameCore.types";
 
@@ -87,7 +88,8 @@ export class GameService {
     context: CommandContext,
     type: QuizType,
   ): Promise<GameMessageResponse> {
-    return startOrAnswerQuizEngine(this.runtime, context, type);
+    const resolvedContext = await this.withCanonicalGroupSender(context);
+    return startOrAnswerQuizEngine(this.runtime, resolvedContext, type);
   }
 
   getClue(context: CommandContext): GameMessageResponse {
@@ -111,7 +113,8 @@ export class GameService {
   }
 
   async playTicTacToeRich(context: CommandContext): Promise<GameMessageResponse> {
-    return playTicTacToeEngine(this.runtime, context);
+    const resolvedContext = await this.withCanonicalGroupSender(context);
+    return playTicTacToeEngine(this.runtime, resolvedContext);
   }
 
   hasActiveQuiz(groupJid: string): boolean {
@@ -149,7 +152,25 @@ export class GameService {
     this.cleanupExpired(context.chatJid);
     const session = this.quizSessions.get(context.chatJid);
     if (!session) return null;
-    return answerQuizEngine(this.runtime, context, session.type, answerText);
+    const resolvedContext = await this.withCanonicalGroupSender(context);
+    return answerQuizEngine(this.runtime, resolvedContext, session.type, answerText);
+  }
+
+  private async withCanonicalGroupSender(context: CommandContext): Promise<CommandContext> {
+    const socket = context.socket as unknown as { groupMetadata?: unknown } | undefined;
+    if (!context.isGroup || !socket) return context;
+    const canonical = await identityResolverService.resolveCanonicalUserJid(
+      context.socket,
+      context.chatJid,
+      context.senderUserJid,
+      context.senderAltJids,
+    );
+    if (!canonical || canonical === context.senderUserJid.trim().toLowerCase()) return context;
+    return {
+      ...context,
+      senderAltJids: [...new Set([context.senderUserJid, ...context.senderAltJids])],
+      senderUserJid: canonical,
+    };
   }
 
   sweepExpiredSessions(): void {

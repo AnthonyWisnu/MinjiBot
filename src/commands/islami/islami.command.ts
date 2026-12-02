@@ -1,9 +1,11 @@
 import { islamiService } from "../../services/islami/islami.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { ensureMediaCommandAllowed } from "../../utils/dmAccess";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 async function handleAlQuran(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const surahArg = context.args[0]?.trim();
     if (!surahArg) {
       await context.reply(
@@ -65,6 +67,7 @@ async function handleAlQuran(context: CommandContext): Promise<void> {
 
 async function handleJadwalShalat(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const city = context.argsText.trim();
     if (!city) {
       await context.reply("Format salah.\nGunakan: *.jadwalshalat <kota>*\nContoh: *.jadwalshalat bandung*");
@@ -98,6 +101,7 @@ async function handleJadwalShalat(context: CommandContext): Promise<void> {
 
 async function handleAsmaulHusna(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const arg0 = (context.args[0] ?? "").trim().toLowerCase();
 
     if (arg0 === "list" || arg0 === "daftar") {
@@ -139,6 +143,7 @@ async function handleAsmaulHusna(context: CommandContext): Promise<void> {
 }
 
 async function handleAyatKursi(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const data = islamiService.getAyatKursi();
   await context.reply(
     [

@@ -93,5 +93,6 @@ export interface SocialTx {
       where: Record<string, unknown>;
       data: Record<string, unknown>;
     }): Promise<GroupClan>;
+    delete?(args: { where: { id: string } }): Promise<unknown>;
   };
 }

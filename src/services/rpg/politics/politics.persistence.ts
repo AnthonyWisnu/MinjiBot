@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { toWibDateKey } from "../../../utils/wibDate";
 import { CLAN_WAR_COOLDOWN_MS } from "../cooldownCatalog";
 import { CLAN_WAR_DEFENDER_COOLDOWN_MS, ELECTION_MAX_CANDIDATES } from "./politics.constants";
 import type { ElectionCandidate, GroupElectionSession, GroupPresidency } from "./politics.types";
@@ -110,12 +111,17 @@ export function parsePersistedPoliticsSection(
       : 0;
 
   const clanWarCooldowns = new Map<string, number>();
+  const todayKey = toWibDateKey();
   if (
     obj.clanWarCooldowns &&
     typeof obj.clanWarCooldowns === "object" &&
     !Array.isArray(obj.clanWarCooldowns)
   ) {
     for (const [clanId, ts] of Object.entries(obj.clanWarCooldowns as Record<string, unknown>)) {
+      if (clanId.startsWith("wins:")) {
+        const parts = clanId.split(":");
+        if (parts[1] !== todayKey) continue;
+      }
       if (clanWarCooldowns.size >= 50) break;
       if (clanId.length > 0 && typeof ts === "number" && Number.isFinite(ts) && ts > 0) {
         clanWarCooldowns.set(clanId, Math.floor(ts));
@@ -142,10 +148,13 @@ export function serializePersistedPoliticsSection(
 
   const warCooldownObj: Record<string, number> = {};
   const maxWarCdWindow = Math.max(CLAN_WAR_COOLDOWN_MS, CLAN_WAR_DEFENDER_COOLDOWN_MS);
+  const serializeTodayKey = toWibDateKey(nowMs !== undefined ? new Date(nowMs) : new Date());
   if (clanWarCooldowns) {
     for (const [clanId, ts] of clanWarCooldowns.entries()) {
-      const isDailyCounter = clanId.startsWith("wins:");
-      if (!isDailyCounter && nowMs !== undefined && nowMs - ts >= maxWarCdWindow) {
+      if (clanId.startsWith("wins:")) {
+        const parts = clanId.split(":");
+        if (parts[1] !== serializeTodayKey) continue;
+      } else if (nowMs !== undefined && nowMs - ts >= maxWarCdWindow) {
         continue;
       }
       warCooldownObj[clanId] = Math.floor(ts);

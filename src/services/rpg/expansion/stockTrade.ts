@@ -5,11 +5,15 @@ import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../../utils/currency";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../../member/memberEconomy.service";
 import {
-  calculateMarketSellSettlement,
   computeMarketFee,
   EXCHANGE_BUY_FEE_BPS,
 } from "../dynamicMarket.engine";
-import { appendStockBatch, consumeAllSettledStockBatches, consumeSettledStockBatches } from "../market/stockFifo.helper";
+import {
+  appendStockBatch,
+  consumeAllSettledStockBatches,
+  consumeSettledStockBatches,
+  settleConsumedStockBatches,
+} from "../market/stockFifo.helper";
 import { assertStockOrderAvailable, stockOrderSlippage, updateStockOrder } from "../market/stockMarket.service";
 import {
   getStockMarketOverviewAt,
@@ -222,10 +226,10 @@ export abstract class StockTrade extends Deposito {
       const quotedProceeds = quote.lotPrice * BigInt(sellLots);
       const grossProceeds =
         quotedProceeds - stockOrderSlippage(quotedProceeds, sellLots, quote.shocked === "pump" ? "sell_pump" : null);
-      const settlement = calculateMarketSellSettlement({
+      const settlement = settleConsumedStockBatches({
+        soldBatches: consumed.soldBatches,
+        soldLots: sellLots,
         grossProceeds,
-        avgUnitCost: avgPrice,
-        quantity: sellLots,
         nowMs,
       });
       const feeAmount = settlement.totalFee;

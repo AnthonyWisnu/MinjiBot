@@ -1,6 +1,6 @@
 import { roleGuard } from "./roleGuard";
 import type { CommandContext } from "../types/command";
-import { getIdentityCandidateJids } from "../utils/jid";
+import { getIdentityCandidateJids, getPreferredUserJid } from "../utils/jid";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -51,7 +51,7 @@ export class RateLimitGuard {
       return { allowed: true, warnUser: false };
     }
 
-    const key = context.senderUserJid;
+    const key = getPreferredUserJid(candidateJids) || context.senderUserJid;
     const now = this.now();
 
     let bucket = this.buckets.get(key);

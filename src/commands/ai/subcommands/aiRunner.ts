@@ -1,7 +1,7 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import { HeavyFeatureType } from "@prisma/client";
 
 import { logger } from "../../../config/logger";
+import { TenantGroupRepository } from "../../../repositories/tenantGroup.repository";
 import {
   AI_MAX_PROMPT_CHARS,
   openRouterService,
@@ -9,12 +9,58 @@ import {
   type AiPersona,
 } from "../../../services/ai/openRouter.service";
 import type { CommandContext } from "../../../types/command";
+import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
+import { getIdentityCandidateJids } from "../../../utils/jid";
 import { resolveMediaTarget } from "../../../utils/mediaTarget";
 import { extractTextFromMessageContent } from "../../../utils/messageText";
 import { formatUserSafeError } from "../../../utils/userSafeError";
-import { executeWithHeavyFeatureLimit } from "../../media/heavyFeatureHelper";
+import {
+  resolveFeatureAccess,
+  runReservedFeatureTask,
+  type ResolvedFeatureAccess,
+} from "../../media/heavyFeatureHelper";
 
 const MAX_VISION_IMAGE_BYTES = 10 * 1024 * 1024;
+const tenantGroupRepository = new TenantGroupRepository();
+
+async function resolveAiQuotaScope(
+  context: CommandContext,
+  access: ResolvedFeatureAccess,
+): Promise<{ quotaScopeJid: string; actingUserJid: string } | null> {
+  if (context.isGroup) {
+    return { quotaScopeJid: context.chatJid, actingUserJid: context.senderUserJid };
+  }
+  if (!access.skip) {
+    return { quotaScopeJid: access.reservation.groupJid, actingUserJid: access.reservation.userJid };
+  }
+  if (context.role === "SUPER_OWNER") {
+    return { quotaScopeJid: `private:${context.senderUserJid}`, actingUserJid: context.senderUserJid };
+  }
+
+  const candidates = getIdentityCandidateJids(context.senderUserJid, context.senderAltJids);
+  const ownedGroups = [];
+  for (const jid of candidates) {
+    ownedGroups.push(...(await tenantGroupRepository.listActiveByOwnerJid(jid)));
+  }
+  const uniqueGroups = [...new Map(ownedGroups.map((g) => [g.groupJid, g])).values()];
+  if (uniqueGroups.length === 0) {
+    return null;
+  }
+
+  for (const g of uniqueGroups) {
+    openRouterService.syncDailyUsageFromTenantState(g.groupJid, g.groupEventState);
+  }
+  uniqueGroups.sort(
+    (a, b) =>
+      openRouterService.getRemainingGroupQuota(b.groupJid) -
+      openRouterService.getRemainingGroupQuota(a.groupJid),
+  );
+  const picked = uniqueGroups[0];
+  if (!picked) {
+    return null;
+  }
+  return { quotaScopeJid: picked.groupJid, actingUserJid: context.senderUserJid };
+}
 
 export function resolveAiPrompt(context: CommandContext, maxChars = AI_MAX_PROMPT_CHARS): string {
   const userText = context.argsText.trim();
@@ -42,37 +88,52 @@ export async function runOpenRouterWithLimit(
     mentions?: string[];
   },
 ): Promise<void> {
-  const quotaScopeJid = context.isGroup ? context.chatJid : `private:${context.senderUserJid}`;
   const bypassCooldown = context.role === "SUPER_OWNER";
 
   try {
+    if (!options.prompt.trim()) {
+      openRouterService.validateBeforeLimitReserve({
+        groupJid: context.isGroup ? context.chatJid : `private:${context.senderUserJid}`,
+        userJid: context.senderUserJid,
+        prompt: options.prompt,
+        maxPromptChars: options.maxPromptChars,
+        bypassCooldown,
+      });
+    }
+
+    const access = await resolveFeatureAccess(context, HeavyFeatureType.AI_CHAT);
+    if (!access) return;
+
+    const scope = await resolveAiQuotaScope(context, access);
+    if (!scope) {
+      await context.reply("Tidak ditemukan grup tenant aktif untuk memproses permintaan AI.");
+      return;
+    }
+
     openRouterService.validateBeforeLimitReserve({
-      groupJid: quotaScopeJid,
-      userJid: context.senderUserJid,
+      groupJid: scope.quotaScopeJid,
+      userJid: scope.actingUserJid,
       prompt: options.prompt,
       maxPromptChars: options.maxPromptChars,
       bypassCooldown,
     });
 
-    const result = await executeWithHeavyFeatureLimit(
-      context,
-      HeavyFeatureType.AI_CHAT,
-      async () =>
-        openRouterService.ask({
-          groupJid: quotaScopeJid,
-          userJid: context.senderUserJid,
-          prompt: options.prompt,
-          persona: options.persona,
-          imageDataUrl: options.imageDataUrl,
-          maxPromptChars: options.maxPromptChars,
-          bypassCooldown,
-        }),
+    const result = await runReservedFeatureTask(context, access, () =>
+      openRouterService.ask({
+        groupJid: scope.quotaScopeJid,
+        userJid: scope.actingUserJid,
+        prompt: options.prompt,
+        persona: options.persona,
+        imageDataUrl: options.imageDataUrl,
+        maxPromptChars: options.maxPromptChars,
+        bypassCooldown,
+      }),
     );
 
     if (!result) return;
 
     if (options.persona === "simi") {
-      await context.reply(result.answer, { mentions: options.mentions });
+      await context.reply(result.answer, { mentions: options.mentions ?? [] });
       return;
     }
 
@@ -85,7 +146,7 @@ export async function runOpenRouterWithLimit(
         "",
         `_Kuota AI hari ini: ${String(result.remainingGroupQuota)}/${String(result.dailyQuotaLimit)}_`,
       ].join("\n"),
-      { mentions: options.mentions },
+      { mentions: options.mentions ?? [] },
     );
   } catch (error: unknown) {
     await context.reply(
@@ -104,15 +165,11 @@ export async function extractOptionalVisionImage(
     throw new Error("Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).");
   }
 
-  const rawBuffer = await downloadMediaMessage(
-    target.message,
-    "buffer",
-    {},
-    {
-      logger: logger.child({ module: "ai-vision-download" }),
-      reuploadRequest: context.socket.updateMediaMessage,
-    },
-  );
+  const rawBuffer = await downloadBoundedMediaBuffer(target.message, MAX_VISION_IMAGE_BYTES, {
+    logger: logger.child({ module: "ai-vision-download" }),
+    reuploadRequest: context.socket.updateMediaMessage,
+    errorMessage: "Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).",
+  });
   if (rawBuffer.byteLength > MAX_VISION_IMAGE_BYTES) {
     throw new Error("Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).");
   }

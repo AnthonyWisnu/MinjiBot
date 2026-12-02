@@ -176,6 +176,7 @@ export function readRpgProgression(obj: Record<string, unknown>) {
     worldBossHits: 0,
     paidSinkXp: 0,
     farmXp: 0,
+    cookXp: 0,
     giveawayReceived: "0",
   };
   if (
@@ -195,6 +196,7 @@ export function readRpgProgression(obj: Record<string, unknown>) {
     dailyActivity.worldBossHits = readPositiveInt(rawAct.worldBossHits, 100);
     dailyActivity.paidSinkXp = readPositiveInt(rawAct.paidSinkXp, 20_000);
     dailyActivity.farmXp = readPositiveInt(rawAct.farmXp, 20_000);
+    dailyActivity.cookXp = readPositiveInt(rawAct.cookXp, 5_000);
     if (typeof rawAct.giveawayReceived === "string" && /^\d+$/.test(rawAct.giveawayReceived)) {
       dailyActivity.giveawayReceived = rawAct.giveawayReceived;
     }

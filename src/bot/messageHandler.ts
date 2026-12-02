@@ -13,10 +13,11 @@ import {
 import { classifyCommandUx } from "../services/group/baileysNative.service";
 import { openRouterService } from "../services/ai/openRouter.service";
 import { syncGlobalEventStateIfStale } from "../services/group/globalEventState.store";
+import { identityResolverService } from "../services/identity/identityResolver.service";
 import { levelService } from "../services/member/level.service";
 import { activityBufferService } from "../services/stats/activityBuffer.service";
 import { formatCompactRupiah } from "../utils/currency";
-import { isGroupJid } from "../utils/jid";
+import { isGroupJid, normalizeUserJid } from "../utils/jid";
 import { extractSoundStickerMetadata } from "../utils/mediaTarget";
 import { formatUserSafeError } from "../utils/userSafeError";
 import { parseCommandMessage, parseSyntheticCommandMessage } from "./messageParser";
@@ -133,6 +134,19 @@ async function handleIncomingMessage(
 
   // 3. Resolusi Guard dan Eksekusi Command
   try {
+    const resolvedSender = context.isGroup
+      ? await identityResolverService.resolveCanonicalUserJid(
+          socket,
+          context.chatJid,
+          context.senderUserJid,
+          context.senderAltJids,
+        )
+      : normalizeUserJid(context.senderUserJid);
+    if (resolvedSender && resolvedSender !== context.senderUserJid) {
+      context.senderAltJids = [...new Set([context.senderUserJid, ...context.senderAltJids])];
+      context.senderUserJid = resolvedSender;
+    }
+
     context.role = await roleGuard.resolveRole({
       chatJid: context.chatJid,
       senderJid: context.senderJid,

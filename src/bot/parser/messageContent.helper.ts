@@ -68,7 +68,9 @@ export function resolveReplyMentions(
   explicitMentions: string[] | undefined,
   knownJids: readonly string[],
 ): string[] | undefined {
-  if (explicitMentions && explicitMentions.length > 0) return explicitMentions;
+  if (explicitMentions !== undefined) {
+    return explicitMentions.length > 0 ? explicitMentions : undefined;
+  }
 
   const matches = replyText.match(/@(\d{5,25})/g);
   if (!matches) return undefined;

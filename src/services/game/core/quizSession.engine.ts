@@ -216,9 +216,9 @@ async function resolveStandardQuizAnswer(
 
   if (session.answered.has(normalizedAnswer)) return { text: "Jawaban itu sudah ditemukan." };
   session.answered.add(normalizedAnswer);
+  rt.quizSessions.delete(context.chatJid);
 
   const reward = await awardStandardQuizWinner(rt, context, session, type);
-  rt.quizSessions.delete(context.chatJid);
   const winnerM = formatMention(context.senderUserJid);
 
   return {

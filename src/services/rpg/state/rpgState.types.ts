@@ -223,6 +223,7 @@ export interface DailyActivityState {
   worldBossHits: number;
   paidSinkXp: number;
   farmXp: number;
+  cookXp?: number;
   giveawayReceived: string;
 }
 

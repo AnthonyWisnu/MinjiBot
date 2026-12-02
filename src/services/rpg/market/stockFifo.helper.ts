@@ -1,4 +1,9 @@
 import { AppUserError } from "../../../errors/appUserError";
+import {
+  calculateMarketSellSettlement,
+  type MarketSellSettlement,
+  type SellTaxTier,
+} from "../dynamicMarket.engine";
 import type { StockHoldingState, StockLotState } from "../state/rpgState.types";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -71,10 +76,11 @@ export function consumeSettledStockBatches(
   quantity: number,
   nowMs: number,
   fallbackBoughtAtMs: number,
-): { remaining: StockHoldingState | null; costBasis: bigint } {
+): { remaining: StockHoldingState | null; costBasis: bigint; soldBatches: StockLotState[] } {
   const batches = normalizeStockBatches(holding, fallbackBoughtAtMs);
   let needed = quantity;
   let costBasis = 0n;
+  const soldBatches: StockLotState[] = [];
   const remaining: StockLotState[] = [];
   const nowActive = activeMarketTime(nowMs);
   for (const batch of batches) {
@@ -85,26 +91,29 @@ export function consumeSettledStockBatches(
     const taken = Math.min(needed, batch.qty);
     needed -= taken;
     costBasis += BigInt(batch.price) * BigInt(taken);
+    soldBatches.push({ ...batch, qty: taken });
     if (taken < batch.qty) remaining.push({ ...batch, qty: batch.qty - taken });
   }
   if (needed > 0) throw new AppUserError("Jumlah lot saham tidak mencukupi.");
-  return { remaining: remaining.length ? stockHoldingFromBatches(remaining) : null, costBasis };
+  return { remaining: remaining.length ? stockHoldingFromBatches(remaining) : null, costBasis, soldBatches };
 }
 
 export function consumeAllSettledStockBatches(
   holding: StockHoldingState,
   nowMs: number,
   fallbackBoughtAtMs: number,
-): { soldLots: number; remaining: StockHoldingState | null; costBasis: bigint } {
+): { soldLots: number; remaining: StockHoldingState | null; costBasis: bigint; soldBatches: StockLotState[] } {
   const batches = normalizeStockBatches(holding, fallbackBoughtAtMs);
   let soldLots = 0;
   let costBasis = 0n;
+  const soldBatches: StockLotState[] = [];
   const unsettled: StockLotState[] = [];
   const nowActive = activeMarketTime(nowMs);
   for (const batch of batches) {
     if (nowActive - batch.boughtActiveMs >= STOCK_SETTLEMENT_ACTIVE_MS) {
       soldLots += batch.qty;
       costBasis += BigInt(batch.price) * BigInt(batch.qty);
+      soldBatches.push({ ...batch });
     } else {
       unsettled.push(batch);
     }
@@ -116,6 +125,62 @@ export function consumeAllSettledStockBatches(
     soldLots,
     remaining: unsettled.length > 0 ? stockHoldingFromBatches(unsettled) : null,
     costBasis,
+    soldBatches,
+  };
+}
+
+export function settleConsumedStockBatches(input: {
+  soldBatches: readonly StockLotState[];
+  soldLots: number;
+  grossProceeds: bigint;
+  nowMs: number;
+}): MarketSellSettlement {
+  let grossLeft = input.grossProceeds;
+  let exchangeFee = 0n;
+  let capitalGainTax = 0n;
+  let pnl = 0n;
+  let hasCostBasis = true;
+  let highestTier: SellTaxTier = "normal";
+  let minHeldMs = Number.MAX_SAFE_INTEGER;
+
+  for (let i = 0; i < input.soldBatches.length; i += 1) {
+    const batch = input.soldBatches[i];
+    if (!batch) continue;
+    const isLast = i === input.soldBatches.length - 1;
+    const sliceGross = isLast
+      ? grossLeft
+      : (input.grossProceeds * BigInt(batch.qty)) / BigInt(input.soldLots);
+    grossLeft -= sliceGross;
+    const settlement = calculateMarketSellSettlement({
+      grossProceeds: sliceGross,
+      avgUnitCost: BigInt(batch.price),
+      quantity: batch.qty,
+      boughtAtMs: batch.boughtAtMs,
+      nowMs: input.nowMs,
+    });
+    exchangeFee += settlement.exchangeFee;
+    capitalGainTax += settlement.capitalGainTax;
+    if (settlement.realizedPnl === null) hasCostBasis = false;
+    else pnl += settlement.realizedPnl;
+    minHeldMs = Math.min(minHeldMs, settlement.heldMs);
+    if (
+      settlement.tierLabel === "scalp_short" ||
+      (settlement.tierLabel === "scalp_medium" && highestTier === "normal")
+    ) {
+      highestTier = settlement.tierLabel;
+    }
+  }
+
+  const totalFee = exchangeFee + capitalGainTax;
+  return {
+    sellTaxBps: input.grossProceeds > 0n ? Number((exchangeFee * 10_000n) / input.grossProceeds) : 0,
+    tierLabel: highestTier,
+    heldMs: Number.isFinite(minHeldMs) && minHeldMs < Number.MAX_SAFE_INTEGER ? minHeldMs : 0,
+    exchangeFee,
+    capitalGainTax,
+    totalFee,
+    netProceeds: input.grossProceeds > totalFee ? input.grossProceeds - totalFee : 0n,
+    realizedPnl: hasCostBasis ? pnl : null,
   };
 }
 

@@ -164,7 +164,7 @@ export abstract class MoneyGiveaway extends LotteryState {
 
       const { updated, persisted, slice, nextDrop, finished } = await this.db.$transaction(async (tx) => {
         await this.checkDropsInTx(tx, groupJid);
-        await lockMemberProfilesInTx(tx, groupJid, normClaimer);
+        await lockMemberProfilesInTx(tx, groupJid, normClaimer, drop.creatorJid);
         const profile = await this.profileRepo.findOrCreate(groupJid, normClaimer, tx);
         const claimerState = assertEligibleForP2pEconomy(profile, nowMs);
         const remainingAllowance = getRemainingDailyGiveawayAllowance(claimerState, todayKey);
@@ -221,6 +221,23 @@ export abstract class MoneyGiveaway extends LotteryState {
           txRepo: this.txRepo,
           now: new Date(nowMs),
         });
+        if (isFinished && nextDropState.remainingAmount > 0n) {
+          const refundedRemainder = await this.refundDanaAmountToCreatorInTx(
+            tx,
+            groupJid,
+            drop.creatorJid,
+            nextDropState.remainingAmount,
+            {
+              idempotencyKey: `refund:danakaget:${groupJid}:${String(drop.createdAt)}:remainder`,
+              note: "danakaget_cap_remainder_refund",
+              allowClamp: true,
+            },
+          );
+          nextDropState.remainingAmount =
+            nextDropState.remainingAmount > refundedRemainder
+              ? nextDropState.remainingAmount - refundedRemainder
+              : 0n;
+        }
         const persisted = await this.writeDropsInTx(
           tx,
           groupJid,

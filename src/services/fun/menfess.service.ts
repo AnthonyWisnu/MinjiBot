@@ -115,9 +115,8 @@ export class MenfessService {
           participantJids.map((j) => normalizeUserJid(j)).filter(Boolean),
         );
         isMember = normalizedCandidates.some((c) => participantSet.has(c));
-      }
-
-      if (!isMember) {
+      } else {
+        // Fallback DB hanya dipakai bila daftar peserta live WA tidak tersedia
         for (const jid of normalizedCandidates) {
           const prof = await this.memberRepo.findByGroupAndUser(tenantGroup.groupJid, jid);
           if (prof) {

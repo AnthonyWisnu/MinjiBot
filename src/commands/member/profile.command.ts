@@ -140,7 +140,11 @@ async function executeSimpleBalance(
     await context.reply("Perintah ini hanya bisa digunakan di grup aktif.");
     return;
   }
-  const senderInfo = await resolveProfileTargetInfo(context, context.senderUserJid);
+  const senderInfo = await resolveProfileTargetInfo(
+    context,
+    context.senderUserJid,
+    Array.isArray(context.senderAltJids) ? context.senderAltJids : [],
+  );
   const view = await service.getOwnProfile(context.chatJid, senderInfo.userJid);
   const isSuperOwner = roleGuard.isSuperOwner(senderInfo.userJid);
   if (asset === "poin") {

@@ -1,9 +1,11 @@
 import { publicInfoService } from "../../../services/info/publicInfo.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleGithubStalk(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const user = context.args[0]?.trim() ?? "";
     if (!user) {
       await context.reply("Format salah.\nGunakan: *.githubstalk <username>*\nContoh: *.githubstalk torvalds*");
@@ -31,6 +33,7 @@ async function handleGithubStalk(context: CommandContext): Promise<void> {
 
 async function handleNpmSearch(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const query = context.argsText.trim();
     if (!query) {
       await context.reply("Format salah.\nGunakan: *.npmsearch <nama_paket>*\nContoh: *.npmsearch sharp*");
@@ -50,6 +53,7 @@ async function handleNpmSearch(context: CommandContext): Promise<void> {
 
 async function handleWhois(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const domain = context.args[0]?.trim() ?? "";
     if (!domain) {
       await context.reply("Format salah.\nGunakan: *.whois <domain>*\nContoh: *.whois google.com*");
@@ -76,6 +80,7 @@ async function handleWhois(context: CommandContext): Promise<void> {
 
 async function handleTinyUrl(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const rawUrl = context.args[0]?.trim() ?? "";
     if (!rawUrl) {
       await context.reply("Format salah.\nGunakan: *.tinyurl <link>*\nContoh: *.tinyurl https://example.com*");

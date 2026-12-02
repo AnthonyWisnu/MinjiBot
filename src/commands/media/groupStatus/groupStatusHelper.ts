@@ -1,8 +1,9 @@
-import { downloadMediaMessage, type AnyMessageContent } from "@whiskeysockets/baileys";
+import type { AnyMessageContent } from "@whiskeysockets/baileys";
 
 import { logger } from "../../../config/logger";
 import { identityResolverService } from "../../../services/identity/identityResolver.service";
 import type { CommandContext } from "../../../types/command";
+import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { extractContactCandidateJids } from "../../../utils/jid";
 import { resolveMediaTarget } from "../../../utils/mediaTarget";
 
@@ -17,16 +18,11 @@ export async function buildStatusPayload(context: CommandContext): Promise<AnyMe
       throw new Error("Ukuran media status maksimal 15 MB.");
     }
 
-    const mediaBuffer = await downloadMediaMessage(
-      target.message,
-      "buffer",
-      {},
-      {
-        logger: logger.child({ module: "group-status-download" }),
-        reuploadRequest: context.socket.updateMediaMessage,
-      },
-    );
-    const buffer = Buffer.isBuffer(mediaBuffer) ? mediaBuffer : Buffer.from(mediaBuffer);
+    const buffer = await downloadBoundedMediaBuffer(target.message, MAX_STATUS_MEDIA_BYTES, {
+      logger: logger.child({ module: "group-status-download" }),
+      reuploadRequest: context.socket.updateMediaMessage,
+      errorMessage: "Ukuran media status maksimal 15 MB.",
+    });
     if (buffer.byteLength > MAX_STATUS_MEDIA_BYTES) {
       throw new Error("Ukuran media status maksimal 15 MB.");
     }

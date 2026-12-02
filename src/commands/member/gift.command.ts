@@ -49,8 +49,18 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
     context.chatJid,
     rawRecipient,
   );
+  const canonicalSenderJid =
+    (await identityResolverService.resolveCanonicalUserJid(
+      context.socket,
+      context.chatJid,
+      context.senderUserJid,
+      context.senderAltJids,
+    )) || context.senderUserJid;
+  const senderAltWithOriginal = [
+    ...new Set([context.senderUserJid, ...context.senderAltJids]),
+  ];
 
-  const senderCandidates = getIdentityCandidateJids(context.senderUserJid, context.senderAltJids);
+  const senderCandidates = getIdentityCandidateJids(canonicalSenderJid, senderAltWithOriginal);
   if (
     senderCandidates.includes(recipientJid) ||
     senderCandidates.includes(normalizeUserJid(rawRecipient))
@@ -82,8 +92,8 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
       assetType === "point"
         ? await giftService.giftPoints({
             groupJid: context.chatJid,
-            senderJid: context.senderUserJid,
-            senderAltJids: context.senderAltJids,
+            senderJid: canonicalSenderJid,
+            senderAltJids: senderAltWithOriginal,
             recipientJid,
             amount,
             idempotencyKey: context.message.key.id ?? undefined,
@@ -92,8 +102,8 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
           })
         : await giftService.giftLimit({
             groupJid: context.chatJid,
-            senderJid: context.senderUserJid,
-            senderAltJids: context.senderAltJids,
+            senderJid: canonicalSenderJid,
+            senderAltJids: senderAltWithOriginal,
             recipientJid,
             amount,
             idempotencyKey: context.message.key.id ?? undefined,

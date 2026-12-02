@@ -1,4 +1,5 @@
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { leaderboardService, type LeaderboardResult } from "../../services/member/leaderboard.service";
 import { formatCompactRupiah } from "../../utils/currency";
 
@@ -33,7 +34,7 @@ function formatLeaderboard(
 
 async function runBoard(
   context: CommandContext,
-  loader: () => Promise<LeaderboardResult>,
+  loader: (callerJid: string) => Promise<LeaderboardResult>,
   title: string,
   metricLabel: string,
   formatVal: BoardFormatter,
@@ -42,7 +43,14 @@ async function runBoard(
     await context.reply("Perintah ini hanya bisa digunakan di grup aktif.");
     return;
   }
-  const result = await loader();
+  const canonicalSender =
+    (await identityResolverService.resolveCanonicalUserJid(
+      context.socket,
+      context.chatJid,
+      context.senderUserJid,
+      context.senderAltJids,
+    )) || context.senderUserJid;
+  const result = await loader(canonicalSender);
   const { text, mentions } = formatLeaderboard(result, title, metricLabel, formatVal);
   await context.reply(text, { mentions });
 }
@@ -53,28 +61,28 @@ const fmtLevel: BoardFormatter = (v) => `Lv.${v.toLocaleString("id-ID")}`;
 async function executeTopDispatch(context: CommandContext): Promise<void> {
   const sub = context.args.join("").trim().toLowerCase();
   if (sub === "networth" || sub === "aset" || sub === "kekayaan") {
-    return runBoard(context, () => leaderboardService.getTopNetWorth(context.chatJid, context.senderUserJid), "TOP NET WORTH GRUP", "Net Worth", formatCompactRupiah);
+    return runBoard(context, (u) => leaderboardService.getTopNetWorth(context.chatJid, u), "TOP NET WORTH GRUP", "Net Worth", formatCompactRupiah);
   }
   if (sub === "rich" || sub === "sultan" || sub === "uang") {
-    return runBoard(context, () => leaderboardService.getTopWealth(context.chatJid, context.senderUserJid), "TOP SULTAN GRUP", "Saldo Cair", formatCompactRupiah);
+    return runBoard(context, (u) => leaderboardService.getTopWealth(context.chatJid, u), "TOP SULTAN GRUP", "Saldo Cair", formatCompactRupiah);
   }
   if (sub === "rank" || sub === "xp") {
-    return runBoard(context, () => leaderboardService.getTopRank(context.chatJid, context.senderUserJid), "TOP RANK XP GRUP", "Total XP", fmtNum("XP"));
+    return runBoard(context, (u) => leaderboardService.getTopRank(context.chatJid, u), "TOP RANK XP GRUP", "Total XP", fmtNum("XP"));
   }
   if (sub === "level" || sub === "lvl") {
-    return runBoard(context, () => leaderboardService.getTopLevel(context.chatJid, context.senderUserJid), "TOP LEVEL GRUP", "Level", fmtLevel);
+    return runBoard(context, (u) => leaderboardService.getTopLevel(context.chatJid, u), "TOP LEVEL GRUP", "Level", fmtLevel);
   }
   if (sub === "point" || sub === "poin") {
-    return runBoard(context, () => leaderboardService.getTopPoint(context.chatJid, context.senderUserJid), "TOP POIN GAME GRUP", "Saldo Poin", fmtNum("Poin"));
+    return runBoard(context, (u) => leaderboardService.getTopPoint(context.chatJid, u), "TOP POIN GAME GRUP", "Saldo Poin", fmtNum("Poin"));
   }
   if (sub === "streak" || sub === "daily") {
-    return runBoard(context, () => leaderboardService.getTopStreak(context.chatJid, context.senderUserJid), "TOP STREAK HARIAN GRUP", "Streak", fmtNum("Hari"));
+    return runBoard(context, (u) => leaderboardService.getTopStreak(context.chatJid, u), "TOP STREAK HARIAN GRUP", "Streak", fmtNum("Hari"));
   }
   if (sub === "menang" || sub === "win" || sub === "gamer") {
-    return runBoard(context, () => leaderboardService.getTopGamesWon(context.chatJid, context.senderUserJid), "TOP JUARA GAME GRUP", "Kemenangan", fmtNum("Menang"));
+    return runBoard(context, (u) => leaderboardService.getTopGamesWon(context.chatJid, u), "TOP JUARA GAME GRUP", "Kemenangan", fmtNum("Menang"));
   }
   if (sub === "dermawan" || sub === "donatur" || sub === "sedekah") {
-    return runBoard(context, () => leaderboardService.getTopDonated(context.chatJid, context.senderUserJid), "TOP DERMAWAN GRUP", "Total Amal", formatCompactRupiah);
+    return runBoard(context, (u) => leaderboardService.getTopDonated(context.chatJid, u), "TOP DERMAWAN GRUP", "Total Amal", formatCompactRupiah);
   }
 
   await context.reply(
@@ -94,12 +102,12 @@ async function executeTopDispatch(context: CommandContext): Promise<void> {
 
 export const leaderboardCommands: CommandDefinition[] = [
   { name: "top", execute: executeTopDispatch },
-  { name: "topnetworth", aliases: ["topaset", "topkekayaan"], execute: (c) => runBoard(c, () => leaderboardService.getTopNetWorth(c.chatJid, c.senderUserJid), "TOP NET WORTH GRUP", "Net Worth", formatCompactRupiah) },
-  { name: "toprank", aliases: ["topxp"], execute: (c) => runBoard(c, () => leaderboardService.getTopRank(c.chatJid, c.senderUserJid), "TOP RANK XP GRUP", "Total XP", fmtNum("XP")) },
-  { name: "toppoint", execute: (c) => runBoard(c, () => leaderboardService.getTopPoint(c.chatJid, c.senderUserJid), "TOP POIN GAME GRUP", "Saldo Poin", fmtNum("Poin")) },
-  { name: "toprich", aliases: ["leaderboard", "lb", "topsultan", "topuang"], execute: (c) => runBoard(c, () => leaderboardService.getTopWealth(c.chatJid, c.senderUserJid), "TOP SULTAN GRUP", "Saldo Cair", formatCompactRupiah) },
-  { name: "toplevel", aliases: ["toplvl"], execute: (c) => runBoard(c, () => leaderboardService.getTopLevel(c.chatJid, c.senderUserJid), "TOP LEVEL GRUP", "Level", fmtLevel) },
-  { name: "topstreak", aliases: ["topdaily"], execute: (c) => runBoard(c, () => leaderboardService.getTopStreak(c.chatJid, c.senderUserJid), "TOP STREAK HARIAN GRUP", "Streak", fmtNum("Hari")) },
-  { name: "topmenang", aliases: ["topwin", "topgamer"], execute: (c) => runBoard(c, () => leaderboardService.getTopGamesWon(c.chatJid, c.senderUserJid), "TOP JUARA GAME GRUP", "Kemenangan", fmtNum("Menang")) },
-  { name: "topdermawan", aliases: ["topdonatur", "topsedekah"], execute: (c) => runBoard(c, () => leaderboardService.getTopDonated(c.chatJid, c.senderUserJid), "TOP DERMAWAN GRUP", "Total Amal", formatCompactRupiah) },
+  { name: "topnetworth", aliases: ["topaset", "topkekayaan"], execute: (c) => runBoard(c, (u) => leaderboardService.getTopNetWorth(c.chatJid, u), "TOP NET WORTH GRUP", "Net Worth", formatCompactRupiah) },
+  { name: "toprank", aliases: ["topxp"], execute: (c) => runBoard(c, (u) => leaderboardService.getTopRank(c.chatJid, u), "TOP RANK XP GRUP", "Total XP", fmtNum("XP")) },
+  { name: "toppoint", execute: (c) => runBoard(c, (u) => leaderboardService.getTopPoint(c.chatJid, u), "TOP POIN GAME GRUP", "Saldo Poin", fmtNum("Poin")) },
+  { name: "toprich", aliases: ["leaderboard", "lb", "topsultan", "topuang"], execute: (c) => runBoard(c, (u) => leaderboardService.getTopWealth(c.chatJid, u), "TOP SULTAN GRUP", "Saldo Cair", formatCompactRupiah) },
+  { name: "toplevel", aliases: ["toplvl"], execute: (c) => runBoard(c, (u) => leaderboardService.getTopLevel(c.chatJid, u), "TOP LEVEL GRUP", "Level", fmtLevel) },
+  { name: "topstreak", aliases: ["topdaily"], execute: (c) => runBoard(c, (u) => leaderboardService.getTopStreak(c.chatJid, u), "TOP STREAK HARIAN GRUP", "Streak", fmtNum("Hari")) },
+  { name: "topmenang", aliases: ["topwin", "topgamer"], execute: (c) => runBoard(c, (u) => leaderboardService.getTopGamesWon(c.chatJid, u), "TOP JUARA GAME GRUP", "Kemenangan", fmtNum("Menang")) },
+  { name: "topdermawan", aliases: ["topdonatur", "topsedekah"], execute: (c) => runBoard(c, (u) => leaderboardService.getTopDonated(c.chatJid, u), "TOP DERMAWAN GRUP", "Total Amal", formatCompactRupiah) },
 ];

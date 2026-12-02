@@ -4,6 +4,7 @@ import { prisma } from "../../repositories/prismaClient";
 import type { CommandContext } from "../../types/command";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, parseBigIntAmountOrAll } from "../../utils/currency";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
+import { identityResolverService } from "../identity/identityResolver.service";
 import { resolveEffectiveLevel } from "../member/level.service";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
@@ -47,7 +48,16 @@ export class SlotGameService {
     if (input === null) return `Taruhan minimal ${formatRupiah(MIN_SLOT_BET)}.`;
     const nowMs = this.now();
     const groupJid = context.chatJid;
-    const userJid = context.senderUserJid;
+    const hasSocket = Boolean(context.socket as unknown);
+    const userJid =
+      (hasSocket
+        ? await identityResolverService.resolveCanonicalUserJid(
+            context.socket,
+            groupJid,
+            context.senderUserJid,
+            context.senderAltJids,
+          )
+        : "") || context.senderUserJid;
     const correlationId = generateCorrelationId();
 
     return this.prismaClient.$transaction(async (tx) => {

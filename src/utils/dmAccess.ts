@@ -1,4 +1,5 @@
 import { groupMemberProfileRepository } from "../repositories/groupMemberProfile.repository";
+import { identityResolverService } from "../services/identity/identityResolver.service";
 import type { CommandContext } from "../types/command";
 import { getIdentityCandidateJids } from "./jid";
 
@@ -8,7 +9,7 @@ import { getIdentityCandidateJids } from "./jid";
  * - Di dalam DM:
  *   - SUPER_OWNER: selalu lolos.
  *   - TENANT_OWNER: lolos jika memiliki setidaknya satu tenant aktif (diverifikasi oleh RoleGuard & repository).
- *   - MEMBER biasa: lolos HANYA jika terdaftar di setidaknya satu grup tenant aktif (tidak diblokir & belum expired).
+ *   - MEMBER biasa: lolos HANYA jika terdaftar di & masih menjadi peserta aktif grup tenant tersebut.
  */
 export async function isMediaCommandAllowed(context: CommandContext): Promise<boolean> {
   if (context.isGroup) {
@@ -20,12 +21,38 @@ export async function isMediaCommandAllowed(context: CommandContext): Promise<bo
   }
 
   const candidateJids = getIdentityCandidateJids(context.senderUserJid, context.senderAltJids);
+  const canCheckLiveMembership =
+    typeof (context.socket as { groupMetadata?: unknown } | undefined)?.groupMetadata === "function";
+
   for (const jid of candidateJids) {
     const activeProfiles = await groupMemberProfileRepository.findActiveByUser(jid);
-    if (activeProfiles.length > 0) {
+    if (activeProfiles.length === 0) continue;
+    if (!canCheckLiveMembership) {
       return true;
+    }
+    for (const prof of activeProfiles) {
+      if (
+        await identityResolverService.isGroupMember(
+          context.socket,
+          prof.groupJid,
+          context.senderUserJid,
+          context.senderAltJids,
+        )
+      ) {
+        return true;
+      }
     }
   }
 
+  return false;
+}
+
+export async function ensureMediaCommandAllowed(context: CommandContext): Promise<boolean> {
+  if (await isMediaCommandAllowed(context)) {
+    return true;
+  }
+  await context.reply(
+    "Fitur ini hanya tersedia di grup tenant aktif atau private chat anggota grup tenant aktif.",
+  );
   return false;
 }

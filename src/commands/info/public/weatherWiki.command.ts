@@ -1,9 +1,11 @@
 import { publicInfoService } from "../../../services/info/publicInfo.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleInfoGempa(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const info = await publicInfoService.getInfoGempa();
     const caption = [
       "*── [ INFO GEMPA BMKG ] ──*",
@@ -35,6 +37,7 @@ async function handleInfoGempa(context: CommandContext): Promise<void> {
 
 async function handleInfoCuaca(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const city = context.argsText.trim();
     if (!city) {
       await context.reply("Format salah.\nGunakan: *.infocuaca <kota>*\nContoh: *.infocuaca Jakarta*");
@@ -62,6 +65,7 @@ async function handleInfoCuaca(context: CommandContext): Promise<void> {
 
 async function handleWikipedia(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const query = context.argsText.trim();
     if (!query) {
       await context.reply("Format salah.\nGunakan: *.wikipedia <topik>*\nContoh: *.wikipedia Indonesia*");

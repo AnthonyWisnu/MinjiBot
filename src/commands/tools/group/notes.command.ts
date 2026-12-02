@@ -23,7 +23,14 @@ async function handleSaveNote(context: CommandContext): Promise<void> {
 
   try {
     const senderJid = await resolveCanonicalSender(context);
-    const saved = await groupToolsService.saveNote(context.chatJid, title, content, senderJid);
+    const privileged = await isAdminOrOwner(context);
+    const saved = await groupToolsService.saveNote(
+      context.chatJid,
+      title,
+      content,
+      senderJid,
+      privileged,
+    );
     await context.reply(
       `Catatan grup *"${saved.title}"* berhasil disimpan.\nKetik *.lihatcatatan ${saved.title}* untuk membacanya.`,
     );
@@ -44,6 +51,7 @@ async function handleGetNote(context: CommandContext): Promise<void> {
     const note = await groupToolsService.getNote(context.chatJid, title);
     await context.reply(
       [`*─── [ CATATAN: ${note.title.toUpperCase()} ] ───*`, "", note.content].join("\n"),
+      { mentions: [] },
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal membuka catatan."));

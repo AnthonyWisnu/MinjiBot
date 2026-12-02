@@ -1,5 +1,6 @@
 import sharp from "sharp";
 
+import { mediaQueueService } from "../../utils/boundedQueue";
 import { MAX_SAFE_IMAGE_PIXELS } from "../../utils/imageSafety";
 import { clampAndWrapText, clampText, codePointLength, escapeXml } from "../../utils/xml";
 import { avatarService } from "./avatar.service";
@@ -57,9 +58,6 @@ export class QuoteCardService {
       })
       .join("");
 
-    // Prepare circular avatar for author (120x120)
-    const circularAvatar = await this.prepareCircularAvatar(avatarBuffer, 120);
-
     const svgBackground = Buffer.from(
       `<svg width="${String(QUOTE_WIDTH)}" height="${String(QUOTE_HEIGHT)}" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -112,16 +110,19 @@ export class QuoteCardService {
     );
 
     // Composite circular avatar at (left: 70, top: 140)
-    return sharp(svgBackground, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-      .composite([
-        {
-          input: circularAvatar,
-          top: 140,
-          left: 70,
-        },
-      ])
-      .png()
-      .toBuffer();
+    return mediaQueueService.imageComputeQueue.run(async () => {
+      const preparedAvatar = await this.prepareCircularAvatar(avatarBuffer, 120);
+      return sharp(svgBackground, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+        .composite([
+          {
+            input: preparedAvatar,
+            top: 140,
+            left: 70,
+          },
+        ])
+        .png()
+        .toBuffer();
+    });
   }
 
   /**
@@ -162,70 +163,72 @@ export class QuoteCardService {
       .join("");
 
     // Prepare circular avatar (70x70)
-    const circularAvatar = await this.prepareCircularAvatar(avatarBuffer, 70);
+    return mediaQueueService.imageComputeQueue.run(async () => {
+      const circularAvatar = await this.prepareCircularAvatar(avatarBuffer, 70);
 
-    const svgTemplate = Buffer.from(
-      `<svg width="${String(TWEET_WIDTH)}" height="${String(TWEET_HEIGHT)}" xmlns="http://www.w3.org/2000/svg">
-        <rect x="0" y="0" width="${String(TWEET_WIDTH)}" height="${String(TWEET_HEIGHT)}" rx="20" fill="#000000" />
-        <rect x="1" y="1" width="${String(TWEET_WIDTH - 2)}" height="${String(TWEET_HEIGHT - 2)}" rx="19" fill="none" stroke="#2F3336" stroke-width="1.5" />
+      const svgTemplate = Buffer.from(
+        `<svg width="${String(TWEET_WIDTH)}" height="${String(TWEET_HEIGHT)}" xmlns="http://www.w3.org/2000/svg">
+          <rect x="0" y="0" width="${String(TWEET_WIDTH)}" height="${String(TWEET_HEIGHT)}" rx="20" fill="#000000" />
+          <rect x="1" y="1" width="${String(TWEET_WIDTH - 2)}" height="${String(TWEET_HEIGHT - 2)}" rx="19" fill="none" stroke="#2F3336" stroke-width="1.5" />
 
-        <!-- User Info -->
-        <text x="130" y="65" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" fill="#E7E9EA">
-          ${safeName}
-        </text>
+          <!-- User Info -->
+          <text x="130" y="65" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700" fill="#E7E9EA">
+            ${safeName}
+          </text>
 
-        <!-- Verified Badge SVG -->
-        <g transform="translate(${String(badgeOffsetX)}, 48)">
-          <circle cx="10" cy="10" r="10" fill="#1D9BF0" />
-          <path d="M6 10 L8.5 12.5 L14 7" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
+          <!-- Verified Badge SVG -->
+          <g transform="translate(${String(badgeOffsetX)}, 48)">
+            <circle cx="10" cy="10" r="10" fill="#1D9BF0" />
+            <path d="M6 10 L8.5 12.5 L14 7" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+          </g>
 
-        <!-- Handle -->
-        <text x="130" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="400" fill="#71767B">
-          @${safeHandle}
-        </text>
+          <!-- Handle -->
+          <text x="130" y="92" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="400" fill="#71767B">
+            @${safeHandle}
+          </text>
 
-        <!-- X Logo Top Right -->
-        <path d="M 735 35 L 750 55 L 733 75 L 738 75 L 752 58 L 762 75 L 775 75 L 759 52 L 774 35 L 769 35 L 757 49 L 748 35 Z" fill="#E7E9EA" />
+          <!-- X Logo Top Right -->
+          <path d="M 735 35 L 750 55 L 733 75 L 738 75 L 752 58 L 762 75 L 775 75 L 759 52 L 774 35 L 769 35 L 757 49 L 748 35 Z" fill="#E7E9EA" />
 
-        <!-- Tweet Body Text -->
-        <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="400" fill="#E7E9EA">
-          ${textSpans}
-        </text>
+          <!-- Tweet Body Text -->
+          <text font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="400" fill="#E7E9EA">
+            ${textSpans}
+          </text>
 
-        <!-- Date & Source -->
-        <text x="45" y="315" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="400" fill="#71767B">
-          ${escapeXml(dateFormatted)} · <tspan fill="#1D9BF0">MinjiBot for Android</tspan>
-        </text>
+          <!-- Date & Source -->
+          <text x="45" y="315" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="400" fill="#71767B">
+            ${escapeXml(dateFormatted)} · <tspan fill="#1D9BF0">MinjiBot for Android</tspan>
+          </text>
 
-        <!-- Separator Line -->
-        <line x1="45" y1="335" x2="755" y2="335" stroke="#2F3336" stroke-width="1" />
+          <!-- Separator Line -->
+          <line x1="45" y1="335" x2="755" y2="335" stroke="#2F3336" stroke-width="1" />
 
-        <!-- Metrics Row -->
-        <!-- Retweets -->
-        <text x="45" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.retweets)} <tspan font-weight="400" fill="#71767B">Reposts</tspan></text>
-        <!-- Quotes -->
-        <text x="180" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.quotes)} <tspan font-weight="400" fill="#71767B">Quotes</tspan></text>
-        <!-- Likes -->
-        <text x="310" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.likes)} <tspan font-weight="400" fill="#71767B">Likes</tspan></text>
-        <!-- Bookmarks -->
-        <text x="440" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.bookmarks)} <tspan font-weight="400" fill="#71767B">Bookmarks</tspan></text>
+          <!-- Metrics Row -->
+          <!-- Retweets -->
+          <text x="45" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.retweets)} <tspan font-weight="400" fill="#71767B">Reposts</tspan></text>
+          <!-- Quotes -->
+          <text x="180" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.quotes)} <tspan font-weight="400" fill="#71767B">Quotes</tspan></text>
+          <!-- Likes -->
+          <text x="310" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.likes)} <tspan font-weight="400" fill="#71767B">Likes</tspan></text>
+          <!-- Bookmarks -->
+          <text x="440" y="375" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#E7E9EA">${escapeXml(metrics.bookmarks)} <tspan font-weight="400" fill="#71767B">Bookmarks</tspan></text>
 
-        <!-- Bottom Accent -->
-        <text x="755" y="415" text-anchor="end" font-family="'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="600" fill="#475569">GENERATED BY MINJIBOT • PARODY</text>
-      </svg>`,
-    );
+          <!-- Bottom Accent -->
+          <text x="755" y="415" text-anchor="end" font-family="'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="600" fill="#475569">GENERATED BY MINJIBOT • PARODY</text>
+        </svg>`,
+      );
 
-    return sharp(svgTemplate, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-      .composite([
-        {
-          input: circularAvatar,
-          top: 35,
-          left: 45,
-        },
-      ])
-      .png()
-      .toBuffer();
+      return sharp(svgTemplate, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+        .composite([
+          {
+            input: circularAvatar,
+            top: 35,
+            left: 45,
+          },
+        ])
+        .png()
+        .toBuffer();
+    });
   }
 
   private async prepareCircularAvatar(avatarBuffer?: Buffer | null, size = 120): Promise<Buffer> {

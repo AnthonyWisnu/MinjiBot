@@ -235,6 +235,7 @@ export function withPrestige(state: MemberRpgState, prestige: number): MemberRpg
 }
 
 export {
+  DAILY_COOK_XP_CAP,
   DAILY_FARM_XP_CAP,
   DAILY_GIVEAWAY_RECEIVE_CAP,
   DAILY_PAID_SINK_XP_CAP,

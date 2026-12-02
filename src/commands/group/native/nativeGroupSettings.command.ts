@@ -1,11 +1,10 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
-
 import { AppUserError } from "../../../errors/appUserError";
 import {
   baileysNativeService,
   parseEphemeralDurationSeconds,
 } from "../../../services/group/baileysNative.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { resolveImageMediaTarget } from "../../../utils/mediaTarget";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureGroupAdminAndBotAdmin } from "./nativeContext";
@@ -70,8 +69,10 @@ async function handleSetPpGrup(context: CommandContext): Promise<void> {
   }
 
   try {
-    const rawBuffer = await downloadMediaMessage(target.message, "buffer", {});
-    if (!Buffer.isBuffer(rawBuffer) || rawBuffer.byteLength === 0) {
+    const rawBuffer = await downloadBoundedMediaBuffer(target.message, MAX_GROUP_PHOTO_BYTES, {
+      errorMessage: "Ukuran foto terlalu besar (maksimal 5 MB).",
+    });
+    if (rawBuffer.byteLength === 0) {
       throw new AppUserError("Gagal mengunduh foto dari WhatsApp.");
     }
     const normalized = await baileysNativeService.normalizeGroupPhotoBuffer(rawBuffer);

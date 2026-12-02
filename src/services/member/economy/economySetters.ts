@@ -77,6 +77,7 @@ export abstract class EconomySetters extends LimitReservation {
     let oldExperience = 0;
 
     const updated = await this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, input.groupJid, input.userJid);
       const profile = await this.profileRepo.findOrCreate(input.groupJid, input.userJid, tx);
       oldExperience = profile.experience;
       const state = parseRpgState(profile.rpgState);
@@ -151,6 +152,7 @@ export abstract class EconomySetters extends LimitReservation {
     let oldExperience = 0;
 
     const updated = await this.db.$transaction(async (tx) => {
+      await lockMemberProfilesInTx(tx, input.groupJid, input.userJid);
       const profile = await this.profileRepo.findOrCreate(input.groupJid, input.userJid, tx);
       oldExperience = profile.experience;
 

@@ -109,4 +109,28 @@ export class MediaQueueService {
   }
 }
 
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const safeConcurrency = Math.max(1, Math.min(items.length, Math.floor(concurrency)));
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  async function runWorker(): Promise<void> {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      const item = items[idx];
+      if (item !== undefined) {
+        results[idx] = await worker(item, idx);
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: safeConcurrency }, () => runWorker()));
+  return results;
+}
+
 export const mediaQueueService = new MediaQueueService();

@@ -1,11 +1,13 @@
 import type { HeavyFeatureType } from "@prisma/client";
 
 import { logger } from "../../config/logger";
-import { heavyFeatureAccessService } from "../../services/quota/heavyFeatureAccess.service";
+import { identityResolverService } from "../../services/identity/identityResolver.service";
 import {
   heavyFeatureLimitService,
   InsufficientLimitError,
 } from "../../services/member/heavyFeatureLimit.service";
+import { heavyFeatureAccessService } from "../../services/quota/heavyFeatureAccess.service";
+import { tenantFeatureService } from "../../services/tenant/tenantFeature.service";
 import type { CommandContext } from "../../types/command";
 
 export interface LimitReservation {
@@ -15,58 +17,66 @@ export interface LimitReservation {
   correlationId: string;
 }
 
-/**
- * Resolve akses member untuk sebuah fitur berat.
- *
- * Mengembalikan:
- * - null jika tidak diizinkan (sudah reply ke user)
- * - { skip: true } jika Super Owner atau Tenant Owner gratis
- * - { skip: false, reservation } jika perlu reserve/consume/refund
- */
+export type ResolvedFeatureAccess = { skip: true } | { skip: false; reservation: LimitReservation };
+
 export async function resolveFeatureAccess(
   context: CommandContext,
   feature: HeavyFeatureType,
-): Promise<{ skip: true } | { skip: false; reservation: LimitReservation } | null> {
+): Promise<ResolvedFeatureAccess | null> {
   const access = await heavyFeatureAccessService.resolveAccess(context);
-
   if (!access.allowed) {
     await context.reply(access.message);
     return null;
   }
-
   if (access.skipLimit) {
     return { skip: true };
   }
 
   let resolvedGroupJid = access.groupJid;
+  let resolvedUserJid = access.userJid;
 
-  // Private chat member biasa: resolve group dari profil dengan limit terbesar.
   if (resolvedGroupJid === "PRIVATE") {
-    const bestGroupJid = await heavyFeatureLimitService.resolvePrivateChatGroupJid(
-      access.userJid,
-      feature,
-    );
-    if (!bestGroupJid) {
-      await context.reply(heavyFeatureLimitService.getInsufficientLimitMessage());
-      return null;
+    const options = {
+      senderAltJids: context.senderAltJids,
+      isFeatureEnabled: (groupJid: string, featureKey: Parameters<typeof tenantFeatureService.isFeatureEnabled>[1]) =>
+        tenantFeatureService.isFeatureEnabled(groupJid, featureKey),
+      isGroupMember:
+        typeof (context.socket as { groupMetadata?: unknown } | undefined)?.groupMetadata === "function"
+          ? (groupJid: string) =>
+              identityResolverService.isGroupMember(context.socket, groupJid, access.userJid, context.senderAltJids)
+          : undefined,
+    };
+
+    const target = typeof heavyFeatureLimitService.resolvePrivateChatReservationTarget === "function"
+      ? await heavyFeatureLimitService.resolvePrivateChatReservationTarget(access.userJid, feature, options)
+      : null;
+
+    if (target) {
+      resolvedGroupJid = target.groupJid;
+      resolvedUserJid = target.userJid;
+    } else {
+      const fallbackGroup = await heavyFeatureLimitService.resolvePrivateChatGroupJid(access.userJid, feature, options);
+      if (!fallbackGroup) {
+        await context.reply(
+          `${heavyFeatureLimitService.getInsufficientLimitMessage()}\n\n_Catatan: Di DM, fitur hanya bisa dipakai jika kamu masih anggota grup aktif yang mengaktifkan fitur tersebut._`,
+        );
+        return null;
+      }
+      resolvedGroupJid = fallbackGroup;
     }
-    resolvedGroupJid = bestGroupJid;
   }
 
   return {
     skip: false,
     reservation: {
       groupJid: resolvedGroupJid,
-      userJid: access.userJid,
+      userJid: resolvedUserJid,
       feature,
       correlationId: heavyFeatureLimitService.newCorrelationId(),
     },
   };
 }
 
-/**
- * Reserve limit dari member. Mengembalikan false dan reply ke user jika gagal.
- */
 export async function reserveFeatureLimit(
   context: CommandContext,
   reservation: LimitReservation,
@@ -78,33 +88,30 @@ export async function reserveFeatureLimit(
     if (error instanceof InsufficientLimitError) {
       await context.reply(heavyFeatureLimitService.getInsufficientLimitMessage());
     } else {
+      logger.error(
+        { err: error, correlationId: reservation.correlationId, groupJid: reservation.groupJid, userJid: reservation.userJid },
+        "Failed to reserve heavy feature limit",
+      );
       await context.reply("Gagal memeriksa saldo limit. Silakan coba lagi.");
     }
     return false;
   }
 }
 
-/**
- * Consume limit setelah proses sukses (dengan 2x retry & delay 300ms).
- * Error consume tidak dilempar ke user (sudah berhasil, jangan ganggu UX).
- */
-export async function consumeFeatureLimit(reservation: LimitReservation): Promise<void> {
-  let attempts = 0;
-  while (attempts < 3) {
+async function settleLimitWithRetry(
+  action: "consume" | "refund",
+  reservation: LimitReservation,
+): Promise<void> {
+  for (let attempts = 1; attempts <= 3; attempts += 1) {
     try {
-      await heavyFeatureLimitService.consume(reservation);
+      if (action === "consume") await heavyFeatureLimitService.consume(reservation);
+      else await heavyFeatureLimitService.refund(reservation);
       return;
     } catch (err: unknown) {
-      attempts++;
       if (attempts >= 3) {
         logger.error(
-          {
-            err,
-            correlationId: reservation.correlationId,
-            groupJid: reservation.groupJid,
-            userJid: reservation.userJid,
-          },
-          "Failed to settle heavy feature limit (consume)",
+          { err, correlationId: reservation.correlationId, groupJid: reservation.groupJid, userJid: reservation.userJid },
+          `Failed to settle heavy feature limit (${action})`,
         );
         return;
       }
@@ -113,38 +120,36 @@ export async function consumeFeatureLimit(reservation: LimitReservation): Promis
   }
 }
 
-/**
- * Refund limit setelah proses gagal (dengan 2x retry & delay 300ms).
- */
-export async function refundFeatureLimit(reservation: LimitReservation): Promise<void> {
-  let attempts = 0;
-  while (attempts < 3) {
-    try {
-      await heavyFeatureLimitService.refund(reservation);
-      return;
-    } catch (err: unknown) {
-      attempts++;
-      if (attempts >= 3) {
-        logger.error(
-          {
-            err,
-            correlationId: reservation.correlationId,
-            groupJid: reservation.groupJid,
-            userJid: reservation.userJid,
-          },
-          "Failed to settle heavy feature limit (refund)",
-        );
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    }
+export function consumeFeatureLimit(reservation: LimitReservation): Promise<void> {
+  return settleLimitWithRetry("consume", reservation);
+}
+
+export function refundFeatureLimit(reservation: LimitReservation): Promise<void> {
+  return settleLimitWithRetry("refund", reservation);
+}
+
+export async function runReservedFeatureTask<T>(
+  context: CommandContext,
+  access: ResolvedFeatureAccess,
+  task: () => Promise<T>,
+): Promise<T | null> {
+  if (access.skip) {
+    return task();
+  }
+  const reserved = await reserveFeatureLimit(context, access.reservation);
+  if (!reserved) {
+    return null;
+  }
+  try {
+    const result = await task();
+    await consumeFeatureLimit(access.reservation);
+    return result;
+  } catch (err) {
+    await refundFeatureLimit(access.reservation);
+    throw err;
   }
 }
 
-/**
- * Helper terpadu untuk mengeksekusi fitur berat secara aman:
- * Resolve -> Reserve -> Run Task -> Consume -> (Refund bila task gagal).
- */
 export async function executeWithHeavyFeatureLimit<T>(
   context: CommandContext,
   feature: HeavyFeatureType,
@@ -154,22 +159,5 @@ export async function executeWithHeavyFeatureLimit<T>(
   if (!access) {
     return null;
   }
-
-  if (access.skip) {
-    return await task();
-  }
-
-  const reserved = await reserveFeatureLimit(context, access.reservation);
-  if (!reserved) {
-    return null;
-  }
-
-  try {
-    const result = await task();
-    await consumeFeatureLimit(access.reservation);
-    return result;
-  } catch (err) {
-    await refundFeatureLimit(access.reservation);
-    throw err;
-  }
+  return runReservedFeatureTask(context, access, task);
 }

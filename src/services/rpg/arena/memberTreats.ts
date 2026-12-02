@@ -79,7 +79,7 @@ export abstract class MemberTreats extends PointGiveaway {
       if (cdRem > 0) {
         throw new AppUserError(`Tunggu *${formatRemainingDuration(cdRem)}* sebelum mentraktir lagi.`);
       }
-      const nextState = withUpdatedCooldown(withDonatedAdded(senderState0, totalSpent), "traktir_send", nowMs);
+      const nextState = withUpdatedCooldown(senderState0, "traktir_send", nowMs);
       const debitRes = await tx.groupMemberProfile.updateMany({
         where: { id: sender.id, moneyBalance: { gte: totalSpent } },
         data: {
@@ -159,12 +159,14 @@ export abstract class MemberTreats extends PointGiveaway {
         );
       }
       const unspentRefund = totalSpent - actualSpent;
-      if (unspentRefund > 0n) {
-        await tx.groupMemberProfile.update({
-          where: { id: sender.id },
-          data: { moneyBalance: { increment: unspentRefund } },
-        });
-      }
+      const donatedState = withDonatedAdded(nextState, actualSpent);
+      await tx.groupMemberProfile.update({
+        where: { id: sender.id },
+        data: {
+          ...(unspentRefund > 0n ? { moneyBalance: { increment: unspentRefund } } : {}),
+          rpgState: serializeRpgState(donatedState),
+        },
+      });
 
       return {
         moneyAfter: updatedSender.moneyBalance + unspentRefund,

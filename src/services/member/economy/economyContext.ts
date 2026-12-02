@@ -35,4 +35,22 @@ export abstract class EconomyContext {
     const profiles = await this.profileRepo.findActiveByUser(userJid);
     return profiles.find((p) => p.limitBalance >= minLimit) ?? null;
   }
+
+  async findEligiblePrivateProfiles(
+    candidateJids: readonly string[],
+    minLimit: number,
+  ): Promise<GroupMemberProfile[]> {
+    const deduped = new Map<string, GroupMemberProfile>();
+    for (const jid of [...new Set(candidateJids.filter(Boolean))]) {
+      const profiles = await this.profileRepo.findActiveByUser(jid);
+      for (const p of profiles) {
+        if (p.limitBalance < minLimit) continue;
+        const prev = deduped.get(p.groupJid);
+        if (!prev || p.limitBalance > prev.limitBalance) {
+          deduped.set(p.groupJid, p);
+        }
+      }
+    }
+    return [...deduped.values()].sort((a, b) => b.limitBalance - a.limitBalance);
+  }
 }

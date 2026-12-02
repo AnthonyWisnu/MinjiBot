@@ -1,4 +1,5 @@
 import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
+import { applyIncomePolicyDetailedInTx } from "../rpg/economy/incomePolicy.service";
 import { applyDebtCollectorSeizure } from "../rpg/economy/pinjol.service";
 import {
   MemberTransactionAsset,
@@ -12,7 +13,6 @@ import { DuplicateOperationError } from "../../types/memberEconomy";
 import { clampMoneyCredit } from "../../utils/currency";
 import { isConsecutiveWibDay, toWibDateKey } from "../../utils/wibDate";
 import { applyGroupXpEvent } from "../group/groupXpEvent.cache";
-import { applyDailyAutoWealthTaxInTx } from "../rpg/autoWealthTax";
 import { getLegacyStarXpBonusPercent, parseRpgState, serializeRpgState } from "../rpg/rpgState";
 import { generateCorrelationId } from "./memberEconomy.service";
 import { resolveSeasonResetScopeInTx } from "./season/seasonResetEpoch";
@@ -275,17 +275,17 @@ export class DailyClaimService {
         await tx.groupMemberTransaction.createMany({ data: txEntries });
       }
 
-      const wealthTax = await applyDailyAutoWealthTaxInTx({
+      const incomeOutcome = await applyIncomePolicyDetailedInTx({
         tx,
-        profileId: profile.id,
-        groupJid,
-        userJid,
-        currentWallet: profile.moneyBalance + moneyGained,
-        currentBank: profile.bankBalance,
-        state: settled.nextState,
-        todayKey: wibDateKey,
+        profile: {
+          ...profile,
+          moneyBalance: profile.moneyBalance + moneyGained,
+          rpgState: serializeRpgState(settled.nextState),
+        },
+        grossIncome: moneyGained,
         correlationId,
         now,
+        debtAlreadySettled: true,
       });
 
       return {
@@ -293,9 +293,9 @@ export class DailyClaimService {
         moneyGained,
         xpGained,
         bonusLimitGained,
-        autoWealthTaxPaid: wealthTax.taxPaid,
+        autoWealthTaxPaid: incomeOutcome.autoWealthTaxPaid,
         currentPoints: profile.pointsBalance + pointsGained,
-        currentMoney: wealthTax.walletAfter,
+        currentMoney: incomeOutcome.profile.moneyBalance,
         currentLimit: profile.limitBalance + bonusLimitGained,
         currentXp: profile.experience + xpGained,
         currentStreak: newStreak,

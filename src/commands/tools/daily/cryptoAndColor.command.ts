@@ -1,8 +1,10 @@
 import { dailyUtilityService } from "../../../services/tools/dailyUtility.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleHash(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const algo = context.args[0];
   const rest = context.args.slice(1).join(" ").trim() || (context.quoted?.text ?? "").trim();
   if (!algo || !rest) {
@@ -18,6 +20,7 @@ async function handleHash(context: CommandContext): Promise<void> {
 }
 
 async function handlePassGen(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const len = context.args[0] ? Number.parseInt(context.args[0], 10) : 16;
   const password = dailyUtilityService.generatePassword(Number.isInteger(len) ? len : 16);
   await context.reply(
@@ -26,10 +29,12 @@ async function handlePassGen(context: CommandContext): Promise<void> {
 }
 
 async function handleUuid(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   await context.reply(`*UUID v4:*\n${dailyUtilityService.generateUuid()}`);
 }
 
 async function handleColor(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const hex = context.args[0];
   if (!hex) {
     await context.reply("Format: .color <#hex>\nContoh: .color #38BDF8");

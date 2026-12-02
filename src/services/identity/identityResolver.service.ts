@@ -161,13 +161,25 @@ export class IdentityResolverService {
     return candidates;
   }
 
-  async isGroupMember(socket: WASocket, groupJid: string, rawJid: string): Promise<boolean> {
+  async isGroupMember(
+    socket: WASocket,
+    groupJid: string,
+    rawJid: string,
+    altJids?: readonly string[],
+  ): Promise<boolean> {
     const metadata = await this.getGroupMetadata(socket, groupJid);
     if (!metadata?.participants) {
       return false;
     }
 
     const candidates = this.getCanonicalCandidateSet(metadata, rawJid);
+    if (altJids) {
+      for (const alt of altJids) {
+        for (const c of this.getCanonicalCandidateSet(metadata, alt)) {
+          candidates.add(c);
+        }
+      }
+    }
     return metadata.participants.some((p) => {
       const contact = p as ParticipantOrContactLike;
       return [contact.id, contact.lid, contact.phoneNumber, contact.jid].some((val) =>

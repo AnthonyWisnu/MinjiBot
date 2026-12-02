@@ -1,5 +1,6 @@
 import sharp from "sharp";
 
+import { mediaQueueService } from "../../utils/boundedQueue";
 import { MAX_SAFE_IMAGE_PIXELS } from "../../utils/imageSafety";
 import { avatarService } from "../media/avatar.service";
 import type { ProfileView } from "./memberProfileView.service";
@@ -23,20 +24,22 @@ export interface ProfileCardInput {
 
 export class ProfileCardService {
   async generateCard(input: ProfileCardInput): Promise<Buffer> {
-    const theme = getProfileThemeSpec(input.themeId);
-    const circularAvatar = await this.prepareCircularAvatar(input.avatarBuffer);
-    const svg = buildProfileCardSvg(input, theme);
+    return mediaQueueService.imageComputeQueue.run(async () => {
+      const theme = getProfileThemeSpec(input.themeId);
+      const circularAvatar = await this.prepareCircularAvatar(input.avatarBuffer);
+      const svg = buildProfileCardSvg(input, theme);
 
-    const cardBaseBuffer = await sharp(Buffer.from(svg), {
-      limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
-    })
-      .png()
-      .toBuffer();
+      const cardBaseBuffer = await sharp(Buffer.from(svg), {
+        limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
+      })
+        .png()
+        .toBuffer();
 
-    return sharp(cardBaseBuffer, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-      .composite([{ input: circularAvatar, top: 80, left: 55 }])
-      .png()
-      .toBuffer();
+      return sharp(cardBaseBuffer, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+        .composite([{ input: circularAvatar, top: 80, left: 55 }])
+        .png()
+        .toBuffer();
+    });
   }
 
   private async prepareCircularAvatar(avatarBuffer?: Buffer | null): Promise<Buffer> {

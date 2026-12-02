@@ -1,4 +1,3 @@
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import { HeavyFeatureType } from "@prisma/client";
 
 import { env } from "../../config/env";
@@ -6,6 +5,7 @@ import { logger } from "../../config/logger";
 import { AppUserError } from "../../errors/appUserError";
 import { imageEnhanceService } from "../../services/media/imageEnhance.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { downloadBoundedMediaBuffer } from "../../utils/boundedMediaDownload";
 import { resolveImageMediaTarget } from "../../utils/mediaTarget";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import { executeWithHeavyFeatureLimit } from "./heavyFeatureHelper";
@@ -37,15 +37,12 @@ async function handleHd(context: CommandContext): Promise<void> {
       : HeavyFeatureType.HD_AI_PHOTO;
 
     await executeWithHeavyFeatureLimit(context, featureType, async () => {
-      const inputBuffer = await downloadMediaMessage(
-        target.message,
-        "buffer",
-        {},
-        {
-          logger: logger.child({ module: "hd-download" }),
-          reuploadRequest: context.socket.updateMediaMessage,
-        },
-      );
+      const maxBytes = env.HD_MAX_INPUT_MB * BYTES_PER_MB;
+      const inputBuffer = await downloadBoundedMediaBuffer(target.message, maxBytes, {
+        logger: logger.child({ module: "hd-download" }),
+        reuploadRequest: context.socket.updateMediaMessage,
+        errorMessage: `Ukuran foto melebihi batas maksimal ${String(env.HD_MAX_INPUT_MB)} MB.`,
+      });
 
       assertImageSizeAllowed(inputBuffer.byteLength);
 

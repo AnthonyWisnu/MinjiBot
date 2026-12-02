@@ -52,13 +52,15 @@ export type StickerToMediaResult = StickerImageResult | StickerVideoResult;
 export class StickerService {
   async createSticker(inputBuffer: Buffer, sourceType: StickerSourceType): Promise<Buffer> {
     if (sourceType === "sticker") {
-      const normalized = await this.normalizeExistingSticker(inputBuffer);
+      const normalized = await mediaQueueService.imageComputeQueue.run(() =>
+        this.normalizeExistingSticker(inputBuffer),
+      );
       return addStickerMetadata(normalized);
     }
 
     const rawBuffer =
       sourceType === "image"
-        ? await this.createStaticSticker(inputBuffer)
+        ? await mediaQueueService.imageComputeQueue.run(() => this.createStaticSticker(inputBuffer))
         : await this.createAnimatedSticker(inputBuffer);
 
     return addStickerMetadata(rawBuffer);
@@ -90,11 +92,15 @@ export class StickerService {
   }
 
   async stickerToMedia(inputBuffer: Buffer, isAnimated: boolean): Promise<StickerToMediaResult> {
-    const detectedAnimated = await this.isAnimatedSticker(inputBuffer);
+    const detectedAnimated = await mediaQueueService.imageComputeQueue.run(() =>
+      this.isAnimatedSticker(inputBuffer),
+    );
     if (!isAnimated && !detectedAnimated) {
       return {
         type: "image",
-        buffer: await sharp(inputBuffer, { animated: false, limitInputPixels: MAX_SAFE_IMAGE_PIXELS }).png().toBuffer(),
+        buffer: await mediaQueueService.imageComputeQueue.run(() =>
+          sharp(inputBuffer, { animated: false, limitInputPixels: MAX_SAFE_IMAGE_PIXELS }).png().toBuffer(),
+        ),
         mimetype: "image/png",
         fileName: "minjibot-sticker.png",
       };
@@ -114,22 +120,24 @@ export class StickerService {
       throw new AppUserError("Teks meme tidak boleh kosong.");
     }
 
-    const { data: fittedImage, info } = await sharp(inputBuffer, { animated: false, limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-      .rotate()
-      .resize(STICKER_SIZE, STICKER_SIZE, { fit: "inside" })
-      .png()
-      .toBuffer({ resolveWithObject: true });
+    const memeWebp = await mediaQueueService.imageComputeQueue.run(async () => {
+      const { data: fittedImage, info } = await sharp(inputBuffer, { animated: false, limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+        .rotate()
+        .resize(STICKER_SIZE, STICKER_SIZE, { fit: "inside" })
+        .png()
+        .toBuffer({ resolveWithObject: true });
 
-    const overlays = await buildMemeOverlays(normalizedTopText, normalizedBottomText, info.width, info.height);
-    const compositedImage = await sharp(fittedImage, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-      .composite(overlays)
-      .png()
-      .toBuffer();
+      const overlays = await buildMemeOverlays(normalizedTopText, normalizedBottomText, info.width, info.height);
+      const compositedImage = await sharp(fittedImage, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+        .composite(overlays)
+        .png()
+        .toBuffer();
 
-    const memeWebp = await sharp(compositedImage, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-      .resize(STICKER_SIZE, STICKER_SIZE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .webp({ quality: 85, effort: 4 })
-      .toBuffer();
+      return sharp(compositedImage, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+        .resize(STICKER_SIZE, STICKER_SIZE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .webp({ quality: 85, effort: 4 })
+        .toBuffer();
+    });
 
     return addStickerMetadata(memeWebp);
   }
@@ -137,7 +145,9 @@ export class StickerService {
   async createBratSticker(text: string): Promise<Buffer> {
     const trimmed = text.trim();
     if (!trimmed) throw new AppUserError("Teks stiker brat tidak boleh kosong.");
-    return addStickerMetadata(await renderBratStickerWebp(trimmed));
+    return addStickerMetadata(
+      await mediaQueueService.imageComputeQueue.run(() => renderBratStickerWebp(trimmed)),
+    );
   }
 
   private async normalizeExistingSticker(inputBuffer: Buffer): Promise<Buffer> {

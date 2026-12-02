@@ -4,6 +4,7 @@ import {
   type GroupMemberProfile,
 } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
+import { roleGuard } from "../../../guards/roleGuard";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import {
   clampMoneyCredit,
@@ -67,11 +68,14 @@ export abstract class TreasuryDistribution extends Presidency {
         );
       }
 
-      const activeProfiles = await this.profileRepo.listRecentActiveProfiles(
+      const rawProfiles = await this.profileRepo.listRecentActiveProfiles(
         groupJid,
         normActor,
-        BUDGET_MAX_RECIPIENTS,
+        BUDGET_MAX_RECIPIENTS + 10,
       );
+      const activeProfiles = rawProfiles
+        .filter((p) => !roleGuard.isSuperOwner(p.userJid))
+        .slice(0, BUDGET_MAX_RECIPIENTS);
       if (activeProfiles.length === 0) {
         throw new AppUserError(
           "Belum ada warga aktif lain di grup ini yang bisa menerima pembagian anggaran.",

@@ -3,6 +3,7 @@ import type { MemberRpgState } from "./rpgState.types";
 export const DAILY_WORLD_BOSS_HIT_CAP = 10;
 export const DAILY_PAID_SINK_XP_CAP = 1_500;
 export const DAILY_FARM_XP_CAP = 2_000;
+export const DAILY_COOK_XP_CAP = 500;
 export const DAILY_GIVEAWAY_RECEIVE_CAP = 5_000_000n;
 
 export function getDailyActivityForDay(
@@ -22,6 +23,7 @@ export function getDailyActivityForDay(
     worldBossHits: 0,
     paidSinkXp: 0,
     farmXp: 0,
+    cookXp: 0,
     giveawayReceived: "0",
   };
 }
@@ -51,6 +53,7 @@ export function withDailyActivityUpdated(
       worldBossHits: cur.worldBossHits + Math.max(0, Math.floor(deltas.worldBossHits ?? 0)),
       paidSinkXp: cur.paidSinkXp + Math.max(0, Math.floor(deltas.paidSinkXp ?? 0)),
       farmXp: cur.farmXp + Math.max(0, Math.floor(deltas.farmXp ?? 0)),
+      cookXp: (cur.cookXp ?? 0) + Math.max(0, Math.floor(deltas.cookXp ?? 0)),
       giveawayReceived: (curGiveaway + addGiveaway).toString(),
     },
   };
@@ -65,11 +68,16 @@ export function getRemainingDailyGiveawayAllowance(state: MemberRpgState, dateKe
 export function reserveCappedDailyXp(
   state: MemberRpgState,
   dateKey: string,
-  bucket: "paidSinkXp" | "farmXp",
+  bucket: "paidSinkXp" | "farmXp" | "cookXp",
   requestedXp: number,
 ): { xpGranted: number; nextState: MemberRpgState } {
-  const cap = bucket === "paidSinkXp" ? DAILY_PAID_SINK_XP_CAP : DAILY_FARM_XP_CAP;
-  const cur = getDailyActivityForDay(state, dateKey)[bucket];
+  const cap =
+    bucket === "paidSinkXp"
+      ? DAILY_PAID_SINK_XP_CAP
+      : bucket === "farmXp"
+        ? DAILY_FARM_XP_CAP
+        : DAILY_COOK_XP_CAP;
+  const cur = getDailyActivityForDay(state, dateKey)[bucket] ?? 0;
   const remaining = Math.max(0, cap - cur);
   const xpGranted = Math.max(0, Math.min(Math.floor(requestedXp), remaining));
   if (xpGranted <= 0) {

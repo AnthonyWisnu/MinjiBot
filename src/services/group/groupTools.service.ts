@@ -164,9 +164,16 @@ export class GroupToolsService {
     return deleteVoteSession(this.voteMap, groupJid, actorJid, isAdminOrOwner, nowMs);
   }
 
-  async saveNote(groupJid: string, rawTitle: string, rawContent: string, createdBy: string): Promise<GroupNote> {
+  async saveNote(
+    groupJid: string,
+    rawTitle: string,
+    rawContent: string,
+    createdBy: string,
+    isAdminOrOwner = false,
+  ): Promise<GroupNote> {
     const title = normalizeNoteTitle(rawTitle);
     const content = rawContent.trim();
+    const normActor = normalizeUserJid(createdBy);
     if (!title || title.length > MAX_NOTE_TITLE_LEN) {
       throw new AppUserError(`Judul catatan wajib diisi (maksimal ${String(MAX_NOTE_TITLE_LEN)} karakter).`);
     }
@@ -175,10 +182,15 @@ export class GroupToolsService {
     }
 
     const existing = await this.noteRepo.findByTitle(groupJid, title);
+    if (existing && !isAdminOrOwner && normActor !== normalizeUserJid(existing.createdBy)) {
+      throw new AppUserError(
+        "Catatan dengan judul ini dibuat oleh anggota lain. Hanya pembuat asli atau Admin/Owner yang boleh mengubahnya.",
+      );
+    }
     if (!existing && (await this.noteRepo.countByGroup(groupJid)) >= MAX_NOTES_PER_GROUP) {
       throw new AppUserError(`Batas maksimal ${String(MAX_NOTES_PER_GROUP)} catatan per grup tercapai. Hapus catatan lama dengan .hapuscatatan.`);
     }
-    return this.noteRepo.upsert(groupJid, title, content, normalizeUserJid(createdBy));
+    return this.noteRepo.upsert(groupJid, title, content, normActor);
   }
 
   async getNote(groupJid: string, rawTitle: string): Promise<GroupNote> {

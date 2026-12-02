@@ -188,13 +188,21 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
     () => expSvc.sellStock(GROUP_JID, USER_A, "BBCA", "all", tradeTime),
     /3 menit/,
   );
-  const sellTime = new Date(tradeTime.getTime() + 121 * 60_000);
+  // T+2 jam s/d <6 jam kena pajak scalp 8% (800 bps), sedangkan >=6 jam kembali normal 2% (200 bps)
+  const scalpSellTime = new Date(tradeTime.getTime() + 121 * 60_000);
+  const scalpSell = await expSvc.sellStock(GROUP_JID, USER_A, "BBCA", 5, scalpSellTime);
+  assert.equal(scalpSell.sellTaxBps, 800);
+  assert.equal(scalpSell.exchangeFee, (scalpSell.grossMoney * 800n) / 10_000n);
+  const sellTime = new Date(tradeTime.getTime() + 361 * 60_000);
   const stockSell = await expSvc.sellStock(GROUP_JID, USER_A, "BBCA", "all", sellTime);
   assert.equal(stockSell.sellTaxBps, 200);
   assert.equal(stockSell.exchangeFee, (stockSell.grossMoney * 200n) / 10_000n);
   assert.equal(stockSell.totalMoney, stockSell.grossMoney - stockSell.feeAmount);
   // Fee bursa beli + jual masuk ke Kas Negara bersama wealth tax harian pada trade pertama
-  assert.ok(hEx.getTenant().treasuryBalance >= 10_000_000n + stockBuy.feeAmount + stockSell.feeAmount);
+  assert.ok(
+    hEx.getTenant().treasuryBalance >=
+      10_000_000n + stockBuy.feeAmount + scalpSell.feeAmount + stockSell.feeAmount,
+  );
 
   // Jam 22:59 WIB masih bisa beli saham
   const lateBuy = await expSvc.buyStock(GROUP_JID, USER_A, "BBCA", 1, wib2259);

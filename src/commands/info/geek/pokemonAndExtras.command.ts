@@ -1,9 +1,11 @@
 import { geekNetworkService } from "../../../services/info/geekNetwork.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { sendMediaOrText } from "./geekContext";
 
 async function handlePokemon(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
     await context.reply("Format: .pokemon <nama/id>\nContoh: .pokemon pikachu atau .pokemon 6");
@@ -30,6 +32,7 @@ async function handlePokemon(context: CommandContext): Promise<void> {
 
 async function handleGameGratis(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const res = await geekNetworkService.listFreeGames(context.args[0]);
     const lines = res.games.map(
       (g, idx) =>
@@ -52,6 +55,7 @@ async function handleGameGratis(context: CommandContext): Promise<void> {
 
 async function handleAnjing(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const res = await geekNetworkService.getRandomDog();
     await sendMediaOrText(
       context,
@@ -64,6 +68,7 @@ async function handleAnjing(context: CommandContext): Promise<void> {
 }
 
 async function handleHttpCat(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const code = context.args[0]?.trim();
   if (!code) {
     await context.reply("Format: .httpcat <kode_http>\nContoh: .httpcat 404 atau .httpcat 418");
@@ -82,6 +87,7 @@ async function handleHttpCat(context: CommandContext): Promise<void> {
 }
 
 async function handleCekIp(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const target = context.args[0]?.trim();
   if (!target) {
     await context.reply("Format: .cekip <ip_publik/domain>\nContoh: .cekip 8.8.8.8");

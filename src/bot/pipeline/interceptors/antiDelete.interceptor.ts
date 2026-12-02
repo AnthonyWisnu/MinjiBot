@@ -1,5 +1,6 @@
 import { proto } from "@whiskeysockets/baileys";
 import { antiDeleteService } from "../../../services/moderation/antiDelete.service";
+import { tenantFeatureService } from "../../../services/tenant/tenantFeature.service";
 import type { IncomingPipelineContext, InterceptorOutput, MessageInterceptor } from "../types";
 
 export class AntiDeleteInterceptor implements MessageInterceptor {
@@ -17,7 +18,15 @@ export class AntiDeleteInterceptor implements MessageInterceptor {
       return null;
     }
 
-    await antiDeleteService.cacheMessage(context.message);
+    if (context.isGroup && context.remoteJid) {
+      const enabled =
+        context.tenantSnapshot !== undefined
+          ? context.tenantSnapshot?.featureSetting?.antiDeleteEnabled === true
+          : await tenantFeatureService.isFeatureEnabled(context.remoteJid, "antidelete");
+      if (enabled) {
+        await antiDeleteService.cacheMessage(context.message);
+      }
+    }
     return null;
   }
 }

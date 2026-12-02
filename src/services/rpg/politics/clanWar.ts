@@ -285,6 +285,11 @@ export abstract class ClanWar extends ClanProgression {
         if (canCreditWarWin) {
           updatedGroupWarCooldowns.set(dailyWinKey, winsToday + 1);
         }
+        for (const existingKey of updatedGroupWarCooldowns.keys()) {
+          if (existingKey.startsWith("wins:") && !existingKey.startsWith(`wins:${todayKey}:`)) {
+            updatedGroupWarCooldowns.delete(existingKey);
+          }
+        }
         pruneMapOldest(updatedGroupWarCooldowns, MAX_CLAN_WAR_COOLDOWNS_PER_GROUP);
         await this.persistPoliticsState(groupJid, nowMs, tx);
 

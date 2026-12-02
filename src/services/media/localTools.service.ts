@@ -1,6 +1,7 @@
 import sharp from "sharp";
 
 import { AppUserError } from "../../errors/appUserError";
+import { mediaQueueService } from "../../utils/boundedQueue";
 import { MAX_SAFE_IMAGE_PIXELS } from "../../utils/imageSafety";
 import { escapeXml } from "../../utils/xml";
 import { computeBratLayout } from "./sticker/bratRenderer";
@@ -75,10 +76,12 @@ export async function generateQrCodePng(rawText: string): Promise<Buffer> {
     `</svg>`,
   ].join("");
 
-  return sharp(Buffer.from(svg), { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-    .resize(512, 512, { kernel: "nearest" })
-    .png()
-    .toBuffer();
+  return mediaQueueService.imageComputeQueue.run(() =>
+    sharp(Buffer.from(svg), { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+      .resize(512, 512, { kernel: "nearest" })
+      .png()
+      .toBuffer(),
+  );
 }
 
 /**
@@ -116,13 +119,15 @@ export async function createTtpSticker(rawText: string): Promise<Buffer> {
     `</svg>`,
   ].join("\n");
 
-  const webpBuffer = await sharp(Buffer.from(svg), { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
-    .resize(512, 512, {
-      fit: "contain",
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    })
-    .webp({ quality: 90, effort: 4 })
-    .toBuffer();
+  const webpBuffer = await mediaQueueService.imageComputeQueue.run(() =>
+    sharp(Buffer.from(svg), { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+      .resize(512, 512, {
+        fit: "contain",
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      })
+      .webp({ quality: 90, effort: 4 })
+      .toBuffer(),
+  );
 
   return addStickerMetadata(webpBuffer);
 }

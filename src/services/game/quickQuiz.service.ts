@@ -1,5 +1,6 @@
 import { normalizeUserJid } from "../../utils/jid";
 import { formatRupiah } from "../../utils/currency";
+import { KeyedMutex } from "../../utils/keyedMutex";
 import { generateCorrelationId, MemberEconomyService } from "../member/memberEconomy.service";
 import type { GameWinInput, GameWinSettlement } from "../member/economy/gameRewardsEconomy";
 import {
@@ -70,6 +71,7 @@ function normalizeAnswer(raw: string): string {
 
 export class QuickQuizService {
   private readonly sessions = new Map<string, QuickQuizSession>();
+  private readonly submitMutex = new KeyedMutex();
 
   constructor(
     private readonly economy: QuickQuizEconomy = new MemberEconomyService(),
@@ -155,84 +157,86 @@ export class QuickQuizService {
     rawGuess: string,
     nowMs = Date.now(),
   ): Promise<QuickQuizAnswerResult> {
-    this.sweepExpired(nowMs);
-    const session = this.sessions.get(groupJid);
-    if (!session) {
-      return { matched: false, correct: false, text: "" };
-    }
+    return this.submitMutex.run(groupJid, async () => {
+      this.sweepExpired(nowMs);
+      const session = this.sessions.get(groupJid);
+      if (!session) {
+        return { matched: false, correct: false, text: "" };
+      }
 
-    const guess = normalizeAnswer(rawGuess);
-    if (!guess) {
-      return { matched: false, correct: false, text: "" };
-    }
+      const guess = normalizeAnswer(rawGuess);
+      if (!guess) {
+        return { matched: false, correct: false, text: "" };
+      }
 
-    const isCorrect = session.question.answers.some((ans) => normalizeAnswer(ans) === guess);
-    if (!isCorrect) {
+      const isCorrect = session.question.answers.some((ans) => normalizeAnswer(ans) === guess);
+      if (!isCorrect) {
+        return {
+          matched: true,
+          correct: false,
+          text: "Belum tepat! Coba lagi atau ketik *.nyerah* jika menyerah.",
+        };
+      }
+
+      this.sessions.delete(groupJid);
+      const normUser = normalizeUserJid(userJid);
+      const correlationId = generateCorrelationId();
+
+      const settlement = this.economy.awardGameWinBundle
+        ? await this.economy.awardGameWinBundle({
+          groupJid, userJid: normUser, points: QUICK_QUIZ_REWARD_POINTS, xp: QUICK_QUIZ_REWARD_XP,
+          money: QUICK_QUIZ_REWARD_MONEY, idempotencyKey: `quickquiz:${groupJid}:${String(session.createdAt)}:${normUser}`,
+          correlationId, note: `quick_quiz_${session.kind}`, now: new Date(nowMs),
+        })
+        : null;
+      if (!settlement) await Promise.all([
+        this.economy.creditMoney({
+          groupJid,
+          userJid: normUser,
+          amount: QUICK_QUIZ_REWARD_MONEY,
+          type: "GAME_REWARD",
+          scaleByLevel: true,
+          correlationId,
+          note: `quick_quiz_${session.kind}`,
+        }),
+        this.economy.creditPoints({
+          groupJid,
+          userJid: normUser,
+          amount: QUICK_QUIZ_REWARD_POINTS,
+          type: "GAME_REWARD",
+          correlationId,
+          note: `quick_quiz_${session.kind}`,
+        }),
+        this.economy.creditXp({
+          groupJid,
+          userJid: normUser,
+          amount: QUICK_QUIZ_REWARD_XP,
+          type: "GAME_REWARD",
+          correlationId,
+          note: `quick_quiz_${session.kind}`,
+        }),
+      ]);
+
+      const tag = `@${normUser.split("@")[0] ?? normUser}`;
+      const capNote =
+        settlement?.reason === "daily_cap"
+          ? ["Info: Kuota hadiah harian kamu sudah penuh (20/20 menang). Kamu tetap bisa bermain untuk seru-seruan dan peringkat .topmenang."]
+          : settlement?.reason === "cooldown"
+            ? ["Info: Hadiah ditahan karena cooldown hadiah game 15 detik."]
+            : [];
       return {
         matched: true,
-        correct: false,
-        text: "Belum tepat! Coba lagi atau ketik *.nyerah* jika menyerah.",
+        correct: true,
+        mentions: [normUser],
+        text: [
+          `*[ BENAR! ${QUICK_QUIZ_LABELS[session.kind]} ]*`,
+          `Pemenang: ${tag}`,
+          `Jawaban: *${session.question.answers[0] ?? rawGuess}*`,
+          `Hadiah: ${formatRupiah(settlement?.money ?? QUICK_QUIZ_REWARD_MONEY)} + ${String(settlement?.points ?? QUICK_QUIZ_REWARD_POINTS)} Poin + ${String(settlement?.xp ?? QUICK_QUIZ_REWARD_XP)} XP`,
+          ...capNote,
+        ].join("\n"),
       };
-    }
-
-    const normUser = normalizeUserJid(userJid);
-    const correlationId = generateCorrelationId();
-
-    const settlement = this.economy.awardGameWinBundle
-      ? await this.economy.awardGameWinBundle({
-        groupJid, userJid: normUser, points: QUICK_QUIZ_REWARD_POINTS, xp: QUICK_QUIZ_REWARD_XP,
-        money: QUICK_QUIZ_REWARD_MONEY, idempotencyKey: `quickquiz:${groupJid}:${String(session.createdAt)}:${normUser}`,
-        correlationId, note: `quick_quiz_${session.kind}`, now: new Date(nowMs),
-      })
-      : null;
-    if (!settlement) await Promise.all([
-      this.economy.creditMoney({
-        groupJid,
-        userJid: normUser,
-        amount: QUICK_QUIZ_REWARD_MONEY,
-        type: "GAME_REWARD",
-        scaleByLevel: true,
-        correlationId,
-        note: `quick_quiz_${session.kind}`,
-      }),
-      this.economy.creditPoints({
-        groupJid,
-        userJid: normUser,
-        amount: QUICK_QUIZ_REWARD_POINTS,
-        type: "GAME_REWARD",
-        correlationId,
-        note: `quick_quiz_${session.kind}`,
-      }),
-      this.economy.creditXp({
-        groupJid,
-        userJid: normUser,
-        amount: QUICK_QUIZ_REWARD_XP,
-        type: "GAME_REWARD",
-        correlationId,
-        note: `quick_quiz_${session.kind}`,
-      }),
-    ]);
-    this.sessions.delete(groupJid);
-
-    const tag = `@${normUser.split("@")[0] ?? normUser}`;
-    const capNote =
-      settlement?.reason === "daily_cap"
-        ? ["Info: Kuota hadiah harian kamu sudah penuh (20/20 menang). Kamu tetap bisa bermain untuk seru-seruan dan peringkat .topmenang."]
-        : settlement?.reason === "cooldown"
-          ? ["Info: Hadiah ditahan karena cooldown hadiah game 15 detik."]
-          : [];
-    return {
-      matched: true,
-      correct: true,
-      mentions: [normUser],
-      text: [
-        `*[ BENAR! ${QUICK_QUIZ_LABELS[session.kind]} ]*`,
-        `Pemenang: ${tag}`,
-        `Jawaban: *${session.question.answers[0] ?? rawGuess}*`,
-        `Hadiah: ${formatRupiah(settlement?.money ?? QUICK_QUIZ_REWARD_MONEY)} + ${String(settlement?.points ?? QUICK_QUIZ_REWARD_POINTS)} Poin + ${String(settlement?.xp ?? QUICK_QUIZ_REWARD_XP)} XP`,
-        ...capNote,
-      ].join("\n"),
-    };
+    });
   }
 
   private sweepExpired(nowMs: number): void {
