@@ -27,6 +27,7 @@ import {
   installAudioStickerCodecHooks,
   patchAudioStickerBeforeSending,
 } from "./proto/audioStickerCodec";
+import { createGuardedMsgRetryCounterCache } from "./retryStormGuard";
 
 export interface BotSocket {
   socket: WASocket;
@@ -97,7 +98,8 @@ export async function createBotSocket(): Promise<BotSocket> {
     keepAliveIntervalMs: 25_000,
     connectTimeoutMs: 60_000,
     defaultQueryTimeoutMs: 60_000,
-    retryRequestDelayMs: 500,
+    retryRequestDelayMs: 100,
+    msgRetryCounterCache: createGuardedMsgRetryCounterCache(),
     cachedGroupMetadata: async (jid) => {
       if (fetchGroupMetadataCached) {
         return fetchGroupMetadataCached(jid).catch(() => undefined);

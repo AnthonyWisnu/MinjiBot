@@ -13,6 +13,7 @@ import {
   pruneSerializedSessionRecord,
   wrapAuthKeysWithSessionPruner,
 } from "../src/bot/authStateGuard";
+import { createGuardedMsgRetryCounterCache } from "../src/bot/retryStormGuard";
 
 function buildFakeSessionRecord(totalClosed: number, totalOpen = 1) {
   const _sessions: Record<string, unknown> = {};
@@ -168,4 +169,25 @@ void test("createGuardedSignalRepository throttles redundant same-regId injectE2
     session: { ...dummySession, registrationId: 999999 },
   });
   assert.equal(injectCount, 6);
+});
+
+void test("createGuardedMsgRetryCounterCache suppresses per-device retry storms while preserving normal keys", () => {
+  let nowMs = 1_796_265_000_000;
+  const cache = createGuardedMsgRetryCounterCache(() => nowMs, 4);
+
+  cache.set("MSG_EXIST:111@s.whatsapp.net", 2);
+  assert.equal(cache.get<number>("MSG_EXIST:111@s.whatsapp.net"), 2);
+
+  for (let i = 1; i <= 4; i++) {
+    assert.equal(cache.get(`BURST_${String(i)}:233014894313725:73@lid`), undefined);
+  }
+  assert.equal(cache.get("BURST_5:233014894313725:73@lid"), 999);
+  assert.equal(cache.get("BURST_6:233014894313725:73@lid"), 999);
+
+  // Other devices remain completely unaffected
+  assert.equal(cache.get("OTHER_1:628111@s.whatsapp.net"), undefined);
+
+  // Rolling window resets cleanly after 61 seconds
+  nowMs += 61_000;
+  assert.equal(cache.get("BURST_AFTER:233014894313725:73@lid"), undefined);
 });
