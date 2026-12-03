@@ -10,6 +10,7 @@ import { readRpgInventory } from "./rpgState.readInventory";
 import { readRpgEconomy } from "./rpgState.readEconomy";
 import { readRpgProgression } from "./rpgState.readProgression";
 import { readRpgNpcRomance } from "./rpgState.readNpcRomance";
+import { hasPetArenaHistoryData, parsePetArenaHistory } from "../arena/petArenaHistory.parser";
 
 export function parseRpgState(raw: unknown): MemberRpgState {
   const defaults = createDefaultRpgState();
@@ -25,6 +26,7 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     dailyGiftOut: parseDailyGiftOut(obj.dailyGiftOut),
     dailyGameRewards: parseDailyGameRewards(obj.dailyGameRewards),
     dailyCasinoXp: parseDailyCasinoXp(obj.dailyCasinoXp),
+    petArenaHistory: parsePetArenaHistory(obj.petArenaHistory),
   };
 }
 
@@ -139,5 +141,16 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
       partners: state.npcRomance.partners.map((p) => ({ ...p })),
       pendingTicket: state.npcRomance.pendingTicket ? { ...state.npcRomance.pendingTicket } : null,
     },
+    ...(hasPetArenaHistoryData(state.petArenaHistory)
+      ? {
+          petArenaHistory: {
+            dateKey: state.petArenaHistory.dateKey,
+            totalLoss: state.petArenaHistory.totalLoss,
+            pairs: Object.fromEntries(
+              Object.entries(state.petArenaHistory.pairs).map(([k, v]) => [k, { ...v }]),
+            ),
+          },
+        }
+      : {}),
   };
 }

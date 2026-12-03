@@ -213,6 +213,19 @@ export interface DailyTransferOutState {
   amount: string;
 }
 
+export interface PetArenaPairUsage {
+  dateKey: string;
+  count: number;
+  betTotal: string;
+  lastAt: number;
+}
+
+export interface PetArenaHistoryState {
+  dateKey: string;
+  totalLoss: string;
+  pairs: Record<string, PetArenaPairUsage>;
+}
+
 export interface DailyActivityState {
   dateKey: string;
   jobCount: number;
@@ -282,4 +295,5 @@ export interface MemberRpgState extends SeasonProfileState {
   autoWealthTaxDay: string;
   pendingWealthTax: string;
   npcRomance: NpcRomanceState;
+  petArenaHistory: PetArenaHistoryState;
 }

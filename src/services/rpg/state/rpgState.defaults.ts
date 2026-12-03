@@ -1,6 +1,7 @@
 import { parseDailyGiftOut } from "../economy/p2pDailyUsage";
 import { parseDailyGameRewards } from "../../game/rewards/dailyGameRewards";
 import { parseDailyCasinoXp } from "../../game/casino/casinoXp.policy";
+import { createEmptyPetArenaHistory } from "../arena/petArenaHistory.parser";
 import type {
   CrateType,
   ToolType,
@@ -108,5 +109,6 @@ export function createDefaultRpgState(): MemberRpgState {
       partners: [],
       pendingTicket: null,
     },
+    petArenaHistory: createEmptyPetArenaHistory(),
   };
 }

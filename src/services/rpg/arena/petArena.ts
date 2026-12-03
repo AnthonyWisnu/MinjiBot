@@ -4,6 +4,7 @@ import { clampMoneyCredit, formatRemainingDuration, formatRupiah, percentOfBigIn
 import { normalizeUserJid } from "../../../utils/jid";
 import { reserveCasinoXp } from "../../game/casino/casinoXp.policy";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { creditTreasuryInTx } from "../autoWealthTax";
 import { PET_ARENA_COOLDOWN_MS } from "../cooldownCatalog";
@@ -21,6 +22,7 @@ import {
 } from "../rpgState";
 import { PET_ARENA_MAX_BET, PET_ARENA_MIN_BET } from "./arena.constants";
 import { getStrongestPet } from "./arena.rules";
+import { assertPetArenaFairPlay, withRecordedPetArenaPair } from "./petArenaSecurity.helper";
 import type { PetArenaResult } from "./arena.types";
 import { PetChallenges } from "./petChallenges";
 
@@ -95,6 +97,19 @@ export abstract class PetArena extends PetChallenges {
       const basePowerB = calculateFeaturedPetPower(petB.level, petB.stage);
       const tierBonusB = PET_TIER_WEIGHT[petB.id] * 25;
 
+      const { samePairCountToday } = assertPetArenaFairPlay({
+        stateA,
+        stateB,
+        jidA: normA,
+        jidB: normB,
+        effectiveLevelA: resolveEffectiveLevel({ level: profA.level, experience: profA.experience }),
+        effectiveLevelB: resolveEffectiveLevel({ level: profB.level, experience: profB.experience }),
+        powerA: basePowerA + tierBonusA,
+        powerB: basePowerB + tierBonusB,
+        bet,
+        nowMs,
+      });
+
       const powerA = basePowerA + tierBonusA + rollA;
       let effectiveRollB = rollB;
       let powerB = basePowerB + tierBonusB + effectiveRollB;
@@ -106,13 +121,17 @@ export abstract class PetArena extends PetChallenges {
       const aWon = powerA > powerB;
       const winnerProf = aWon ? profA : profB;
       const loserProf = aWon ? profB : profA;
+      const winnerJid = aWon ? normA : normB;
+      const loserJid = aWon ? normB : normA;
       const winnerStateBase = aWon ? stateA : stateB;
       const loserStateBase = aWon ? stateB : stateA;
       const winnerPet = aWon ? petA : petB;
       const loserPet = aWon ? petB : petA;
 
-      const winPetExpGain = 90 + winnerPet.stage * 20;
-      const losePetExpGain = 35;
+      const isFirstMatchTodayForPair = samePairCountToday === 0;
+      const winPetExpGain = isFirstMatchTodayForPair ? 90 + winnerPet.stage * 20 : 0;
+      // Pihak kalah tidak diberi Pet EXP gratis untuk mencegah ternak level pet via akun tumbal
+      const losePetExpGain = 0;
 
       // Update winner pet EXP & auto level-up (hingga MAX_PET_LEVEL = 50)
       const winGain = applyPetExpGain(winnerPet.level, winnerPet.exp, winPetExpGain, MAX_PET_LEVEL);
@@ -137,8 +156,21 @@ export abstract class PetArena extends PetChallenges {
       nextWinnerState = withUpdatedCooldown(nextWinnerState, "sabungpet", nowMs);
       nextLoserState = withUpdatedCooldown(nextLoserState, "sabungpet", nowMs);
 
-      const winnerCasinoXp = reserveCasinoXp(nextWinnerState, applyGroupXpEvent(groupJid, 30, nowMs), nowMs);
-      const loserCasinoXp = reserveCasinoXp(nextLoserState, applyGroupXpEvent(groupJid, 12, nowMs), nowMs);
+      const pairRecorded = withRecordedPetArenaPair(
+        nextWinnerState,
+        nextLoserState,
+        winnerJid,
+        loserJid,
+        bet,
+        nowMs,
+      );
+      nextWinnerState = pairRecorded.winnerState;
+      nextLoserState = pairRecorded.loserState;
+
+      const rawWinnerXp = isFirstMatchTodayForPair ? applyGroupXpEvent(groupJid, 30, nowMs) : 0;
+      const rawLoserXp = isFirstMatchTodayForPair ? applyGroupXpEvent(groupJid, 12, nowMs) : 0;
+      const winnerCasinoXp = reserveCasinoXp(nextWinnerState, rawWinnerXp, nowMs);
+      const loserCasinoXp = reserveCasinoXp(nextLoserState, rawLoserXp, nowMs);
       const winnerPlayerXp = winnerCasinoXp.xp;
       const loserPlayerXp = loserCasinoXp.xp;
       nextWinnerState = winnerCasinoXp.nextState;

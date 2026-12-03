@@ -1,3 +1,5 @@
+import sharp from "sharp";
+
 import { BotLifecycle } from "./bot/lifecycle";
 import { env } from "./config/env";
 import { logger } from "./config/logger";
@@ -7,6 +9,10 @@ import { arenaGiveawayShopService } from "./services/rpg/arenaGiveawayShop.servi
 import { cleanAllStaleTempDirs, sweepStaleTempFiles } from "./utils/tempFile";
 
 async function main(): Promise<void> {
+  // Batasi cache native libvips/Sharp agar RSS proses Node tidak membengkak melebihi batas PM2
+  sharp.cache({ memory: 24, files: 0, items: 25 });
+  sharp.concurrency(1);
+
   // Bersihkan sisa file sementara jika bot sebelumnya restart mendadak
   await cleanAllStaleTempDirs();
 

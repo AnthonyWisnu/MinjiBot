@@ -13,6 +13,8 @@ import {
 } from "./arena.constants";
 import type { PendingPetArenaChallenge, PetArenaResult } from "./arena.types";
 import { evictOldestIfNeeded, getStrongestPet } from "./arena.rules";
+import { assertPetArenaFairPlay } from "./petArenaSecurity.helper";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { PointDuel } from "./pointDuel";
 
 export abstract class PetChallenges extends PointDuel {
@@ -84,6 +86,19 @@ export abstract class PetChallenges extends PointDuel {
     const tierA = PET_TIER_WEIGHT[petA.id] * 25;
     const baseB = calculateFeaturedPetPower(petB.level, petB.stage);
     const tierB = PET_TIER_WEIGHT[petB.id] * 25;
+
+    assertPetArenaFairPlay({
+      stateA,
+      stateB,
+      jidA: normA,
+      jidB: normB,
+      effectiveLevelA: resolveEffectiveLevel({ level: profA.level, experience: profA.experience }),
+      effectiveLevelB: resolveEffectiveLevel({ level: profB.level, experience: profB.experience }),
+      powerA: baseA + tierA,
+      powerB: baseB + tierB,
+      bet,
+      nowMs,
+    });
 
     evictOldestIfNeeded(this.pendingPetChallenges, MAX_ACTIVE_GROUPS);
     const pending: PendingPetArenaChallenge = {
