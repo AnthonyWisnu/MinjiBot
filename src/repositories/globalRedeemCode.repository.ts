@@ -132,6 +132,18 @@ export class GlobalRedeemCodeRepository {
       data: { isActive: false },
     });
   }
+
+  updateById(
+    id: string,
+    data: Prisma.GlobalRedeemCodeUpdateInput,
+    tx?: PrismaTransactionClient,
+  ): Promise<GlobalRedeemCode> {
+    const db = tx ?? this.client;
+    return db.globalRedeemCode.update({
+      where: { id },
+      data,
+    });
+  }
 }
 
 export { parseClaimedJids };

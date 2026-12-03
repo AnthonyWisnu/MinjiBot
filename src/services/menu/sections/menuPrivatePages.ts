@@ -21,7 +21,7 @@ export class MenuPrivatePages extends MenuLayout {
             ".removetenant <kode>",
             ".purgetenant <kode>",
             ".addlimitall <kode> <jumlah>",
-            ".koderedeem buat <kode> preset:<paket>",
+            ".koderedeem wizard | form | edit | list",
             ".setglobalgroup <on|off> <kode>",
             ".season reset",
             ".pajaktop <kode> <persen>",

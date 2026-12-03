@@ -184,7 +184,7 @@ export class MenuCoreSections {
         ".koleksi",
         ".trade @user <item> <qty> [Lv 15 | 24j]",
         ".buatkode <kode> <lim> <rp>",
-        ".redeem <kode> [Lv 15 | 24j]",
+        ".redeem <kode>",
         ".listkode",
       ],
     };

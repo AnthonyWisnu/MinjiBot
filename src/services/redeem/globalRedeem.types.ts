@@ -88,6 +88,7 @@ export interface GlobalRedeemCodeStore {
   create(input: CreateGlobalRedeemRecordInput, tx?: unknown): Promise<GlobalRedeemCode>;
   recordClaim(id: string, claimedByJids: string[], tx?: unknown): Promise<GlobalRedeemCode>;
   deactivateByCode(code: string): Promise<GlobalRedeemCode | null>;
+  updateById?(id: string, data: Prisma.GlobalRedeemCodeUpdateInput, tx?: unknown): Promise<GlobalRedeemCode>;
 }
 
 export interface GlobalRedeemProfileStore {

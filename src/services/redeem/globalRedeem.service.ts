@@ -28,6 +28,10 @@ import {
   applyGlobalRedeemGrantInTx,
   validateGlobalRedeemCaps,
 } from "./globalRedeemLedger.helper";
+import {
+  buildEditedGlobalRedeemPayload,
+  type EditGlobalRedeemPatch,
+} from "./globalRedeemForm.parser";
 import type {
   BroadcastSocketLike,
   CreateGlobalRedeemInput,
@@ -37,15 +41,18 @@ import type {
   GlobalRedeemDb,
   GlobalRedeemProfileStore,
   GlobalRedeemResult,
+  GlobalRedeemRewards,
   GlobalRedeemScope,
   GlobalRedeemTenantStore,
   GlobalRedeemTxStore,
 } from "./globalRedeem.types";
 
 const DEFAULT_RANDOM_INT = (min: number, max: number): number => randomInt(min, max + 1);
+const ACTIVE_CACHE_TTL_MS = 30_000;
 
 /** Service untuk manajemen dan klaim kode redeem global / event milik Super Owner. */
 export class GlobalRedeemService {
+  private readonly activeGroupCache = new Map<string, { at: number; items: GlobalRedeemCode[] }>();
   constructor(
     private readonly redeemRepo: GlobalRedeemCodeStore = new GlobalRedeemCodeRepository(),
     private readonly profileRepo: GlobalRedeemProfileStore = new GroupMemberProfileRepository(),
@@ -108,6 +115,7 @@ export class GlobalRedeemService {
       expiresAt,
       createdAt: now,
     });
+    this.activeGroupCache.clear();
 
     return {
       record,
@@ -146,12 +154,8 @@ export class GlobalRedeemService {
     const now = input.now ?? new Date();
     const cleanCode = input.code.trim().toUpperCase();
     const record = await this.redeemRepo.findByCode(cleanCode);
-    if (!record) {
-      throw new AppUserError(`Kode redeem event "${cleanCode}" tidak ditemukan.`);
-    }
-    if (!record.isActive) {
-      throw new AppUserError(`Kode event "${cleanCode}" sudah dinonaktifkan.`);
-    }
+    if (!record) throw new AppUserError(`Kode redeem event "${cleanCode}" tidak ditemukan.`);
+    if (!record.isActive) throw new AppUserError(`Kode event "${cleanCode}" sudah dinonaktifkan.`);
     if (record.expiresAt && record.expiresAt.getTime() <= now.getTime()) {
       throw new AppUserError(`Kode event "${cleanCode}" sudah kedaluwarsa.`);
     }
@@ -182,9 +186,7 @@ export class GlobalRedeemService {
     options: { candidateJids?: readonly string[]; now?: Date } = {},
   ): Promise<GlobalRedeemResult> {
     const code = rawCode.trim().toUpperCase();
-    if (!code) {
-      throw new AppUserError("Masukkan kode redeem. Contoh: .redeem SULTAN2026");
-    }
+    if (!code) throw new AppUserError("Masukkan kode redeem. Contoh: .redeem SULTAN2026");
 
     const now = options.now ?? new Date();
     const normUser = normalizeUserJid(userJid);
@@ -197,12 +199,8 @@ export class GlobalRedeemService {
     return this.db.$transaction(async (tx) => {
       await this.redeemRepo.lockByCode?.(tx, code);
       const record = await this.redeemRepo.findByCode(code, tx);
-      if (!record) {
-        throw new AppUserError(`Kode redeem "${code}" tidak ditemukan.`);
-      }
-      if (!record.isActive) {
-        throw new AppUserError(`Kode redeem "${code}" sudah dinonaktifkan oleh Super Owner.`);
-      }
+      if (!record) throw new AppUserError(`Kode redeem "${code}" tidak ditemukan.`);
+      if (!record.isActive) throw new AppUserError(`Kode redeem "${code}" sudah dinonaktifkan oleh Super Owner.`);
       if (record.expiresAt && record.expiresAt.getTime() <= now.getTime()) {
         throw new AppUserError(`Kode redeem "${code}" sudah kedaluwarsa.`);
       }
@@ -246,7 +244,7 @@ export class GlobalRedeemService {
         now,
       });
 
-      return {
+      const result: GlobalRedeemResult = {
         code,
         scope: record.scope as GlobalRedeemScope,
         rewards: grant.granted,
@@ -259,7 +257,47 @@ export class GlobalRedeemService {
         currentXp: grant.settledProfile.experience,
         currentLevel: resolveEffectiveLevel(grant.settledProfile),
       };
+      this.activeGroupCache.clear();
+      return result;
     });
+  }
+
+  async editEventCode(
+    patch: EditGlobalRedeemPatch,
+    now = new Date(),
+  ): Promise<{ record: GlobalRedeemCode; rewards: GlobalRedeemRewards }> {
+    const code = patch.code.trim().toUpperCase();
+    const existing = await this.redeemRepo.findByCode(code);
+    if (!existing) throw new AppUserError(`Kode event "${code}" tidak ditemukan.`);
+    if (!this.redeemRepo.updateById) throw new AppUserError("Penyimpanan edit kode belum tersedia.");
+    const effectiveScope = patch.scope ?? existing.scope;
+    let targetGroup: TenantGroup | null = null;
+    if (effectiveScope === "GROUP") {
+      const tCode = (patch.targetTenantCode ?? existing.targetTenantCode ?? "").trim().toUpperCase();
+      targetGroup = tCode
+        ? await this.tenantRepo.findByTenantCode(tCode)
+        : existing.targetGroupJid ? await this.tenantRepo.findByGroupJid(existing.targetGroupJid) : null;
+      if (targetGroup?.status !== TenantStatus.ACTIVE || targetGroup.isBlocked) {
+        throw new AppUserError("Grup target tidak aktif atau tidak ditemukan.");
+      }
+    }
+    const { updateData, mergedRewards } = buildEditedGlobalRedeemPayload({ existing, patch, targetGroup, now });
+    const record = await this.redeemRepo.updateById(existing.id, updateData);
+    this.activeGroupCache.clear();
+    return { record, rewards: mergedRewards };
+  }
+
+  async listCachedActiveCodesForGroup(groupJid: string, now = new Date()): Promise<GlobalRedeemCode[]> {
+    const cached = this.activeGroupCache.get(groupJid);
+    if (cached && now.getTime() - cached.at < ACTIVE_CACHE_TTL_MS) {
+      return cached.items.filter(
+        (r) => r.isActive && r.claimedCount < r.maxClaims && (!r.expiresAt || r.expiresAt.getTime() > now.getTime()),
+      );
+    }
+    const fresh = await this.listActiveCodesForGroup(groupJid, now, 6);
+    if (this.activeGroupCache.size >= 100) this.activeGroupCache.clear();
+    this.activeGroupCache.set(groupJid, { at: now.getTime(), items: fresh });
+    return fresh;
   }
 
   listCodes(limit = 15): Promise<GlobalRedeemCode[]> {
@@ -296,6 +334,7 @@ export class GlobalRedeemService {
     if (!updated) {
       throw new AppUserError(`Kode event "${code}" tidak ditemukan.`);
     }
+    this.activeGroupCache.clear();
     return updated;
   }
 }

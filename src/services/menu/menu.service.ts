@@ -1,11 +1,22 @@
+import type { GlobalRedeemCode } from "@prisma/client";
 import { MenuCategories } from "./sections/menuCategories";
 import type { MenuSection, SearchableMenuEntry } from "./menu.types";
 import type { CommandContext } from "../../types/command";
 import os from "node:os";
+import { parseClaimedJids } from "../../repositories/globalRedeemCode.repository";
 import { TenantFeatureRepository } from "../../repositories/tenantFeature.repository";
+import { getIdentityCandidateJids, normalizeUserJid } from "../../utils/jid";
+import { globalRedeemService } from "../redeem/globalRedeem.service";
+
+export interface ActiveRedeemMenuLookup {
+  listCachedActiveCodesForGroup(groupJid: string, now?: Date): Promise<GlobalRedeemCode[]>;
+}
 
 export class MenuService extends MenuCategories {
-  constructor(private readonly tenantFeatureRepository = new TenantFeatureRepository()) { super(); }
+  constructor(
+    private readonly tenantFeatureRepository = new TenantFeatureRepository(),
+    private readonly activeRedeemLookup: ActiveRedeemMenuLookup | null = null,
+  ) { super(); }
 
 
   buildHeader(context: CommandContext): string {
@@ -89,12 +100,40 @@ export class MenuService extends MenuCategories {
       return `${header}\n\n${this.buildGroupSubMenu(sub, tenantGroup, featureSetting)}`;
     }
 
-    return `${header}\n\n${this.buildCompactOverview(context)}`;
+    return `${header}\n\n${await this.buildCompactOverview(context)}`;
   }
 
-  private buildCompactOverview(context: CommandContext): string {
+  private async resolveActiveEventHint(context: CommandContext): Promise<string> {
+    if (!this.activeRedeemLookup || !context.isGroup || !context.tenantGroup) return "";
+    try {
+      const active = await this.activeRedeemLookup.listCachedActiveCodesForGroup(context.chatJid);
+      if (active.length === 0) return "";
+      const viewerSet = new Set(
+        getIdentityCandidateJids(context.senderUserJid, context.senderAltJids)
+          .map(normalizeUserJid)
+          .filter(Boolean),
+      );
+      const claimable = active.filter((rec) => {
+        const claimed = new Set(parseClaimedJids(rec.claimedByJids).map(normalizeUserJid).filter(Boolean));
+        return !Array.from(viewerSet).some((jid) => claimed.has(jid));
+      });
+      if (claimable.length === 0) {
+        return `\n• Kode Event Aktif: ${String(active.length)} kode (.listkode)`;
+      }
+      const first = claimable[0];
+      if (!first) return "";
+      const rem = Math.max(0, first.maxClaims - first.claimedCount);
+      const extra = claimable.length > 1 ? ` (+${String(claimable.length - 1)} lainnya)` : "";
+      return `\n• Event Aktif: *.redeem ${first.code}* (Sisa ${String(rem)}/${String(first.maxClaims)})${extra} · .listkode`;
+    } catch {
+      return "";
+    }
+  }
+
+  private async buildCompactOverview(context: CommandContext): Promise<string> {
     const groupName = this.formatGroupName(context.tenantGroup);
     const roleTag = context.role.replace("_", " ");
+    const eventHint = await this.resolveActiveEventHint(context);
     const adminHint =
       context.role === "SUPER_OWNER"
         ? "\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n• Kontrol Owner: .panel · .setglobalgroup <on|off> · .season reset · .ownermenu"
@@ -103,7 +142,7 @@ export class MenuService extends MenuCategories {
           : "";
 
     return [
-      `• Grup: ${groupName} · Role: ${roleTag}`,
+      `• Grup: ${groupName} · Role: ${roleTag}${eventHint}`,
       "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
       "*Mulai Cepat V3:*",
       "1. .season (cek periode Season 30 hari)",
@@ -193,4 +232,4 @@ export class MenuService extends MenuCategories {
 }
 
 export type { MenuSection, SearchableMenuEntry } from "./menu.types";
-export const menuService = new MenuService();
+export const menuService = new MenuService(new TenantFeatureRepository(), globalRedeemService);

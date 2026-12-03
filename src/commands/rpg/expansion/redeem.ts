@@ -5,7 +5,11 @@ import type { CommandContext } from "../../../types/command";
 import { parseBigIntAmountOrAll } from "../../../utils/currency";
 import { getIdentityCandidateJids } from "../../../utils/jid";
 import { formatUserSafeError } from "../../../utils/userSafeError";
-import { formatGlobalRedeemSuccessReply } from "../../redeem/superRedeem.formatter";
+import { isSuperOwner } from "../../member/admin/adminContext";
+import {
+  formatGlobalCodeListReply,
+  formatGlobalRedeemSuccessReply,
+} from "../../redeem/superRedeem.formatter";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
 import {
   formatCombinedRedeemListReply,
@@ -15,7 +19,7 @@ import {
 
 export interface RedeemCommandDeps {
   expansionService?: Pick<typeof rpgExpansionService, "redeemCode" | "listRedeemCodes">;
-  globalService?: Pick<typeof globalRedeemService, "redeemCode" | "listActiveCodesForGroup">;
+  globalService?: Pick<typeof globalRedeemService, "redeemCode" | "listActiveCodesForGroup" | "listCodes">;
 }
 
 export async function handleBuatKode(context: CommandContext): Promise<void> {
@@ -126,22 +130,36 @@ export async function handleListKode(
   context: CommandContext,
   deps: RedeemCommandDeps = {},
 ): Promise<void> {
-  if (!(await ensureActiveGroup(context))) return;
   const expansion = deps.expansionService ?? rpgExpansionService;
   const globalSvc = deps.globalService ?? globalRedeemService;
   try {
+    if (!context.isGroup) {
+      if (isSuperOwner(context)) {
+        await context.reply(formatGlobalCodeListReply(await globalSvc.listCodes(15)));
+        return;
+      }
+      await context.reply("Perintah ini hanya bisa digunakan di dalam grup aktif.");
+      return;
+    }
+    if (!(await ensureActiveGroup(context))) return;
+
+    const sender = await resolveSender(context).catch(() => context.senderUserJid);
+    const viewerCandidates = getIdentityCandidateJids(sender, [
+      context.senderUserJid,
+      ...context.senderAltJids,
+    ]);
     const [groupList, globalList] = await Promise.all([
       expansion.listRedeemCodes(context.chatJid),
       globalSvc.listActiveCodesForGroup(context.chatJid),
     ]);
     if (groupList.length === 0 && globalList.length === 0) {
       await context.reply(
-        "Belum ada kode redeem aktif di grup ini. Owner bisa membuatnya lewat .buatkode <kode> <limit> <uang>.",
+        "Belum ada kode redeem aktif di grup ini. Owner bisa membuatnya lewat .buatkode atau .koderedeem.",
       );
       return;
     }
 
-    await context.reply(formatCombinedRedeemListReply(groupList, globalList));
+    await context.reply(formatCombinedRedeemListReply(groupList, globalList, viewerCandidates));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mengambil daftar kode redeem."));
   }
