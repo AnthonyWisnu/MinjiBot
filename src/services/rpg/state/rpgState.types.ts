@@ -257,7 +257,6 @@ export interface MemberRpgState extends SeasonProfileState {
   pets: Record<PetType, PetState>;
   activePetId: PetType | null;
   enchantDivinePity: number;
-  lastSoloBossAt: number;
   customTitle: string | null;
   spouseJid: string | null;
   marriedAt: number;

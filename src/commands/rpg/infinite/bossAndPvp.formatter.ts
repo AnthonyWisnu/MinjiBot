@@ -1,7 +1,6 @@
 import type { DungeonRunResult } from "../../../services/rpg/rpgGroupInteraction.service";
 import {
   type BossFightResult,
-  GLOBAL_BOSS_RECOVERY_MS,
   type SoloBossOverviewResult,
 } from "../../../services/rpg/rpgInfinite.service";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
@@ -23,7 +22,7 @@ export function formatSoloBossOverviewMessage(sender: string, overview: SoloBoss
     uiHeader("ARENA SOLO BOSS RPG V3"),
     uiField("Penantang", tagOf(sender)),
     `Power: *${String(overview.playerPower)}* · Sword Lv.${String(overview.swordLevel)} · Armor Lv.${String(overview.armorLevel)}`,
-    uiField("Jeda Antar Boss", `*${formatRemainingDuration(GLOBAL_BOSS_RECOVERY_MS)}*`),
+    uiField("Sistem Cooldown", "*Murni per-boss (tanpa jeda rehat)*"),
     uiDivider(),
     lines.join("\n\n"),
     uiQuickNav([".fightkucing", ".fightnaga", ".fightwarden", ".fightsovereign"]),

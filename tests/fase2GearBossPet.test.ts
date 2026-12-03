@@ -180,7 +180,7 @@ void test("Fase 2/3 Cooldowns: seluruh RPG farming/kerja/fight sesuai batas baru
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 6 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 6 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 6 * 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 8 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 9 * 60 * 60 * 1000);
 
   const h = createFase2Harness([{ userJid: USER_A }]);
   const econ = new RpgEconomyService(h.profileRepo, h.txRepo, h.random, h.db as never);
@@ -194,7 +194,7 @@ void test("Fase 2/3 Cooldowns: seluruh RPG farming/kerja/fight sesuai batas baru
   assert.equal(byKey.get("adventure"), 6 * 60 * 60 * 1000);
   assert.equal(byKey.get("nebang"), 6 * 60 * 60 * 1000);
   assert.equal(byKey.get("berkebon"), 6 * 60 * 60 * 1000);
-  assert.equal(byKey.get("fight_phonix"), 8 * 60 * 60 * 1000);
+  assert.equal(byKey.get("fight_phonix"), 9 * 60 * 60 * 1000);
 });
 
 void test("Fase 2/4 Tool Lv.50: progressive biaya Lv.11-50, upgrade sampai Lv.50, dan Pickaxe anti-inflation cap +250%", async () => {

@@ -54,8 +54,11 @@ void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durati
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 6 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 6 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_griffin, 6 * 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 7 * 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 8 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 9 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 9 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_titan, 9 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_monarch, 12 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_overlord, 12 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_chrono_warden, 14 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_celestial_sovereign, 16 * 60 * 60 * 1000);
 

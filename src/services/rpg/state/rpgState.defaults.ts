@@ -54,7 +54,6 @@ export function createDefaultRpgState(): MemberRpgState {
     pets: createEmptyPets(),
     activePetId: null,
     enchantDivinePity: 0,
-    lastSoloBossAt: 0,
     customTitle: null,
     spouseJid: null,
     marriedAt: 0,

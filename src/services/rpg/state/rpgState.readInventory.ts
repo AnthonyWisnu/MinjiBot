@@ -167,11 +167,6 @@ export function readRpgInventory(obj: Record<string, unknown>) {
       ? Math.min(20, Math.round(obj.enchantDivinePity * 2) / 2)
       : 0;
 
-  const lastSoloBossAt =
-    typeof obj.lastSoloBossAt === "number" && Number.isFinite(obj.lastSoloBossAt) && obj.lastSoloBossAt > 0
-      ? Math.floor(obj.lastSoloBossAt)
-      : 0;
-
   return {
     cooldowns,
     jailedUntil,
@@ -185,7 +180,6 @@ export function readRpgInventory(obj: Record<string, unknown>) {
     pets,
     activePetId,
     enchantDivinePity,
-    lastSoloBossAt,
     customTitle,
     spouseJid,
     marriedAt,

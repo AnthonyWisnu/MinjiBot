@@ -30,7 +30,7 @@ export abstract class SoloBossOverview extends PetCare {
     for (const petId of PET_TYPES) {
       const spec = BOSS_FIGHT_SPECS[petId];
       const cooldownKey = getBossCooldownKey(petId);
-      const baseCd = INFINITE_RPG_COOLDOWNS_MS[cooldownKey] ?? 3 * 60 * 60 * 1000;
+      const baseCd = INFINITE_RPG_COOLDOWNS_MS[cooldownKey] ?? 6 * 60 * 60 * 1000;
       const cooldownMs = getEffectiveActionCooldownMs(state, baseCd);
       const hours = Math.round(cooldownMs / (60 * 60 * 1000));
       bosses.push({

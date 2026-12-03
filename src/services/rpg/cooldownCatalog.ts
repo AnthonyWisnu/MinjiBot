@@ -24,9 +24,7 @@ export const RPG_COOLDOWNS_MS: Record<string, number> = {
   casino: 15 * SEC,
 };
 
-export const GLOBAL_BOSS_RECOVERY_MS = 3 * HOUR;
-
-// 2. Petualangan & Solo RPG (6 jam untuk farming/petualangan, CD per boss 6-16 jam + recovery global 3 jam)
+// 2. Petualangan & Solo RPG (6 jam untuk farming/petualangan, CD murni per boss 6-16 jam tanpa jeda global)
 export const INFINITE_RPG_COOLDOWNS_MS: Record<string, number> = {
   adventure: 6 * HOUR, // 6 jam
   nebang: 6 * HOUR, // 6 jam
@@ -35,10 +33,10 @@ export const INFINITE_RPG_COOLDOWNS_MS: Record<string, number> = {
   fight_kyubi: 6 * HOUR, // 6 jam (Tier 2)
   fight_centaur: 6 * HOUR, // 6 jam (Tier 3)
   fight_griffin: 6 * HOUR, // 6 jam (Tier 4)
-  fight_naga: 7 * HOUR, // 7 jam (Tier 5)
-  fight_phonix: 8 * HOUR, // 8 jam (Tier 6)
+  fight_naga: 9 * HOUR, // 9 jam (Tier 5)
+  fight_phonix: 9 * HOUR, // 9 jam (Tier 6)
   fight_titan: 9 * HOUR, // 9 jam (Tier 7)
-  fight_monarch: 10 * HOUR, // 10 jam (Tier 8)
+  fight_monarch: 12 * HOUR, // 12 jam (Tier 8)
   fight_overlord: 12 * HOUR, // 12 jam (Tier 9)
   fight_chrono_warden: 14 * HOUR, // 14 jam (Tier 10)
   fight_celestial_sovereign: 16 * HOUR, // 16 jam (Tier 11)

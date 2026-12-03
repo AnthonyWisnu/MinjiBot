@@ -87,7 +87,6 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
     },
     ...(state.activePetId ? { activePetId: state.activePetId } : {}),
     ...(state.enchantDivinePity > 0 ? { enchantDivinePity: state.enchantDivinePity } : {}),
-    ...(state.lastSoloBossAt > 0 ? { lastSoloBossAt: state.lastSoloBossAt } : {}),
     customTitle: state.customTitle,
     spouseJid: state.spouseJid,
     marriedAt: state.marriedAt,

@@ -1,7 +1,7 @@
 import { SoloBossCombat } from "./infinite/soloBossCombat";
 
 export { DIVINE_ENCHANT_MIN_TOOL_LEVEL, ENCHANT_MIN_TOOL_LEVEL } from "./rpgCatalog";
-export { GLOBAL_BOSS_RECOVERY_MS, INFINITE_RPG_COOLDOWNS_MS } from "./cooldownCatalog";
+export { INFINITE_RPG_COOLDOWNS_MS } from "./cooldownCatalog";
 export { MAX_PET_LEVEL } from "./rpgState";
 export { MAX_PET_STAGE } from "./rpgCatalog";
 export { MAX_TOOL_LEVEL } from "./rpgCatalog";

@@ -28,7 +28,7 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
     assert.ok(wb.rewardPool >= 4_000_000n && wb.rewardPool <= 15_000_000n);
   }
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_titan, 9 * 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_monarch, 10 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_monarch, 12 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_overlord, 12 * 60 * 60 * 1000);
 
   // 2. Dungeon [BERSERK] beatable when team equips Boss Slayer / Stage 5 Pets -> +40% loot + Guaranteed Crate!

@@ -89,7 +89,6 @@ export abstract class SoloBossCombat extends SoloBossOverview {
         state, effectiveLevel, bossId, baseSpec, petSpec, bossTitle, nowMs, this.random,
       );
       let nextState = withUpdatedCooldown(withHp(state, hpAfter), cooldownKey, nowMs);
-      nextState = { ...nextState, lastSoloBossAt: nowMs };
       if (hpAfter === 0 && effectiveLevel >= 15) {
         nextState = withUgdUntil(nextState, nowMs + 10 * 60 * 1000);
       }

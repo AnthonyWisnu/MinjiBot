@@ -1,6 +1,5 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRemainingDuration } from "../../../utils/currency";
-import { GLOBAL_BOSS_RECOVERY_MS } from "../cooldownCatalog";
 import {
   ENCHANT_CHRONO_EDGE_CD_PCT,
   PET_LABELS,
@@ -48,12 +47,6 @@ export function validateSoloBossEntry(
   if (state.hp < MIN_HP_FOR_COMBAT) {
     throw new AppUserError(
       `HP kamu terlalu kritis (${String(state.hp)}/100)! Pakai *.heal* atau *.makan* dulu sebelum melawan ${bossTitle}.`,
-    );
-  }
-  if (state.lastSoloBossAt > 0 && nowMs - state.lastSoloBossAt < GLOBAL_BOSS_RECOVERY_MS) {
-    const recRem = GLOBAL_BOSS_RECOVERY_MS - (nowMs - state.lastSoloBossAt);
-    throw new AppUserError(
-      `Tubuhmu masih memulihkan stamina Boss (*Global Recovery ${formatRemainingDuration(GLOBAL_BOSS_RECOVERY_MS)}*)! Istirahat *${formatRemainingDuration(recRem)}* lagi.`,
     );
   }
   if (endgameSpec) {

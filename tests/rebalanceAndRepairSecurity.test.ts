@@ -110,18 +110,17 @@ void test("Boss evolution challenge, auto-win gear check, separate boss CD, and 
   assert.equal(phonixRes.swordDurabilityAfter, 96);
   assert.equal(phonixRes.armorDurabilityAfter, 96);
 
-  // Repeating within 3 hours triggers Global Boss Recovery, and repeating same boss after 3h1m hits fight_phonix CD
+  // Pure per-boss CD: challenging the SAME boss within 9 hours hits fight_phonix CD, while a DIFFERENT boss (.fightkucing) can be challenged immediately!
   await assert.rejects(
-    () => rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 60_000)),
-    /Global Recovery 3 jam/i,
+    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 60_000)),
+    /menantang lagi dalam/i,
   );
   await assert.rejects(
-    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 181 * 60_000)),
+    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 8 * 60 * 60_000)),
     /menantang lagi dalam/i,
   );
 
-  // After 3h1m Global Recovery passes, separate boss .fightkucing auto-wins cleanly!
-  const kucingRes = await rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 181 * 60_000));
+  const kucingRes = await rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 60_000));
   assert.equal(kucingRes.won, true);
   assert.equal(kucingRes.autoWon, true);
   assert.ok(kucingRes.playerPower > kucingRes.bossPower);
