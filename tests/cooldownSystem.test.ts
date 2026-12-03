@@ -34,12 +34,12 @@ import { createDefaultRpgState, serializeRpgState } from "../src/services/rpg/rp
 import { buildMemberProfile, buildCommandContext } from "./helpers/factories";
 
 void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durations", () => {
-  assert.equal(RPG_COOLDOWNS_MS.mulung, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.kerja, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.ojek, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.nambang, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.berburu, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.mancing, 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.mulung, 4 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.kerja, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.ojek, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.nambang, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.berburu, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.mancing, 6 * 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.korupsi, 90 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.megakorupsi, 6 * 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.pajak, 3 * 60 * 60 * 1000);
@@ -47,28 +47,28 @@ void test("Cooldown 3x rebalance catalog sets expected hardened anti-spam durati
   assert.equal(RPG_COOLDOWNS_MS.bansos, 18 * 60 * 60 * 1000);
   assert.equal(RPG_COOLDOWNS_MS.casino, 15 * 1000);
 
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 3 * 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 4 * 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 5 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kyubi, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_centaur, 6 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_griffin, 6 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_naga, 7 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 8 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_chrono_warden, 14 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_celestial_sovereign, 16 * 60 * 60 * 1000);
 
-  assert.equal(PET_EXPEDITION_DURATION_MS, 90 * 60 * 1000);
+  assert.equal(PET_EXPEDITION_DURATION_MS, 4 * 60 * 60 * 1000);
   assert.equal(CAREER_SHIFT_COOLDOWN_MS, 3 * 60 * 60 * 1000);
   assert.equal(STARTUP_DIVIDEND_COOLDOWN_MS, 18 * 60 * 60 * 1000);
-  assert.equal(PROPERTY_MIN_HARVEST_MS, 60 * 60 * 1000);
+  assert.equal(PROPERTY_MIN_HARVEST_MS, 6 * 60 * 60 * 1000);
   assert.equal(BUSINESS_COOLDOWN_MS, 3 * 60 * 60 * 1000);
   assert.equal(ATTACK_COOLDOWN_MS, 90 * 60 * 1000);
-  assert.equal(DUNGEON_COOLDOWN_MS, 2 * 60 * 60 * 1000);
-  assert.equal(WORLD_BOSS_ATTACK_COOLDOWN_MS, 60 * 60 * 1000);
+  assert.equal(DUNGEON_COOLDOWN_MS, 4 * 60 * 60 * 1000);
+  assert.equal(WORLD_BOSS_ATTACK_COOLDOWN_MS, 3 * 60 * 60 * 1000);
   assert.equal(WORLD_BOSS_RESPAWN_COOLDOWN_MS, 3 * 60 * 60 * 1000);
-  assert.equal(BOUNTY_HUNT_COOLDOWN_MS, 60 * 60 * 1000);
+  assert.equal(BOUNTY_HUNT_COOLDOWN_MS, 3 * 60 * 60 * 1000);
   assert.equal(ARENA_COOLDOWN_MS, 15 * 1000);
   assert.equal(PET_ARENA_COOLDOWN_MS, 12 * 60 * 1000);
   assert.equal(SEDEKAH_COOLDOWN_MS, 60 * 60 * 1000);
@@ -156,14 +156,14 @@ void test("RpgEconomyService.getCooldownSummary exposes complete per-member cool
   const byKey = new Map(summary.entries.map((e) => [e.key, e]));
   assert.ok(byKey.has("stock_dividend"));
 
-  assert.equal(byKey.get("kerja")?.remainingMs, 55 * 60 * 1000);
+  assert.equal(byKey.get("kerja")?.remainingMs, 355 * 60 * 1000);
   assert.equal(byKey.get("casino")?.remainingMs, 5 * 1000);
   assert.equal(byKey.get("daily")?.remainingMs, 12 * 60 * 60 * 1000);
   assert.equal(byKey.get("gaji")?.remainingMs, 12 * 60 * 60 * 1000);
   assert.equal(byKey.get("spin_day")?.remainingMs, 12 * 60 * 60 * 1000);
   assert.equal(byKey.get("weekly")?.remainingMs, 5 * 24 * 60 * 60 * 1000);
   assert.equal(byKey.get("monthly")?.remainingMs, 25 * 24 * 60 * 60 * 1000);
-  assert.equal(byKey.get("panen")?.remainingMs, 50 * 60 * 1000);
+  assert.equal(byKey.get("panen")?.remainingMs, 350 * 60 * 1000);
   assert.equal(byKey.get("startup_dividend")?.remainingMs, 17 * 60 * 60 * 1000);
   assert.equal(byKey.get("pet_expedition")?.remainingMs, 89 * 60 * 1000);
   assert.equal(byKey.get("panenladang")?.remainingMs, 44 * 60 * 1000);

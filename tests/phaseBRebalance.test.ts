@@ -43,12 +43,12 @@ void test("Phase B1: property auto-harvest during .beliproperti/.jualproperti is
   assert.ok(h.txLogs.some((l) => l.note?.startsWith("auto_wealth_tax")));
   assert.ok(h.getTenant().treasuryBalance > 100_000_000n + 4_050n);
 
-  // Move forward 5 hours then sell 1 warung: auto-harvest inside sellProperty also applies 5% warung upkeep
-  const tSell = new Date(t0Ms + 5 * 3_600_000);
+  // Move forward 6 hours then sell 1 warung: auto-harvest inside sellProperty also applies 5% warung upkeep
+  const tSell = new Date(t0Ms + 6 * 3_600_000);
   const treasuryBeforeSell = h.getTenant().treasuryBalance;
   const sellRes = await service.sellProperty(GID, U1, "warung", 1, tSell);
-  assert.equal(sellRes.autoHarvested, 76_950n); // 2 units * 8_100n * 5h = 81_000n gross -> 76_950n net
-  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeSell + 4_050n);
+  assert.equal(sellRes.autoHarvested, 92_340n); // 2 units * 8_100n * 6h = 97_200n gross -> 92_340n net
+  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeSell + 4_860n);
 });
 
 void test("Phase B1: .cairdeposito and .jualsaham and .dividen apply daily auto wealth tax for Top 10 net worth", async () => {

@@ -110,18 +110,18 @@ void test("Boss evolution challenge, auto-win gear check, separate boss CD, and 
   assert.equal(phonixRes.swordDurabilityAfter, 96);
   assert.equal(phonixRes.armorDurabilityAfter, 96);
 
-  // Repeating within 12 minutes triggers Global Boss Recovery, and repeating same boss after 13m hits fight_phonix CD
+  // Repeating within 3 hours triggers Global Boss Recovery, and repeating same boss after 3h1m hits fight_phonix CD
   await assert.rejects(
     () => rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 60_000)),
-    /Global Recovery 12 menit/i,
+    /Global Recovery 3 jam/i,
   );
   await assert.rejects(
-    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 13 * 60_000)),
+    () => rpg.fightBoss(GROUP_JID, USER_A, "phonix", new Date(t0 + 181 * 60_000)),
     /menantang lagi dalam/i,
   );
 
-  // After 13m Global Recovery passes, separate boss .fightkucing auto-wins cleanly!
-  const kucingRes = await rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 13 * 60_000));
+  // After 3h1m Global Recovery passes, separate boss .fightkucing auto-wins cleanly!
+  const kucingRes = await rpg.fightBoss(GROUP_JID, USER_A, "kucing", new Date(t0 + 181 * 60_000));
   assert.equal(kucingRes.won, true);
   assert.equal(kucingRes.autoWon, true);
   assert.ok(kucingRes.playerPower > kucingRes.bossPower);
@@ -238,7 +238,7 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
   const warung = PROPERTY_MAP.get("warung");
   assert.ok(warung);
   const day1 = new Date("2026-11-28T03:00:00.000Z"); // 10:00 WIB
-  const day1Plus2h = new Date(day1.getTime() + 2 * 60 * 60 * 1000);
+  const day1Plus6h = new Date(day1.getTime() + 6 * 60 * 60 * 1000); // 16:00 WIB (masih hari WIB sama)
   const day2 = new Date("2026-11-29T03:00:00.000Z");
 
   let sSultan = createDefaultRpgState();
@@ -296,8 +296,8 @@ void test("Lapis 2 Auto-Stabilizer: Property harvest 10% ops tax + Sultan > Rp 2
   assert.equal(sal.autoWealthTaxPaid, 0n);
 
   const treasuryBeforePanen = h.getTenant().treasuryBalance;
-  const panen = await expSvc.harvestProperties(GROUP_JID, USER_A, day1Plus2h);
-  const expectedGross = warung.incomePerHour * 4n; // 2 warung * 2 jam
+  const panen = await expSvc.harvestProperties(GROUP_JID, USER_A, day1Plus6h);
+  const expectedGross = warung.incomePerHour * 12n; // 2 warung * 6 jam
   const expectedOpsTax = (expectedGross * BigInt(warung.upkeepPercent)) / 100n;
   assert.equal(panen.grossMoney, expectedGross);
   assert.equal(panen.operationalTax, expectedOpsTax);

@@ -53,7 +53,7 @@ export function validateSoloBossEntry(
   if (state.lastSoloBossAt > 0 && nowMs - state.lastSoloBossAt < GLOBAL_BOSS_RECOVERY_MS) {
     const recRem = GLOBAL_BOSS_RECOVERY_MS - (nowMs - state.lastSoloBossAt);
     throw new AppUserError(
-      `Tubuhmu masih memulihkan stamina Boss (*Global Recovery 12 menit*)! Istirahat *${formatRemainingDuration(recRem)}* lagi.`,
+      `Tubuhmu masih memulihkan stamina Boss (*Global Recovery ${formatRemainingDuration(GLOBAL_BOSS_RECOVERY_MS)}*)! Istirahat *${formatRemainingDuration(recRem)}* lagi.`,
     );
   }
   if (endgameSpec) {

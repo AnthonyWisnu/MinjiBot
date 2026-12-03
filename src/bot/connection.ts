@@ -2,6 +2,7 @@ import {
   Browsers,
   DEFAULT_CONNECTION_CONFIG,
   fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
   makeWASocket,
   useMultiFileAuthState,
   type GroupMetadata,
@@ -15,6 +16,11 @@ import { env } from "../config/env";
 import { logger } from "../config/logger";
 import { normalizeJid } from "../utils/jid";
 import { LruCache } from "../utils/lruCache";
+import {
+  createGuardedSignalRepository,
+  pruneOversizedSessionFiles,
+  wrapAuthKeysWithSessionPruner,
+} from "./authStateGuard";
 import { GroupMetadataCacheManager } from "./groupMetadataCache";
 import { messageRetryStore } from "./messageRetryStore";
 import {
@@ -37,8 +43,14 @@ export const groupMetadataCacheManager = new GroupMetadataCacheManager(groupMeta
 export async function createBotSocket(): Promise<BotSocket> {
   const sessionDir = path.resolve(env.SESSION_DIR);
   await mkdir(sessionDir, { recursive: true });
+  await pruneOversizedSessionFiles(sessionDir);
 
   const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+  const baileysLogger = logger.child({ module: "baileys" });
+  const guardedAuth = {
+    creds: state.creds,
+    keys: makeCacheableSignalKeyStore(wrapAuthKeysWithSessionPruner(state.keys), baileysLogger),
+  };
 
   let version: WAVersion = DEFAULT_CONNECTION_CONFIG.version;
   let isLatest = false;
@@ -75,10 +87,11 @@ export async function createBotSocket(): Promise<BotSocket> {
   let fetchGroupMetadataCached: ((jid: string) => Promise<GroupMetadata>) | null = null;
 
   const socket = makeWASocket({
-    auth: state,
+    auth: guardedAuth,
     version,
     browser: Browsers.ubuntu(env.BOT_BROWSER_NAME),
-    logger: logger.child({ module: "baileys" }),
+    logger: baileysLogger,
+    makeSignalRepository: createGuardedSignalRepository(),
     markOnlineOnConnect: false,
     syncFullHistory: false,
     keepAliveIntervalMs: 25_000,

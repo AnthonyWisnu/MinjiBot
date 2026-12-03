@@ -169,17 +169,17 @@ function createFase2Harness(
   return { profiles, profileRepo: { findOrCreate, findByGroupAndUser }, txRepo: { create: () => Promise.resolve({}) }, random, db };
 }
 
-void test("Fase 2/3 Cooldowns: seluruh RPG farming/kerja/fight minimal 1 jam (60m+)", async () => {
-  assert.equal(RPG_COOLDOWNS_MS.mulung, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.kerja, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.ojek, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.nambang, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.berburu, 60 * 60 * 1000);
-  assert.equal(RPG_COOLDOWNS_MS.mancing, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 60 * 60 * 1000);
-  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 3 * 60 * 60 * 1000);
+void test("Fase 2/3 Cooldowns: seluruh RPG farming/kerja/fight sesuai batas baru (mulung 4j, kerja/farm/boss min 6j)", async () => {
+  assert.equal(RPG_COOLDOWNS_MS.mulung, 4 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.kerja, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.ojek, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.nambang, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.berburu, 6 * 60 * 60 * 1000);
+  assert.equal(RPG_COOLDOWNS_MS.mancing, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.adventure, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.nebang, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.berkebon, 6 * 60 * 60 * 1000);
+  assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_kucing, 6 * 60 * 60 * 1000);
   assert.equal(INFINITE_RPG_COOLDOWNS_MS.fight_phonix, 8 * 60 * 60 * 1000);
 
   const h = createFase2Harness([{ userJid: USER_A }]);
@@ -187,13 +187,13 @@ void test("Fase 2/3 Cooldowns: seluruh RPG farming/kerja/fight minimal 1 jam (60
   const summary = await econ.getCooldownSummary(GROUP_JID, USER_A);
   const byKey = new Map(summary.entries.map((e) => [e.key, e.durationMs]));
 
-  assert.equal(byKey.get("mulung"), 60 * 60 * 1000);
-  assert.equal(byKey.get("kerja"), 60 * 60 * 1000);
-  assert.equal(byKey.get("ojek"), 60 * 60 * 1000);
-  assert.equal(byKey.get("nambang"), 60 * 60 * 1000);
-  assert.equal(byKey.get("adventure"), 60 * 60 * 1000);
-  assert.equal(byKey.get("nebang"), 60 * 60 * 1000);
-  assert.equal(byKey.get("berkebon"), 60 * 60 * 1000);
+  assert.equal(byKey.get("mulung"), 4 * 60 * 60 * 1000);
+  assert.equal(byKey.get("kerja"), 6 * 60 * 60 * 1000);
+  assert.equal(byKey.get("ojek"), 6 * 60 * 60 * 1000);
+  assert.equal(byKey.get("nambang"), 6 * 60 * 60 * 1000);
+  assert.equal(byKey.get("adventure"), 6 * 60 * 60 * 1000);
+  assert.equal(byKey.get("nebang"), 6 * 60 * 60 * 1000);
+  assert.equal(byKey.get("berkebon"), 6 * 60 * 60 * 1000);
   assert.equal(byKey.get("fight_phonix"), 8 * 60 * 60 * 1000);
 });
 

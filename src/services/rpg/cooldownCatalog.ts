@@ -8,14 +8,14 @@ const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// 1. Kerja, Ekonomi & Kriminal Dasar (min 1 jam untuk job/farming)
+// 1. Kerja, Ekonomi & Kriminal Dasar (mulung 4 jam ramah pemula, job lain 6 jam)
 export const RPG_COOLDOWNS_MS: Record<string, number> = {
-  mulung: 60 * MIN, // 1 jam
-  kerja: 60 * MIN, // 1 jam
-  ojek: 60 * MIN, // 1 jam
-  nambang: 60 * MIN, // 1 jam
-  berburu: 60 * MIN, // 1 jam
-  mancing: 60 * MIN, // 1 jam
+  mulung: 4 * HOUR, // 4 jam
+  kerja: 6 * HOUR, // 6 jam
+  ojek: 6 * HOUR, // 6 jam
+  nambang: 6 * HOUR, // 6 jam
+  berburu: 6 * HOUR, // 6 jam
+  mancing: 6 * HOUR, // 6 jam
   korupsi: 90 * MIN, // 1,5 jam
   megakorupsi: 6 * HOUR, // 6 jam
   pajak: 3 * HOUR, // 3 jam
@@ -24,16 +24,16 @@ export const RPG_COOLDOWNS_MS: Record<string, number> = {
   casino: 15 * SEC,
 };
 
-export const GLOBAL_BOSS_RECOVERY_MS = 12 * MIN;
+export const GLOBAL_BOSS_RECOVERY_MS = 3 * HOUR;
 
-// 2. Petualangan & Solo RPG (min 1 jam, CD per boss 3-16 jam + recovery global 12m)
+// 2. Petualangan & Solo RPG (6 jam untuk farming/petualangan, CD per boss 6-16 jam + recovery global 3 jam)
 export const INFINITE_RPG_COOLDOWNS_MS: Record<string, number> = {
-  adventure: 60 * MIN, // 1 jam
-  nebang: 60 * MIN, // 1 jam
-  berkebon: 60 * MIN, // 1 jam
-  fight_kucing: 3 * HOUR, // 3 jam (Tier 1)
-  fight_kyubi: 4 * HOUR, // 4 jam (Tier 2)
-  fight_centaur: 5 * HOUR, // 5 jam (Tier 3)
+  adventure: 6 * HOUR, // 6 jam
+  nebang: 6 * HOUR, // 6 jam
+  berkebon: 6 * HOUR, // 6 jam
+  fight_kucing: 6 * HOUR, // 6 jam (Tier 1)
+  fight_kyubi: 6 * HOUR, // 6 jam (Tier 2)
+  fight_centaur: 6 * HOUR, // 6 jam (Tier 3)
   fight_griffin: 6 * HOUR, // 6 jam (Tier 4)
   fight_naga: 7 * HOUR, // 7 jam (Tier 5)
   fight_phonix: 8 * HOUR, // 8 jam (Tier 6)
@@ -44,24 +44,24 @@ export const INFINITE_RPG_COOLDOWNS_MS: Record<string, number> = {
   fight_celestial_sovereign: 16 * HOUR, // 16 jam (Tier 11)
 };
 
-// 3. Pet & Ekspedisi (3x)
-export const PET_EXPEDITION_DURATION_MS = 90 * MIN; // sebelumnya 30m
+// 3. Pet & Ekspedisi
+export const PET_EXPEDITION_DURATION_MS = 4 * HOUR; // 4 jam
 
-// 4. Karir, Startup & Properti (3x)
+// 4. Karir, Startup & Properti
 export const CAREER_SHIFT_COOLDOWN_MS = 3 * HOUR; // sebelumnya 1j
 export const STARTUP_DIVIDEND_COOLDOWN_MS = 18 * HOUR; // sebelumnya 6j
 export const STOCK_DIVIDEND_COOLDOWN_MS = 7 * 24 * HOUR;
-export const PROPERTY_MIN_HARVEST_MS = 60 * MIN; // sebelumnya 20m
+export const PROPERTY_MIN_HARVEST_MS = 6 * HOUR; // 6 jam
 
-// 5. Interaksi Grup & PvP (3x)
+// 5. Interaksi Grup & PvP
 export const BUSINESS_COOLDOWN_MS = 3 * HOUR; // sebelumnya 1j
 export const ATTACK_COOLDOWN_MS = 90 * MIN; // sebelumnya 30m
-export const DUNGEON_COOLDOWN_MS = 2 * HOUR; // sebelumnya 40m
+export const DUNGEON_COOLDOWN_MS = 4 * HOUR; // 4 jam
 
 // 6. World Boss Raid & Bounty
-export const WORLD_BOSS_ATTACK_COOLDOWN_MS = 60 * MIN; // 1 jam per serangan
+export const WORLD_BOSS_ATTACK_COOLDOWN_MS = 3 * HOUR; // 3 jam per serangan
 export const WORLD_BOSS_RESPAWN_COOLDOWN_MS = 3 * HOUR; // sebelumnya 1j
-export const BOUNTY_HUNT_COOLDOWN_MS = 60 * MIN; // sebelumnya 20m
+export const BOUNTY_HUNT_COOLDOWN_MS = 3 * HOUR; // 3 jam
 
 // 7. Arena Taruhan & Sedekah (3x)
 export const ARENA_COOLDOWN_MS = 15 * SEC;

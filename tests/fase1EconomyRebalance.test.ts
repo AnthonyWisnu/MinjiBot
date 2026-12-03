@@ -211,7 +211,7 @@ void test("Fase 1 + V3.5: Net Worth progressive tax (0.35%-1.35%, maks Rp 30 jt/
   assert.equal(computeAutoWealthTax(500_000_000_000n), 30_000_000n);
 
   const day1 = new Date("2026-11-29T03:00:00.000Z"); // 10:00 WIB
-  const day1Plus2h = new Date(day1.getTime() + 2 * 60 * 60 * 1000);
+  const day1Plus6h = new Date(day1.getTime() + 6 * 60 * 60 * 1000); // 16:00 WIB (masih hari WIB sama)
 
   let stateSultan = createDefaultRpgState();
   stateSultan = withPropertyDelta(stateSultan, "warung", 2);
@@ -287,18 +287,18 @@ void test("Fase 1 + V3.5: Net Worth progressive tax (0.35%-1.35%, maks Rp 30 jt/
   assert.equal(h.getTenant().treasuryBalance, treasuryBefore + dailySultan.autoWealthTaxPaid);
 
   const treasuryBeforeHarvest = h.getTenant().treasuryBalance;
-  const harvest = await expSvc.harvestProperties(GROUP_JID, sultanProfile.userJid, day1Plus2h);
+  const harvest = await expSvc.harvestProperties(GROUP_JID, sultanProfile.userJid, day1Plus6h);
   const savedAfterHarvest = must(h.profiles.get(`${GROUP_JID}:6281999@s.whatsapp.net`));
   const pendingAfterHarvest = getPendingWealthTax(parseRpgState(savedAfterHarvest.rpgState));
   assert.ok(pendingAfterHarvest < pendingBeforeHarvest);
   assert.ok(h.getTenant().treasuryBalance > treasuryBeforeHarvest + harvest.operationalTax);
 
-  await careerSvc.claimDividend(GROUP_JID, sultanProfile.userJid, day1Plus2h);
+  await careerSvc.claimDividend(GROUP_JID, sultanProfile.userJid, day1Plus6h);
   const savedAfterDiv = must(h.profiles.get(`${GROUP_JID}:6281999@s.whatsapp.net`));
   const pendingAfterDiv = getPendingWealthTax(parseRpgState(savedAfterDiv.rpgState));
   assert.ok(pendingAfterDiv < pendingAfterHarvest);
 
-  const ranked = rankProfilesByNetWorth(Array.from(h.profiles.values()), day1Plus2h);
+  const ranked = rankProfilesByNetWorth(Array.from(h.profiles.values()), day1Plus6h);
   assert.equal(ranked[0]?.profile.userJid, "6281999@s.whatsapp.net");
 });
 

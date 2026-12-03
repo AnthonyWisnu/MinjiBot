@@ -78,9 +78,9 @@ void test("Tahap 9: Daily Quest completion, claim, and double-claim guard", asyn
   );
 });
 
-void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell refund", async () => {
+void test("Tahap 9: Properties buy, passive harvest after 6 hours, and 65% sell refund", async () => {
   const t0 = new Date("2026-11-28T01:00:00.000Z");
-  const t2h = new Date(t0.getTime() + 2 * 60 * 60 * 1000);
+  const t6h = new Date(t0.getTime() + 6 * 60 * 60 * 1000);
   const { service } = createInMemoryHarness([
     { groupJid: "120@g.us", userJid: "6281@s.whatsapp.net", moneyBalance: 200_000_000n },
   ]);
@@ -104,15 +104,15 @@ void test("Tahap 9: Properties buy, passive harvest after 2 hours, and 65% sell 
     /belum siap dipanen/,
   );
 
-  // After 2 hours: 2 warung * incomePerHour * 2 jam, -5% upkeep
-  const harvested = await service.harvestProperties("120@g.us", "6281@s.whatsapp.net", t2h);
-  const expectedGross = warung.incomePerHour * 4n;
+  // After 6 hours: 2 warung * incomePerHour * 6 jam, -5% upkeep
+  const harvested = await service.harvestProperties("120@g.us", "6281@s.whatsapp.net", t6h);
+  const expectedGross = warung.incomePerHour * 12n;
   const expectedTax = (expectedGross * BigInt(warung.upkeepPercent)) / 100n;
   assert.equal(harvested.grossMoney, expectedGross);
   assert.equal(harvested.operationalTax, expectedTax);
   assert.equal(harvested.harvestedMoney, expectedGross - expectedTax);
 
-  const sold = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", 1, new Date(t2h.getTime() + 65 * 60_000));
+  const sold = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", 1, new Date(t6h.getTime() + 6 * 60 * 60_000 + 60_000));
   assert.equal(sold.ownedAfter, 1);
   assert.equal(sold.totalMoney, (warung.price * 65n) / 100n);
 });
@@ -316,8 +316,8 @@ void test("Property Rebalance: 9 tiers (incl. Kota Lv.230), 8-10.5d net BEP, bat
   assert.equal(buyMaxWarung.quantity, 10);
   assert.equal(buyMaxWarung.ownedAfter, 10);
 
-  // Jual semua warung sekaligus lewat "max" (lewat 1 jam anti-flip)
-  const sellMaxWarung = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", "max", new Date(t0.getTime() + 65 * 60_000));
+  // Jual semua warung sekaligus lewat "max" (lewat 6 jam anti-flip)
+  const sellMaxWarung = await service.sellProperty("120@g.us", "6281@s.whatsapp.net", "warung", "max", new Date(t0.getTime() + 6 * 60 * 60_000 + 60_000));
   assert.equal(sellMaxWarung.quantity, 10);
   assert.equal(sellMaxWarung.ownedAfter, 0);
 

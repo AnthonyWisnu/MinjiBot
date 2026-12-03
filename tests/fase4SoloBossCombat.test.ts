@@ -115,14 +115,14 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   assert.ok(pA);
   pA.rpgState = serializeRpgState({ ...parseRpgState(pA.rpgState), hp: 100 });
 
-  const monarchRes = await soloRpg.fightBoss(GROUP_JID, USER_A, "monarch", new Date(nowMs + 13 * 60 * 1000));
+  const monarchRes = await soloRpg.fightBoss(GROUP_JID, USER_A, "monarch", new Date(nowMs + 181 * 60 * 1000));
   assert.equal(monarchRes.won, true);
   assert.equal(monarchRes.bossPower, SOLO_ENDGAME_BOSS_SPECS.monarch.powerMax);
   assert.ok((monarchRes.materialsGained?.emas ?? 0) >= 3);
 
   pA.rpgState = serializeRpgState({ ...parseRpgState(pA.rpgState), hp: 100 });
 
-  const overlordRes = await soloRpg.fightBoss(GROUP_JID, USER_A, "chronos", new Date(nowMs + 26 * 60 * 1000));
+  const overlordRes = await soloRpg.fightBoss(GROUP_JID, USER_A, "chronos", new Date(nowMs + 362 * 60 * 1000));
   assert.equal(overlordRes.won, true);
   assert.equal(overlordRes.crateGained, "mythic");
   assert.ok((overlordRes.materialsGained?.batutempa ?? 0) >= 1);
@@ -130,7 +130,7 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
 
   // Cooldown 12 jam blocks repeat Overlord setelah recovery, Jam Pasir resets it, lalu chanceValue=true memberi Guaranteed Legendary Crate!
   await assert.rejects(
-    () => soloRpg.fightBoss(GROUP_JID, USER_A, "overlord", new Date(nowMs + 39 * 60 * 1000)),
+    () => soloRpg.fightBoss(GROUP_JID, USER_A, "overlord", new Date(nowMs + 543 * 60 * 1000)),
     /menantang lagi dalam/i,
   );
   const resetOverlord = await soloRpg.useAlchemyItem(
@@ -139,7 +139,7 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
     "jampasir",
     "fightoverlord",
     1,
-    new Date(nowMs + 39 * 60 * 1000),
+    new Date(nowMs + 543 * 60 * 1000),
   );
   assert.equal(resetOverlord.resetActionLabel, ".fightoverlord");
 
@@ -153,7 +153,7 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
     { intBetween: (_m, max) => max, chance: () => true },
     hSolo.db,
   );
-  const luckyOverlord = await luckyRpg.fightBoss(GROUP_JID, USER_A, "overlord", new Date(nowMs + 40 * 60 * 1000));
+  const luckyOverlord = await luckyRpg.fightBoss(GROUP_JID, USER_A, "overlord", new Date(nowMs + 544 * 60 * 1000));
   assert.equal(luckyOverlord.won, true);
   assert.equal(luckyOverlord.crateGained, "legendary");
 

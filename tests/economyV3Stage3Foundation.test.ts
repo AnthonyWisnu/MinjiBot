@@ -116,11 +116,11 @@ void test("jual properti menolak sebelum satu jam sedangkan beli mengauto-panen 
   assert.equal(buySecond.ownedAfter, 2);
   assert.equal(buySecond.autoHarvested, 7_567n);
   const result = await service.harvestProperties(
-    "120@g.us", "6281@s.whatsapp.net", new Date(early.getTime() + 60 * 60_000),
+    "120@g.us", "6281@s.whatsapp.net", new Date(early.getTime() + 6 * 60 * 60_000),
   );
-  assert.equal(result.grossMoney, 16_200n);
-  assert.equal(result.operationalTax, 810n);
-  assert.equal(result.harvestedMoney, 15_390n);
+  assert.equal(result.grossMoney, 97_200n);
+  assert.equal(result.operationalTax, 4_860n);
+  assert.equal(result.harvestedMoney, 92_340n);
 });
 
 void test("karir maksimal 4 shift/hari, kerja/adventure melandai 50%, dan korupsi cek level, kas & kekayaan", async () => {
