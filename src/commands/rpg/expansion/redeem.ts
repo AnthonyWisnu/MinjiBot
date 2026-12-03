@@ -1,9 +1,22 @@
+import { AppUserError } from "../../../errors/appUserError";
+import { globalRedeemService } from "../../../services/redeem/globalRedeem.service";
 import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service";
 import type { CommandContext } from "../../../types/command";
-import { formatCompactRupiah, formatRupiah, parseBigIntAmountOrAll } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader } from "../../../utils/mobileUi";
+import { parseBigIntAmountOrAll } from "../../../utils/currency";
+import { getIdentityCandidateJids } from "../../../utils/jid";
 import { formatUserSafeError } from "../../../utils/userSafeError";
+import { formatGlobalRedeemSuccessReply } from "../../redeem/superRedeem.formatter";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
+import {
+  formatCombinedRedeemListReply,
+  formatGroupRedeemCreatedReply,
+  formatGroupRedeemSuccessReply,
+} from "./redeem.formatter";
+
+export interface RedeemCommandDeps {
+  expansionService?: Pick<typeof rpgExpansionService, "redeemCode" | "listRedeemCodes">;
+  globalService?: Pick<typeof globalRedeemService, "redeemCode" | "listActiveCodesForGroup">;
+}
 
 export async function handleBuatKode(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
@@ -23,9 +36,13 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
     await context.reply("Format: .buatkode <kode> <limit> <uang> [kuota] [kas|dompet] [event]");
     return;
   }
-  if (extras.some((arg) => !["kas", "dompet", "event"].includes(arg))
-    || (extras.includes("kas") && extras.includes("dompet"))) {
-    await context.reply("Pilih sumber hadiah kas atau dompet. Tambahkan event untuk kode grup non-global.");
+  if (
+    extras.some((arg) => !["kas", "dompet", "event"].includes(arg)) ||
+    (extras.includes("kas") && extras.includes("dompet"))
+  ) {
+    await context.reply(
+      "Pilih sumber hadiah kas atau dompet. Tambahkan event untuk kode grup non-global.",
+    );
     return;
   }
 
@@ -34,7 +51,9 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
   const maxClaims = rawMaxClaims ? Number.parseInt(rawMaxClaims, 10) : 20;
 
   if (!Number.isInteger(rewardLimit) || parsedMoney === null || parsedMoney === "all") {
-    await context.reply("Format angka salah.\nContoh: .buatkode BAGIBAGI 5 25jt 30 (atau 0 jika tanpa limit/uang)");
+    await context.reply(
+      "Format angka salah.\nContoh: .buatkode BAGIBAGI 5 25jt 30 (atau 0 jika tanpa limit/uang)",
+    );
     return;
   }
 
@@ -54,22 +73,16 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
       },
     );
 
-    await context.reply(
-      [
-        uiHeader("KODE REDEEM DIBUAT"),
-        uiBoldField("Kode", created.code),
-        uiField("Hadiah", `+${String(created.rewardLimit)} Limit | +${formatRupiah(created.rewardMoney)}`),
-        uiField("Kuota", `${String(created.maxClaims)} member`),
-        "",
-        `Klaim dengan: .redeem ${created.code}`,
-      ].join("\n"),
-    );
+    await context.reply(formatGroupRedeemCreatedReply(created));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal membuat kode redeem."));
   }
 }
 
-export async function handleRedeem(context: CommandContext): Promise<void> {
+export async function handleRedeem(
+  context: CommandContext,
+  deps: RedeemCommandDeps = {},
+): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const rawCode = context.args[0];
   if (!rawCode) {
@@ -77,44 +90,58 @@ export async function handleRedeem(context: CommandContext): Promise<void> {
     return;
   }
 
+  const expansion = deps.expansionService ?? rpgExpansionService;
+  const globalSvc = deps.globalService ?? globalRedeemService;
+
   try {
     const sender = await resolveSender(context);
-    const res = await rpgExpansionService.redeemCode(context.chatJid, sender, rawCode);
-    await context.reply(
-      [
-        uiHeader("REDEEM BERHASIL"),
-        uiField("Penerima", tagOf(sender)),
-        uiField("Kode", `*${res.code}* (${String(res.claimsUsed)}/${String(res.maxClaims)})`),
-        uiBoldField("Hadiah", `+${String(res.rewardLimit)} Limit | +${formatRupiah(res.rewardMoney)}`),
-        "",
-        uiField("Dompet", formatRupiah(res.currentMoney)),
-        uiField("Limit", String(res.currentLimit)),
-      ].join("\n"),
-      { mentions: [sender] },
-    );
+    try {
+      const res = await expansion.redeemCode(context.chatJid, sender, rawCode);
+      await context.reply(formatGroupRedeemSuccessReply(tagOf(sender), res), {
+        mentions: [sender],
+      });
+      return;
+    } catch (err: unknown) {
+      if (!(err instanceof AppUserError) || !err.message.includes("tidak ditemukan di grup ini")) {
+        throw err;
+      }
+    }
+
+    const candidateJids = getIdentityCandidateJids(sender, [
+      context.senderUserJid,
+      ...context.senderAltJids,
+    ]);
+    const globalRes = await globalSvc.redeemCode(context.chatJid, sender, rawCode, {
+      candidateJids,
+    });
+    await context.reply(formatGlobalRedeemSuccessReply(tagOf(sender), globalRes), {
+      mentions: [sender],
+    });
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal menukar kode redeem."));
   }
 }
 
-export async function handleListKode(context: CommandContext): Promise<void> {
+export async function handleListKode(
+  context: CommandContext,
+  deps: RedeemCommandDeps = {},
+): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
+  const expansion = deps.expansionService ?? rpgExpansionService;
+  const globalSvc = deps.globalService ?? globalRedeemService;
   try {
-    const list = await rpgExpansionService.listRedeemCodes(context.chatJid);
-    if (list.length === 0) {
+    const [groupList, globalList] = await Promise.all([
+      expansion.listRedeemCodes(context.chatJid),
+      globalSvc.listActiveCodesForGroup(context.chatJid),
+    ]);
+    if (groupList.length === 0 && globalList.length === 0) {
       await context.reply(
-        "Belum ada kode redeem di grup ini. Owner bisa membuatnya lewat .buatkode <kode> <limit> <uang>.",
+        "Belum ada kode redeem aktif di grup ini. Owner bisa membuatnya lewat .buatkode <kode> <limit> <uang>.",
       );
       return;
     }
 
-    const lines = list.map((item) => {
-      const status =
-        item.claimsUsed >= item.maxClaims ? "HABIS" : `Sisa ${String(item.maxClaims - item.claimsUsed)}`;
-      return uiBullet(`*${item.code}* (${status}) | +${String(item.rewardLimit)} Limit, +${formatCompactRupiah(item.rewardMoney)}`);
-    });
-
-    await context.reply([uiHeader("DAFTAR KODE REDEEM"), "", ...lines].join("\n"));
+    await context.reply(formatCombinedRedeemListReply(groupList, globalList));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mengambil daftar kode redeem."));
   }

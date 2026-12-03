@@ -102,6 +102,17 @@ export class TenantGroupRepository {
     });
   }
 
+  listActive(now = new Date()): Promise<TenantGroup[]> {
+    return this.client.tenantGroup.findMany({
+      where: {
+        status: TenantStatus.ACTIVE,
+        isBlocked: false,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
   listRemoved(): Promise<TenantGroup[]> {
     return this.client.tenantGroup.findMany({
       where: { status: TenantStatus.REMOVED },

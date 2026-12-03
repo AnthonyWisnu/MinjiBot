@@ -1,0 +1,175 @@
+import type { GlobalRedeemCode } from "@prisma/client";
+
+import {
+  formatCompactRewardSummary,
+  formatRewardLines,
+  GLOBAL_REDEEM_PRESETS,
+  parseRewardCratesMap,
+  parseRewardItemsMap,
+} from "../../services/redeem/globalRedeem.catalog";
+import type {
+  GlobalRedeemBroadcastReport,
+  GlobalRedeemResult,
+  GlobalRedeemRewards,
+} from "../../services/redeem/globalRedeem.types";
+import { formatRemainingDuration, formatRupiah } from "../../utils/currency";
+import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiSection } from "../../utils/mobileUi";
+
+function formatScopeLabel(scope: string, targetTenantCode: string | null): string {
+  if (scope === "GROUP") return `Grup ${targetTenantCode ?? "-"}`;
+  if (scope === "NON_GLOBAL") return "Grup Non-Global";
+  return "Semua Grup Aktif (ALL)";
+}
+
+export function formatSuperRedeemHelp(): string {
+  const presetLines = Object.values(GLOBAL_REDEEM_PRESETS).map((p) =>
+    uiBullet(`*${p.id}*: ${p.summary}`),
+  );
+  return [
+    uiHeader("EVENT KODE REDEEM SUPER OWNER"),
+    "Buat kode redeem dari Private Chat atau Grup.",
+    "Default: auto-broadcast + hidetag ke grup target.",
+    uiSection("Perintah"),
+    uiBullet(".koderedeem buat <KODE> [opsi...]"),
+    uiBullet(".koderedeem list"),
+    uiBullet(".koderedeem info <KODE>"),
+    uiBullet(".koderedeem bc <KODE> [nohidetag]"),
+    uiBullet(".koderedeem stop <KODE>"),
+    uiSection("Preset Siap Pakai"),
+    ...presetLines,
+    uiSection("Opsi Tambahan"),
+    uiBullet("Hadiah: limit:<n> uang:<nominal> poin:<n> xp:<n>"),
+    uiBullet("Peti/Item: peti:<jenis=n> item:<id=n> atau mystery"),
+    uiBullet("Aturan: target:<all|nonglobal|KODE> kuota:<n> durasi:<24j|3hari|permanen> minlv:<n>"),
+    uiBullet("Broadcast: nobc (matikan auto-bc), nohidetag (tanpa tag)"),
+    "",
+    "Contoh: .koderedeem buat MALMING26 preset:weekend kuota:100 durasi:24j",
+  ].join("\n");
+}
+
+export function formatGlobalCodeCreatedReply(
+  record: GlobalRedeemCode,
+  rewards: GlobalRedeemRewards,
+  report: GlobalRedeemBroadcastReport | null,
+  broadcastError?: string,
+  now = new Date(),
+): string {
+  const expText = record.expiresAt
+    ? `${formatRemainingDuration(Math.max(0, record.expiresAt.getTime() - now.getTime()))} lagi`
+    : "Permanen";
+  const rewardLines = formatRewardLines(rewards, record.isMystery);
+
+  let bcStatus = "Tidak dikirim (nobc / bc:off)";
+  if (broadcastError) {
+    bcStatus = `Gagal auto-broadcast (${broadcastError}). Jalankan ulang: .koderedeem bc ${record.code}`;
+  } else if (report) {
+    bcStatus = `Terkirim ke *${String(report.sentCount)}/${String(report.totalGroups)}* grup (${String(report.totalMentioned)} member ${report.useHidetag ? "ter-hidetag" : "tanpa tag"})`;
+  }
+
+  return [
+    uiHeader("KODE REDEEM EVENT DIBUAT"),
+    uiBoldField("Kode", record.code),
+    uiField("Target", formatScopeLabel(record.scope, record.targetTenantCode)),
+    uiField("Kuota", `${String(record.maxClaims)} klaim (1x/akun global)`),
+    uiField("Min Level", record.minLevel > 0 ? `Lv.${String(record.minLevel)}+` : "Semua level"),
+    uiField("Berlaku", expText),
+    uiSection("Hadiah"),
+    ...rewardLines,
+    uiDivider(),
+    uiField("Broadcast", bcStatus),
+    `Klaim member: .redeem ${record.code}`,
+  ].join("\n");
+}
+
+export function formatGlobalCodeListReply(records: GlobalRedeemCode[], now = new Date()): string {
+  if (records.length === 0) {
+    return "Belum ada kode redeem event Super Owner. Buat lewat .koderedeem buat <KODE> preset:weekend";
+  }
+
+  const nowMs = now.getTime();
+  const lines = records.map((rec) => {
+    const expired = rec.expiresAt !== null && rec.expiresAt.getTime() <= nowMs;
+    const status = !rec.isActive
+      ? "NONAKTIF"
+      : expired
+        ? "EXPIRED"
+        : rec.claimedCount >= rec.maxClaims
+          ? "HABIS"
+          : `AKTIF ${String(rec.claimedCount)}/${String(rec.maxClaims)}`;
+    const summary = formatCompactRewardSummary(
+      {
+        limit: rec.rewardLimit,
+        money: rec.rewardMoney,
+        points: rec.rewardPoints,
+        xp: rec.rewardXp,
+        crates: parseRewardCratesMap(rec.rewardCrates),
+        items: parseRewardItemsMap(rec.rewardItems),
+      },
+      rec.isMystery,
+    );
+    return uiBullet(`*${rec.code}* [${status}] | ${formatScopeLabel(rec.scope, rec.targetTenantCode)}\n  ${summary}`);
+  });
+
+  return [uiHeader("DAFTAR KODE EVENT SUPER OWNER"), "", ...lines].join("\n");
+}
+
+export function formatGlobalCodeInfoReply(rec: GlobalRedeemCode, now = new Date()): string {
+  const nowMs = now.getTime();
+  const expText = !rec.isActive
+    ? "Dinonaktifkan"
+    : rec.expiresAt === null
+      ? "Permanen"
+      : rec.expiresAt.getTime() <= nowMs
+        ? "Kedaluwarsa"
+        : `${formatRemainingDuration(rec.expiresAt.getTime() - nowMs)} lagi`;
+  const rewards: GlobalRedeemRewards = {
+    limit: rec.rewardLimit,
+    money: rec.rewardMoney,
+    points: rec.rewardPoints,
+    xp: rec.rewardXp,
+    crates: parseRewardCratesMap(rec.rewardCrates),
+    items: parseRewardItemsMap(rec.rewardItems),
+  };
+
+  return [
+    uiHeader(`INFO KODE ${rec.code}`),
+    uiField("Status", rec.isActive ? "Aktif" : "Nonaktif"),
+    uiField("Target", formatScopeLabel(rec.scope, rec.targetTenantCode)),
+    uiField("Klaim", `${String(rec.claimedCount)}/${String(rec.maxClaims)}`),
+    uiField("Min Level", rec.minLevel > 0 ? `Lv.${String(rec.minLevel)}+` : "Bebas"),
+    uiField("Sisa Waktu", expText),
+    uiSection("Rincian Hadiah"),
+    ...formatRewardLines(rewards, rec.isMystery),
+  ].join("\n");
+}
+
+export function formatBroadcastReportReply(report: GlobalRedeemBroadcastReport): string {
+  const lines = [
+    uiHeader("LAPORAN BROADCAST REDEEM"),
+    uiBoldField("Kode", report.code),
+    uiField("Grup Terkirim", `${String(report.sentCount)}/${String(report.totalGroups)}`),
+    uiField("Total Hidetag", `${String(report.totalMentioned)} member`),
+    uiField("Gagal", String(report.failedCount)),
+  ];
+  if (report.failures.length > 0) {
+    lines.push(uiSection("Detail Gagal"));
+    for (const fail of report.failures.slice(0, 5)) {
+      lines.push(uiBullet(`${fail.tenantCode}: ${fail.reason}`));
+    }
+  }
+  return lines.join("\n");
+}
+
+export function formatGlobalRedeemSuccessReply(senderTag: string, res: GlobalRedeemResult): string {
+  const rewardLines = formatRewardLines(res.rewards, false);
+  return [
+    uiHeader(res.mysteryTierLabel ? `REDEEM MYSTERY (${res.mysteryTierLabel})` : "REDEEM EVENT BERHASIL"),
+    uiField("Penerima", senderTag),
+    uiField("Kode", `*${res.code}* (${String(res.claimsUsed)}/${String(res.maxClaims)})`),
+    uiSection("Hadiah Diterima"),
+    ...rewardLines,
+    uiDivider(),
+    uiField("Dompet", formatRupiah(res.currentMoney)),
+    `Limit: *${String(res.currentLimit)}* | Poin: *${res.currentPoints.toLocaleString("id-ID")}* | Lv.*${String(res.currentLevel)}*`,
+  ].join("\n");
+}

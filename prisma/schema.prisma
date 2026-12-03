@@ -254,6 +254,33 @@ model GroupRedeemCode {
   @@index([groupJid])
 }
 
+model GlobalRedeemCode {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  scope            String    @default("ALL")
+  targetGroupJid   String?
+  targetTenantCode String?
+  rewardLimit      Int       @default(0)
+  rewardMoney      BigInt    @default(0)
+  rewardPoints     Int       @default(0)
+  rewardXp         Int       @default(0)
+  rewardCrates     Json      @default("{}")
+  rewardItems      Json      @default("{}")
+  isMystery        Boolean   @default(false)
+  minLevel         Int       @default(3)
+  maxClaims        Int       @default(100)
+  claimedByJids    Json      @default("[]")
+  claimedCount     Int       @default(0)
+  isActive         Boolean   @default(true)
+  createdBy        String
+  expiresAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([isActive, expiresAt])
+  @@index([targetGroupJid])
+}
+
 model SeasonState {
   id                  String    @id @default("global")
   currentSeasonNumber Int       @default(0)

@@ -12,7 +12,7 @@ export const KEYWORD_SYNONYMS: Record<string, readonly string[]> = {
   uang: ["dompet", "atm", "pull", "transfer", "kerja", "gaji", "panen", "properti", "deposito", "saham", "dividensaham", "crypto", "portofolio", "korupsi", "maling", "pajak", "bansos", "toprich"],
   duit: ["dompet", "atm", "pull", "transfer", "kerja", "gaji", "panen", "properti", "deposito", "saham", "dividensaham", "toprich"],
   bank: ["atm", "atmall", "pull", "pullall", "deposito", "cairdeposito", "dompet", "transfer"],
-  limit: ["limit", "buy", "buyall", "daily", "misi", "klaimmisi", "gaji", "giftlimit", "redeem", "spin"],
+  limit: ["limit", "buy", "buyall", "daily", "misi", "klaimmisi", "gaji", "giftlimit", "redeem", "listkode", "spin"],
   ai: ["ai", "tanya", "gpt", "minji", "simi", "ringkas", "tanyachat", "ocr", "jelaskanfoto", "roast", "puji", "pantunai", "cerpen", "curhat", "debat", "koding", "perbaiki", "summarize", "ide"],
   islam: ["alquran", "jadwalshalat", "asmaulhusna", "ayatkursi", "doaharian", "niatshalat", "dzikir", "hadits", "kisahnabi", "kalenderhijriah"],
   shalat: ["jadwalshalat", "niatshalat", "dzikir", "doaharian"],

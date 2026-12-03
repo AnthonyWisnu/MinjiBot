@@ -62,6 +62,7 @@ import { rpgInfiniteCommands } from "./rpg/rpgInfinite.command";
 import { groupStatsCommands } from "./stats/groupStats.command";
 import { tagAllCommands } from "./tagall/tagAll.command";
 import { superOwnerTenantCommands } from "./tenant/superOwnerTenant.command";
+import { superRedeemCommands } from "./redeem/superRedeem.command";
 import { tenantAdminCommands } from "./tenant/tenantAdmin.command";
 import { tenantFeatureCommands } from "./tenant/tenantFeature.command";
 import { tenantOwnerCommands } from "./tenant/tenantOwner.command";
@@ -76,7 +77,7 @@ export function buildAllCommands(deps: {
   listCommandEntries: () => readonly RouterCommandSummary[];
 }): CommandDefinition[] {
   return [
-    ...menuCommands, ...superOwnerTenantCommands, ...tenantOwnerCommands, ...tenantPanelCommands,
+    ...menuCommands, ...superOwnerTenantCommands, ...superRedeemCommands, ...tenantOwnerCommands, ...tenantPanelCommands,
     ...transferOwnerCommands, ...tenantAdminCommands, ...tenantFeatureCommands, ...afkCommands,
     ...aiCommands, ...hdCommands, ...stickerCommands, ...lightMakerCommands, ...photoMemeCommands,
     ...groupStatusCommands, ...videoNoteCommands, ...quoteCardCommands, ...audioEffectCommands,
