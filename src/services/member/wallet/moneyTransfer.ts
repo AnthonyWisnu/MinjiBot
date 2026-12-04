@@ -5,10 +5,17 @@ import { normalizeUserJid } from "../../../utils/jid";
 import { toWibDateKey } from "../../../utils/wibDate";
 import { creditTreasuryInTx } from "../../rpg/autoWealthTax";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
-import { assertEligibleForP2pEconomy } from "../../rpg/economy/p2pSecurity.guard";
-import { serializeRpgState, withDailyTransferOut } from "../../rpg/rpgState";
+import { applyIncomePolicyInTx } from "../../rpg/economy/incomePolicy.service";
+import {
+  assertActiveChatForP2pTransfer,
+  assertEligibleForP2pEconomy,
+  assertWealthTaxClearForP2p,
+} from "../../rpg/economy/p2pSecurity.guard";
+import { evaluateMoneyTransferPolicy } from "../../rpg/economy/p2pTransferPolicy";
+import { serializeRpgState } from "../../rpg/rpgState";
+import { resolveEffectiveLevel } from "../level.service";
 import { generateCorrelationId } from "../memberEconomy.service";
-import { getDailyTransferOutCap } from "./wallet.constants";
+import { TRANSFER_MIN_MESSAGES } from "./wallet.constants";
 import type { MoneyGiftOptions, MoneyGiftResult } from "./wallet.types";
 import { BankOperations } from "./bankOperations";
 
@@ -34,27 +41,35 @@ export abstract class MoneyTransfer extends BankOperations {
     }
 
     const todayKey = toWibDateKey(now);
+    const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
-    const fee = (amount * 5n) / 100n;
-    const receivedAmount = amount - fee;
 
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, normalizedSender, normalizedTarget);
       const senderProfile = await this.profileRepo.findOrCreate(groupJid, normalizedSender, tx);
       const targetProfile = await this.profileRepo.findOrCreate(groupJid, normalizedTarget, tx);
 
-      const senderState = assertEligibleForP2pEconomy(senderProfile, now.getTime());
-      const sentToday =
-        senderState.dailyTransferOut.dateKey === todayKey
-          ? BigInt(senderState.dailyTransferOut.amount)
-          : 0n;
-      const dailyCap = getDailyTransferOutCap(senderProfile.level);
-      if (sentToday + amount > dailyCap) {
-        const remaining = dailyCap > sentToday ? dailyCap - sentToday : 0n;
-        throw new InvalidAmountError(
-          `Batas transfer keluar harianmu (${formatRupiah(dailyCap)}/hari WIB untuk Lv.${String(Math.max(1, senderProfile.level))}) tercapai! Sisa kuota transfer hari ini: ${formatRupiah(remaining)}.`,
-        );
-      }
+      const senderState = assertEligibleForP2pEconomy(senderProfile, nowMs);
+      assertWealthTaxClearForP2p(senderState, "Akun pengirim");
+      assertActiveChatForP2pTransfer(senderProfile, TRANSFER_MIN_MESSAGES, "Pengirim");
+
+      const targetState = assertEligibleForP2pEconomy(targetProfile, nowMs);
+      assertWealthTaxClearForP2p(targetState, "Akun penerima");
+      assertActiveChatForP2pTransfer(targetProfile, TRANSFER_MIN_MESSAGES, "Penerima");
+
+      const senderLevel = resolveEffectiveLevel(senderProfile);
+      const targetLevel = resolveEffectiveLevel(targetProfile);
+      const policy = evaluateMoneyTransferPolicy({
+        senderTransferOut: senderState.dailyTransferOut,
+        targetTransferIn: targetState.dailyTransferIn,
+        targetKey: normalizedTarget,
+        amount,
+        senderLevel,
+        targetLevel,
+        todayKey,
+        nowMs,
+      });
+      const { feePct, fee, receivedAmount, pairCount24h } = policy;
 
       if (
         targetProfile.moneyBalance + receivedAmount > MAX_SAFE_MONEY_BIGINT ||
@@ -63,7 +78,15 @@ export abstract class MoneyTransfer extends BankOperations {
         throw new InvalidAmountError("Dompet penerima sudah mencapai batas maksimal.");
       }
 
-      const nextSenderState = withDailyTransferOut(senderState, todayKey, sentToday + amount);
+      const nextSenderState = {
+        ...senderState,
+        dailyTransferOut: policy.nextTransferOut,
+      };
+      const nextTargetState = {
+        ...targetState,
+        dailyTransferIn: policy.nextTransferIn,
+      };
+
       const debitResult = await tx.groupMemberProfile.updateMany({
         where: {
           id: senderProfile.id,
@@ -90,6 +113,7 @@ export abstract class MoneyTransfer extends BankOperations {
         data: {
           moneyBalance: { increment: receivedAmount },
           totalMoneyEarned: { increment: receivedAmount },
+          rpgState: serializeRpgState(nextTargetState),
         },
       });
 
@@ -142,17 +166,31 @@ export abstract class MoneyTransfer extends BankOperations {
             balanceBefore: senderProfile.moneyBalance - receivedAmount,
             balanceAfter: updatedSender.moneyBalance,
             correlationId,
-            note: "transfer_fee",
+            note: feePct > 5n ? `transfer_fee_progressive_${String(feePct)}pct` : "transfer_fee",
           },
           tx,
         );
       }
+
+      const settledTarget = await applyIncomePolicyInTx({
+        tx,
+        profile: updatedTarget,
+        grossIncome: receivedAmount,
+        correlationId,
+        txRepo: this.txRepo,
+        now,
+        debtAlreadySettled: true,
+        pendingTaxAlreadySettled: true,
+      });
+
       return {
         amount,
         receivedAmount,
         tax: fee,
+        feePct,
+        pairCount24h,
         senderMoneyBalance: updatedSender.moneyBalance,
-        targetMoneyBalance: updatedTarget.moneyBalance,
+        targetMoneyBalance: settledTarget.moneyBalance,
       };
     });
   }

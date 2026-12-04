@@ -2,6 +2,8 @@ export interface MoneyGiftResult {
   amount: bigint;
   receivedAmount: bigint;
   tax: bigint;
+  feePct?: bigint;
+  pairCount24h?: number;
   senderMoneyBalance: bigint;
   targetMoneyBalance: bigint;
 }

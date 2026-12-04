@@ -3,10 +3,11 @@ import type { GroupMemberProfile } from "@prisma/client";
 import { InvalidAmountError } from "../../../types/memberEconomy";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
 import { resolveEffectiveLevel } from "../../member/level.service";
-import { parseRpgState } from "../rpgState";
+import { getPendingWealthTax, parseRpgState } from "../rpgState";
 
 export const P2P_MIN_LEVEL = 15;
 export const P2P_MIN_ACCOUNT_AGE_MS = 24 * 60 * 60 * 1000;
+export const P2P_VALUE_TRANSFER_MIN_MESSAGES = 50;
 
 export function assertAccountMinAge(
   profile: Pick<GroupMemberProfile, "createdAt">,
@@ -46,4 +47,29 @@ export function assertEligibleForP2pEconomy(
     );
   }
   return state;
+}
+
+export function assertWealthTaxClearForP2p(
+  state: { pendingWealthTax?: string },
+  accountLabel = "Akun",
+): void {
+  const pending = getPendingWealthTax(state as Parameters<typeof getPendingWealthTax>[0]);
+  if (pending > 0n) {
+    throw new InvalidAmountError(
+      `${accountLabel} masih memiliki tunggakan pajak kekayaan sebesar ${formatRupiah(pending)}. Lunasi dulu melalui aktivitas ekonomi sebelum transaksi antarpemain.`,
+    );
+  }
+}
+
+export function assertActiveChatForP2pTransfer(
+  profile: Pick<GroupMemberProfile, "messageCount">,
+  minMessages = P2P_VALUE_TRANSFER_MIN_MESSAGES,
+  accountLabel = "Akun",
+): void {
+  const count = typeof profile.messageCount === "number" ? profile.messageCount : 0;
+  if (count < minMessages) {
+    throw new InvalidAmountError(
+      `${accountLabel} wajib aktif berinteraksi di grup minimal ${String(minMessages)} pesan sebelum melakukan transaksi ini (saat ini: ${String(count)}/${String(minMessages)} pesan).`,
+    );
+  }
 }

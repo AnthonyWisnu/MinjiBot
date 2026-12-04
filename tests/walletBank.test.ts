@@ -17,6 +17,7 @@ void test("WalletBankService: deposit, withdraw, transfer, and exchange are atom
         bankBalance: 2_000_000n,
         pointsBalance: 50,
         level: 30,
+        messageCount: 50,
         createdAt: new Date("1969-12-01T00:00:00Z"),
       }),
     ],
@@ -27,6 +28,9 @@ void test("WalletBankService: deposit, withdraw, transfer, and exchange are atom
         userJid: "628222@s.whatsapp.net",
         moneyBalance: 1_000_000n,
         bankBalance: 0n,
+        level: 75,
+        messageCount: 50,
+        createdAt: new Date("1969-12-01T00:00:00Z"),
       }),
     ],
   ]);
@@ -88,6 +92,9 @@ void test("WalletBankService: deposit, withdraw, transfer, and exchange are atom
               moneyBalance: prof.moneyBalance - decMoney + incMoney,
               bankBalance: prof.bankBalance - decBank + incBank,
               pointsBalance: prof.pointsBalance + incPts,
+              ...("rpgState" in args.data
+                ? { rpgState: args.data.rpgState as GroupMemberProfile["rpgState"] }
+                : {}),
             });
             return Promise.resolve({ count: 1 });
           },
@@ -103,7 +110,13 @@ void test("WalletBankService: deposit, withdraw, transfer, and exchange are atom
             if (!prof) throw new Error("Profile missing");
             const incMoney =
               (args.data.moneyBalance as { increment?: bigint } | undefined)?.increment ?? 0n;
-            const updated = { ...prof, moneyBalance: prof.moneyBalance + incMoney };
+            const updated = {
+              ...prof,
+              moneyBalance: prof.moneyBalance + incMoney,
+              ...("rpgState" in args.data
+                ? { rpgState: args.data.rpgState as GroupMemberProfile["rpgState"] }
+                : {}),
+            };
             store.set(key, updated);
             return Promise.resolve({ ...updated });
           },

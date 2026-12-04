@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commandRouter } from "../src/commands";
 import { DailyClaimService } from "../src/services/member/dailyClaim.service";
-import { getDailyTransferOutCap, WalletBankService } from "../src/services/member/walletBank.service";
+import {
+  getDailyTransferInCap,
+  getDailyTransferOutCap,
+  WalletBankService,
+} from "../src/services/member/walletBank.service";
 import { AUTO_WEALTH_TAX_THRESHOLD, computeAutoWealthTax } from "../src/services/rpg/autoWealthTax";
 import { RaidFarmBuffBountyService, WORLD_BOSS_ATTACK_COOLDOWN_MS, WORLD_BOSS_MAX_CRIT_DAMAGE_PER_HIT, WORLD_BOSS_MAX_DAMAGE_PER_HIT } from "../src/services/rpg/raidFarmBuffBounty.service";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
@@ -164,21 +168,32 @@ void test("Boss evolution challenge, auto-win gear check, separate boss CD, and 
 });
 
 void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transfer enforces daily WIB cap", async () => {
+  const USER_C = "628333333333@s.whatsapp.net";
   const h = createFullHarness([
     {
       userJid: USER_A,
       level: 150,
+      messageCount: 50,
       createdAt: new Date("1969-12-01T00:00:00Z"),
       moneyBalance: 0n, // wallet deliberately emptied via .atmall!
       bankBalance: 100_000_000n,
     },
     {
       userJid: USER_B,
-      level: 1,
+      level: 250,
+      messageCount: 50,
+      createdAt: new Date("1969-12-01T00:00:00Z"),
       moneyBalance: 0n,
       bankBalance: 0n,
     },
   ]);
+  await h.profileRepo.findOrCreate(GROUP_JID, USER_C);
+  const profC = h.profiles.get(`${GROUP_JID}:${USER_C}`);
+  if (profC) {
+    profC.level = 250;
+    profC.messageCount = 50;
+    profC.createdAt = new Date("1969-12-01T00:00:00Z");
+  }
 
   const econ = new RpgEconomyService(
     h.profileRepo as never,
@@ -205,16 +220,21 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   const walletSvc = new WalletBankService(h.profileRepo as never, h.txRepo as never, h.db as never);
   const expectedCap = 25_000_000n;
   assert.equal(getDailyTransferOutCap(150), expectedCap);
-  await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, expectedCap - 5_000_000n, now, { recipientIsMember: true });
+  assert.equal(getDailyTransferInCap(150), 5_000_000n);
+  assert.equal(getDailyTransferInCap(250), 15_000_000n);
+  await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 15_000_000n, now, { recipientIsMember: true });
+  const afterOutCooldown = new Date(now.getTime() + 11 * 60_000);
+  await walletSvc.transferMoney(GROUP_JID, USER_A, USER_C, 10_000_000n, afterOutCooldown, { recipientIsMember: true });
 
-  // Exceeding cap on same WIB day fails
+  // Exceeding sender out cap on same WIB day fails
+  const afterSecondOutCooldown = new Date(afterOutCooldown.getTime() + 11 * 60_000);
   await assert.rejects(
-    () => walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 5_000_001n, now, { recipientIsMember: true }),
+    () => walletSvc.transferMoney(GROUP_JID, USER_A, USER_C, 1n, afterSecondOutCooldown, { recipientIsMember: true }),
     InvalidAmountError,
   );
 
-  // Next WIB day resets transfer quota cleanly
-  const nextDay = new Date("2026-11-29T05:00:00.000Z");
+  // Next WIB day (after 24h rolling pair window) resets transfer quota cleanly
+  const nextDay = new Date("2026-11-29T06:00:00.000Z");
   const nextDayTf = await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 10_000_000n, nextDay, { recipientIsMember: true });
   assert.equal(nextDayTf.amount, 10_000_000n);
 });

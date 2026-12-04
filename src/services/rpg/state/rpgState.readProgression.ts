@@ -7,7 +7,6 @@ import type {
   FarmState,
   DailyShopCrateBuyState,
   DailyShopRareBuyState,
-  DailyTransferOutState,
   DailyActivityState,
   FoodBuffState,
 } from "./rpgState.types";
@@ -151,21 +150,6 @@ export function readRpgProgression(obj: Record<string, unknown>) {
     }
   }
 
-  const dailyTransferOut: DailyTransferOutState = { dateKey: "", amount: "0" };
-  if (
-    obj.dailyTransferOut &&
-    typeof obj.dailyTransferOut === "object" &&
-    !Array.isArray(obj.dailyTransferOut)
-  ) {
-    const rawTf = obj.dailyTransferOut as Record<string, unknown>;
-    if (typeof rawTf.dateKey === "string") {
-      dailyTransferOut.dateKey = rawTf.dateKey.slice(0, 16);
-    }
-    if (typeof rawTf.amount === "string" && /^\d+$/.test(rawTf.amount)) {
-      dailyTransferOut.amount = rawTf.amount;
-    }
-  }
-
   const dailyActivity: DailyActivityState = {
     dateKey: "",
     jobCount: 0,
@@ -253,7 +237,6 @@ export function readRpgProgression(obj: Record<string, unknown>) {
     ownedThemes,
     dailyShopCrateBuy,
     dailyShopRareBuy,
-    dailyTransferOut,
     dailyActivity,
     activeFoodBuff,
     autoWealthTaxDay,

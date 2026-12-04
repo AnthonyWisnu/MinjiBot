@@ -1,6 +1,24 @@
-import type { DailyGiftOut } from "../economy/p2pDailyUsage";
+import type {
+  DailyAuctionState,
+  DailyGiftOut,
+  DailyTradeUsage,
+} from "../economy/p2pDailyUsage";
+import type {
+  DailyTransferInState,
+  DailyTransferOutState,
+  TransferPairUsage,
+} from "../economy/p2pTransferPolicy";
 import type { ProfileThemeId } from "../../member/profileThemes";
 import type { SeasonProfileState } from "../../member/season/seasonProfileState";
+
+export type {
+  DailyAuctionState,
+  DailyGiftOut,
+  DailyTradeUsage,
+  DailyTransferInState,
+  DailyTransferOutState,
+  TransferPairUsage,
+};
 
 export type CrateType = "common" | "uncommon" | "mythic" | "legendary";
 
@@ -208,11 +226,6 @@ export interface FoodBuffState {
   xpPct: number;
 }
 
-export interface DailyTransferOutState {
-  dateKey: string;
-  amount: string;
-}
-
 export interface PetArenaPairUsage {
   dateKey: string;
   count: number;
@@ -288,9 +301,14 @@ export interface MemberRpgState extends SeasonProfileState {
   dailyShopCrateBuy: DailyShopCrateBuyState;
   dailyShopRareBuy: DailyShopRareBuyState;
   dailyTransferOut: DailyTransferOutState;
+  dailyTransferIn: DailyTransferInState;
   dailyActivity: DailyActivityState;
   activeFoodBuff: FoodBuffState | null;
   dailyGiftOut: DailyGiftOut;
+  dailyGiftIn: DailyGiftOut;
+  dailyTradeOut: DailyTradeUsage;
+  dailyTradeIn: DailyTradeUsage;
+  dailyAuction: DailyAuctionState;
   autoWealthTaxDay: string;
   pendingWealthTax: string;
   npcRomance: NpcRomanceState;

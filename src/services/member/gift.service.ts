@@ -12,8 +12,13 @@ import {
 } from "../../types/memberEconomy";
 import { normalizeUserJid } from "../../utils/jid";
 import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
-import { recordDailyGift } from "../rpg/economy/p2pDailyUsage";
-import { assertEligibleForP2pEconomy } from "../rpg/economy/p2pSecurity.guard";
+import { recordDailyGift, recordDailyGiftReceived } from "../rpg/economy/p2pDailyUsage";
+import {
+  assertActiveChatForP2pTransfer,
+  assertEligibleForP2pEconomy,
+  assertWealthTaxClearForP2p,
+} from "../rpg/economy/p2pSecurity.guard";
+import { TRANSFER_MIN_MESSAGES } from "./wallet/wallet.constants";
 import { serializeRpgState } from "../rpg/rpgState";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "./memberEconomy.service";
 
@@ -167,7 +172,15 @@ export class GiftService {
         tx,
       );
       const state = assertEligibleForP2pEconomy(senderProfile, now.getTime());
+      assertWealthTaxClearForP2p(state, "Akun pengirim");
+      assertActiveChatForP2pTransfer(senderProfile, TRANSFER_MIN_MESSAGES, "Pengirim");
+
+      const recipientState = assertEligibleForP2pEconomy(recipientProfile, now.getTime());
+      assertWealthTaxClearForP2p(recipientState, "Akun penerima");
+      assertActiveChatForP2pTransfer(recipientProfile, TRANSFER_MIN_MESSAGES, "Penerima");
+
       const dailyGiftOut = recordDailyGift(state.dailyGiftOut, asset, amount, now);
+      const dailyGiftIn = recordDailyGiftReceived(recipientState.dailyGiftIn, asset, amount, now);
       const totalField = asset === "POINT" ? "totalPointsEarned" : "totalLimitsEarned";
       if (Math.max(recipientProfile[balanceField], recipientProfile[totalField]) + amount > MAX_SAFE_ECONOMY_INT) {
         throw new InvalidAmountError("Kredit akan melebihi batas saldo penerima.");
@@ -192,7 +205,11 @@ export class GiftService {
       // Credit recipient.
       const updatedRecipient = await tx.groupMemberProfile.update({
         where: { id: recipientProfile.id },
-        data: { [balanceField]: { increment: amount }, [totalField]: { increment: amount } },
+        data: {
+          [balanceField]: { increment: amount },
+          [totalField]: { increment: amount },
+          rpgState: serializeRpgState({ ...recipientState, dailyGiftIn }),
+        },
       });
 
       const updatedSender = await tx.groupMemberProfile.findUniqueOrThrow({

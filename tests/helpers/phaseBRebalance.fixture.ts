@@ -53,6 +53,7 @@ export function createPhaseBHarness(
       pointsBalance: s.pointsBalance ?? 100,
       limitBalance: s.limitBalance ?? 100,
       level: s.level ?? 40,
+      messageCount: s.messageCount ?? 50,
       createdAt: new Date("1969-12-01T00:00:00Z"),
       experience: s.experience ?? (s.level !== undefined ? 0 : 50_000),
       ...s,

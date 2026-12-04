@@ -1,4 +1,9 @@
-import { parseDailyGiftOut } from "../economy/p2pDailyUsage";
+import {
+  parseDailyAuctionState,
+  parseDailyGiftOut,
+  parseDailyTradeUsage,
+} from "../economy/p2pDailyUsage";
+import { parseDailyTransferIn, parseDailyTransferOut } from "../economy/p2pTransferPolicy";
 import { parseDailyGameRewards } from "../../game/rewards/dailyGameRewards";
 import { parseDailyCasinoXp } from "../../game/casino/casinoXp.policy";
 import { createEmptyPetArenaHistory } from "../arena/petArenaHistory.parser";
@@ -84,7 +89,8 @@ export function createDefaultRpgState(): MemberRpgState {
     ownedThemes: ["midnight"],
     dailyShopCrateBuy: { dateKey: "", count: 0 },
     dailyShopRareBuy: { dateKey: "", berlian: 0, batutempa: 0 },
-    dailyTransferOut: { dateKey: "", amount: "0" },
+    dailyTransferOut: parseDailyTransferOut(),
+    dailyTransferIn: parseDailyTransferIn(),
     dailyActivity: {
       dateKey: "",
       jobCount: 0,
@@ -100,6 +106,10 @@ export function createDefaultRpgState(): MemberRpgState {
     },
     activeFoodBuff: null,
     dailyGiftOut: parseDailyGiftOut(),
+    dailyGiftIn: parseDailyGiftOut(),
+    dailyTradeOut: parseDailyTradeUsage(),
+    dailyTradeIn: parseDailyTradeUsage(),
+    dailyAuction: parseDailyAuctionState(),
     autoWealthTaxDay: "",
     pendingWealthTax: "0",
     npcRomance: {

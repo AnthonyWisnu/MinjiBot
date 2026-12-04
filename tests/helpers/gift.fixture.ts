@@ -20,6 +20,7 @@ export function makeProfile(overrides: Partial<GroupMemberProfile> = {}): GroupM
     longestStreak: 0,
     lastDailyClaimAt: null,
     level: 15,
+    messageCount: 50,
     createdAt: new Date("1969-12-01T00:00:00Z"),
     updatedAt: new Date("2026-09-01T00:00:00Z"),
     ...overrides,

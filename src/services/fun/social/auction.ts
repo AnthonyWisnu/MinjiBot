@@ -6,10 +6,19 @@ import { normalizeUserJid } from "../../../utils/jid";
 import { KeyedMutex } from "../../../utils/keyedMutex";
 import { extractGroupEventStateObject, writeGroupEventSectionInTx } from "../../group/groupEventState.store";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { creditTreasuryInTx } from "../../rpg/autoWealthTax";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
-import { assertEligibleForP2pEconomy } from "../../rpg/economy/p2pSecurity.guard";
-import { parsePersistedAuctionSection } from "./auction.persistence";
+import { applyIncomePolicyInTx } from "../../rpg/economy/incomePolicy.service";
+import {
+  assertAndRecordAuctionPair,
+  assertAuctionProceedsQuota,
+} from "../../rpg/economy/p2pDailyUsage";
+import { serializeRpgState } from "../../rpg/rpgState";
+import {
+  assertAuctionParticipantEligible,
+  parsePersistedAuctionSection,
+} from "./auction.persistence";
 import { ClanMembership } from "./clanMembership";
 import { AUCTION_MIN_START, AUCTION_TTL_MS, MAX_AUCTIONS } from "./social.constants";
 import type { GroupAuctionSession } from "./social.types";
@@ -43,7 +52,13 @@ export abstract class Auction extends ClanMembership {
     return this.auctionMutex.run(groupJid, async () => {
       await this.hydrateAuction(groupJid);
       const seller = await this.profileRepo.findOrCreate(groupJid, normalizeUserJid(sellerJid));
-      assertEligibleForP2pEconomy(seller, nowMs);
+      const sellerState = assertAuctionParticipantEligible(seller, "Penjual", nowMs);
+      assertAuctionProceedsQuota(
+        sellerState.dailyAuction,
+        resolveEffectiveLevel(seller),
+        startPrice,
+        new Date(nowMs),
+      );
       const session = this.openAuction(groupJid, sellerJid, rawItemName, startPrice, nowMs);
       await this.persistAuction(groupJid);
       return session;
@@ -132,12 +147,22 @@ export abstract class Auction extends ClanMembership {
       }
 
       const bidderProfile = await this.profileRepo.findOrCreate(groupJid, normBidder);
-      assertEligibleForP2pEconomy(bidderProfile, nowMs);
+      const bidderState = assertAuctionParticipantEligible(bidderProfile, "Penawar", nowMs);
       if (bidderProfile.moneyBalance < amount) {
         throw new AppUserError(
           `Uang dompetmu belum cukup untuk menawar ${formatRupiah(amount)} (dompet: ${formatRupiah(bidderProfile.moneyBalance)}).`,
         );
       }
+
+      const sellerProfile = await this.profileRepo.findOrCreate(groupJid, session.sellerJid);
+      const sellerState = assertAuctionParticipantEligible(sellerProfile, "Penjual", nowMs);
+      assertAuctionProceedsQuota(
+        sellerState.dailyAuction,
+        resolveEffectiveLevel(sellerProfile),
+        amount,
+        new Date(nowMs),
+      );
+      assertAndRecordAuctionPair(bidderState.dailyAuction, session.sellerJid, nowMs);
 
       session.currentBid = amount;
       session.highestBidderJid = normBidder;
@@ -191,27 +216,44 @@ export abstract class Auction extends ClanMembership {
         }
         await lockMemberProfilesInTx(tx, groupJid, winnerJid, session.sellerJid);
         const buyer = await this.profileRepo.findOrCreate(groupJid, winnerJid, tx);
-        assertEligibleForP2pEconomy(buyer, nowMs);
+        const buyerState = assertAuctionParticipantEligible(buyer, "Penawar", nowMs);
         if (buyer.moneyBalance < price) {
           throw new AppUserError(
             `Saldo penawar tertinggi (@${winnerJid.split("@")[0] ?? winnerJid}) sudah tidak cukup untuk membayar ${formatRupiah(price)}. Lelang dibatalkan.`,
           );
         }
         const seller = await this.profileRepo.findOrCreate(groupJid, session.sellerJid, tx);
-        assertEligibleForP2pEconomy(seller, nowMs);
+        const sellerState = assertAuctionParticipantEligible(seller, "Penjual", nowMs);
+
+        const nextSellerAuction = assertAuctionProceedsQuota(
+          sellerState.dailyAuction,
+          resolveEffectiveLevel(seller),
+          price,
+          new Date(nowMs),
+        );
+        const nextBuyerAuction = assertAndRecordAuctionPair(
+          buyerState.dailyAuction,
+          session.sellerJid,
+          nowMs,
+        );
+
         const treasuryFee = percentOfBigInt(price, 5);
         const sellerProceeds = price - treasuryFee;
         const sellerCredit = clampMoneyCredit(seller.moneyBalance, sellerProceeds);
 
         const updatedBuyer = await tx.groupMemberProfile.update({
           where: { id: buyer.id },
-          data: { moneyBalance: { decrement: price } },
+          data: {
+            moneyBalance: { decrement: price },
+            rpgState: serializeRpgState({ ...buyerState, dailyAuction: nextBuyerAuction }),
+          },
         });
         const updatedSeller = await tx.groupMemberProfile.update({
           where: { id: seller.id },
           data: {
             moneyBalance: { increment: sellerCredit },
             totalMoneyEarned: { increment: sellerCredit },
+            rpgState: serializeRpgState({ ...sellerState, dailyAuction: nextSellerAuction }),
           },
         });
         if (treasuryFee > 0n) {
@@ -250,6 +292,16 @@ export abstract class Auction extends ClanMembership {
           },
           tx,
         );
+        await applyIncomePolicyInTx({
+          tx,
+          profile: updatedSeller,
+          grossIncome: sellerCredit,
+          correlationId,
+          txRepo: this.txRepo,
+          now: new Date(nowMs),
+          debtAlreadySettled: true,
+          pendingTaxAlreadySettled: true,
+        });
         return writeGroupEventSectionInTx(tx, tx.tenantGroup, groupJid, "auction", null);
       });
 

@@ -1,7 +1,24 @@
-import type { Prisma } from "@prisma/client";
+import type { GroupMemberProfile, Prisma } from "@prisma/client";
 import type { GroupEventTenantClient } from "../../group/groupEventState.store";
+import { TRANSFER_MIN_MESSAGES } from "../../member/wallet/wallet.constants";
+import {
+  assertActiveChatForP2pTransfer,
+  assertEligibleForP2pEconomy,
+  assertWealthTaxClearForP2p,
+} from "../../rpg/economy/p2pSecurity.guard";
 import type { GroupAuctionSession } from "./social.types";
 import type { SocialTx } from "./social.ports";
+
+export function assertAuctionParticipantEligible(
+  profile: GroupMemberProfile,
+  roleLabel: string,
+  nowMs: number,
+) {
+  const state = assertEligibleForP2pEconomy(profile, nowMs);
+  assertWealthTaxClearForP2p(state, roleLabel);
+  assertActiveChatForP2pTransfer(profile, TRANSFER_MIN_MESSAGES, roleLabel);
+  return state;
+}
 
 export interface SocialDb {
   $transaction<T>(fn: (tx: SocialTx) => Promise<T>): Promise<T>;

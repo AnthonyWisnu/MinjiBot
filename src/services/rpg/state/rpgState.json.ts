@@ -1,4 +1,15 @@
-import { parseDailyGiftOut } from "../economy/p2pDailyUsage";
+import {
+  hasDailyAuctionStateData,
+  hasDailyTradeUsage,
+  parseDailyAuctionState,
+  parseDailyGiftOut,
+  parseDailyTradeUsage,
+} from "../economy/p2pDailyUsage";
+import {
+  parseDailyTransferIn,
+  parseDailyTransferOut,
+  serializeDailyTransferOut,
+} from "../economy/p2pTransferPolicy";
 import { parseDailyGameRewards } from "../../game/rewards/dailyGameRewards";
 import { parseDailyCasinoXp } from "../../game/casino/casinoXp.policy";
 import type { Prisma } from "@prisma/client";
@@ -23,7 +34,13 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     ...readRpgProgression(obj),
     ...readRpgNpcRomance(obj),
     ...parseSeasonProfileState(obj),
+    dailyTransferOut: parseDailyTransferOut(obj.dailyTransferOut),
+    dailyTransferIn: parseDailyTransferIn(obj.dailyTransferIn),
     dailyGiftOut: parseDailyGiftOut(obj.dailyGiftOut),
+    dailyGiftIn: parseDailyGiftOut(obj.dailyGiftIn),
+    dailyTradeOut: parseDailyTradeUsage(obj.dailyTradeOut),
+    dailyTradeIn: parseDailyTradeUsage(obj.dailyTradeIn),
+    dailyAuction: parseDailyAuctionState(obj.dailyAuction),
     dailyGameRewards: parseDailyGameRewards(obj.dailyGameRewards),
     dailyCasinoXp: parseDailyCasinoXp(obj.dailyCasinoXp),
     petArenaHistory: parsePetArenaHistory(obj.petArenaHistory),
@@ -126,10 +143,33 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
     ownedThemes: [...state.ownedThemes],
     dailyShopCrateBuy: { ...state.dailyShopCrateBuy },
     dailyShopRareBuy: { ...state.dailyShopRareBuy },
-    dailyTransferOut: { ...state.dailyTransferOut },
+    dailyTransferOut: serializeDailyTransferOut(state.dailyTransferOut),
+    ...(state.dailyTransferIn.dateKey || state.dailyTransferIn.amount !== "0"
+      ? { dailyTransferIn: { ...state.dailyTransferIn } }
+      : {}),
     dailyActivity: { ...state.dailyActivity },
     ...(state.activeFoodBuff ? { activeFoodBuff: { ...state.activeFoodBuff } } : {}),
     dailyGiftOut: { ...state.dailyGiftOut },
+    ...(state.dailyGiftIn.points > 0 || state.dailyGiftIn.limits > 0
+      ? { dailyGiftIn: { ...state.dailyGiftIn } }
+      : {}),
+    ...(hasDailyTradeUsage(state.dailyTradeOut)
+      ? { dailyTradeOut: { ...state.dailyTradeOut } }
+      : {}),
+    ...(hasDailyTradeUsage(state.dailyTradeIn)
+      ? { dailyTradeIn: { ...state.dailyTradeIn } }
+      : {}),
+    ...(hasDailyAuctionStateData(state.dailyAuction)
+      ? {
+          dailyAuction: {
+            dateKey: state.dailyAuction.dateKey,
+            receivedAmount: state.dailyAuction.receivedAmount,
+            ...(state.dailyAuction.settledWithSellerAt
+              ? { settledWithSellerAt: { ...state.dailyAuction.settledWithSellerAt } }
+              : {}),
+          },
+        }
+      : {}),
     ...(state.autoWealthTaxDay ? { autoWealthTaxDay: state.autoWealthTaxDay } : {}),
     ...(state.pendingWealthTax && state.pendingWealthTax !== "0"
       ? { pendingWealthTax: state.pendingWealthTax }

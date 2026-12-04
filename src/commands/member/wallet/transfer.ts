@@ -65,6 +65,11 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
     const senderPhone = senderJid.split("@")[0] ?? senderJid;
     const targetPhone = targetJid.split("@")[0] ?? targetJid;
 
+    const feeNote =
+      result.feePct && result.feePct > 5n
+        ? `${formatRupiah(result.tax)} (Pajak progresif ${String(result.feePct)}% - transfer berulang 24 jam)`
+        : formatRupiah(result.tax);
+
     await context.reply(
       [
         "*TRANSFER UANG BERHASIL*",
@@ -73,7 +78,7 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
         `*Penerima*: @${targetPhone}`,
         `*Nominal*: ${formatRupiah(result.amount)}`,
         `*Diterima*: ${formatRupiah(result.receivedAmount)}`,
-        `*Pajak*: ${formatRupiah(result.tax)}`,
+        `*Pajak*: ${feeNote}`,
         `*Sisa Dompet*: ${formatRupiah(result.senderMoneyBalance)}`,
       ].join("\n"),
       { mentions: [senderJid, targetJid] },

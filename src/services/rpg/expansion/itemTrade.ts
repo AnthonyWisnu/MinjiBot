@@ -1,5 +1,11 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
-import { assertEligibleForP2pEconomy } from "../economy/p2pSecurity.guard";
+import { recordDailyTradeUsage } from "../economy/p2pDailyUsage";
+import {
+  assertActiveChatForP2pTransfer,
+  assertEligibleForP2pEconomy,
+  assertWealthTaxClearForP2p,
+} from "../economy/p2pSecurity.guard";
+import { TRANSFER_MIN_MESSAGES } from "../../member/wallet/wallet.constants";
 import { AppUserError } from "../../../errors/appUserError";
 import { SHOP_ITEM_MAP } from "../rpgCatalog";
 import { GACHA_CARDS } from "../rpgExpansionCatalog";
@@ -52,7 +58,33 @@ export abstract class ItemTrade extends CardCollection {
       const senderProfile = await this.profileRepo.findOrCreate(groupJid, senderJid, tx);
       const targetProfile = await this.profileRepo.findOrCreate(groupJid, targetJid, tx);
       const senderState = assertEligibleForP2pEconomy(senderProfile, nowMs);
+      assertWealthTaxClearForP2p(senderState, "Akun pengirim");
+      assertActiveChatForP2pTransfer(senderProfile, TRANSFER_MIN_MESSAGES, "Pengirim");
+
       const targetState = assertEligibleForP2pEconomy(targetProfile, nowMs);
+      assertWealthTaxClearForP2p(targetState, "Akun penerima");
+      assertActiveChatForP2pTransfer(targetProfile, TRANSFER_MIN_MESSAGES, "Penerima");
+
+      const tradeType: "item" | "crate" | "card" = isCrate
+        ? "crate"
+        : cardBySerial
+          ? "card"
+          : "item";
+      const tradeNow = new Date(nowMs);
+      const nextDailyTradeOut = recordDailyTradeUsage(
+        senderState.dailyTradeOut,
+        tradeType,
+        quantity,
+        tradeNow,
+        "kirim",
+      );
+      const nextDailyTradeIn = recordDailyTradeUsage(
+        targetState.dailyTradeIn,
+        tradeType,
+        quantity,
+        tradeNow,
+        "terima",
+      );
 
       let nextSenderState: MemberRpgState;
       let nextTargetState: MemberRpgState;
@@ -105,11 +137,11 @@ export abstract class ItemTrade extends CardCollection {
 
       await tx.groupMemberProfile.update({
         where: { id: senderProfile.id },
-        data: { rpgState: serializeRpgState(nextSenderState) },
+        data: { rpgState: serializeRpgState({ ...nextSenderState, dailyTradeOut: nextDailyTradeOut }) },
       });
       await tx.groupMemberProfile.update({
         where: { id: targetProfile.id },
-        data: { rpgState: serializeRpgState(nextTargetState) },
+        data: { rpgState: serializeRpgState({ ...nextTargetState, dailyTradeIn: nextDailyTradeIn }) },
       });
 
       return {
