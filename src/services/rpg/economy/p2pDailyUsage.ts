@@ -1,6 +1,9 @@
 import { InvalidAmountError } from "../../../types/memberEconomy";
 import { toWibDateKey } from "../../../utils/wibDate";
-import { getDailyTransferInCap } from "../../member/wallet/wallet.constants";
+import {
+  getWeeklyTransferInCap,
+  TRANSFER_WEEKLY_WINDOW_MS,
+} from "../../member/wallet/wallet.constants";
 
 function formatRp(amount: bigint): string {
   return `Rp ${amount.toLocaleString("id-ID")}`;
@@ -33,6 +36,7 @@ export interface DailyTradeUsage {
 
 export interface DailyAuctionState {
   dateKey: string;
+  windowStartAt?: number;
   receivedAmount: string;
   settledWithSellerAt?: Record<string, number>;
 }
@@ -147,6 +151,12 @@ export function parseDailyAuctionState(value?: unknown): DailyAuctionState {
   }
   const raw = value as Record<string, unknown>;
   const dateKey = typeof raw.dateKey === "string" ? raw.dateKey.slice(0, 10) : "";
+  const windowStartAt =
+    typeof raw.windowStartAt === "number" &&
+    Number.isFinite(raw.windowStartAt) &&
+    raw.windowStartAt > 0
+      ? Math.floor(raw.windowStartAt)
+      : undefined;
   const receivedAmount = parseDigitsString(raw.receivedAmount);
   let settledWithSellerAt: Record<string, number> | undefined;
   if (
@@ -167,6 +177,7 @@ export function parseDailyAuctionState(value?: unknown): DailyAuctionState {
   }
   return {
     dateKey,
+    ...(windowStartAt !== undefined ? { windowStartAt } : {}),
     receivedAmount,
     ...(settledWithSellerAt ? { settledWithSellerAt } : {}),
   };
@@ -188,21 +199,28 @@ export function assertAuctionProceedsQuota(
   now: Date,
 ): DailyAuctionState {
   const dateKey = toWibDateKey(now);
-  const receivedToday =
-    sellerAuctionState.dateKey === dateKey
-      ? BigInt(parseDigitsString(sellerAuctionState.receivedAmount))
-      : 0n;
-  const cap = getDailyTransferInCap(sellerLevel);
-  if (receivedToday + bidAmount > cap) {
-    const left = cap > receivedToday ? cap - receivedToday : 0n;
+  const nowMs = now.getTime();
+  const hasStart = (sellerAuctionState.windowStartAt ?? 0) > 0;
+  const active = hasStart
+    ? nowMs >= (sellerAuctionState.windowStartAt ?? 0) &&
+      nowMs - (sellerAuctionState.windowStartAt ?? 0) < TRANSFER_WEEKLY_WINDOW_MS
+    : sellerAuctionState.dateKey === dateKey &&
+      BigInt(parseDigitsString(sellerAuctionState.receivedAmount)) > 0n;
+  const receivedInWindow = active
+    ? BigInt(parseDigitsString(sellerAuctionState.receivedAmount))
+    : 0n;
+  const cap = getWeeklyTransferInCap(sellerLevel);
+  if (receivedInWindow + bidAmount > cap) {
+    const left = cap > receivedInWindow ? cap - receivedInWindow : 0n;
     throw new InvalidAmountError(
-      `Batas hasil lelang harian penjual (${formatRp(cap)} untuk Lv.${String(sellerLevel)}) tercapai. Sisa kuota masuk hari ini: ${formatRp(left)}.`,
+      `Batas hasil lelang mingguan penjual (${formatRp(cap)} per 7 hari untuk Lv.${String(sellerLevel)}) tercapai. Sisa kuota masuk 7 hari: ${formatRp(left)}.`,
     );
   }
   return {
     ...sellerAuctionState,
     dateKey,
-    receivedAmount: (receivedToday + bidAmount).toString(),
+    windowStartAt: active && hasStart ? sellerAuctionState.windowStartAt : nowMs,
+    receivedAmount: (receivedInWindow + bidAmount).toString(),
   };
 }
 

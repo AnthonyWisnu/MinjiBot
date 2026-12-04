@@ -3,7 +3,7 @@ import test from "node:test";
 import type { GroupMemberProfile } from "@prisma/client";
 import { SocialEconomyService } from "../src/services/fun/socialEconomy.service";
 import { GiftService } from "../src/services/member/gift.service";
-import { getDailyTransferInCap, WalletBankService } from "../src/services/member/walletBank.service";
+import { getWeeklyTransferInCap, WalletBankService } from "../src/services/member/walletBank.service";
 import {
   createDefaultRpgState,
   parseRpgState,
@@ -152,14 +152,14 @@ function createSecurityHarness(seeds: Partial<GroupMemberProfile>[]) {
   };
 }
 
-void test("Anti-tuyul .transfer: tier batas terima harian, multi-tuyul fan-in cap, dan penahanan lintas tengah malam", async () => {
-  assert.equal(getDailyTransferInCap(14), 0n);
-  assert.equal(getDailyTransferInCap(15), 500_000n);
-  assert.equal(getDailyTransferInCap(29), 500_000n);
-  assert.equal(getDailyTransferInCap(30), 1_000_000n);
-  assert.equal(getDailyTransferInCap(75), 2_000_000n);
-  assert.equal(getDailyTransferInCap(150), 5_000_000n);
-  assert.equal(getDailyTransferInCap(250), 15_000_000n);
+void test("Anti-tuyul .transfer: tier batas terima mingguan (7 hari), multi-tuyul fan-in cap, dan pulih setelah 7 hari", async () => {
+  assert.equal(getWeeklyTransferInCap(14), 0n);
+  assert.equal(getWeeklyTransferInCap(15), 1_000_000n);
+  assert.equal(getWeeklyTransferInCap(29), 1_000_000n);
+  assert.equal(getWeeklyTransferInCap(30), 3_000_000n);
+  assert.equal(getWeeklyTransferInCap(75), 5_000_000n);
+  assert.equal(getWeeklyTransferInCap(150), 10_000_000n);
+  assert.equal(getWeeklyTransferInCap(250), 25_000_000n);
 
   const h = createSecurityHarness([
     { userJid: TUYUL_1, level: 150, moneyBalance: 50_000_000n },
@@ -167,35 +167,82 @@ void test("Anti-tuyul .transfer: tier batas terima harian, multi-tuyul fan-in ca
     { userJid: MAIN_LOW, level: 20, moneyBalance: 0n },
   ]);
   const wallet = new WalletBankService(h.profileRepo as never, h.txRepo as never, h.db as never);
-  const tBeforeMidnight = new Date("2026-12-01T16:55:00Z"); // 23:55 WIB
+  const t0 = new Date("2026-12-01T16:55:00Z"); // Selasa 23:55 WIB
 
-  // Tuyul 1 kirim 300rb ke Main (Lv.20 max terima 500rb/hari)
-  await wallet.transferMoney(GID, TUYUL_1, MAIN_LOW, 300_000n, tBeforeMidnight, {
+  // Tuyul 1 kirim 600rb ke Main (Lv.20 max terima 1jt / 7 hari)
+  await wallet.transferMoney(GID, TUYUL_1, MAIN_LOW, 600_000n, t0, {
     recipientIsMember: true,
   });
 
-  // Tuyul 2 coba kirim 300rb di hari WIB sama -> total masuk bakal 600rb > 500rb -> DITOLAK
+  // Tuyul 2 coba kirim 500rb di minggu sama -> bakal 1.1jt > 1jt -> DITOLAK
   await assert.rejects(
     () =>
-      wallet.transferMoney(GID, TUYUL_2, MAIN_LOW, 300_000n, tBeforeMidnight, {
+      wallet.transferMoney(GID, TUYUL_2, MAIN_LOW, 500_000n, t0, {
         recipientIsMember: true,
       }),
-    /Batas terima transfer harian penerima/i,
+    /Batas terima transfer mingguan penerima/i,
   );
 
-  // Tuyul 2 kirim sisa kuota 200rb -> pas 500rb -> OK
-  await wallet.transferMoney(GID, TUYUL_2, MAIN_LOW, 200_000n, tBeforeMidnight, {
+  // Tuyul 2 kirim sisa kuota 400rb -> pas 1jt -> OK
+  await wallet.transferMoney(GID, TUYUL_2, MAIN_LOW, 400_000n, t0, {
     recipientIsMember: true,
   });
 
-  // 1 jam 10 menit kemudian (01:05 WIB hari berikutnya) Tuyul 1 coba kirim lagi 500rb -> jendela 24 jam pasangan masih 300rb + 500rb > 500rb!
-  const tAfterMidnight = new Date("2026-12-01T18:05:00Z"); // 01:05 WIB tgl 2
+  // Hari ke-2 (+25 jam) maupun Hari ke-6 (+6 hari): tetap ditolak karena jendela mingguan 7 hari belum reset!
+  const tDay2 = new Date(t0.getTime() + 25 * 3_600_000);
   await assert.rejects(
     () =>
-      wallet.transferMoney(GID, TUYUL_1, MAIN_LOW, 500_000n, tAfterMidnight, {
+      wallet.transferMoney(GID, TUYUL_1, MAIN_LOW, 100_000n, tDay2, {
         recipientIsMember: true,
       }),
-    /Batas transfer 24 jam ke penerima yang sama/i,
+    /Batas terima transfer mingguan penerima/i,
+  );
+
+  // Setelah 7 hari + 1 menit lewat -> jendela rolling 7 hari ter-reset dan boleh terima lagi
+  const tAfter7Days = new Date(t0.getTime() + 7 * 24 * 3_600_000 + 60_000);
+  const recovered = await wallet.transferMoney(GID, TUYUL_1, MAIN_LOW, 500_000n, tAfter7Days, {
+    recipientIsMember: true,
+  });
+  assert.equal(recovered.amount, 500_000n);
+});
+
+void test("Anti-tuyul .transfer: kuota pasangan 7 hari meski beda pengirim/hari dan burst >24j tetap dihitung 7 hari", async () => {
+  const h = createSecurityHarness([
+    { userJid: TUYUL_1, level: 150, moneyBalance: 50_000_000n },
+    { userJid: MAIN_LOW, level: 20, moneyBalance: 0n },
+  ]);
+  const wallet = new WalletBankService(h.profileRepo as never, h.txRepo as never, h.db as never);
+  const t0 = new Date("2026-12-01T03:00:00Z");
+
+  // Hari 1: kirim 600rb (5%)
+  const r1 = await wallet.transferMoney(GID, TUYUL_1, MAIN_LOW, 600_000n, t0, {
+    recipientIsMember: true,
+  });
+  assert.equal(r1.feePct, 5n);
+
+  // Hari 4 (+72 jam): pajak burst kembali 5%, tapi tetap masuk total 7 hari (600rb + 400rb = 1jt)
+  const r2 = await wallet.transferMoney(
+    GID,
+    TUYUL_1,
+    MAIN_LOW,
+    400_000n,
+    new Date(t0.getTime() + 72 * 3_600_000),
+    { recipientIsMember: true },
+  );
+  assert.equal(r2.feePct, 5n);
+
+  // Hari 5 (+96 jam): kuota pasangan 7 hari sudah penuh 1jt -> ditolak
+  await assert.rejects(
+    () =>
+      wallet.transferMoney(
+        GID,
+        TUYUL_1,
+        MAIN_LOW,
+        100_000n,
+        new Date(t0.getTime() + 96 * 3_600_000),
+        { recipientIsMember: true },
+      ),
+    /Batas terima transfer mingguan penerima|Batas transfer 7 hari ke penerima yang sama/i,
   );
 });
 
@@ -346,21 +393,29 @@ void test("Pengetatan aktivitas chat (< 50 pesan), tunggakan pajak kekayaan, .gi
     /Kuota terima barter item penerima hari ini tersisa 5/i,
   );
 
-  // 4. .lelang cap hasil penjual (Lv.15 = 500rb) & blokir pasangan berulang 24 jam
+  // 4. .lelang cap hasil mingguan penjual (Lv.15 = 1jt/7 hari) & blokir pasangan berulang 24 jam
   await social.openAuctionPersisted(GID, MAIN_LOW, "Pedang Kayu", 200_000n, now.getTime());
   await assert.rejects(
-    () => social.placeBid(GID, TUYUL_1, 600_000n, now.getTime() + 1_000),
-    (err: unknown) => err instanceof InvalidAmountError && /Batas hasil lelang harian penjual/.test(err.message),
+    () => social.placeBid(GID, TUYUL_1, 1_100_000n, now.getTime() + 1_000),
+    (err: unknown) => err instanceof InvalidAmountError && /Batas hasil lelang mingguan penjual/.test(err.message),
   );
-  await social.placeBid(GID, TUYUL_1, 300_000n, now.getTime() + 1_000);
+  await social.placeBid(GID, TUYUL_1, 600_000n, now.getTime() + 1_000);
   await social.closeAuction(GID, MAIN_LOW, false, now.getTime() + 2_000);
 
-  // Pasangan yang sama coba lelang lagi 1 jam kemudian (di hari atau di atas Lv.150) -> ditolak cooldown 24 jam
+  // Tuyul 2 coba bid 500rb di hari berikutnya pada minggu yang sama (total > 1jt) -> ditolak batas mingguan!
+  await social.openAuctionPersisted(GID, MAIN_LOW, "Pedang Perak", 200_000n, now.getTime() + 25 * 3_600_000);
+  await assert.rejects(
+    () => social.placeBid(GID, TUYUL_2, 500_000n, now.getTime() + 25 * 3_600_000 + 1_000),
+    (err: unknown) => err instanceof InvalidAmountError && /Batas hasil lelang mingguan penjual/.test(err.message),
+  );
+  await social.cancelAuctionPersisted(GID, MAIN_LOW, false, now.getTime() + 25 * 3_600_000 + 2_000);
+
+  // Naikkan level ke Lv.150 (10jt/7 hari), pasangan yang sama coba lelang lagi 1 jam setelah lelang #1 -> ditolak cooldown 24 jam
   const pLow = h.profiles.get(MAIN_LOW)!;
   pLow.level = 150;
   pLow.rpgState = serializeRpgState({
     ...parseRpgState(pLow.rpgState),
-    dailyAuction: { dateKey: "2026-12-01", receivedAmount: "0" },
+    dailyAuction: { dateKey: "2026-12-01", windowStartAt: now.getTime(), receivedAmount: "600000" },
   });
   await social.openAuctionPersisted(GID, MAIN_LOW, "Pedang Baja", 200_000n, now.getTime() + 3_600_000);
   await assert.rejects(

@@ -145,7 +145,15 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
     dailyShopRareBuy: { ...state.dailyShopRareBuy },
     dailyTransferOut: serializeDailyTransferOut(state.dailyTransferOut),
     ...(state.dailyTransferIn.dateKey || state.dailyTransferIn.amount !== "0"
-      ? { dailyTransferIn: { ...state.dailyTransferIn } }
+      ? {
+          dailyTransferIn: {
+            dateKey: state.dailyTransferIn.dateKey,
+            amount: state.dailyTransferIn.amount,
+            ...(state.dailyTransferIn.windowStartAt && state.dailyTransferIn.windowStartAt > 0
+              ? { windowStartAt: state.dailyTransferIn.windowStartAt }
+              : {}),
+          },
+        }
       : {}),
     dailyActivity: { ...state.dailyActivity },
     ...(state.activeFoodBuff ? { activeFoodBuff: { ...state.activeFoodBuff } } : {}),
@@ -164,6 +172,9 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
           dailyAuction: {
             dateKey: state.dailyAuction.dateKey,
             receivedAmount: state.dailyAuction.receivedAmount,
+            ...(state.dailyAuction.windowStartAt && state.dailyAuction.windowStartAt > 0
+              ? { windowStartAt: state.dailyAuction.windowStartAt }
+              : {}),
             ...(state.dailyAuction.settledWithSellerAt
               ? { settledWithSellerAt: { ...state.dailyAuction.settledWithSellerAt } }
               : {}),

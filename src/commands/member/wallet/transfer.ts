@@ -67,7 +67,7 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
 
     const feeNote =
       result.feePct && result.feePct > 5n
-        ? `${formatRupiah(result.tax)} (Pajak progresif ${String(result.feePct)}% - transfer berulang 24 jam)`
+        ? `${formatRupiah(result.tax)} (Pajak progresif ${String(result.feePct)}% - transfer berulang)`
         : formatRupiah(result.tax);
 
     await context.reply(

@@ -14,6 +14,10 @@ export const TRANSFER_REPEAT_3_PLUS_FEE_PCT = 25n;
 
 export const TRANSFER_OUT_COOLDOWN_MS = 10 * 60 * 1000;
 
+export const TRANSFER_WEEKLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const TRANSFER_PROGRESSIVE_TAX_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export const TRANSFER_PAIR_COOLDOWN_MS = 60 * 60 * 1000;
 
 export function getDailyTransferOutCap(level: number): bigint {
@@ -24,12 +28,12 @@ export function getDailyTransferOutCap(level: number): bigint {
   return level >= 15 ? 500_000n : 0n;
 }
 
-export function getDailyTransferInCap(level: number): bigint {
-  if (level >= 250) return 15_000_000n;
-  if (level >= 150) return 5_000_000n;
-  if (level >= 75) return 2_000_000n;
-  if (level >= 30) return 1_000_000n;
-  return level >= 15 ? 500_000n : 0n;
+export function getWeeklyTransferInCap(level: number): bigint {
+  if (level >= 250) return 25_000_000n;
+  if (level >= 150) return 10_000_000n;
+  if (level >= 75) return 5_000_000n;
+  if (level >= 30) return 3_000_000n;
+  return level >= 15 ? 1_000_000n : 0n;
 }
 
 export interface BankTransferResult {

@@ -1,20 +1,22 @@
 import type { Prisma } from "@prisma/client";
 import { InvalidAmountError } from "../../../types/memberEconomy";
 import {
-  getDailyTransferInCap,
+  getWeeklyTransferInCap,
   getDailyTransferOutCap,
   TRANSFER_BASE_FEE_PCT,
   TRANSFER_OUT_COOLDOWN_MS,
   TRANSFER_PAIR_COOLDOWN_MS,
+  TRANSFER_PROGRESSIVE_TAX_WINDOW_MS,
   TRANSFER_REPEAT_2_FEE_PCT,
   TRANSFER_REPEAT_3_PLUS_FEE_PCT,
+  TRANSFER_WEEKLY_WINDOW_MS,
 } from "../../member/wallet/wallet.constants";
 
 function formatRp(amount: bigint): string {
   return `Rp ${amount.toLocaleString("id-ID")}`;
 }
 
-export const TRANSFER_PAIR_ROLLING_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const TRANSFER_PAIR_ROLLING_WINDOW_MS = TRANSFER_WEEKLY_WINDOW_MS;
 export const TRANSFER_MAX_STORED_PAIRS = 20;
 
 export interface TransferPairUsage {
@@ -22,6 +24,8 @@ export interface TransferPairUsage {
   lastAt: number;
   count: number;
   amount: string;
+  burstWindowStartAt?: number;
+  burstCount?: number;
 }
 
 export interface DailyTransferOutState {
@@ -33,6 +37,7 @@ export interface DailyTransferOutState {
 
 export interface DailyTransferInState {
   dateKey: string;
+  windowStartAt?: number;
   amount: string;
 }
 
@@ -75,8 +80,13 @@ export function parseDailyTransferIn(raw?: unknown): DailyTransferInState {
     return { dateKey: "", amount: "0" };
   }
   const obj = raw as Record<string, unknown>;
+  const windowStartAt =
+    typeof obj.windowStartAt === "number" && Number.isFinite(obj.windowStartAt) && obj.windowStartAt > 0
+      ? Math.floor(obj.windowStartAt)
+      : undefined;
   return {
     dateKey: typeof obj.dateKey === "string" ? obj.dateKey.slice(0, 16) : "",
+    ...(windowStartAt !== undefined ? { windowStartAt } : {}),
     amount: parseDigitsBigIntString(obj.amount),
   };
 }
@@ -115,11 +125,23 @@ export function parseDailyTransferOut(raw?: unknown): DailyTransferOutState {
           ? rec.count
           : 0;
       if (windowStartAt > 0 && lastAt > 0 && count > 0) {
+        const burstWindowStartAt =
+          typeof rec.burstWindowStartAt === "number" &&
+          Number.isFinite(rec.burstWindowStartAt) &&
+          rec.burstWindowStartAt > 0
+            ? Math.floor(rec.burstWindowStartAt)
+            : undefined;
+        const burstCount =
+          typeof rec.burstCount === "number" && Number.isInteger(rec.burstCount) && rec.burstCount > 0
+            ? rec.burstCount
+            : undefined;
         parsedPairs[jid] = {
           windowStartAt,
           lastAt,
           count,
           amount: parseDigitsBigIntString(rec.amount),
+          ...(burstWindowStartAt !== undefined ? { burstWindowStartAt } : {}),
+          ...(burstCount !== undefined ? { burstCount } : {}),
         };
       }
     }
@@ -152,6 +174,10 @@ export function serializeDailyTransferOut(state: DailyTransferOutState): Prisma.
         lastAt: v.lastAt,
         count: v.count,
         amount: v.amount,
+        ...(v.burstWindowStartAt && v.burstWindowStartAt > 0
+          ? { burstWindowStartAt: v.burstWindowStartAt }
+          : {}),
+        ...(v.burstCount && v.burstCount > 0 ? { burstCount: v.burstCount } : {}),
       };
     }
     result.pairs = serializedPairs;
@@ -213,13 +239,17 @@ export function evaluateMoneyTransferPolicy(
     );
   }
 
-  const receivedToday =
-    targetTransferIn.dateKey === todayKey ? BigInt(targetTransferIn.amount || "0") : 0n;
-  const targetCap = getDailyTransferInCap(targetLevel);
-  if (receivedToday + amount > targetCap) {
-    const remainingIn = targetCap > receivedToday ? targetCap - receivedToday : 0n;
+  const hasInWindowStart = (targetTransferIn.windowStartAt ?? 0) > 0;
+  const inWindowActive = hasInWindowStart
+    ? nowMs >= (targetTransferIn.windowStartAt ?? 0) &&
+      nowMs - (targetTransferIn.windowStartAt ?? 0) < TRANSFER_PAIR_ROLLING_WINDOW_MS
+    : targetTransferIn.dateKey === todayKey && BigInt(targetTransferIn.amount || "0") > 0n;
+  const receivedInWindow = inWindowActive ? BigInt(targetTransferIn.amount || "0") : 0n;
+  const targetCap = getWeeklyTransferInCap(targetLevel);
+  if (receivedInWindow + amount > targetCap) {
+    const remainingIn = targetCap > receivedInWindow ? targetCap - receivedInWindow : 0n;
     throw new InvalidAmountError(
-      `Batas terima transfer harian penerima (${formatRp(targetCap)} untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota masuk penerima hari ini: ${formatRp(remainingIn)}.`,
+      `Batas terima transfer mingguan penerima (${formatRp(targetCap)} per 7 hari untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota masuk 7 hari penerima: ${formatRp(remainingIn)}.`,
     );
   }
 
@@ -247,14 +277,22 @@ export function evaluateMoneyTransferPolicy(
   if (priorAmount + amount > targetCap) {
     const remainingPairQuota = targetCap > priorAmount ? targetCap - priorAmount : 0n;
     throw new InvalidAmountError(
-      `Batas transfer 24 jam ke penerima yang sama (${formatRp(targetCap)}) tercapai. Sisa kuota 24 jam pasangan ini: ${formatRp(remainingPairQuota)}.`,
+      `Batas transfer 7 hari ke penerima yang sama (${formatRp(targetCap)} untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota 7 hari pasangan ini: ${formatRp(remainingPairQuota)}.`,
     );
   }
 
+  const burstAnchor = existingPair?.burstWindowStartAt ?? existingPair?.lastAt ?? 0;
+  const burstActive =
+    pairActive &&
+    burstAnchor > 0 &&
+    nowMs >= burstAnchor &&
+    nowMs - burstAnchor < TRANSFER_PROGRESSIVE_TAX_WINDOW_MS;
+  const priorBurstCount = burstActive ? (existingPair.burstCount ?? existingPair.count) : 0;
+
   const feePct =
-    priorCount === 0
+    priorBurstCount === 0
       ? TRANSFER_BASE_FEE_PCT
-      : priorCount === 1
+      : priorBurstCount === 1
         ? TRANSFER_REPEAT_2_FEE_PCT
         : TRANSFER_REPEAT_3_PLUS_FEE_PCT;
   const fee = (amount * feePct) / 100n;
@@ -265,6 +303,8 @@ export function evaluateMoneyTransferPolicy(
     lastAt: nowMs,
     count: priorCount + 1,
     amount: (priorAmount + amount).toString(),
+    burstWindowStartAt: burstActive ? burstAnchor : nowMs,
+    burstCount: priorBurstCount + 1,
   };
 
   return {
@@ -276,11 +316,13 @@ export function evaluateMoneyTransferPolicy(
     },
     nextTransferIn: {
       dateKey: todayKey,
-      amount: (receivedToday + amount).toString(),
+      windowStartAt:
+        inWindowActive && hasInWindowStart ? targetTransferIn.windowStartAt : nowMs,
+      amount: (receivedInWindow + amount).toString(),
     },
     feePct,
     fee,
     receivedAmount,
-    pairCount24h: nextPair.count,
+    pairCount24h: nextPair.burstCount ?? nextPair.count,
   };
 }

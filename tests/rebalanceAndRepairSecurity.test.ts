@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { commandRouter } from "../src/commands";
 import { DailyClaimService } from "../src/services/member/dailyClaim.service";
 import {
-  getDailyTransferInCap,
   getDailyTransferOutCap,
+  getWeeklyTransferInCap,
   WalletBankService,
 } from "../src/services/member/walletBank.service";
 import { AUTO_WEALTH_TAX_THRESHOLD, computeAutoWealthTax } from "../src/services/rpg/autoWealthTax";
@@ -220,8 +220,8 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   const walletSvc = new WalletBankService(h.profileRepo as never, h.txRepo as never, h.db as never);
   const expectedCap = 25_000_000n;
   assert.equal(getDailyTransferOutCap(150), expectedCap);
-  assert.equal(getDailyTransferInCap(150), 5_000_000n);
-  assert.equal(getDailyTransferInCap(250), 15_000_000n);
+  assert.equal(getWeeklyTransferInCap(150), 10_000_000n);
+  assert.equal(getWeeklyTransferInCap(250), 25_000_000n);
   await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 15_000_000n, now, { recipientIsMember: true });
   const afterOutCooldown = new Date(now.getTime() + 11 * 60_000);
   await walletSvc.transferMoney(GROUP_JID, USER_A, USER_C, 10_000_000n, afterOutCooldown, { recipientIsMember: true });
