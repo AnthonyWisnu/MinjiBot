@@ -206,13 +206,28 @@ export function resolveSoloBossRound(
   let bossName = bossTitle;
   let evolved = false;
   let evolvedFrom: string | null = null;
-  let bossPower = endgameLogisticSpec?.logisticMean ?? random.intBetween(baseSpec.powerMin, baseSpec.powerMax);
+  let bossPower = random.intBetween(baseSpec.powerMin, baseSpec.powerMax);
   let won: boolean;
 
   if (endgameLogisticSpec?.logisticMean !== undefined) {
-    const scale = endgameLogisticSpec.logisticScale ?? 500;
-    const winProb = 1 / (1 + Math.exp(-(playerPower - endgameLogisticSpec.logisticMean) / scale));
-    won = random.chance(winProb);
+    if (playerPower >= baseSpec.powerMax) {
+      won = true;
+      bossPower = random.intBetween(baseSpec.powerMin, baseSpec.powerMax);
+    } else {
+      const scale = endgameLogisticSpec.logisticScale ?? 500;
+      const winProb = 1 / (1 + Math.exp(-(playerPower - endgameLogisticSpec.logisticMean) / scale));
+      won = random.chance(winProb);
+      const clampedPlayer = Math.max(baseSpec.powerMin, Math.min(baseSpec.powerMax, playerPower));
+      if (won) {
+        bossPower = random.intBetween(baseSpec.powerMin, clampedPlayer);
+      } else {
+        const losingFloor = Math.min(
+          baseSpec.powerMax,
+          Math.max(baseSpec.powerMin, playerPower + 1),
+        );
+        bossPower = random.intBetween(losingFloor, baseSpec.powerMax);
+      }
+    }
   } else {
     if (autoWin) {
       bossPower = Math.min(playerPower - 1, bossPower);

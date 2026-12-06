@@ -27,7 +27,7 @@ export function formatSuperRedeemHelp(): string {
   );
   return [
     uiHeader("EVENT KODE REDEEM SUPER OWNER"),
-    "Buat kode dari Private Chat atau Grup (otomatis broadcast + hidetag).",
+    "Buat kode dari Private Chat atau Grup (otomatis broadcast tanpa tag all).",
     uiSection("Cara Praktis (Anti-Typo di HP)"),
     uiBullet(".koderedeem wizard (panduan tanya-jawab + preview)"),
     uiBullet(".koderedeem form (template siap salin & edit)"),
@@ -41,7 +41,7 @@ export function formatSuperRedeemHelp(): string {
     uiSection("ID Populer"),
     uiBullet("Peti: common, uncommon, mythic, legendary"),
     uiBullet("Item: batutempa, jampasir, elixir, kapsulpet, makananpet, berlian"),
-    uiBullet("Opsi: limit: uang: poin: xp: kuota: minlv: durasi: target: nobc nohidetag"),
+    uiBullet("Opsi: limit: uang: poin: xp: kuota: minlv: durasi: target: nobc hidetag"),
   ].join("\n");
 }
 
@@ -61,7 +61,9 @@ export function formatGlobalCodeCreatedReply(
   if (broadcastError) {
     bcStatus = `Gagal auto-broadcast (${broadcastError}). Jalankan ulang: .koderedeem bc ${record.code}`;
   } else if (report) {
-    bcStatus = `Terkirim ke *${String(report.sentCount)}/${String(report.totalGroups)}* grup (${String(report.totalMentioned)} member ${report.useHidetag ? "ter-hidetag" : "tanpa tag"})`;
+    bcStatus = report.useHidetag
+      ? `Terkirim ke *${String(report.sentCount)}/${String(report.totalGroups)}* grup (${String(report.totalMentioned)} member ter-hidetag)`
+      : `Terkirim ke *${String(report.sentCount)}/${String(report.totalGroups)}* grup (broadcast tanpa tag)`;
   }
 
   return [

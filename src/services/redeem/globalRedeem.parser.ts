@@ -364,7 +364,7 @@ export function finalizeCreateInputFromDraft(
     maxClaims: draft.maxClaims ?? GLOBAL_REDEEM_DEFAULT_MAX_CLAIMS,
     durationMs: draft.durationMs !== undefined ? draft.durationMs : GLOBAL_REDEEM_DEFAULT_DURATION_MS,
     autoBroadcast: draft.autoBroadcast ?? true,
-    useHidetag: draft.useHidetag ?? true,
+    useHidetag: draft.useHidetag ?? false,
   };
 }
 

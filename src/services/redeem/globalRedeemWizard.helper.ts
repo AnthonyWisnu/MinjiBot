@@ -123,7 +123,7 @@ export function formatWizardPreviewMessage(input: CreateGlobalRedeemInput): stri
     ...(rewardLines.length > 0 ? rewardLines : ["- Belum ada hadiah"]),
     uiDivider(),
     "Konfirmasi sebelum disimpan & dikirim ke grup:",
-    uiBullet("Balas *GAS* untuk simpan + auto-broadcast hidetag"),
+    uiBullet("Balas *GAS* untuk simpan + auto-broadcast"),
     uiBullet("Balas *NOBC* untuk simpan tanpa broadcast"),
     uiBullet("Balas *ULANG* untuk pilih hadiah ulang"),
     uiBullet("Balas *BATAL* untuk membatalkan"),
@@ -145,7 +145,9 @@ export function formatWizardFinalCreatedText(
   if (broadcastError) {
     bcNote = `Gagal auto-broadcast (${broadcastError}). Jalankan: .koderedeem bc ${code}`;
   } else if (report) {
-    bcNote = `Terkirim ke *${String(report.sentCount)}/${String(report.totalGroups)}* grup (${String(report.totalMentioned)} member ter-hidetag)`;
+    bcNote = report.useHidetag
+      ? `Terkirim ke *${String(report.sentCount)}/${String(report.totalGroups)}* grup (${String(report.totalMentioned)} member ter-hidetag)`
+      : `Terkirim ke *${String(report.sentCount)}/${String(report.totalGroups)}* grup (broadcast tanpa tag)`;
   }
   return [
     uiHeader("KODE REDEEM AKTIF"),

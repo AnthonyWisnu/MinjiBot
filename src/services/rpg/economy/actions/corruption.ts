@@ -53,7 +53,7 @@ export abstract class Corruption extends Jobs {
   ): Promise<CorruptionResult> {
     const actionKey = mega ? "megakorupsi" : "korupsi";
     const minLevelRequired = mega ? MEGA_CORRUPTION_MIN_LEVEL : CORRUPTION_MIN_LEVEL;
-    const minExpectedReward = mega ? 450_000n : 120_000n;
+    const minExpectedReward = mega ? 2_700_000n : 720_000n;
     const cooldownMs = RPG_COOLDOWNS_MS[actionKey] ?? 15 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
@@ -97,8 +97,8 @@ export abstract class Corruption extends Jobs {
         state.skills.cha * 0.0003 + state.skills.luk * 0.0002,
       );
       const synergy = resolveCorruptionPetSynergy(state);
-      const baseSuccessRate = mega ? 0.55 : 0.65;
-      const maxSuccessRate = mega ? 0.84 : 0.9;
+      const baseSuccessRate = mega ? 0.62 : 0.72;
+      const maxSuccessRate = mega ? 0.88 : 0.92;
       const effectiveSuccessRate = Math.min(
         maxSuccessRate,
         baseSuccessRate + skillBonusRate + synergy.successRateBonus,
@@ -108,8 +108,8 @@ export abstract class Corruption extends Jobs {
       if (success) {
         const baseGain = BigInt(
           mega
-            ? this.random.intBetween(450_000, 1_100_000)
-            : this.random.intBetween(120_000, 300_000),
+            ? this.random.intBetween(2_700_000, 6_600_000)
+            : this.random.intBetween(720_000, 1_800_000),
         );
 
         let syndicateBonusPct = 0;

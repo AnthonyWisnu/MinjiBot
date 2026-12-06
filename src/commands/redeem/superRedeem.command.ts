@@ -34,7 +34,7 @@ function shouldTreatAsCreateShorthand(args: readonly string[]): boolean {
   const second = (args[1] ?? "").trim().toLowerCase();
   return (
     second.includes(":") || second.includes("=") ||
-    ["mystery", "acak", "nobc", "nohidetag", "preview", "cek"].includes(second)
+    ["mystery", "acak", "bc", "nobc", "hidetag", "nohidetag", "preview", "cek"].includes(second)
   );
 }
 
@@ -118,12 +118,16 @@ export async function handleSuperRedeem(
       return;
     }
     if (["bc", "broadcast", "sebar"].includes(sub)) {
-      if (!context.args[1]) { await context.reply("Format: .koderedeem bc <KODE> [nohidetag]"); return; }
+      if (!context.args[1]) { await context.reply("Format: .koderedeem bc <KODE> [hidetag]"); return; }
       const extras = context.args.slice(2).map((a) => a.toLowerCase());
+      const useHidetag =
+        !extras.includes("nohidetag") &&
+        !extras.includes("hidetag:off") &&
+        (extras.includes("hidetag") || extras.includes("hidetag:on"));
       const report = await service.broadcastEventCode({
         socket: context.socket,
         code: context.args[1],
-        useHidetag: !extras.includes("nohidetag") && !extras.includes("hidetag:off"),
+        useHidetag,
       });
       await context.reply(formatBroadcastReportReply(report));
       return;

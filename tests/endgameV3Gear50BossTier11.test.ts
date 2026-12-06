@@ -245,6 +245,27 @@ void test("Tahap 4.4a: Additive Combat Power, Monte Carlo Tier 10-11 Logistic Wi
   assert.ok(pT11Buff >= 0.82, `T11+Jamu+Divine rate=${String(pT11Buff)}`);
   assert.ok(pT11Max >= 0.99, `Max50 rate=${String(pT11Max)}`);
 
+  // Regresi bug Fight Warden (Power 5367 > max 5100 harus selalu menang, kalah hanya jika playerPower < powerMax dan tampil bossPower > playerPower)
+  const wardenSpec = SOLO_ENDGAME_BOSS_SPECS.chrono_warden;
+  const strongOverMax = {
+    ...withToolState(withToolState(withAllSixPets(createDefaultRpgState(), 40, 4), "sword", { level: 45, durability: 100 }), "armor", { level: 45, durability: 100 }),
+    skills: { str: 140, agi: 40, luk: 20, int: 10, cha: 10 },
+    buffs: { ...t10Base.buffs, jamukuat: nowMs + 600_000 },
+    activePetId: "naga" as const,
+  };
+  assert.ok(calculatePlayerCombatPower(160, strongOverMax, undefined, nowMs) >= wardenSpec.powerMax);
+  const alwaysFailChancePrng = { intBetween: (min: number) => min, chance: () => false };
+  const overMaxOutcome = resolveSoloBossRound(strongOverMax, 160, "chrono_warden", wardenSpec, null, wardenSpec.bossName, nowMs, alwaysFailChancePrng);
+  assert.equal(overMaxOutcome.won, true);
+  assert.ok(overMaxOutcome.playerPower > overMaxOutcome.bossPower);
+
+  const forcedLoseSubMax = resolveSoloBossRound(t10Base, 140, "chrono_warden", wardenSpec, null, wardenSpec.bossName, nowMs, alwaysFailChancePrng);
+  assert.equal(forcedLoseSubMax.won, false);
+  assert.ok(
+    forcedLoseSubMax.bossPower > forcedLoseSubMax.playerPower && forcedLoseSubMax.bossPower <= wardenSpec.powerMax,
+    `Losing Warden display power (${String(forcedLoseSubMax.bossPower)}) must exceed playerPower (${String(forcedLoseSubMax.playerPower)})`,
+  );
+
   // Hard Caps verification: Armor <=54%/58%, Total DR <=68%, UGD save <=35%, Vampiric [5,9,13,18]
   assert.equal(computeArmorDamageReductionRate(withToolState(createDefaultRpgState(), "armor", { level: 50, durability: 100 })), 0.54);
   assert.equal(computeArmorDamageReductionRate(max50), 0.58);

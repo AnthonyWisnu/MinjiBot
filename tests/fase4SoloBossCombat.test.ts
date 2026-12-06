@@ -194,8 +194,27 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   const econKorWin = new RpgEconomyService(hKorWin.profileRepo, hKorWin.txRepo, hKorWin.random, hKorWin.db);
   const megaWin = await econKorWin.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
   assert.equal(megaWin.success, true);
-  assert.ok(megaWin.amountDelta >= 600_000n);
+  assert.ok(megaWin.amountDelta >= 3_600_000n, `Expected 6x scaled mega reward >= 3.6M, got ${String(megaWin.amountDelta)}`);
   assert.equal(megaWin.crateGained, "mythic");
+
+  const seenRates: number[] = [];
+  const hKorRate = createFase4Harness([{ userJid: USER_A, level: 50, moneyBalance: 50_000_000n }]);
+  const econKorRate = new RpgEconomyService(
+    hKorRate.profileRepo,
+    hKorRate.txRepo,
+    {
+      intBetween: (min: number) => min,
+      chance: (p: number) => {
+        seenRates.push(p);
+        return true;
+      },
+    },
+    hKorRate.db,
+  );
+  const stdWin = await econKorRate.runCorruption(GROUP_JID, USER_A, false, new Date(nowMs));
+  assert.equal(stdWin.success, true);
+  assert.ok(stdWin.amountDelta >= 720_000n, `Expected 6x base korupsi >= 720rb, got ${String(stdWin.amountDelta)}`);
+  assert.ok((seenRates[0] ?? 0) >= 0.72, `Expected bumped korupsi base rate >= 0.72, got ${String(seenRates[0])}`);
 
   const hKorLose = createFase4Harness(
     [{ userJid: USER_A, level: 50, moneyBalance: 100_000_000n, rpgState: serializeRpgState(korState) }],

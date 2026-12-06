@@ -257,6 +257,10 @@ void test("Parser supports presets, crates, items, mystery, duration, targets, a
   assert.equal(parsed.minLevel, 5);
   assert.equal(parsed.scope, "NON_GLOBAL");
   assert.equal(parsed.autoBroadcast, false);
+  assert.equal(parsed.useHidetag, false);
+
+  const withHidetag = parseCreateGlobalRedeemArgs(["EVENTHT", "preset:weekend", "hidetag"], creator);
+  assert.equal(withHidetag.useHidetag, true);
 
   assert.throws(
     () => parseCreateGlobalRedeemArgs(["TESTBAD", "item:pedangnaga=1"], creator),
@@ -450,7 +454,7 @@ void test("Mystery mode rolls weighted tiers and honors expiry", async () => {
   );
 });
 
-void test("SuperAdmin .koderedeem auto-broadcasts with hidetag to active groups & isolates failures", async () => {
+void test("SuperAdmin .koderedeem defaults to broadcast without hidetag & supports opt-in hidetag", async () => {
   const grpActive1 = buildTenantGroup({ id: "g1", groupJid: "g1@g.us", tenantCode: "GRP1", name: "Grup 1" });
   const grpActive2 = buildTenantGroup({
     id: "g2",
@@ -502,28 +506,43 @@ void test("SuperAdmin .koderedeem auto-broadcasts with hidetag to active groups 
   await handleSuperRedeem(pcCtx, { service: h.service });
   assert.match(pcCtx.replies[0] ?? "", /KODE REDEEM EVENT DIBUAT/i);
   assert.match(pcCtx.replies[0] ?? "", /Terkirim ke \*2\/2\* grup/i);
+  assert.match(pcCtx.replies[0] ?? "", /broadcast tanpa tag/i);
 
-  // Active 1 got hidetag mentions (2), Active 2 still received message even though metadata failed, Expired/Blocked skipped!
+  // Default broadcast sends plain text without hidetag mentions to active groups!
   assert.equal(sent.length, 2);
   assert.equal(sent[0]?.jid, "g1@g.us");
-  assert.deepEqual(sent[0]?.mentions, ["62811@s.whatsapp.net", "62822@s.whatsapp.net"]);
+  assert.equal(sent[0]?.mentions, undefined);
   assert.match(sent[0]?.text ?? "", /\.redeem MERDEKA26/);
   assert.equal(sent[1]?.jid, "g2@g.us");
   assert.equal(sent[1]?.mentions, undefined);
 
-  // Manual bc nohidetag skips mentions cleanly
+  // Manual bc without flags sends broadcast without mentions; explicit hidetag adds mentions cleanly
   sent.length = 0;
-  const bcCtx = buildCommandContext({
+  const bcPlainCtx = buildCommandContext({
     isGroup: false,
     role: "SUPER_OWNER",
     commandName: "koderedeem",
-    args: ["bc", "MERDEKA26", "nohidetag"],
+    args: ["bc", "MERDEKA26"],
     socket: fakeSocket as never,
   });
-  await handleSuperRedeem(bcCtx, { service: h.service });
+  await handleSuperRedeem(bcPlainCtx, { service: h.service });
   assert.equal(sent.length, 2);
   assert.equal(sent[0]?.mentions, undefined);
-  assert.match(bcCtx.replies[0] ?? "", /Total Hidetag: 0 member/i);
+  assert.match(bcPlainCtx.replies[0] ?? "", /Total Hidetag: 0 member/i);
+
+  sent.length = 0;
+  const bcHidetagCtx = buildCommandContext({
+    isGroup: false,
+    role: "SUPER_OWNER",
+    commandName: "koderedeem",
+    args: ["bc", "MERDEKA26", "hidetag"],
+    socket: fakeSocket as never,
+  });
+  await handleSuperRedeem(bcHidetagCtx, { service: h.service });
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[0]?.mentions, ["62811@s.whatsapp.net", "62822@s.whatsapp.net"]);
+  assert.equal(sent[1]?.mentions, undefined);
+  assert.match(bcHidetagCtx.replies[0] ?? "", /Total Hidetag: 2 member/i);
 });
 
 void test("Unified .redeem & .listkode seamlessly fall back to Global Event Codes", async () => {

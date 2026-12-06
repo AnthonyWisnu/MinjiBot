@@ -201,7 +201,7 @@ void test("Form multiline parser handles copy-paste MINJINEVERDIE template clean
   assert.match(submitFormCtx.replies[0] ?? "", /PREVIEW KODE REDEEM/i);
   assert.equal(h.codes.has("MINJINEVERDIE"), false);
 
-  // Confirm with GAS -> saves code and broadcasts with hidetag!
+  // Confirm with GAS -> saves code and broadcasts without hidetag mentions by default!
   const confirmReplies: string[] = [];
   const handled = await h.wizard.handleIncomingReply({
     socket: fakeSocket,
@@ -213,8 +213,9 @@ void test("Form multiline parser handles copy-paste MINJINEVERDIE template clean
   assert.equal(handled, true);
   assert.equal(h.codes.has("MINJINEVERDIE"), true);
   assert.match(confirmReplies[0] ?? "", /KODE REDEEM AKTIF/i);
+  assert.match(confirmReplies[0] ?? "", /broadcast tanpa tag/i);
   assert.equal(sent.length, 1);
-  assert.deepEqual(sent[0]?.mentions, ["62811@s.whatsapp.net"]);
+  assert.equal(sent[0]?.mentions, undefined);
 });
 
 void test("Interactive Wizard runs end-to-end via Private Chat InteractiveReplyService while ignoring unquoted group chat", async () => {

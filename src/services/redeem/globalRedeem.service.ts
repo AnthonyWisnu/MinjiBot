@@ -172,7 +172,7 @@ export class GlobalRedeemService {
       socket: input.socket,
       record,
       targetGroups,
-      useHidetag: input.useHidetag ?? true,
+      useHidetag: input.useHidetag ?? false,
       delayMs: input.delayMs,
       sleepFn: input.sleepFn,
       now,

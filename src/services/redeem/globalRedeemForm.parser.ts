@@ -53,6 +53,7 @@ export function parseGlobalRedeemFormText(
     if (lower === "mystery" || lower === "acak") { draft.isMystery = true; continue; }
     if (lower === "nobc" || lower === "nobroadcast" || lower === "silent") { draft.autoBroadcast = false; continue; }
     if (lower === "nohidetag") { draft.useHidetag = false; continue; }
+    if (lower === "hidetag") { draft.useHidetag = true; continue; }
     if (lower === "langsung" || lower === "gas") { draft.skipPreview = true; continue; }
 
     const kv = splitKeyValueToken(cleanLine);
