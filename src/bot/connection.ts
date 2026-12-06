@@ -1,13 +1,10 @@
 import {
   Browsers,
-  DEFAULT_CONNECTION_CONFIG,
-  fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   makeWASocket,
   useMultiFileAuthState,
   type GroupMetadata,
   type WASocket,
-  type WAVersion,
 } from "@whiskeysockets/baileys";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -28,6 +25,7 @@ import {
   patchAudioStickerBeforeSending,
 } from "./proto/audioStickerCodec";
 import { createGuardedMsgRetryCounterCache } from "./retryStormGuard";
+import { resolveWhatsAppWebVersion } from "./waVersionResolver";
 
 export interface BotSocket {
   socket: WASocket;
@@ -53,31 +51,13 @@ export async function createBotSocket(): Promise<BotSocket> {
     keys: makeCacheableSignalKeyStore(wrapAuthKeysWithSessionPruner(state.keys), baileysLogger),
   };
 
-  let version: WAVersion = DEFAULT_CONNECTION_CONFIG.version;
-  let isLatest = false;
-
-  try {
-    const versionResult = await Promise.race([
-      fetchLatestBaileysVersion(),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => {
-          reject(new Error("Timeout fetching latest Baileys version (5000ms)"));
-        }, 5000),
-      ),
-    ]);
-    version = versionResult.version;
-    isLatest = versionResult.isLatest;
-  } catch (error: unknown) {
-    logger.warn(
-      { err: error, fallbackVersion: version.join(".") },
-      "Gagal mengambil versi Baileys terbaru, menggunakan fallback default",
-    );
-  }
+  const { version, isLatest, source } = await resolveWhatsAppWebVersion();
 
   logger.info(
     {
       version: version.join("."),
       isLatest,
+      source,
       sessionDir,
     },
     "Menyiapkan koneksi Baileys",
