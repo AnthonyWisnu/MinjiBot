@@ -18,7 +18,10 @@ import {
   PET_PHONIX_REBIRTH_FLARE_CHANCE,
   PET_GRIFFIN_UGD_SAVE_CHANCE,
 } from "./petBonuses.catalog";
-import { ENCHANT_PHOENIX_WARD_HEAL, ENCHANT_PHOENIX_WARD_SAVE_CHANCE } from "./legacyEnchant.catalog";
+import {
+  ENCHANT_PHOENIX_WARD_HEAL,
+  ENCHANT_PHOENIX_WARD_SAVE_CHANCE,
+} from "./legacyEnchant.catalog";
 import {
   type MemberRpgState,
   PET_TYPES,
@@ -61,13 +64,12 @@ export function resolveCorruptionPetSynergy(state: MemberRpgState): CorruptionPe
 
   const griffinRateBonus = griffinOwned ? PET_GRIFFIN_KORUPSI_RATE_BONUS[griffinStage] : 0;
   const squadRateBonus =
-    ownedCount > 0 ? Math.min(0.12, ownedCount * 0.015 + totalStage * 0.0015) : 0;
-  const successRateBonus = Math.min(0.16, squadRateBonus + griffinRateBonus);
+    ownedCount > 0 ? Math.min(0.085, ownedCount * 0.01 + totalStage * 0.001) : 0;
+  const successRateBonus = Math.min(0.12, squadRateBonus + griffinRateBonus);
 
   const bonusTriggerChance =
     ownedCount > 0 ? Math.min(0.8, ownedCount * 0.09 + totalStage * 0.01) : 0;
-  const tier2Chance =
-    ownedCount > 0 ? Math.min(0.65, ownedCount * 0.075 + totalStage * 0.007) : 0;
+  const tier2Chance = ownedCount > 0 ? Math.min(0.65, ownedCount * 0.075 + totalStage * 0.007) : 0;
   const tier3Chance =
     ownedCount >= 2 || totalStage >= 4
       ? Math.min(0.45, Math.max(0, ownedCount - 1) * 0.065 + totalStage * 0.005)
@@ -86,12 +88,8 @@ export function resolveCorruptionPetSynergy(state: MemberRpgState): CorruptionPe
   const totalCrateBonus = kucingCrateBonus + squadCrateBonus;
 
   const phonixXpPct = phonixOwned ? PET_PHONIX_KORUPSI_XP_PCT[phonixStage] : 0;
-  const griffinFineDiscountPct = griffinOwned
-    ? PET_GRIFFIN_OTT_FINE_DISCOUNT_PCT[griffinStage]
-    : 0;
-  const centaurJailReductionMin = centaurOwned
-    ? PET_CENTAUR_JAIL_REDUCTION_MIN[centaurStage]
-    : 0;
+  const griffinFineDiscountPct = griffinOwned ? PET_GRIFFIN_OTT_FINE_DISCOUNT_PCT[griffinStage] : 0;
+  const centaurJailReductionMin = centaurOwned ? PET_CENTAUR_JAIL_REDUCTION_MIN[centaurStage] : 0;
   const phonixOttBonusXp = phonixOwned ? PET_PHONIX_OTT_BONUS_XP[phonixStage] : 0;
 
   const nagaEmasChance = nagaOwned ? Math.min(0.6, 0.14 + nagaStage * 0.08) : 0;

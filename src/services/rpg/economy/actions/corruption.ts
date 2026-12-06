@@ -6,6 +6,7 @@ import { AppUserError } from "../../../../errors/appUserError";
 import {
   clampMoneyCredit,
   formatRemainingDuration,
+  formatRupiah,
   maxBigInt,
   MAX_SAFE_MONEY_BIGINT,
   minBigInt,
@@ -43,6 +44,8 @@ import { Jobs } from "./jobs";
 
 const CORRUPTION_MIN_LEVEL = 25;
 const MEGA_CORRUPTION_MIN_LEVEL = 75;
+const CORRUPTION_MIN_TREASURY = 50_000_000n;
+const MEGA_CORRUPTION_MIN_TREASURY = 150_000_000n;
 
 export abstract class Corruption extends Jobs {
   async runCorruption(
@@ -53,7 +56,7 @@ export abstract class Corruption extends Jobs {
   ): Promise<CorruptionResult> {
     const actionKey = mega ? "megakorupsi" : "korupsi";
     const minLevelRequired = mega ? MEGA_CORRUPTION_MIN_LEVEL : CORRUPTION_MIN_LEVEL;
-    const minExpectedReward = mega ? 20_000_000n : 8_000_000n;
+    const minTreasuryRequired = mega ? MEGA_CORRUPTION_MIN_TREASURY : CORRUPTION_MIN_TREASURY;
     const cooldownMs = RPG_COOLDOWNS_MS[actionKey] ?? 15 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
@@ -71,9 +74,9 @@ export abstract class Corruption extends Jobs {
 
       const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
       const currentTreasury = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
-      if (currentTreasury < minExpectedReward / 2n) {
+      if (currentTreasury < minTreasuryRequired) {
         throw new AppUserError(
-          `Kas grup sedang kosong/kritis! Tidak ada dana negara yang cukup untuk aksi *.${actionKey}* saat ini.`,
+          `Kas grup sedang kosong/kritis! Minimal saldo kas *${formatRupiah(minTreasuryRequired)}* untuk aksi *.${actionKey}* saat ini.`,
         );
       }
 
@@ -92,10 +95,13 @@ export abstract class Corruption extends Jobs {
         );
       }
 
-      const skillBonusRate = Math.min(0.08, state.skills.cha * 0.0003 + state.skills.luk * 0.0002);
+      const skillBonusRate = Math.min(
+        0.05,
+        state.skills.cha * 0.00025 + state.skills.luk * 0.00015,
+      );
       const synergy = resolveCorruptionPetSynergy(state);
-      const baseSuccessRate = mega ? 0.62 : 0.72;
-      const maxSuccessRate = mega ? 0.88 : 0.92;
+      const baseSuccessRate = mega ? 0.25 : 0.4;
+      const maxSuccessRate = mega ? 0.45 : 0.58;
       const effectiveSuccessRate = Math.min(
         maxSuccessRate,
         baseSuccessRate + skillBonusRate + synergy.successRateBonus,
@@ -145,7 +151,13 @@ export abstract class Corruption extends Jobs {
           ),
           state.legacyStars,
         );
-        const treasuryDeduction = minBigInt(currentTreasury, moneyGained / 2n);
+        const treasuryShare = moneyGained / 5n;
+        const maxTreasuryDrainPerAction = (currentTreasury * 5n) / 100n;
+        const treasuryDeduction = minBigInt(
+          currentTreasury,
+          treasuryShare,
+          maxTreasuryDrainPerAction,
+        );
         const nextTreasury = maxBigInt(0n, currentTreasury - treasuryDeduction);
         let nextState = withUpdatedCooldown(state, actionKey, nowMs);
 

@@ -75,6 +75,7 @@ void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers &
   assert.ok(fullSynergy.bonusTriggerChance > threeSynergy.bonusTriggerChance);
   assert.ok(fullSynergy.tier3Chance > threeSynergy.tier3Chance);
   assert.ok(fullSynergy.successRateBonus > threeSynergy.successRateBonus);
+  assert.equal(fullSynergy.successRateBonus, 0.12);
   // Phonix ada di squad, tapi Kyubi (+20%) & Kucing (+30% Crate) tetap aktif berbarengan!
   assert.equal(fullSynergy.kyubiMoneyPct, 20);
   assert.equal(fullSynergy.centaurMoneyPct, 12);

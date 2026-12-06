@@ -266,10 +266,52 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
     stdWin.amountDelta >= 8_000_000n,
     `Expected base korupsi >= 8M, got ${String(stdWin.amountDelta)}`,
   );
-  assert.ok(
-    (seenRates[0] ?? 0) >= 0.72,
-    `Expected bumped korupsi base rate >= 0.72, got ${String(seenRates[0])}`,
+  assert.equal(
+    seenRates[0],
+    0.4,
+    `Expected Opsi B korupsi base rate = 0.4, got ${String(seenRates[0])}`,
   );
+
+  // Verify Opsi B .megakorupsi base rate (0.25), max caps (0.58 / 0.45) & 5% treasury drain cap
+  let maxPerkState = createDefaultRpgState();
+  maxPerkState = {
+    ...maxPerkState,
+    skills: { ...maxPerkState.skills, cha: 1000, luk: 1000 },
+  };
+  for (const petKey of ["kucing", "kyubi", "centaur", "griffin", "naga", "phonix"] as const) {
+    maxPerkState = withPetState(maxPerkState, petKey, { level: 50, exp: 0, hunger: 100, stage: 5 });
+  }
+  const hMaxKor = createFase4Harness(
+    [
+      {
+        userJid: USER_A,
+        level: 75,
+        moneyBalance: 50_000_000n,
+        rpgState: serializeRpgState(maxPerkState),
+      },
+    ],
+    { treasury: 200_000_000n },
+  );
+  const maxSeenRates: number[] = [];
+  const econMaxKor = new RpgEconomyService(
+    hMaxKor.profileRepo,
+    hMaxKor.txRepo,
+    {
+      intBetween: (min: number) => min,
+      chance: (p: number) => {
+        maxSeenRates.push(p);
+        return true;
+      },
+    },
+    hMaxKor.db,
+  );
+  const megaCapWin = await econMaxKor.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
+  assert.ok(
+    (maxSeenRates[0] ?? 0) <= 0.45 && (maxSeenRates[0] ?? 0) > 0.25,
+    `Expected Opsi B megakorupsi capped <= 0.45, got ${String(maxSeenRates[0])}`,
+  );
+  // Saldo kas awal 200M -> max potongan 5% = 10M -> sisa kas minimal 190M walaupun loot > 50M
+  assert.equal(megaCapWin.treasuryBalance, 190_000_000n);
 
   const hKorLose = createFase4Harness(
     [
