@@ -53,7 +53,7 @@ export abstract class Corruption extends Jobs {
   ): Promise<CorruptionResult> {
     const actionKey = mega ? "megakorupsi" : "korupsi";
     const minLevelRequired = mega ? MEGA_CORRUPTION_MIN_LEVEL : CORRUPTION_MIN_LEVEL;
-    const minExpectedReward = mega ? 2_700_000n : 720_000n;
+    const minExpectedReward = mega ? 13_500_000n : 720_000n;
     const cooldownMs = RPG_COOLDOWNS_MS[actionKey] ?? 15 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
@@ -108,7 +108,7 @@ export abstract class Corruption extends Jobs {
       if (success) {
         const baseGain = BigInt(
           mega
-            ? this.random.intBetween(2_700_000, 6_600_000)
+            ? this.random.intBetween(13_500_000, 33_000_000)
             : this.random.intBetween(720_000, 1_800_000),
         );
 

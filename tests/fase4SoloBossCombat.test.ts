@@ -194,7 +194,7 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   const econKorWin = new RpgEconomyService(hKorWin.profileRepo, hKorWin.txRepo, hKorWin.random, hKorWin.db);
   const megaWin = await econKorWin.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
   assert.equal(megaWin.success, true);
-  assert.ok(megaWin.amountDelta >= 3_600_000n, `Expected 6x scaled mega reward >= 3.6M, got ${String(megaWin.amountDelta)}`);
+  assert.ok(megaWin.amountDelta >= 18_000_000n, `Expected 5x scaled mega reward >= 18M, got ${String(megaWin.amountDelta)}`);
   assert.equal(megaWin.crateGained, "mythic");
 
   const seenRates: number[] = [];

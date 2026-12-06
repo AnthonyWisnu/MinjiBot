@@ -81,6 +81,7 @@ export interface NpcBreakupResult {
 
 export interface NpcRomanceOverview {
   userJid: string;
+  ownerLevel: number;
   maxSlots: number;
   primary: NpcPartnerEntry | null;
   partners: NpcPartnerEntry[];

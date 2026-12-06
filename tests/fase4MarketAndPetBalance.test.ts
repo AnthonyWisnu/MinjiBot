@@ -75,8 +75,8 @@ void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers &
   const econWin = new RpgEconomyService(hWin.profileRepo, hWin.txRepo, hWin.random, hWin.db);
   const winRes = await econWin.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
   assert.equal(winRes.success, true);
-  // Base 2.700.000 * +104% = 5.508.000, scale Lv.75 (1.28x) = 7.050.240
-  assert.equal(winRes.amountDelta, 7_050_240n);
+  // Base 13.500.000 * +104% = 27.540.000, scale Lv.75 (1.28x) = 35.251.200
+  assert.equal(winRes.amountDelta, 35_251_200n);
   // Happy Hour 19:00 WIB (1.5x) + Phonix (+50%) dari 320 XP dibatasi capXpBoost 2x = 640 XP
   assert.equal(winRes.xpGained, 640);
   assert.equal(winRes.crateGained, "mythic");

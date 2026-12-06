@@ -2,6 +2,8 @@ import {
   formatNpcRelationLabel,
   npcRomanceService,
 } from "../../../services/fun/npcRomance.service";
+import { avatarService } from "../../../services/media/avatar.service";
+import { waifuCardService } from "../../../services/media/waifuCard.service";
 import type { CommandContext } from "../../../types/command";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
@@ -30,8 +32,21 @@ export async function handleWaifuSlot(context: CommandContext): Promise<void> {
   }
 }
 
-export async function handleWaifuku(context: CommandContext): Promise<void> {
+export interface WaifukuCommandDeps {
+  romanceService?: Pick<typeof npcRomanceService, "getOverview" | "setPrimaryPartner" | "buyExtraSlot">;
+  cardService?: Pick<typeof waifuCardService, "renderCard">;
+  avatars?: Pick<typeof avatarService, "fetchUserAvatar">;
+}
+
+export async function handleWaifuku(
+  context: CommandContext,
+  deps: WaifukuCommandDeps = {},
+): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
+  const romanceSvc = deps.romanceService ?? npcRomanceService;
+  const cardSvc = deps.cardService ?? waifuCardService;
+  const avatarSvc = deps.avatars ?? avatarService;
+
   try {
     const sender = await resolveSender(context);
     const sub = (context.args[0] ?? "").trim().toLowerCase();
@@ -42,7 +57,7 @@ export async function handleWaifuku(context: CommandContext): Promise<void> {
         await context.reply("Format: `.waifuku utama <nomor/nama>`\nContoh: `.waifuku utama 2`");
         return;
       }
-      const primary = await npcRomanceService.setPrimaryPartner(
+      const primary = await romanceSvc.setPrimaryPartner(
         context.chatJid,
         sender,
         targetQuery,
@@ -58,7 +73,7 @@ export async function handleWaifuku(context: CommandContext): Promise<void> {
       return;
     }
 
-    const ov = await npcRomanceService.getOverview(context.chatJid, sender);
+    const ov = await romanceSvc.getOverview(context.chatJid, sender);
     if (ov.partners.length === 0) {
       await context.reply(formatWaifukuEmpty(sender, ov), {
         mentions: ov.lockedByMemberJid ? [sender, ov.lockedByMemberJid] : [sender],
@@ -66,7 +81,31 @@ export async function handleWaifuku(context: CommandContext): Promise<void> {
       return;
     }
 
-    await context.reply(formatWaifukuList(sender, ov), { mentions: [sender] });
+    const caption = formatWaifukuList(sender, ov);
+    const ownerAvatar = await avatarSvc
+      .fetchUserAvatar(context.socket, sender, [context.senderUserJid, ...context.senderAltJids])
+      .catch(() => null);
+    const pushName = context.message.pushName?.trim();
+    const ownerName =
+      pushName && pushName.length > 0 ? pushName : (sender.split("@")[0] ?? "Member");
+
+    try {
+      const cardBuffer = await cardSvc.renderCard({
+        ownerName,
+        ownerLevel: ov.ownerLevel,
+        maxSlots: ov.maxSlots,
+        primaryKey: ov.primary?.characterKey ?? null,
+        partners: ov.partners,
+        ownerAvatarBuffer: ownerAvatar,
+      });
+      await context.socket.sendMessage(
+        context.chatJid,
+        { image: cardBuffer, caption, mentions: [sender] },
+        { quoted: context.message },
+      );
+    } catch {
+      await context.reply(caption, { mentions: [sender] });
+    }
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memuat daftar pasangan NPC."));
   }

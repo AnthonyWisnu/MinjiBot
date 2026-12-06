@@ -8,6 +8,7 @@ import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { NpcPartnership } from "./npcPartnership";
 
 export abstract class NpcManagement extends NpcPartnership {
@@ -164,6 +165,7 @@ export abstract class NpcManagement extends NpcPartnership {
       nextSlots <= MAX_NPC_PARTNER_SLOTS ? (NPC_SLOT_UPGRADE_COSTS[nextSlots] ?? null) : null;
     return {
       userJid: normUser,
+      ownerLevel: resolveEffectiveLevel(profile),
       maxSlots: state.npcRomance.maxSlots,
       primary: getPrimaryNpcPartner(state),
       partners: state.npcRomance.partners,
