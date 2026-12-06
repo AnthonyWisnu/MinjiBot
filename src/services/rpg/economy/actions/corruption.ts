@@ -53,7 +53,7 @@ export abstract class Corruption extends Jobs {
   ): Promise<CorruptionResult> {
     const actionKey = mega ? "megakorupsi" : "korupsi";
     const minLevelRequired = mega ? MEGA_CORRUPTION_MIN_LEVEL : CORRUPTION_MIN_LEVEL;
-    const minExpectedReward = mega ? 13_500_000n : 720_000n;
+    const minExpectedReward = mega ? 20_000_000n : 8_000_000n;
     const cooldownMs = RPG_COOLDOWNS_MS[actionKey] ?? 15 * 60 * 1000;
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
@@ -92,10 +92,7 @@ export abstract class Corruption extends Jobs {
         );
       }
 
-      const skillBonusRate = Math.min(
-        0.08,
-        state.skills.cha * 0.0003 + state.skills.luk * 0.0002,
-      );
+      const skillBonusRate = Math.min(0.08, state.skills.cha * 0.0003 + state.skills.luk * 0.0002);
       const synergy = resolveCorruptionPetSynergy(state);
       const baseSuccessRate = mega ? 0.62 : 0.72;
       const maxSuccessRate = mega ? 0.88 : 0.92;
@@ -108,8 +105,8 @@ export abstract class Corruption extends Jobs {
       if (success) {
         const baseGain = BigInt(
           mega
-            ? this.random.intBetween(13_500_000, 33_000_000)
-            : this.random.intBetween(720_000, 1_800_000),
+            ? this.random.intBetween(20_000_000, 35_000_000)
+            : this.random.intBetween(8_000_000, 15_000_000),
         );
 
         let syndicateBonusPct = 0;
@@ -129,9 +126,7 @@ export abstract class Corruption extends Jobs {
 
         const totalMoneyBonusPct = synergy.guaranteedMoneyPct + syndicateBonusPct;
         const gainWithPet =
-          totalMoneyBonusPct > 0
-            ? (baseGain * BigInt(100 + totalMoneyBonusPct)) / 100n
-            : baseGain;
+          totalMoneyBonusPct > 0 ? (baseGain * BigInt(100 + totalMoneyBonusPct)) / 100n : baseGain;
         const scaledGain = applyPrestigeMoneyBoost(
           scaleMoneyByLevel(gainWithPet, effectiveLevel),
           state.prestige,

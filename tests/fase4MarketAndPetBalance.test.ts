@@ -1,14 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "../src/commands";
-import { getCryptoMarketOverviewAt, CryptoMarketService } from "../src/services/rpg/cryptoMarket.service";
+import {
+  getCryptoMarketOverviewAt,
+  CryptoMarketService,
+} from "../src/services/rpg/cryptoMarket.service";
 import { resetDynamicMarketsForTests } from "../src/services/rpg/dynamicMarket.engine";
 import { getCommodityMarketQuotesAt } from "../src/services/rpg/raidFarmBuffBounty.service";
 import { resolveCorruptionPetSynergy } from "../src/services/rpg/rpgCatalog";
-import { getStockMarketOverviewAt, resolveStockMarketSession } from "../src/services/rpg/rpgExpansionCatalog";
+import {
+  getStockMarketOverviewAt,
+  resolveStockMarketSession,
+} from "../src/services/rpg/rpgExpansionCatalog";
 import { RpgExpansionService } from "../src/services/rpg/rpgExpansion.service";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
-import { createDefaultRpgState, parseRpgState, PET_TYPES, serializeRpgState, withPetState } from "../src/services/rpg/rpgState";
+import {
+  createDefaultRpgState,
+  parseRpgState,
+  PET_TYPES,
+  serializeRpgState,
+  withPetState,
+} from "../src/services/rpg/rpgState";
 import { GROUP_JID, USER_A, createFase4Harness } from "./helpers/balanceBoss.fixture";
 
 void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers & all 6 species perks", async () => {
@@ -29,8 +41,18 @@ void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers &
   assert.equal(oneSynergy.ownedCount, 1);
 
   let threePetsState = onePetState;
-  threePetsState = withPetState(threePetsState, "centaur", { level: 25, exp: 0, hunger: 100, stage: 2 });
-  threePetsState = withPetState(threePetsState, "griffin", { level: 25, exp: 0, hunger: 100, stage: 2 });
+  threePetsState = withPetState(threePetsState, "centaur", {
+    level: 25,
+    exp: 0,
+    hunger: 100,
+    stage: 2,
+  });
+  threePetsState = withPetState(threePetsState, "griffin", {
+    level: 25,
+    exp: 0,
+    hunger: 100,
+    stage: 2,
+  });
   const threeSynergy = resolveCorruptionPetSynergy(threePetsState);
   assert.equal(threeSynergy.ownedCount, 3);
   assert.ok(threeSynergy.successRateBonus > oneSynergy.successRateBonus);
@@ -75,8 +97,8 @@ void test("Fase 4+: Multi-pet corruption syndicate boosts rates, jackpot tiers &
   const econWin = new RpgEconomyService(hWin.profileRepo, hWin.txRepo, hWin.random, hWin.db);
   const winRes = await econWin.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
   assert.equal(winRes.success, true);
-  // Base 13.500.000 * +104% = 27.540.000, scale Lv.75 (1.28x) = 35.251.200
-  assert.equal(winRes.amountDelta, 35_251_200n);
+  // Base 20.000.000 * +104% = 40.800.000, scale Lv.75 (1.28x) = 52.224.000
+  assert.equal(winRes.amountDelta, 52_224_000n);
   // Happy Hour 19:00 WIB (1.5x) + Phonix (+50%) dari 320 XP dibatasi capXpBoost 2x = 640 XP
   assert.equal(winRes.xpGained, 640);
   assert.equal(winRes.crateGained, "mythic");
@@ -131,7 +153,10 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   resetDynamicMarketsForTests();
   const c2 = getCryptoMarketOverviewAt(new Date(baseTimeMs));
   const anyInitialDiff = c1.quotes.some((q, idx) => q.price !== c2.quotes[idx]?.price);
-  assert.ok(anyInitialDiff, "Reset CSPRNG pada timestamp sama harus menghasilkan seri harga acak berbeda");
+  assert.ok(
+    anyInitialDiff,
+    "Reset CSPRNG pada timestamp sama harus menghasilkan seri harga acak berbeda",
+  );
 
   // Stock & Commodity jitter intervals (di jam buka 11:00 WIB)
   const stockOv = getStockMarketOverviewAt(new Date(baseTimeMs));
@@ -160,10 +185,9 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   assert.equal(resolveStockMarketSession(wibNext0200).nextTransitionMs, 4 * 60 * 60 * 1_000);
 
   // Verifikasi fee bursa Saham saat buka + penolakan saat tutup + harga saham beku saat tutup (Crypto tetap 24 jam)
-  const hEx = createFase4Harness(
-    [{ userJid: USER_A, moneyBalance: 500_000_000n, level: 20 }],
-    { treasury: 10_000_000n },
-  );
+  const hEx = createFase4Harness([{ userJid: USER_A, moneyBalance: 500_000_000n, level: 20 }], {
+    treasury: 10_000_000n,
+  });
   const redeemRepoMock = {
     findByGroupAndCode: () => Promise.resolve(null),
     listByGroup: () => Promise.resolve([]),

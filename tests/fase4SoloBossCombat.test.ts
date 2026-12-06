@@ -3,12 +3,28 @@ import test from "node:test";
 import { commandRouter } from "../src/commands";
 import { menuService } from "../src/services/menu/menu.service";
 import { INFINITE_RPG_COOLDOWNS_MS } from "../src/services/rpg/cooldownCatalog";
-import { RaidFarmBuffBountyService, WORLD_BOSS_CATALOG, WORLD_BOSS_MAX_DAMAGE_PER_HIT } from "../src/services/rpg/raidFarmBuffBounty.service";
-import { BOSS_FIGHT_SPECS, computeDungeonPowerBonusPct, resolveDungeonPetSynergy, SOLO_ENDGAME_BOSS_SPECS } from "../src/services/rpg/rpgCatalog";
+import {
+  RaidFarmBuffBountyService,
+  WORLD_BOSS_CATALOG,
+  WORLD_BOSS_MAX_DAMAGE_PER_HIT,
+} from "../src/services/rpg/raidFarmBuffBounty.service";
+import {
+  BOSS_FIGHT_SPECS,
+  computeDungeonPowerBonusPct,
+  resolveDungeonPetSynergy,
+  SOLO_ENDGAME_BOSS_SPECS,
+} from "../src/services/rpg/rpgCatalog";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
 import { RpgGroupInteractionService } from "../src/services/rpg/rpgGroupInteraction.service";
 import { RpgInfiniteService, rpgInfiniteService } from "../src/services/rpg/rpgInfinite.service";
-import { createDefaultRpgState, parseRpgState, serializeRpgState, withPetState, withToolState, withUpdatedCooldown } from "../src/services/rpg/rpgState";
+import {
+  createDefaultRpgState,
+  parseRpgState,
+  serializeRpgState,
+  withPetState,
+  withToolState,
+  withUpdatedCooldown,
+} from "../src/services/rpg/rpgState";
 import { buildCommandContext } from "./helpers/factories";
 import { GROUP_JID, USER_A, USER_B, createFase4Harness } from "./helpers/balanceBoss.fixture";
 
@@ -101,7 +117,10 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   const soloRpg = new RpgInfiniteService(hSolo.profileRepo, hSolo.txRepo, hSolo.random, hSolo.db);
 
   // Low gear blocked from Titan (requires min Lv.15)
-  await assert.rejects(() => soloRpg.fightBoss(GROUP_JID, USER_B, "titan", new Date(nowMs)), /Lv\.15/);
+  await assert.rejects(
+    () => soloRpg.fightBoss(GROUP_JID, USER_B, "titan", new Date(nowMs)),
+    /Lv\.15/,
+  );
 
   // Endgame clears Tier 7 Titan, Tier 8 Monarch, and Tier 9 Overlord cleanly!
   const titanRes = await soloRpg.fightBoss(GROUP_JID, USER_A, "titan", new Date(nowMs));
@@ -115,14 +134,24 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   assert.ok(pA);
   pA.rpgState = serializeRpgState({ ...parseRpgState(pA.rpgState), hp: 100 });
 
-  const monarchRes = await soloRpg.fightBoss(GROUP_JID, USER_A, "monarch", new Date(nowMs + 181 * 60 * 1000));
+  const monarchRes = await soloRpg.fightBoss(
+    GROUP_JID,
+    USER_A,
+    "monarch",
+    new Date(nowMs + 181 * 60 * 1000),
+  );
   assert.equal(monarchRes.won, true);
   assert.equal(monarchRes.bossPower, SOLO_ENDGAME_BOSS_SPECS.monarch.powerMax);
   assert.ok((monarchRes.materialsGained?.emas ?? 0) >= 3);
 
   pA.rpgState = serializeRpgState({ ...parseRpgState(pA.rpgState), hp: 100 });
 
-  const overlordRes = await soloRpg.fightBoss(GROUP_JID, USER_A, "chronos", new Date(nowMs + 362 * 60 * 1000));
+  const overlordRes = await soloRpg.fightBoss(
+    GROUP_JID,
+    USER_A,
+    "chronos",
+    new Date(nowMs + 362 * 60 * 1000),
+  );
   assert.equal(overlordRes.won, true);
   assert.equal(overlordRes.crateGained, "mythic");
   assert.ok((overlordRes.materialsGained?.batutempa ?? 0) >= 1);
@@ -153,7 +182,12 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
     { intBetween: (_m, max) => max, chance: () => true },
     hSolo.db,
   );
-  const luckyOverlord = await luckyRpg.fightBoss(GROUP_JID, USER_A, "overlord", new Date(nowMs + 544 * 60 * 1000));
+  const luckyOverlord = await luckyRpg.fightBoss(
+    GROUP_JID,
+    USER_A,
+    "overlord",
+    new Date(nowMs + 544 * 60 * 1000),
+  );
   assert.equal(luckyOverlord.won, true);
   assert.equal(luckyOverlord.crateGained, "legendary");
 
@@ -188,13 +222,28 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
     insurances: { ...korState.insurances, pengacara: nowMs + 86_400_000 },
   };
   const hKorWin = createFase4Harness(
-    [{ userJid: USER_A, level: 75, moneyBalance: 50_000_000n, rpgState: serializeRpgState(korState) }],
+    [
+      {
+        userJid: USER_A,
+        level: 75,
+        moneyBalance: 50_000_000n,
+        rpgState: serializeRpgState(korState),
+      },
+    ],
     { intValue: (min) => min, chanceValue: true },
   );
-  const econKorWin = new RpgEconomyService(hKorWin.profileRepo, hKorWin.txRepo, hKorWin.random, hKorWin.db);
+  const econKorWin = new RpgEconomyService(
+    hKorWin.profileRepo,
+    hKorWin.txRepo,
+    hKorWin.random,
+    hKorWin.db,
+  );
   const megaWin = await econKorWin.runCorruption(GROUP_JID, USER_A, true, new Date(nowMs));
   assert.equal(megaWin.success, true);
-  assert.ok(megaWin.amountDelta >= 18_000_000n, `Expected 5x scaled mega reward >= 18M, got ${String(megaWin.amountDelta)}`);
+  assert.ok(
+    megaWin.amountDelta >= 25_000_000n,
+    `Expected mega reward >= 25M, got ${String(megaWin.amountDelta)}`,
+  );
   assert.equal(megaWin.crateGained, "mythic");
 
   const seenRates: number[] = [];
@@ -213,11 +262,24 @@ void test("Fase 4 Part M: Fixed Boss Evolved, Dungeon [BERSERK] beatable with En
   );
   const stdWin = await econKorRate.runCorruption(GROUP_JID, USER_A, false, new Date(nowMs));
   assert.equal(stdWin.success, true);
-  assert.ok(stdWin.amountDelta >= 720_000n, `Expected 6x base korupsi >= 720rb, got ${String(stdWin.amountDelta)}`);
-  assert.ok((seenRates[0] ?? 0) >= 0.72, `Expected bumped korupsi base rate >= 0.72, got ${String(seenRates[0])}`);
+  assert.ok(
+    stdWin.amountDelta >= 8_000_000n,
+    `Expected base korupsi >= 8M, got ${String(stdWin.amountDelta)}`,
+  );
+  assert.ok(
+    (seenRates[0] ?? 0) >= 0.72,
+    `Expected bumped korupsi base rate >= 0.72, got ${String(seenRates[0])}`,
+  );
 
   const hKorLose = createFase4Harness(
-    [{ userJid: USER_A, level: 50, moneyBalance: 100_000_000n, rpgState: serializeRpgState(korState) }],
+    [
+      {
+        userJid: USER_A,
+        level: 50,
+        moneyBalance: 100_000_000n,
+        rpgState: serializeRpgState(korState),
+      },
+    ],
     { intValue: (min) => min, chanceValue: false },
   );
   const econKorLose = new RpgEconomyService(
@@ -345,7 +407,11 @@ void test("Dungeon rebalance: power-scaled rewards, Solo [BERSERK] mythic crate 
     [
       { userJid: USER_A, level: 10, rpgState: serializeRpgState(createDefaultRpgState()) },
       { userJid: USER_B, level: 10, rpgState: serializeRpgState(createDefaultRpgState()) },
-      { userJid: "628333@s.whatsapp.net", level: 10, rpgState: serializeRpgState(createDefaultRpgState()) },
+      {
+        userJid: "628333@s.whatsapp.net",
+        level: 10,
+        rpgState: serializeRpgState(createDefaultRpgState()),
+      },
     ],
     {
       intValue: (min) => min,
