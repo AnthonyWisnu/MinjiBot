@@ -8,6 +8,7 @@ import type {
   InsuranceKey,
   MemberRpgState,
 } from "./rpgState.types";
+import { microUnitsToDisplayNumber, parseDecimalToMicroUnits } from "../crypto/cryptoUnits.helper";
 
 export function withUpdatedCryptoHolding(
   state: MemberRpgState,
@@ -28,12 +29,23 @@ export function withUpdatedCryptoHolding(
       nextCryptoMeta[key] = { ...val };
     }
   }
-  if (newQuantity > 0) {
-    nextCrypto[normalized] = Math.floor(newQuantity);
+  const resolvedMicro =
+    meta?.microUnits && /^\d+$/.test(meta.microUnits)
+      ? BigInt(meta.microUnits)
+      : (parseDecimalToMicroUnits(newQuantity) ?? 0n);
+
+  if (resolvedMicro > 0n) {
+    nextCrypto[normalized] = microUnitsToDisplayNumber(resolvedMicro);
     if (meta && meta.boughtAt > 0) {
-      nextCryptoMeta[normalized] = { ...meta };
+      nextCryptoMeta[normalized] = {
+        ...meta,
+        microUnits: resolvedMicro.toString(),
+      };
     } else if (meta === undefined && state.cryptoMeta[normalized]) {
-      nextCryptoMeta[normalized] = { ...state.cryptoMeta[normalized] };
+      nextCryptoMeta[normalized] = {
+        ...state.cryptoMeta[normalized],
+        microUnits: resolvedMicro.toString(),
+      };
     }
   }
   return {

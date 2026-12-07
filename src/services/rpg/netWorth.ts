@@ -5,7 +5,10 @@ import { roleGuard } from "../../guards/roleGuard";
 import { resolveEffectiveLevel } from "../member/level.service";
 import { isUserJid, normalizeUserJid } from "../../utils/jid";
 import { getStartupValuation } from "./careerPrestigeCatalog";
-import { computeCryptoPriceMapAt } from "./cryptoMarket.service";
+import { CRYPTO_PRICE_MICRO_SCALE } from "./crypto/crypto.constants";
+import { getCryptoHoldingMicroUnits } from "./crypto/cryptoFifo.helper";
+import { computeCryptoMicroPriceMapAt, computeCryptoPriceMapAt } from "./crypto/cryptoQuotes";
+import { computeMicroUnitsValueIdr } from "./crypto/cryptoUnits.helper";
 import {
   getStockQuotesAt,
   PROPERTY_MAP,
@@ -21,6 +24,7 @@ export interface NetWorthMarketSnapshot {
   now: Date;
   stockPrices: Map<string, bigint>;
   cryptoPrices: Map<string, bigint>;
+  cryptoMicroPrices?: Map<string, bigint>;
 }
 
 export interface MemberNetWorthBreakdown {
@@ -60,6 +64,7 @@ export function createNetWorthMarketSnapshot(now: Date = new Date()): NetWorthMa
     now,
     stockPrices,
     cryptoPrices: computeCryptoPriceMapAt(now),
+    cryptoMicroPrices: computeCryptoMicroPriceMapAt(now),
   };
 }
 
@@ -86,10 +91,24 @@ export function computeMemberNetWorthBreakdown(
   }
 
   let cryptoValue = 0n;
-  for (const [symbol, units] of Object.entries(state.crypto)) {
+  const heldCryptoSymbols = new Set([
+    ...Object.keys(state.crypto),
+    ...Object.keys(state.cryptoMeta),
+  ]);
+  for (const symbol of heldCryptoSymbols) {
+    const heldMicro = getCryptoHoldingMicroUnits(
+      state.crypto[symbol] ?? 0,
+      state.cryptoMeta[symbol],
+    );
+    if (heldMicro <= 0n) continue;
+    const microPrice = market.cryptoMicroPrices?.get(symbol);
+    if (microPrice !== undefined && microPrice > 0n) {
+      cryptoValue += computeMicroUnitsValueIdr(heldMicro, microPrice);
+      continue;
+    }
     const unitPrice = market.cryptoPrices.get(symbol);
-    if (unitPrice && units > 0) {
-      cryptoValue += unitPrice * BigInt(units);
+    if (unitPrice && unitPrice > 0n) {
+      cryptoValue += computeMicroUnitsValueIdr(heldMicro, unitPrice * CRYPTO_PRICE_MICRO_SCALE);
     }
   }
 

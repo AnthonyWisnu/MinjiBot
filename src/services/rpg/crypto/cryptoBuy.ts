@@ -1,55 +1,85 @@
-import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
-import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { creditTreasuryInTx } from "../autoWealthTax";
-import { computeMarketFee, EXCHANGE_BUY_FEE_BPS } from "../dynamicMarket.engine";
-import { appendStockBatch } from "../market/stockFifo.helper";
-import { stockOrderSlippage } from "../market/stockMarket.service";
+import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { parseRpgState, serializeRpgState, withUpdatedCryptoHolding } from "../rpgState";
-import { MAX_CRYPTO_UNITS_PER_TX, MAX_CRYPTO_UNITS_PER_COIN, MAX_CRYPTO_PORTFOLIO_VALUE, CRYPTO_COINS } from "./crypto.constants";
 import {
-  asCryptoHolding,
-  assertCryptoOrderAvailable,
-  updateCryptoBuyOrder,
-} from "./cryptoTrade.policy";
+  CRYPTO_COINS,
+  CRYPTO_FLAT_FEE_BPS,
+  MAX_CRYPTO_PORTFOLIO_VALUE,
+  MIN_CRYPTO_ORDER_IDR,
+} from "./crypto.constants";
 import type { CryptoTradeResult } from "./crypto.types";
+import { appendCryptoBatch, getCryptoHoldingMicroUnits } from "./cryptoFifo.helper";
 import { CryptoMarketView } from "./cryptoMarketView";
+import { assertCryptoOrderAvailable, updateCryptoOrderCooldown } from "./cryptoTrade.policy";
+import {
+  computeCeilMicroUnitsFromIdr,
+  computeMicroUnitsValueIdr,
+  formatCryptoUnits,
+  microUnitsToDisplayNumber,
+  parseDecimalToMicroUnits,
+  type ParsedCryptoAmountInput,
+} from "./cryptoUnits.helper";
 
 export abstract class CryptoBuy extends CryptoMarketView {
   async buyCrypto(
     groupJid: string,
     userJid: string,
     rawSymbol: string,
-    units: number,
+    amountInput: number | ParsedCryptoAmountInput,
     now: Date = new Date(),
   ): Promise<CryptoTradeResult> {
-    if (!Number.isInteger(units) || units <= 0 || units > MAX_CRYPTO_UNITS_PER_TX) {
-      throw new AppUserError(
-        `Jumlah unit beli harus bilangan bulat antara 1 sampai ${MAX_CRYPTO_UNITS_PER_TX.toLocaleString("id-ID")} unit per transaksi.`,
-      );
-    }
-
-    const marketQuotes = this.getMarketSnapshot(now);
     const symbol = rawSymbol.trim().toUpperCase();
-    const quote = marketQuotes.find((q) => q.symbol === symbol);
-    if (!quote) {
+    const isKnownCoin = CRYPTO_COINS.some((c) => c.symbol === symbol);
+    if (!isKnownCoin) {
       const list = CRYPTO_COINS.map((c) => c.symbol).join(", ");
       throw new AppUserError(`Koin "${rawSymbol}" tidak ditemukan. Koin tersedia: ${list}.`);
     }
 
-    const quotedCost = quote.price * BigInt(units);
-    const grossCost =
-      quotedCost + stockOrderSlippage(quotedCost, units, quote.shocked === "crash" ? "buy_crash" : null);
-    const feeAmount = computeMarketFee(grossCost, EXCHANGE_BUY_FEE_BPS);
-    const totalCost = grossCost + feeAmount;
-    if (totalCost <= 0n || totalCost > MAX_SAFE_MONEY_BIGINT) {
-      throw new AppUserError("Nominal pembelian terlalu besar.");
+    const marketQuotes = await this.getLiveMarketSnapshot(now, true);
+    const quote = this.findQuoteOrThrow(marketQuotes, symbol);
+
+    let unitsMicro: bigint;
+    if (typeof amountInput === "number") {
+      const parsed = parseDecimalToMicroUnits(amountInput);
+      if (!parsed) {
+        throw new AppUserError(
+          "Jumlah unit beli harus berupa angka positif (maks 8 desimal, contoh: 0.002).",
+        );
+      }
+      unitsMicro = parsed;
+    } else if (amountInput.mode === "units") {
+      if (amountInput.unitsMicro <= 0n) {
+        throw new AppUserError("Jumlah unit beli harus lebih besar dari 0.");
+      }
+      unitsMicro = amountInput.unitsMicro;
+    } else {
+      if (amountInput.amountIdr < MIN_CRYPTO_ORDER_IDR) {
+        throw new AppUserError(
+          `Minimal pembelian kripto adalah *${formatRupiah(MIN_CRYPTO_ORDER_IDR)}* per transaksi.`,
+        );
+      }
+      unitsMicro = computeCeilMicroUnitsFromIdr(amountInput.amountIdr, quote.priceMicroIdr);
     }
 
-    const priceMap = new Map(marketQuotes.map((q) => [q.symbol, q.price]));
+    const grossCost = computeMicroUnitsValueIdr(unitsMicro, quote.priceMicroIdr);
+    if (grossCost < MIN_CRYPTO_ORDER_IDR) {
+      throw new AppUserError(
+        `Minimal transaksi beli kripto adalah *${formatRupiah(MIN_CRYPTO_ORDER_IDR)}* (nilai ${formatCryptoUnits(unitsMicro)} ${quote.symbol} saat ini hanya ${formatRupiah(grossCost)}).`,
+      );
+    }
+
+    const feeAmount = (grossCost * CRYPTO_FLAT_FEE_BPS) / 10_000n;
+    const totalCost = grossCost + feeAmount;
+    if (totalCost <= 0n || totalCost > MAX_SAFE_MONEY_BIGINT) {
+      throw new AppUserError("Nominal pembelian kripto terlalu besar.");
+    }
+
+    const priceMicroMap = new Map(marketQuotes.map((q) => [q.symbol, q.priceMicroIdr]));
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
@@ -58,36 +88,50 @@ export abstract class CryptoBuy extends CryptoMarketView {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       if (profile.moneyBalance < totalCost) {
         throw new AppUserError(
-          `Uang dompet tidak cukup! Nilai ${String(units)} ${quote.symbol} = ${formatRupiah(grossCost)} + biaya bursa ${formatRupiah(feeAmount)} (total ${formatRupiah(totalCost)}), dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
+          `Uang dompet tidak cukup! Nilai ${formatCryptoUnits(unitsMicro)} ${quote.symbol} = ${formatRupiah(grossCost)} + pajak beli 1% (${formatRupiah(feeAmount)}) = *${formatRupiah(totalCost)}*, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
       const state = parseRpgState(profile.rpgState);
       assertCryptoOrderAvailable(state, nowMs);
+
       let currentCryptoValue = 0n;
-      for (const [coinSym, qty] of Object.entries(state.crypto)) {
-        if (qty > 0) {
-          currentCryptoValue += (priceMap.get(coinSym) ?? 0n) * BigInt(qty);
+      const heldSymbols = new Set([...Object.keys(state.crypto), ...Object.keys(state.cryptoMeta)]);
+      for (const coinSym of heldSymbols) {
+        const heldMicro = getCryptoHoldingMicroUnits(
+          state.crypto[coinSym] ?? 0,
+          state.cryptoMeta[coinSym],
+        );
+        const coinPriceMicro = priceMicroMap.get(coinSym) ?? 0n;
+        if (heldMicro > 0n && coinPriceMicro > 0n) {
+          currentCryptoValue += computeMicroUnitsValueIdr(heldMicro, coinPriceMicro);
         }
       }
+
       if (currentCryptoValue + grossCost > MAX_CRYPTO_PORTFOLIO_VALUE) {
         throw new AppUserError(
-          `Total posisi kripto dibatasi maksimal ${formatRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)} anti-monopoli (portofolio kriptomu saat ini: ${formatRupiah(currentCryptoValue)}).`,
+          `Total posisi kripto dibatasi maksimal *${formatRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)}* (portofolio kriptomu saat ini: ${formatRupiah(currentCryptoValue)}).`,
         );
       }
 
-      const prevQty = state.crypto[quote.symbol] ?? 0;
-      const prevMeta = state.cryptoMeta[quote.symbol];
-      const newHolding = prevQty + units;
-      if (newHolding > MAX_CRYPTO_UNITS_PER_COIN) {
-        throw new AppUserError(`Maksimal kepemilikan ${quote.symbol} adalah ${MAX_CRYPTO_UNITS_PER_COIN.toLocaleString("id-ID")} unit.`);
-      }
-      const previous = prevQty > 0 ? asCryptoHolding(prevQty, prevMeta, quote.price) : undefined;
-      const holding = appendStockBatch(previous, units, totalCost / BigInt(units), nowMs, profile.createdAt.getTime());
-      const updatedState = withUpdatedCryptoHolding(state, quote.symbol, newHolding, {
-        boughtAt: holding.boughtAt ?? nowMs, avgPrice: holding.avgPrice, batches: holding.batches,
-      });
-      const nextState = updateCryptoBuyOrder(updatedState, nowMs, quote.symbol, units);
+      const prevMicro = getCryptoHoldingMicroUnits(
+        state.crypto[quote.symbol] ?? 0,
+        state.cryptoMeta[quote.symbol],
+      );
+      const { newHoldingMicro, meta } = appendCryptoBatch(
+        prevMicro,
+        state.cryptoMeta[quote.symbol],
+        unitsMicro,
+        grossCost,
+        feeAmount,
+        quote.priceMicroIdr,
+        nowMs,
+        profile.createdAt.getTime(),
+      );
+
+      const newHoldingDisplay = microUnitsToDisplayNumber(newHoldingMicro);
+      const updatedState = withUpdatedCryptoHolding(state, quote.symbol, newHoldingDisplay, meta);
+      const nextState = updateCryptoOrderCooldown(updatedState, nowMs);
 
       const updateRes = await tx.groupMemberProfile.updateMany({
         where: { id: profile.id, moneyBalance: { gte: totalCost } },
@@ -117,25 +161,33 @@ export abstract class CryptoBuy extends CryptoMarketView {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `buy ${String(units)} ${quote.symbol} @ ${quote.price.toString()} (fee ${feeAmount.toString()})`,
+          note: `buy ${formatCryptoUnits(unitsMicro)} ${quote.symbol} @ ${quote.price.toString()} (fee ${feeAmount.toString()})`,
         },
         tx,
       );
 
       const settledProfile = await applyIncomePolicyInTx({
-        tx, profile: updated, grossIncome: 0n, correlationId: correlationId,
-        txRepo: this.txRepo, now: now,
+        tx,
+        profile: updated,
+        grossIncome: 0n,
+        correlationId,
+        txRepo: this.txRepo,
+        now,
       });
+
       return {
         action: "buy",
         symbol: quote.symbol,
         coinName: quote.name,
-        units,
+        units: microUnitsToDisplayNumber(unitsMicro),
+        unitsMicro,
         unitPrice: quote.price,
+        unitPriceMicroIdr: quote.priceMicroIdr,
         grossMoney: grossCost,
         feeAmount,
         totalMoney: totalCost,
-        newHolding,
+        newHolding: newHoldingDisplay,
+        newHoldingMicro,
         currentMoney: settledProfile.moneyBalance,
       };
     });

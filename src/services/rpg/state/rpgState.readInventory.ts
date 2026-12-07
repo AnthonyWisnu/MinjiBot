@@ -1,5 +1,6 @@
 import type { CryptoHoldingMeta } from "./rpgState.types";
-import { parseStockBatches } from "../market/stockFifo.helper";
+import { parseCryptoBatches } from "../crypto/cryptoFifo.helper";
+import { parseDecimalToMicroUnits, microUnitsToDisplayNumber } from "../crypto/cryptoUnits.helper";
 import {
   MAX_PLAYER_HP,
   MAX_TOOL_LEVEL,
@@ -26,8 +27,11 @@ export function readRpgInventory(obj: Record<string, unknown>) {
   const crypto: Record<string, number> = {};
   if (obj.crypto && typeof obj.crypto === "object" && !Array.isArray(obj.crypto)) {
     for (const [key, val] of Object.entries(obj.crypto as Record<string, unknown>)) {
-      if (typeof val === "number" && Number.isInteger(val) && val > 0) {
-        crypto[key.toUpperCase()] = val;
+      if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+        const micro = parseDecimalToMicroUnits(val);
+        if (micro !== null && micro > 0n) {
+          crypto[key.toUpperCase()] = microUnitsToDisplayNumber(micro);
+        }
       }
     }
   }
@@ -36,12 +40,28 @@ export function readRpgInventory(obj: Record<string, unknown>) {
   if (obj.cryptoMeta && typeof obj.cryptoMeta === "object" && !Array.isArray(obj.cryptoMeta)) {
     for (const [key, val] of Object.entries(obj.cryptoMeta as Record<string, unknown>)) {
       const sym = key.toUpperCase();
-      if ((crypto[sym] ?? 0) > 0 && val && typeof val === "object" && !Array.isArray(val)) {
+      if (val && typeof val === "object" && !Array.isArray(val)) {
         const rec = val as Record<string, unknown>;
-        if (typeof rec.boughtAt === "number" && Number.isFinite(rec.boughtAt) && rec.boughtAt > 0) {
-          const batches = parseStockBatches(rec.batches, crypto[sym] ?? 0);
+        const rawMicro =
+          typeof rec.microUnits === "string" &&
+          /^\d+$/.test(rec.microUnits) &&
+          rec.microUnits !== "0"
+            ? rec.microUnits
+            : undefined;
+        const hasBalance = (crypto[sym] ?? 0) > 0 || rawMicro !== undefined;
+        if (
+          hasBalance &&
+          typeof rec.boughtAt === "number" &&
+          Number.isFinite(rec.boughtAt) &&
+          rec.boughtAt > 0
+        ) {
+          if (rawMicro && (crypto[sym] ?? 0) <= 0) {
+            crypto[sym] = microUnitsToDisplayNumber(BigInt(rawMicro));
+          }
+          const batches = parseCryptoBatches(rec.batches);
           cryptoMeta[sym] = {
             boughtAt: Math.floor(rec.boughtAt),
+            ...(rawMicro ? { microUnits: rawMicro } : {}),
             ...(typeof rec.avgPrice === "string" && /^\d+$/.test(rec.avgPrice)
               ? { avgPrice: rec.avgPrice }
               : {}),
@@ -89,7 +109,8 @@ export function readRpgInventory(obj: Record<string, unknown>) {
           rec.durability >= 0
             ? Math.min(100, Math.floor(rec.durability))
             : 0;
-        const enchant = level >= ENCHANT_MIN_TOOL_LEVEL ? parseToolEnchant(rec.enchant, level) : null;
+        const enchant =
+          level >= ENCHANT_MIN_TOOL_LEVEL ? parseToolEnchant(rec.enchant, level) : null;
         tools[toolKey] = enchant ? { level, durability, enchant } : { level, durability };
       }
     }
@@ -153,7 +174,8 @@ export function readRpgInventory(obj: Record<string, unknown>) {
   const dowryAmount =
     typeof obj.dowryAmount === "string" && /^\d+$/.test(obj.dowryAmount) ? obj.dowryAmount : "0";
 
-  const rawActivePet = typeof obj.activePetId === "string" ? obj.activePetId.trim().toLowerCase() : "";
+  const rawActivePet =
+    typeof obj.activePetId === "string" ? obj.activePetId.trim().toLowerCase() : "";
   const activePetId =
     (PET_TYPES as readonly string[]).includes(rawActivePet) &&
     pets[rawActivePet as keyof typeof pets].level > 0

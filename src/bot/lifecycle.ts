@@ -8,6 +8,7 @@ import { levelUpNotifierService } from "../services/member/levelUpNotifier.servi
 import { seasonScheduler } from "../services/member/season/seasonScheduler";
 import { reminderScheduler } from "../services/reminder/reminderScheduler";
 import { activityBufferService } from "../services/stats/activityBuffer.service";
+import { getLiveCryptoMarketOverview } from "../services/rpg/crypto/cryptoLiveFeed";
 import { createBotSocket, groupMetadataCacheManager } from "./connection";
 import {
   archiveSessionDirectory,
@@ -30,6 +31,9 @@ export class BotLifecycle {
 
   async start(): Promise<void> {
     this.isStopping = false;
+    void getLiveCryptoMarketOverview().catch((error: unknown) => {
+      logger.debug({ err: error }, "Warmup harga kripto awal gagal");
+    });
     this.qrWebServer ??= await startConfiguredQrWebServer(() => this.resetSessionAndReconnect());
     await this.connect();
   }
@@ -209,7 +213,10 @@ export class BotLifecycle {
       customDelayMs ??
       Math.min(env.RECONNECT_INITIAL_MS * 2 ** (this.reconnectAttempt - 1), env.RECONNECT_MAX_MS);
 
-    logger.info({ reason, attempt: this.reconnectAttempt, delayMs }, "Menjadwalkan reconnect WhatsApp");
+    logger.info(
+      { reason, attempt: this.reconnectAttempt, delayMs },
+      "Menjadwalkan reconnect WhatsApp",
+    );
 
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;

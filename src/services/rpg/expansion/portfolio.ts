@@ -7,12 +7,26 @@ import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { STOCK_DIVIDEND_COOLDOWN_MS } from "../cooldownCatalog";
 import { computeMarketFee } from "../dynamicMarket.engine";
-import { computeMemberNetWorthBreakdown, resolveDepositoBreakdown } from "../netWorth";
+import {
+  computeMemberNetWorthBreakdown,
+  createNetWorthMarketSnapshot,
+  resolveDepositoBreakdown,
+} from "../netWorth";
 import { STOCK_DIVIDEND_MIN_HOLD_MS, STOCK_DIVIDEND_RATE_BPS } from "../rpgExpansionCatalog";
 import { applyDailyAutoWealthTaxInTx, creditTreasuryInTx } from "../autoWealthTax";
+import { computeMicroUnitsValueIdr, getCryptoHoldingMicroUnits } from "../cryptoMarket.service";
 import { dividendEligibleLots, normalizeStockBatches } from "../market/stockFifo.helper";
-import { parseRpgState, serializeRpgState, withStockDividendAt, withUpdatedCooldown } from "../rpgState";
-import type { ClaimStockDividendResult, PortfolioStockEntry, FullPortfolioOverview } from "./expansion.types";
+import {
+  parseRpgState,
+  serializeRpgState,
+  withStockDividendAt,
+  withUpdatedCooldown,
+} from "../rpgState";
+import type {
+  ClaimStockDividendResult,
+  PortfolioStockEntry,
+  FullPortfolioOverview,
+} from "./expansion.types";
 import { computeHourlyPropertyIncome } from "./propertyIncome";
 import { StockTrade } from "./stockTrade";
 
@@ -38,7 +52,10 @@ export abstract class Portfolio extends StockTrade {
         );
       }
 
-      const lastClaimedAt = Math.max(state.lastStockDividendAt, state.cooldowns.stock_dividend ?? 0);
+      const lastClaimedAt = Math.max(
+        state.lastStockDividendAt,
+        state.cooldowns.stock_dividend ?? 0,
+      );
       if (lastClaimedAt > 0 && nowMs - lastClaimedAt < STOCK_DIVIDEND_COOLDOWN_MS) {
         const remaining = STOCK_DIVIDEND_COOLDOWN_MS - (nowMs - lastClaimedAt);
         throw new AppUserError(
@@ -59,7 +76,8 @@ export abstract class Portfolio extends StockTrade {
         if (eligibleLots <= 0) {
           ineligibleTickers.push(ticker);
           const first = normalizeStockBatches(holding, profile.createdAt.getTime())[0];
-          const rem = STOCK_DIVIDEND_MIN_HOLD_MS - Math.max(0, nowMs - (first?.boughtAtMs ?? nowMs));
+          const rem =
+            STOCK_DIVIDEND_MIN_HOLD_MS - Math.max(0, nowMs - (first?.boughtAtMs ?? nowMs));
           if (rem < minRemainingHoldMs) minRemainingHoldMs = rem;
           continue;
         }
@@ -156,8 +174,7 @@ export abstract class Portfolio extends StockTrade {
       const marketValue = q.lotPrice * BigInt(holding.lots);
       const costBasis = avgPrice * BigInt(holding.lots);
       const pnl = marketValue - costBasis;
-      const pnlPercent =
-        costBasis > 0n ? Number((pnl * 1000n) / costBasis) / 10 : 0;
+      const pnlPercent = costBasis > 0n ? Number((pnl * 1000n) / costBasis) / 10 : 0;
       totalStocksValue += marketValue;
       stocks.push({
         ticker,
@@ -171,14 +188,21 @@ export abstract class Portfolio extends StockTrade {
       });
     }
 
-    const cryptoQuotes = new Map(
-      this.cryptoMarket.getMarketSnapshot(now).map((c) => [c.symbol, c]),
-    );
+    const liveCryptoQuotes = await this.cryptoMarket.getLiveMarketSnapshot(now, false);
+    const cryptoQuotes = new Map(liveCryptoQuotes.map((c) => [c.symbol, c]));
     let totalCryptoValue = 0n;
-    for (const [symbol, units] of Object.entries(state.crypto)) {
+    const heldCryptoSymbols = new Set([
+      ...Object.keys(state.crypto),
+      ...Object.keys(state.cryptoMeta),
+    ]);
+    for (const symbol of heldCryptoSymbols) {
       const cq = cryptoQuotes.get(symbol);
-      if (cq && units > 0) {
-        totalCryptoValue += cq.price * BigInt(units);
+      const heldMicro = getCryptoHoldingMicroUnits(
+        state.crypto[symbol] ?? 0,
+        state.cryptoMeta[symbol],
+      );
+      if (cq && heldMicro > 0n) {
+        totalCryptoValue += computeMicroUnitsValueIdr(heldMicro, cq.priceMicroIdr);
       }
     }
 
@@ -187,7 +211,8 @@ export abstract class Portfolio extends StockTrade {
     const uniqueCards = Object.keys(state.cards).length;
     const totalCardCopies = Object.values(state.cards).reduce((acc, q) => acc + q, 0);
 
-    const nw = computeMemberNetWorthBreakdown(profile, now);
+    const marketSnap = createNetWorthMarketSnapshot(now);
+    const nw = computeMemberNetWorthBreakdown(profile, now, marketSnap);
 
     return {
       moneyBalance: profile.moneyBalance,

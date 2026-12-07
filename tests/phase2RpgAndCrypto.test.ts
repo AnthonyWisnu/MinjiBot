@@ -2,11 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { commandRouter } from "../src/commands";
 import { AppUserError } from "../src/errors/appUserError";
-import { CRYPTO_COINS, CryptoMarketService, getCryptoMarketOverviewAt } from "../src/services/rpg/cryptoMarket.service";
-import { resetDynamicMarketsForTests } from "../src/services/rpg/dynamicMarket.engine";
+import {
+  CRYPTO_COINS,
+  CryptoMarketService,
+  getCryptoMarketOverviewAt,
+} from "../src/services/rpg/cryptoMarket.service";
 import { DuelService } from "../src/services/rpg/duel.service";
 import { RpgEconomyService } from "../src/services/rpg/rpgEconomy.service";
-import { getRemainingCooldownMs, getRemainingJailMs, parseRpgState, withJailUntil, withUpdatedCooldown, withUpdatedCryptoHolding } from "../src/services/rpg/rpgState";
+import {
+  getRemainingCooldownMs,
+  getRemainingJailMs,
+  parseRpgState,
+  withJailUntil,
+  withUpdatedCooldown,
+  withUpdatedCryptoHolding,
+} from "../src/services/rpg/rpgState";
 import { buildMemberProfile } from "./helpers/factories";
 import { createInMemoryRpgHarness } from "./helpers/phase2Rpg.fixture";
 
@@ -100,14 +110,25 @@ void test("RpgEconomyService: job run credits Sultan money & XP and enforces coo
   assert.equal(res.currentMoney, 1_008_000n);
 
   await assert.rejects(
-    () => service.runJob("120@g.us", "u1@s.whatsapp.net", "mulung", new Date(now.getTime() + 10_000)),
+    () =>
+      service.runJob("120@g.us", "u1@s.whatsapp.net", "mulung", new Date(now.getTime() + 10_000)),
     AppUserError,
   );
 
   // Verify progressive minLevel gates on all 6 basic jobs
   const gateHarness = createInMemoryRpgHarness([
-    buildMemberProfile({ id: "p-lv4", groupJid: "120@g.us", userJid: "lv4@s.whatsapp.net", level: 4 }),
-    buildMemberProfile({ id: "p-lv30", groupJid: "120@g.us", userJid: "lv30@s.whatsapp.net", level: 30 }),
+    buildMemberProfile({
+      id: "p-lv4",
+      groupJid: "120@g.us",
+      userJid: "lv4@s.whatsapp.net",
+      level: 4,
+    }),
+    buildMemberProfile({
+      id: "p-lv30",
+      groupJid: "120@g.us",
+      userJid: "lv30@s.whatsapp.net",
+      level: 30,
+    }),
   ]);
   const gateService = new RpgEconomyService(
     gateHarness.profileRepo,
@@ -115,10 +136,22 @@ void test("RpgEconomyService: job run credits Sultan money & XP and enforces coo
     { intBetween: (min) => min, chance: () => false },
     gateHarness.db,
   );
-  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "ojek", now), /Level 5/);
-  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "mancing", now), /Level 16/);
-  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "berburu", now), /Level 22/);
-  await assert.rejects(() => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "nambang", now), /Level 30/);
+  await assert.rejects(
+    () => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "ojek", now),
+    /Level 5/,
+  );
+  await assert.rejects(
+    () => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "mancing", now),
+    /Level 16/,
+  );
+  await assert.rejects(
+    () => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "berburu", now),
+    /Level 22/,
+  );
+  await assert.rejects(
+    () => gateService.runJob("120@g.us", "lv4@s.whatsapp.net", "nambang", now),
+    /Level 30/,
+  );
   const nambangOk = await gateService.runJob("120@g.us", "lv30@s.whatsapp.net", "nambang", now);
   assert.ok(nambangOk.moneyGained > 0n);
 });
@@ -201,12 +234,7 @@ void test("RpgEconomyService: pajak splits tax between collector and treasury; m
 
   await assert.rejects(
     () =>
-      successService.robMember(
-        "120@g.us",
-        "628111@s.whatsapp.net",
-        "628222@s.whatsapp.net",
-        now,
-      ),
+      successService.robMember("120@g.us", "628111@s.whatsapp.net", "628222@s.whatsapp.net", now),
     /dilindungi/,
   );
 
@@ -264,15 +292,14 @@ void test("RpgEconomyService: bansos gives poverty bonus and casino settles dice
   assert.equal(casino.currentMoney, 650_000n);
 });
 
-void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and sell with exchange fees", async () => {
-  resetDynamicMarketsForTests();
+void test("CryptoMarketService: fractional buy, portfolio 3h FIFO lock, and flat 1% buy/sell exchange fees", async () => {
   const btc = CRYPTO_COINS[0];
   assert.ok(btc);
   const now = new Date("2026-11-28T05:00:00Z");
   const snapA = getCryptoMarketOverviewAt(now);
-  const snapB = getCryptoMarketOverviewAt(new Date(now.getTime() + 1_000));
-  assert.equal(snapA.quotes[0]?.price, snapB.quotes[0]?.price);
-  assert.ok(snapA.nextRefreshMs >= 12 * 60_000 - 1_000 && snapA.nextRefreshMs <= 20 * 60_000);
+  assert.equal(snapA.quotes.length, 10);
+  assert.equal(snapA.buyFeePercent, 1);
+  assert.equal(snapA.sellTaxPercent, 1);
 
   const harness = createInMemoryRpgHarness([
     buildMemberProfile({
@@ -285,9 +312,9 @@ void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and
 
   const crypto = new CryptoMarketService(harness.profileRepo, harness.txRepo, harness.db);
 
-  const bought = await crypto.buyCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", 3, now);
-  assert.equal(bought.symbol, "MINJI");
-  assert.equal(bought.newHolding, 3);
+  const bought = await crypto.buyCrypto("120@g.us", "628111@s.whatsapp.net", "BTC", 0.002, now);
+  assert.equal(bought.symbol, "BTC");
+  assert.equal(bought.newHolding, 0.002);
   assert.equal(bought.feeAmount, bought.grossMoney / 100n);
   assert.equal(bought.totalMoney, bought.grossMoney + bought.feeAmount);
   assert.equal(bought.currentMoney, 200_000_000n - bought.totalMoney);
@@ -296,20 +323,36 @@ void test("CryptoMarketService: CSPRNG prices within window, buy, portfolio, and
   assert.equal(porto.items.length, 1);
   assert.equal(porto.totalValue, bought.grossMoney);
 
-  // Instant flip sebelum 5 menit ditolak cooldown; setelah 6 menit (< 2 jam) kena pajak scalping 15% (1.500 bps)
+  // Instant flip sebelum 5 menit ditolak cooldown; sebelum 3 jam ditolak hold lock
   await assert.rejects(
-    () => crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", "all", now),
+    () => crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "BTC", "all", now),
     /5 menit/,
   );
-  const sellTime = new Date(now.getTime() + 6 * 60_000);
-  const sold = await crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "MINJI", "all", sellTime);
-  assert.equal(sold.units, 3);
+  await assert.rejects(
+    () =>
+      crypto.sellCrypto(
+        "120@g.us",
+        "628111@s.whatsapp.net",
+        "BTC",
+        "all",
+        new Date(now.getTime() + 6 * 60_000),
+      ),
+    /3 jam/,
+  );
+
+  const sellTime = new Date(now.getTime() + 3 * 60 * 60_000);
+  const sold = await crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "BTC", "all", sellTime);
+  assert.equal(sold.units, 0.002);
   assert.equal(sold.newHolding, 0);
-  assert.equal(sold.sellTaxBps, 1500);
-  assert.equal(sold.exchangeFee, (sold.grossMoney * 1500n) / 10_000n);
+  assert.equal(sold.sellTaxBps, 100);
+  assert.equal(sold.capitalGainTax, 0n);
+  assert.equal(sold.exchangeFee, sold.grossMoney / 100n);
   assert.equal(sold.totalMoney, sold.grossMoney - sold.feeAmount);
   assert.equal(sold.currentMoney, 200_000_000n - bought.feeAmount - sold.feeAmount);
-  assert.equal(harness.getTenant().treasuryBalance, 50_000_000n + bought.feeAmount + sold.feeAmount);
+  assert.equal(
+    harness.getTenant().treasuryBalance,
+    50_000_000n + bought.feeAmount + sold.feeAmount,
+  );
 });
 
 void test("DuelService: challenge creation, acceptance, and atomic pot transfer with BigInt", async () => {
@@ -344,7 +387,12 @@ void test("DuelService: challenge creation, acceptance, and atomic pot transfer 
     harness.db,
   );
 
-  await duel.createChallenge("120@g.us", "628111@s.whatsapp.net", "628222@s.whatsapp.net", 1_500_000n);
+  await duel.createChallenge(
+    "120@g.us",
+    "628111@s.whatsapp.net",
+    "628222@s.whatsapp.net",
+    1_500_000n,
+  );
   const res = await duel.acceptChallenge("120@g.us", "628222@s.whatsapp.net");
   assert.equal(res.winnerJid, "628111@s.whatsapp.net");
   assert.equal(res.winnerMoney, 6_425_000n);

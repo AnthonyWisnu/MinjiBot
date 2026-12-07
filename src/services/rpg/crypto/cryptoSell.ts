@@ -1,12 +1,10 @@
-import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
-import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
-import { clampMoneyCredit } from "../../../utils/currency";
-import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../../member/memberEconomy.service";
+import { clampMoneyCredit, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { creditTreasuryInTx } from "../autoWealthTax";
-import { stockOrderSlippage } from "../market/stockMarket.service";
-import { asCryptoHolding, assertCryptoOrderAvailable, settleCryptoBatches } from "./cryptoTrade.policy";
+import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import {
   getRemainingCooldownMs,
   parseRpgState,
@@ -14,26 +12,49 @@ import {
   withUpdatedCooldown,
   withUpdatedCryptoHolding,
 } from "../rpgState";
-import { CRYPTO_SELL_XP_COOLDOWN_MS, CRYPTO_XP_MIN_GROSS } from "./crypto.constants";
+import {
+  CRYPTO_SELL_XP_COOLDOWN_MS,
+  CRYPTO_XP_MIN_GROSS,
+  MIN_CRYPTO_ORDER_IDR,
+} from "./crypto.constants";
 import type { CryptoTradeResult } from "./crypto.types";
 import { CryptoBuy } from "./cryptoBuy";
+import { getCryptoHoldingMicroUnits, settleCryptoSaleBatches } from "./cryptoFifo.helper";
+import { assertCryptoOrderAvailable } from "./cryptoTrade.policy";
+import {
+  formatCryptoUnits,
+  microUnitsToDisplayNumber,
+  parseDecimalToMicroUnits,
+} from "./cryptoUnits.helper";
 
 export abstract class CryptoSell extends CryptoBuy {
   async sellCrypto(
     groupJid: string,
     userJid: string,
     rawSymbol: string,
-    unitsOrAll: number | "all",
+    unitsOrAll: number | bigint | "all",
     now: Date = new Date(),
   ): Promise<CryptoTradeResult> {
-    if (
-      unitsOrAll !== "all" &&
-      (!Number.isInteger(unitsOrAll) || unitsOrAll <= 0 || unitsOrAll > MAX_SAFE_ECONOMY_INT)
-    ) {
-      throw new AppUserError("Jumlah unit jual harus bilangan bulat positif atau 'all'.");
+    let sellMicroOrAll: bigint | "all";
+    if (unitsOrAll === "all") {
+      sellMicroOrAll = "all";
+    } else if (typeof unitsOrAll === "bigint") {
+      if (unitsOrAll <= 0n) {
+        throw new AppUserError("Jumlah unit jual harus lebih besar dari 0 atau 'all'.");
+      }
+      sellMicroOrAll = unitsOrAll;
+    } else {
+      const parsed = parseDecimalToMicroUnits(unitsOrAll);
+      if (!parsed) {
+        throw new AppUserError(
+          "Jumlah unit jual harus berupa angka positif (maks 8 desimal) atau 'all'.",
+        );
+      }
+      sellMicroOrAll = parsed;
     }
 
-    const quote = this.getQuote(rawSymbol, now);
+    const marketQuotes = await this.getLiveMarketSnapshot(now, true);
+    const quote = this.findQuoteOrThrow(marketQuotes, rawSymbol);
     const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
 
@@ -42,48 +63,53 @@ export abstract class CryptoSell extends CryptoBuy {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
       assertCryptoOrderAvailable(state, nowMs);
-      const currentHolding = state.crypto[quote.symbol] ?? 0;
-      const prevMeta = state.cryptoMeta[quote.symbol];
 
-      const unitsToSell = unitsOrAll === "all" ? currentHolding : unitsOrAll;
-      if (currentHolding <= 0 || unitsToSell <= 0 || unitsToSell > currentHolding) {
+      const prevMeta = state.cryptoMeta[quote.symbol];
+      const currentHoldingMicro = getCryptoHoldingMicroUnits(
+        state.crypto[quote.symbol] ?? 0,
+        prevMeta,
+      );
+
+      if (currentHoldingMicro <= 0n) {
+        throw new AppUserError(`Kamu tidak memiliki ${quote.symbol} di portofolio.`);
+      }
+
+      const settlement = settleCryptoSaleBatches({
+        symbol: quote.symbol,
+        holdingMicro: currentHoldingMicro,
+        meta: prevMeta,
+        sellMicroOrAll,
+        priceMicroIdr: quote.priceMicroIdr,
+        nowMs,
+        fallbackBoughtAtMs: profile.createdAt.getTime(),
+        formatDuration: formatRemainingDuration,
+      });
+
+      const isPartialSale = settlement.remainingMicro > 0n && sellMicroOrAll !== "all";
+      if (isPartialSale && settlement.grossProceeds < MIN_CRYPTO_ORDER_IDR) {
         throw new AppUserError(
-          `Kamu hanya punya ${String(currentHolding)} unit ${quote.symbol} di portofolio.`,
+          `Minimal nominal jual sebagian adalah *${formatRupiah(MIN_CRYPTO_ORDER_IDR)}* (gunakan *.crypto sell ${quote.symbol.toLowerCase()} all* untuk menjual seluruh aset yang sudah matang).`,
         );
       }
 
-      const quotedProceeds = quote.price * BigInt(unitsToSell);
-      const grossProceeds =
-        quotedProceeds -
-        stockOrderSlippage(quotedProceeds, unitsToSell, quote.shocked === "pump" ? "sell_pump" : null);
-      const settlement = settleCryptoBatches({
-        holding: asCryptoHolding(currentHolding, prevMeta, quote.price), units: unitsToSell,
-        grossProceeds, nowMs, fallbackBoughtAtMs: profile.createdAt.getTime(),
-      });
-      const feeAmount = settlement.totalFee;
-      const netProceeds = settlement.netProceeds;
-      const proceeds = clampMoneyCredit(profile.moneyBalance, netProceeds);
-      const newHolding = currentHolding - unitsToSell;
+      const proceeds = clampMoneyCredit(profile.moneyBalance, settlement.netProceeds);
+      const remainingDisplay = microUnitsToDisplayNumber(settlement.remainingMicro);
       const xpEligible =
-        grossProceeds >= CRYPTO_XP_MIN_GROSS &&
+        settlement.grossProceeds >= CRYPTO_XP_MIN_GROSS &&
         getRemainingCooldownMs(state, "crypto_xp", CRYPTO_SELL_XP_COOLDOWN_MS, nowMs) === 0;
+
       let nextState = withUpdatedCryptoHolding(
         state,
         quote.symbol,
-        newHolding,
-        settlement.remaining ? {
-          boughtAt: settlement.remaining.boughtAt ?? nowMs,
-          avgPrice: settlement.remaining.avgPrice,
-          batches: settlement.remaining.batches,
-        } : null,
+        remainingDisplay,
+        settlement.remainingMeta,
       );
       nextState = withUpdatedCooldown(nextState, "crypto_order", nowMs);
       if (xpEligible) {
         nextState = withUpdatedCooldown(nextState, "crypto_xp", nowMs);
       }
 
-      const realizedProfitGain =
-        settlement.realizedPnl !== null && settlement.realizedPnl > 0n ? settlement.realizedPnl : 0n;
+      const realizedProfitGain = settlement.realizedPnl > 0n ? settlement.realizedPnl : 0n;
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
@@ -97,7 +123,7 @@ export abstract class CryptoSell extends CryptoBuy {
         },
       });
 
-      await creditTreasuryInTx(tx, groupJid, feeAmount);
+      await creditTreasuryInTx(tx, groupJid, settlement.totalFee);
 
       await this.txRepo.create(
         {
@@ -110,30 +136,37 @@ export abstract class CryptoSell extends CryptoBuy {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `sell ${String(unitsToSell)} ${quote.symbol} @ ${quote.price.toString()} (tax ${feeAmount.toString()})`,
+          note: `sell ${formatCryptoUnits(settlement.soldMicro)} ${quote.symbol} @ ${quote.price.toString()} (fee ${settlement.totalFee.toString()})`,
         },
         tx,
       );
 
       const settledProfile = await applyIncomePolicyInTx({
-        tx, profile: updated, grossIncome: proceeds, correlationId: correlationId,
-        txRepo: this.txRepo, now: now,
+        tx,
+        profile: updated,
+        grossIncome: proceeds,
+        correlationId,
+        txRepo: this.txRepo,
+        now,
       });
+
       return {
         action: "sell",
         symbol: quote.symbol,
         coinName: quote.name,
-        units: unitsToSell,
+        units: microUnitsToDisplayNumber(settlement.soldMicro),
+        unitsMicro: settlement.soldMicro,
         unitPrice: quote.price,
-        grossMoney: grossProceeds,
-        feeAmount,
+        unitPriceMicroIdr: quote.priceMicroIdr,
+        grossMoney: settlement.grossProceeds,
+        feeAmount: settlement.totalFee,
         exchangeFee: settlement.exchangeFee,
         capitalGainTax: settlement.capitalGainTax,
         sellTaxBps: settlement.sellTaxBps,
-        sellTaxTier: settlement.tierLabel,
         realizedPnl: settlement.realizedPnl,
         totalMoney: proceeds,
-        newHolding,
+        newHolding: remainingDisplay,
+        newHoldingMicro: settlement.remainingMicro,
         currentMoney: settledProfile.moneyBalance,
       };
     });

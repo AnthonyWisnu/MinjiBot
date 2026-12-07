@@ -68,9 +68,11 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
 
   const serializedCryptoMeta: Record<string, Prisma.JsonObject> = {};
   for (const [sym, meta] of Object.entries(state.cryptoMeta)) {
-    if ((state.crypto[sym] ?? 0) > 0 && meta.boughtAt > 0) {
+    const hasMicro = meta.microUnits && /^\d+$/.test(meta.microUnits) && meta.microUnits !== "0";
+    if (((state.crypto[sym] ?? 0) > 0 || hasMicro) && meta.boughtAt > 0) {
       serializedCryptoMeta[sym] = {
         boughtAt: meta.boughtAt,
+        ...(meta.microUnits ? { microUnits: meta.microUnits } : {}),
         ...(meta.avgPrice ? { avgPrice: meta.avgPrice } : {}),
         ...(meta.batches ? { batches: meta.batches.map((batch) => ({ ...batch })) } : {}),
       };
@@ -78,7 +80,10 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
   }
 
   return {
-    dailyGameRewards: { ...state.dailyGameRewards, roundTotals: state.dailyGameRewards.roundTotals.map((entry) => ({ ...entry })) },
+    dailyGameRewards: {
+      ...state.dailyGameRewards,
+      roundTotals: state.dailyGameRewards.roundTotals.map((entry) => ({ ...entry })),
+    },
     dailyCasinoXp: { ...state.dailyCasinoXp },
     cooldowns: state.cooldowns,
     jailedUntil: state.jailedUntil,
@@ -164,9 +169,7 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
     ...(hasDailyTradeUsage(state.dailyTradeOut)
       ? { dailyTradeOut: { ...state.dailyTradeOut } }
       : {}),
-    ...(hasDailyTradeUsage(state.dailyTradeIn)
-      ? { dailyTradeIn: { ...state.dailyTradeIn } }
-      : {}),
+    ...(hasDailyTradeUsage(state.dailyTradeIn) ? { dailyTradeIn: { ...state.dailyTradeIn } } : {}),
     ...(hasDailyAuctionStateData(state.dailyAuction)
       ? {
           dailyAuction: {

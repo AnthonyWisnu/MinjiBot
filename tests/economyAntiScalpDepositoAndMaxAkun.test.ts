@@ -7,12 +7,15 @@ import { commandRouter } from "../src/commands/index";
 import { handleSabungPet } from "../src/commands/rpg/arenaGiveawayShop.command";
 import { MemberAdminService } from "../src/services/member/memberAdmin.service";
 import { arenaGiveawayShopService } from "../src/services/rpg/arenaGiveawayShop.service";
-import { computeMemberNetWorthBreakdown, resolveDepositoBreakdown } from "../src/services/rpg/netWorth";
+import {
+  computeMemberNetWorthBreakdown,
+  resolveDepositoBreakdown,
+} from "../src/services/rpg/netWorth";
 import {
   CryptoMarketService,
   MAX_CRYPTO_PORTFOLIO_VALUE,
-  MAX_CRYPTO_UNITS_PER_TX,
 } from "../src/services/rpg/cryptoMarket.service";
+import { CRYPTO_PRICE_MICRO_SCALE } from "../src/services/rpg/crypto/crypto.constants";
 import {
   calculateMarketSellSettlement,
   computeWeightedBuyTimestamp,
@@ -122,14 +125,20 @@ function createMarketTestHarness() {
         data: Record<string, unknown>;
       }) => {
         const cur = findById(args.where.id);
-        if (args.where.moneyBalance?.gte !== undefined && cur.moneyBalance < args.where.moneyBalance.gte) {
+        if (
+          args.where.moneyBalance?.gte !== undefined &&
+          cur.moneyBalance < args.where.moneyBalance.gte
+        ) {
           return Promise.resolve({ count: 0 });
         }
         applyData(cur, args.data);
         return Promise.resolve({ count: 1 });
       },
       upsert: (args: { where: { groupJid_userJid: { userJid: string } } }) =>
-        Promise.resolve({ ...(profiles.get(args.where.groupJid_userJid.userJid) ?? seed(args.where.groupJid_userJid.userJid)) }),
+        Promise.resolve({
+          ...(profiles.get(args.where.groupJid_userJid.userJid) ??
+            seed(args.where.groupJid_userJid.userJid)),
+        }),
     },
   };
 
@@ -184,7 +193,11 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
 
     const h = createMarketTestHarness();
     h.seed(USER_A, { moneyBalance: 500_000_000n });
-    const cryptoSvc = new CryptoMarketService(h.profileRepo as never, h.txRepo as never, h.db as never);
+    const cryptoSvc = new CryptoMarketService(
+      h.profileRepo as never,
+      h.txRepo as never,
+      h.db as never,
+    );
     const exp = new RpgExpansionService(
       h.profileRepo as never,
       h.txRepo as never,
@@ -261,7 +274,10 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     // Weighted timestamp mencegah 1-lot anchor bypass
     const nowMs = 1_796_000_000_000;
     const weighted = computeWeightedBuyTimestamp(1, nowMs - 48 * 3_600_000, 500, nowMs);
-    assert.ok(nowMs - weighted < 2 * 3_600_000, "Beli 500 lot baru setelah 1 lot lama tetap masuk kategori scalping < 2 jam");
+    assert.ok(
+      nowMs - weighted < 2 * 3_600_000,
+      "Beli 500 lot baru setelah 1 lot lama tetap masuk kategori scalping < 2 jam",
+    );
 
     const h = createMarketTestHarness();
     // Seed USER_A dengan legacy 60.000 BBCA (> MAX_STOCK_LOTS_PER_TICKER = 50.000) untuk cek tidak terjebak
@@ -275,7 +291,11 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
       rpgState: serializeRpgState(legacyState),
     });
 
-    const cryptoSvc = new CryptoMarketService(h.profileRepo as never, h.txRepo as never, h.db as never);
+    const cryptoSvc = new CryptoMarketService(
+      h.profileRepo as never,
+      h.txRepo as never,
+      h.db as never,
+    );
     const exp = new RpgExpansionService(
       h.profileRepo as never,
       h.txRepo as never,
@@ -325,24 +345,28 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
       /maksimal Rp 2\.000\.000\.000/i,
     );
 
-    // Batas beli & posisi kripto (1.000 unit/tx & maks posisi Rp 1M)
+    // Batas minimal order (Rp 100.000), dukungan pecahan 0.002 BTC, dan maks posisi portofolio Rp 1M
     await assert.rejects(
-      () => cryptoSvc.buyCrypto(GROUP_JID, USER_A, "DOGE", MAX_CRYPTO_UNITS_PER_TX + 1, tradeDate),
-      /antara 1 sampai 1\.000/i,
+      () => cryptoSvc.buyCrypto(GROUP_JID, USER_A, "DOGE", 10, tradeDate),
+      /Minimal transaksi beli kripto adalah/i,
     );
+    const smallBtcBuy = await cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", 0.002, tradeDate);
+    assert.equal(smallBtcBuy.units, 0.002);
+    assert.equal(smallBtcBuy.feeAmount, smallBtcBuy.grossMoney / 100n);
+
     const btcQuote = cryptoSvc.getQuote("BTC", tradeDate);
-    const nearCryptoCapUnits = Number(MAX_CRYPTO_PORTFOLIO_VALUE / btcQuote.price);
-    const bigCryptoState = withUpdatedCryptoHolding(createDefaultRpgState(), "BTC", nearCryptoCapUnits, {
+    const bigBtcQty = Number(MAX_CRYPTO_PORTFOLIO_VALUE / btcQuote.price);
+    const bigCryptoState = withUpdatedCryptoHolding(createDefaultRpgState(), "BTC", bigBtcQty, {
       boughtAt: tradeDate.getTime() - 48 * 3_600_000,
-      avgPrice: btcQuote.price.toString(),
+      avgPrice: (btcQuote.priceMicroIdr / CRYPTO_PRICE_MICRO_SCALE).toString(),
     });
     h.seed("628777333444@s.whatsapp.net", {
       moneyBalance: 500_000_000_000n,
       rpgState: serializeRpgState(bigCryptoState),
     });
     await assert.rejects(
-      () => cryptoSvc.buyCrypto(GROUP_JID, "628777333444@s.whatsapp.net", "BTC", 500, tradeDate),
-      /maksimal Rp 1\.000\.000\.000/i,
+      () => cryptoSvc.buyCrypto(GROUP_JID, "628777333444@s.whatsapp.net", "BTC", 0.5, tradeDate),
+      /maksimal \*?Rp 1\.000\.000\.000/i,
     );
   });
 
@@ -354,14 +378,26 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
 
     // TLKM baru 30 jam (<7 hari), ANTM sudah >= 7 hari
     let state = createDefaultRpgState();
-    state = withStockHolding(state, "TLKM", { lots: 100, avgPrice: "420000", boughtAt: t0Ms - 30 * 3_600_000 });
-    state = withStockHolding(state, "ANTM", { lots: 200, avgPrice: "280000", boughtAt: t0Ms - 8 * 24 * 3_600_000 });
+    state = withStockHolding(state, "TLKM", {
+      lots: 100,
+      avgPrice: "420000",
+      boughtAt: t0Ms - 30 * 3_600_000,
+    });
+    state = withStockHolding(state, "ANTM", {
+      lots: 200,
+      avgPrice: "280000",
+      boughtAt: t0Ms - 8 * 24 * 3_600_000,
+    });
     h.seed(USER_A, {
       moneyBalance: 100_000_000n,
       rpgState: serializeRpgState(state),
     });
 
-    const cryptoSvc = new CryptoMarketService(h.profileRepo as never, h.txRepo as never, h.db as never);
+    const cryptoSvc = new CryptoMarketService(
+      h.profileRepo as never,
+      h.txRepo as never,
+      h.db as never,
+    );
     const exp = new RpgExpansionService(
       h.profileRepo as never,
       h.txRepo as never,
@@ -389,7 +425,11 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
 
     // Kalau hanya punya saham < 7 hari, ditolak dengan pesan hold 7 hari
     let freshState = createDefaultRpgState();
-    freshState = withStockHolding(freshState, "TLKM", { lots: 10, avgPrice: "420000", boughtAt: t0Ms });
+    freshState = withStockHolding(freshState, "TLKM", {
+      lots: 10,
+      avgPrice: "420000",
+      boughtAt: t0Ms,
+    });
     h.seed("628999@s.whatsapp.net", {
       moneyBalance: 100_000_000n,
       rpgState: serializeRpgState(freshState),
@@ -437,7 +477,10 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     assert.ok(maxed.experience >= 5_094_900);
     assert.equal(maxed.moneyBalance, 150_000_000n);
     assert.equal(maxed.bankBalance, 1_000_000_000n);
-    assert.equal(maxed.propertiesCount, PROPERTY_CATALOG.reduce((s, p) => s + p.maxOwned, 0));
+    assert.equal(
+      maxed.propertiesCount,
+      PROPERTY_CATALOG.reduce((s, p) => s + p.maxOwned, 0),
+    );
     assert.equal(maxed.depositoPrincipal, DEPOSITO_MAX_PRINCIPAL);
 
     const savedProfile = h.profiles.get(USER_A);
@@ -459,8 +502,10 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
 
   void it(".sabungpet menyembunyikan statistik pet saat menantang dan baru menampilkannya saat diterima", async () => {
     const replies: string[] = [];
-    const origCreate = arenaGiveawayShopService.createPetArenaChallenge.bind(arenaGiveawayShopService);
-    const origAccept = arenaGiveawayShopService.acceptPetArenaChallenge.bind(arenaGiveawayShopService);
+    const origCreate =
+      arenaGiveawayShopService.createPetArenaChallenge.bind(arenaGiveawayShopService);
+    const origAccept =
+      arenaGiveawayShopService.acceptPetArenaChallenge.bind(arenaGiveawayShopService);
 
     const USER_B = "628111222333@s.whatsapp.net";
     arenaGiveawayShopService.createPetArenaChallenge = async () => ({
@@ -578,7 +623,11 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
       konglomerat: 2_200_000n,
     };
     for (const spec of CAREER_CATALOG) {
-      assert.equal(spec.basePay, expectedByJob[spec.id], `Gaji karir ${spec.id} harus cocok katalog V3`);
+      assert.equal(
+        spec.basePay,
+        expectedByJob[spec.id],
+        `Gaji karir ${spec.id} harus cocok katalog V3`,
+      );
     }
   });
 });

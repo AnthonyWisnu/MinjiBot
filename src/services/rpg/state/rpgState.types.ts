@@ -1,8 +1,4 @@
-import type {
-  DailyAuctionState,
-  DailyGiftOut,
-  DailyTradeUsage,
-} from "../economy/p2pDailyUsage";
+import type { DailyAuctionState, DailyGiftOut, DailyTradeUsage } from "../economy/p2pDailyUsage";
 import type {
   DailyTransferInState,
   DailyTransferOutState,
@@ -94,6 +90,8 @@ export interface DepositoState {
 
 export interface StockLotState {
   qty: number;
+  qtyMicro?: string;
+  costBasisIdr?: string;
   boughtAtMs: number;
   boughtActiveMs: number;
   price: string;
@@ -108,6 +106,7 @@ export interface StockHoldingState {
 
 export interface CryptoHoldingMeta {
   boughtAt: number;
+  microUnits?: string;
   avgPrice?: string;
   batches?: StockLotState[];
 }

@@ -141,23 +141,19 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   resetDynamicMarketsForTests();
   const baseTimeMs = Date.UTC(2026, 10, 29, 4, 0, 0); // 11:00 WIB (bursa saham buka)
 
-  // Two fresh runs at identical timestamp diverge (CSPRNG, bukan Math.sin deterministik)
+  // Snapshot kripto real-time menyediakan 10 koin riil tanpa MINJI dengan fee beli/jual flat 1%
   const c1 = getCryptoMarketOverviewAt(new Date(baseTimeMs));
-  const c1SameWindow = getCryptoMarketOverviewAt(new Date(baseTimeMs + 30_000));
-  assert.deepEqual(
-    c1.quotes.map((q) => q.price),
-    c1SameWindow.quotes.map((q) => q.price),
-    "Harga dalam window yang sama harus konsisten untuk semua member",
+  assert.equal(c1.quotes.length, 10);
+  assert.equal(
+    c1.quotes.some((q) => q.symbol === "MINJI"),
+    false,
   );
-  assert.ok(c1.nextRefreshMs >= 12 * 60_000 && c1.nextRefreshMs <= 20 * 60_000);
-
-  resetDynamicMarketsForTests();
-  const c2 = getCryptoMarketOverviewAt(new Date(baseTimeMs));
-  const anyInitialDiff = c1.quotes.some((q, idx) => q.price !== c2.quotes[idx]?.price);
-  assert.ok(
-    anyInitialDiff,
-    "Reset CSPRNG pada timestamp sama harus menghasilkan seri harga acak berbeda",
+  assert.equal(
+    c1.quotes.some((q) => q.symbol === "PEPE"),
+    true,
   );
+  assert.equal(c1.buyFeePercent, 1);
+  assert.equal(c1.sellTaxPercent, 1);
 
   // Stock & Commodity jitter intervals (di jam buka 11:00 WIB)
   const stockOv = getStockMarketOverviewAt(new Date(baseTimeMs));
@@ -250,9 +246,9 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
     "Harga saham harus beku di harga penutupan saat bursa tutup",
   );
 
-  // Crypto tetap buka 24 jam (jam 02:00 WIB dini hari tetap bisa transaksi)
-  const nightCryptoBuy = await cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", 1, wibNext0200);
-  assert.equal(nightCryptoBuy.units, 1);
+  // Crypto tetap buka 24 jam dan mendukung pembelian pecahan (0.002 BTC di jam 02:00 WIB)
+  const nightCryptoBuy = await cryptoSvc.buyCrypto(GROUP_JID, USER_A, "BTC", 0.002, wibNext0200);
+  assert.equal(nightCryptoBuy.units, 0.002);
   const nightPortfolio = await expSvc.getFullPortfolio(GROUP_JID, USER_A, wibNext0200);
   assert.ok(nightPortfolio.totalCryptoValue > 0n);
 });
