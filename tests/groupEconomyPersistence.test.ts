@@ -11,9 +11,9 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
   void it("Pemilu, Presiden, Lotere, Bounty, dan Event XP bertahan setelah restart & tidak saling menimpa", async () => {
     clearGroupXpEventCacheForTests();
     const h = createSharedPersistenceHarness();
-    h.seedProfile(USER_A);
-    h.seedProfile(USER_B);
-    h.seedProfile(USER_C);
+    h.seedProfile(USER_A, { level: 30, messageCount: 60 });
+    h.seedProfile(USER_B, { level: 30, messageCount: 60 });
+    h.seedProfile(USER_C, { level: 30, messageCount: 60 });
     const now = new Date("2026-11-27T10:00:00Z");
 
     // 1. Politics: start election, register candidate, cast vote, finalize -> President
@@ -51,7 +51,7 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
       h.deterministicRandom,
       h.db,
     );
-    await raid1.postBounty(GROUP_JID, USER_A, USER_C, 15_000_000n, now.getTime());
+    await raid1.postBounty(GROUP_JID, USER_A, USER_C, 3_000_000n, now.getTime());
 
     // 4. XP Event: activate 2x XP
     const econ1 = new GroupEconomyControlService(
@@ -102,7 +102,7 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
     const bountiesAfterRestart = await raid2.loadBounties(GROUP_JID, now.getTime() + 1_000);
     assert.equal(bountiesAfterRestart.length, 1);
     assert.equal(bountiesAfterRestart[0]?.targetJid, USER_C);
-    assert.equal(bountiesAfterRestart[0]?.amount, 15_000_000n);
+    assert.equal(bountiesAfterRestart[0]?.amount, 3_000_000n);
 
     const econ2 = new GroupEconomyControlService(
       h.profileRepo,

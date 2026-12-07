@@ -81,7 +81,9 @@ export function parseDailyTransferIn(raw?: unknown): DailyTransferInState {
   }
   const obj = raw as Record<string, unknown>;
   const windowStartAt =
-    typeof obj.windowStartAt === "number" && Number.isFinite(obj.windowStartAt) && obj.windowStartAt > 0
+    typeof obj.windowStartAt === "number" &&
+    Number.isFinite(obj.windowStartAt) &&
+    obj.windowStartAt > 0
       ? Math.floor(obj.windowStartAt)
       : undefined;
   return {
@@ -113,7 +115,9 @@ export function parseDailyTransferOut(raw?: unknown): DailyTransferOutState {
       if (!val || typeof val !== "object" || Array.isArray(val)) continue;
       const rec = val as Record<string, unknown>;
       const windowStartAt =
-        typeof rec.windowStartAt === "number" && Number.isFinite(rec.windowStartAt) && rec.windowStartAt > 0
+        typeof rec.windowStartAt === "number" &&
+        Number.isFinite(rec.windowStartAt) &&
+        rec.windowStartAt > 0
           ? Math.floor(rec.windowStartAt)
           : 0;
       const lastAt =
@@ -132,7 +136,9 @@ export function parseDailyTransferOut(raw?: unknown): DailyTransferOutState {
             ? Math.floor(rec.burstWindowStartAt)
             : undefined;
         const burstCount =
-          typeof rec.burstCount === "number" && Number.isInteger(rec.burstCount) && rec.burstCount > 0
+          typeof rec.burstCount === "number" &&
+          Number.isInteger(rec.burstCount) &&
+          rec.burstCount > 0
             ? rec.burstCount
             : undefined;
         parsedPairs[jid] = {
@@ -207,6 +213,47 @@ function pruneTransferPairs(
   };
 }
 
+export interface ConsumeWeeklyTransferInInput {
+  targetTransferIn: DailyTransferInState;
+  targetLevel: number;
+  amount: bigint;
+  todayKey: string;
+  nowMs: number;
+  limitContextLabel?: string;
+}
+
+/** Menghitung dan memperbarui kuota masuk mingguan (rolling 7 hari) penerima P2P / bounty. */
+export function consumeWeeklyTransferInCap(input: ConsumeWeeklyTransferInInput): {
+  nextTransferIn: DailyTransferInState;
+  receivedInWindow: bigint;
+  targetCap: bigint;
+} {
+  const { targetTransferIn, targetLevel, amount, todayKey, nowMs, limitContextLabel } = input;
+  const hasInWindowStart = (targetTransferIn.windowStartAt ?? 0) > 0;
+  const inWindowActive = hasInWindowStart
+    ? nowMs >= (targetTransferIn.windowStartAt ?? 0) &&
+      nowMs - (targetTransferIn.windowStartAt ?? 0) < TRANSFER_PAIR_ROLLING_WINDOW_MS
+    : targetTransferIn.dateKey === todayKey && BigInt(targetTransferIn.amount || "0") > 0n;
+  const receivedInWindow = inWindowActive ? BigInt(targetTransferIn.amount || "0") : 0n;
+  const targetCap = getWeeklyTransferInCap(targetLevel);
+  if (receivedInWindow + amount > targetCap) {
+    const remainingIn = targetCap > receivedInWindow ? targetCap - receivedInWindow : 0n;
+    const label = limitContextLabel ?? "Batas terima dana mingguan penerima";
+    throw new InvalidAmountError(
+      `${label} (${formatRp(targetCap)} per 7 hari untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota masuk 7 hari: ${formatRp(remainingIn)}.`,
+    );
+  }
+  return {
+    nextTransferIn: {
+      dateKey: todayKey,
+      windowStartAt: inWindowActive && hasInWindowStart ? targetTransferIn.windowStartAt : nowMs,
+      amount: (receivedInWindow + amount).toString(),
+    },
+    receivedInWindow,
+    targetCap,
+  };
+}
+
 export function evaluateMoneyTransferPolicy(
   input: EvaluateTransferPolicyInput,
 ): EvaluateTransferPolicyResult {
@@ -239,19 +286,14 @@ export function evaluateMoneyTransferPolicy(
     );
   }
 
-  const hasInWindowStart = (targetTransferIn.windowStartAt ?? 0) > 0;
-  const inWindowActive = hasInWindowStart
-    ? nowMs >= (targetTransferIn.windowStartAt ?? 0) &&
-      nowMs - (targetTransferIn.windowStartAt ?? 0) < TRANSFER_PAIR_ROLLING_WINDOW_MS
-    : targetTransferIn.dateKey === todayKey && BigInt(targetTransferIn.amount || "0") > 0n;
-  const receivedInWindow = inWindowActive ? BigInt(targetTransferIn.amount || "0") : 0n;
-  const targetCap = getWeeklyTransferInCap(targetLevel);
-  if (receivedInWindow + amount > targetCap) {
-    const remainingIn = targetCap > receivedInWindow ? targetCap - receivedInWindow : 0n;
-    throw new InvalidAmountError(
-      `Batas terima transfer mingguan penerima (${formatRp(targetCap)} per 7 hari untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota masuk 7 hari penerima: ${formatRp(remainingIn)}.`,
-    );
-  }
+  const { nextTransferIn, targetCap } = consumeWeeklyTransferInCap({
+    targetTransferIn,
+    targetLevel,
+    amount,
+    todayKey,
+    nowMs,
+    limitContextLabel: "Batas terima transfer mingguan penerima",
+  });
 
   const existingPair = senderTransferOut.pairs?.[targetKey];
   const pairActive =
@@ -314,12 +356,7 @@ export function evaluateMoneyTransferPolicy(
       lastOutAt: nowMs,
       pairs: pruneTransferPairs(senderTransferOut.pairs, nowMs, targetKey, nextPair),
     },
-    nextTransferIn: {
-      dateKey: todayKey,
-      windowStartAt:
-        inWindowActive && hasInWindowStart ? targetTransferIn.windowStartAt : nowMs,
-      amount: (receivedInWindow + amount).toString(),
-    },
+    nextTransferIn,
     feePct,
     fee,
     receivedAmount,

@@ -38,6 +38,7 @@ export type {
   DailyGiftOut,
   DailyTradeUsage,
   DailyAuctionState,
+  BountyActivityState,
   FoodBuffState,
   MemberRpgState,
 } from "./state/rpgState.types";

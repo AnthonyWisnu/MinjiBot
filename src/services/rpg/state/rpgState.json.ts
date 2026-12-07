@@ -1,6 +1,8 @@
 import {
+  hasBountyActivityData,
   hasDailyAuctionStateData,
   hasDailyTradeUsage,
+  parseBountyActivity,
   parseDailyAuctionState,
   parseDailyGiftOut,
   parseDailyTradeUsage,
@@ -41,6 +43,7 @@ export function parseRpgState(raw: unknown): MemberRpgState {
     dailyTradeOut: parseDailyTradeUsage(obj.dailyTradeOut),
     dailyTradeIn: parseDailyTradeUsage(obj.dailyTradeIn),
     dailyAuction: parseDailyAuctionState(obj.dailyAuction),
+    bountyActivity: parseBountyActivity(obj.bountyActivity),
     dailyGameRewards: parseDailyGameRewards(obj.dailyGameRewards),
     dailyCasinoXp: parseDailyCasinoXp(obj.dailyCasinoXp),
     petArenaHistory: parsePetArenaHistory(obj.petArenaHistory),
@@ -180,6 +183,22 @@ export function serializeRpgState(state: MemberRpgState): Prisma.JsonObject {
               : {}),
             ...(state.dailyAuction.settledWithSellerAt
               ? { settledWithSellerAt: { ...state.dailyAuction.settledWithSellerAt } }
+              : {}),
+          },
+        }
+      : {}),
+    ...(hasBountyActivityData(state.bountyActivity)
+      ? {
+          bountyActivity: {
+            postAmount: state.bountyActivity.postAmount,
+            ...(state.bountyActivity.postDateKey
+              ? { postDateKey: state.bountyActivity.postDateKey }
+              : {}),
+            ...(state.bountyActivity.postWindowStartAt && state.bountyActivity.postWindowStartAt > 0
+              ? { postWindowStartAt: state.bountyActivity.postWindowStartAt }
+              : {}),
+            ...(state.bountyActivity.targetClaimedAt && state.bountyActivity.targetClaimedAt > 0
+              ? { targetClaimedAt: state.bountyActivity.targetClaimedAt }
               : {}),
           },
         }

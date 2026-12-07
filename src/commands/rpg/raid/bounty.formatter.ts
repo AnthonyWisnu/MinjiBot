@@ -3,7 +3,11 @@ import type {
   HuntBountyResult,
   PostBountyResult,
 } from "../../../services/rpg/raidFarmBuffBounty.service";
-import { formatCompactRupiah, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import {
+  formatCompactRupiah,
+  formatRemainingDuration,
+  formatRupiah,
+} from "../../../utils/currency";
 import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { tagOf } from "./raidContext";
 
@@ -25,13 +29,15 @@ export function formatListBountyMessage(
   nowMs: number,
 ): { text: string; mentions: string[] } {
   const mentions = list.map((b) => b.targetJid);
-  const lines = list.map((b, idx) =>
-    `${String(idx + 1)}. ${tagOf(b.targetJid)}: *${formatCompactRupiah(b.amount)}* (${String(b.postersCount)} pemasang | ${formatRemainingDuration(Math.max(0, b.expiresAt - nowMs))})`,
+  const lines = list.map(
+    (b, idx) =>
+      `${String(idx + 1)}. ${tagOf(b.targetJid)}: *${formatCompactRupiah(b.amount)}* (${String(b.postersCount)} pemasang | ${formatRemainingDuration(Math.max(0, b.expiresAt - nowMs))})`,
   );
 
   const text = [
     uiHeader("PAPAN BURONAN GRUP"),
     uiBoldField("Target Aktif", `${String(list.length)} buronan`),
+    "Max Rp 5 Jt/target · Pajak klaim 20% · Kuota mingguan antarpemain berlaku",
     "",
     ...lines,
     "",
@@ -52,7 +58,10 @@ export function formatHuntBountyWinCaption(res: HuntBountyResult): string {
     uiHeader("BURONAN TERTANGKAP"),
     uiField("Pemburu", `${tagOf(res.hunterJid)} (Power: *${String(res.hunterPower)}*)`),
     uiField("Buronan", `${tagOf(res.targetJid)} (Power: *${String(res.targetPower)}*)`),
-    uiField("Hadiah", `*+${formatRupiah(res.netReward)}* (Pajak kas: ${formatCompactRupiah(res.taxPaid)})`),
+    uiField(
+      "Hadiah",
+      `*+${formatRupiah(res.netReward)}* (Pajak kas: ${formatCompactRupiah(res.taxPaid)})`,
+    ),
     uiField("Bonus XP", `+${String(res.xpGained)} XP`),
     ...(targetNote ? [targetNote] : []),
     uiField("Dompetmu", formatRupiah(res.hunterMoneyAfter)),
@@ -65,7 +74,10 @@ export function formatHuntBountyFailMessage(res: HuntBountyResult): string {
     uiField("Pemburu", `${tagOf(res.hunterJid)} (Power: ${String(res.hunterPower)})`),
     uiField("Target", `${tagOf(res.targetJid)} (Power: *${String(res.targetPower)}*)`),
     "Buronan berhasil meloloskan diri! Bounty tetap aktif di papan.",
-    uiField("Denda", `-${formatRupiah(res.failPenaltyPaid)} | HP Kamu: ${String(res.hunterHpAfter)}/100`),
+    uiField(
+      "Denda",
+      `-${formatRupiah(res.failPenaltyPaid)} | HP Kamu: ${String(res.hunterHpAfter)}/100`,
+    ),
     uiField("Bonus", `+${String(res.xpGained)} XP pengalaman`),
     uiBullet("Cek buronan lain lewat .listbounty"),
   ].join("\n");

@@ -1,4 +1,5 @@
 import {
+  parseBountyActivity,
   parseDailyAuctionState,
   parseDailyGiftOut,
   parseDailyTradeUsage,
@@ -110,6 +111,7 @@ export function createDefaultRpgState(): MemberRpgState {
     dailyTradeOut: parseDailyTradeUsage(),
     dailyTradeIn: parseDailyTradeUsage(),
     dailyAuction: parseDailyAuctionState(),
+    bountyActivity: parseBountyActivity(),
     autoWealthTaxDay: "",
     pendingWealthTax: "0",
     npcRomance: {

@@ -300,7 +300,7 @@ void test("Tahap 14: World Boss Raid spawn, multi-player attack, kill distributi
   assert.ok(parseRpgState(p1.rpgState).bossKills >= 1);
 });
 
-void test("Tahap 14: Bounty board escrow, stacking, hunt victory with 5% treasury tax & UGD, and anti-self", async () => {
+void test("Tahap 14: Bounty board escrow, stacking (cap 5jt), hunt victory with 20% treasury tax & UGD, and anti-self", async () => {
   const t0 = 1_760_200_000_000;
   const hunterState = createDefaultRpgState();
   hunterState.tools.sword = { level: 8, durability: 100 };
@@ -310,20 +310,23 @@ void test("Tahap 14: Bounty board escrow, stacking, hunt victory with 5% treasur
     [
       {
         groupJid: "120@g.us",
-        userJid: "6281@s.whatsapp.net", // poster
-        level: 15,
+        userJid: "6281@s.whatsapp.net", // poster (Lv.75 -> cap 5jt/minggu)
+        level: 75,
+        messageCount: 60,
         moneyBalance: 50_000_000n,
       },
       {
         groupJid: "120@g.us",
-        userJid: "6282@s.whatsapp.net", // target
-        level: 1,
+        userJid: "6282@s.whatsapp.net", // target (memenuhi syarat P2P Lv.15 + 50 chat)
+        level: 15,
+        messageCount: 60,
         moneyBalance: 10_000_000n,
       },
       {
         groupJid: "120@g.us",
-        userJid: "6283@s.whatsapp.net", // hunter
-        level: 30,
+        userJid: "6283@s.whatsapp.net", // hunter (Lv.75 -> cap 5jt/minggu)
+        level: 75,
+        messageCount: 60,
         moneyBalance: 5_000_000n,
         rpgState: serializeRpgState(hunterState) as never,
       },
@@ -333,7 +336,7 @@ void test("Tahap 14: Bounty board escrow, stacking, hunt victory with 5% treasur
 
   // Reject self bounty
   await assert.rejects(
-    () => service.postBounty("120@g.us", "6281@s.whatsapp.net", "6281@s.whatsapp.net", 5_000_000n, t0),
+    () => service.postBounty("120@g.us", "6281@s.whatsapp.net", "6281@s.whatsapp.net", 2_000_000n, t0),
     /diri sendiri/,
   );
 
@@ -350,20 +353,24 @@ void test("Tahap 14: Bounty board escrow, stacking, hunt victory with 5% treasur
     /Nominal sayembara/,
   );
 
-  // Post & stack bounty (5jt + 5jt = 10jt)
-  await service.postBounty("120@g.us", "6281@s.whatsapp.net", "6282@s.whatsapp.net", 5_000_000n, t0);
+  // Post & stack bounty (2jt + 2jt = 4jt, lalu tolak jika tembus 5jt)
+  await service.postBounty("120@g.us", "6281@s.whatsapp.net", "6282@s.whatsapp.net", 2_000_000n, t0);
   const stacked = await service.postBounty(
     "120@g.us",
     "6281@s.whatsapp.net",
     "6282@s.whatsapp.net",
-    5_000_000n,
+    2_000_000n,
     t0 + 1_000,
   );
-  assert.equal(stacked.totalBounty, 10_000_000n);
-  assert.equal(stacked.posterMoney, 40_000_000n);
+  assert.equal(stacked.totalBounty, 4_000_000n);
+  assert.equal(stacked.posterMoney, 46_000_000n);
+  await assert.rejects(
+    () => service.postBounty("120@g.us", "6281@s.whatsapp.net", "6282@s.whatsapp.net", 2_000_000n, t0 + 1_500),
+    /Total bounty aktif pada 1 target maksimal/i,
+  );
   assert.equal(service.listBounties("120@g.us", t0 + 2_000).length, 1);
 
-  // Strong hunter catches target -> 9.5jt net reward, 500k tax into 20T Kas Negara, target sent to UGD
+  // Strong hunter catches target -> 3.2jt net reward (80%), 800k tax (20%) into 20T Kas Negara, target sent to UGD
   const hunt = await service.huntBounty(
     "120@g.us",
     "6283@s.whatsapp.net",
@@ -371,10 +378,10 @@ void test("Tahap 14: Bounty board escrow, stacking, hunt victory with 5% treasur
     t0 + 5_000,
   );
   assert.equal(hunt.won, true);
-  assert.equal(hunt.netReward, 9_500_000n);
-  assert.equal(hunt.taxPaid, 500_000n);
+  assert.equal(hunt.netReward, 3_200_000n);
+  assert.equal(hunt.taxPaid, 800_000n);
   assert.equal(hunt.targetSentToUgd, true);
-  assert.equal(getTreasury(), DEFAULT_GROUP_TREASURY + 500_000n);
+  assert.equal(getTreasury(), DEFAULT_GROUP_TREASURY + 800_000n);
   assert.equal(service.listBounties("120@g.us", t0 + 6_000).length, 0);
 
   const targetProf = Array.from(profiles.values()).find((p) => p.userJid === "6282@s.whatsapp.net");
@@ -385,15 +392,15 @@ void test("Tahap 14: .bounty dan .burubounty tetap aman saat Kas Negara kosong (
   const t0 = 1_760_050_000_000;
   const { service, getTreasury } = createHarness(
     [
-      { groupJid: "120@g.us", userJid: "6281@s.whatsapp.net", level: 15, moneyBalance: 10_000_000n },
-      { groupJid: "120@g.us", userJid: "6282@s.whatsapp.net", level: 15, moneyBalance: 1_000_000n },
-      { groupJid: "120@g.us", userJid: "6283@s.whatsapp.net", level: 30, moneyBalance: 5_000_000n },
+      { groupJid: "120@g.us", userJid: "6281@s.whatsapp.net", level: 30, messageCount: 60, moneyBalance: 10_000_000n },
+      { groupJid: "120@g.us", userJid: "6282@s.whatsapp.net", level: 15, messageCount: 60, moneyBalance: 1_000_000n },
+      { groupJid: "120@g.us", userJid: "6283@s.whatsapp.net", level: 30, messageCount: 60, moneyBalance: 5_000_000n },
     ],
     { fixedInt: (min) => min, fixedChance: true, treasuryBalance: 0n },
   );
   await service.postBounty("120@g.us", "6281@s.whatsapp.net", "6282@s.whatsapp.net", 2_000_000n, t0);
   const hunt = await service.huntBounty("120@g.us", "6283@s.whatsapp.net", "6282@s.whatsapp.net", t0 + 1_000);
   assert.equal(hunt.won, true);
-  assert.equal(hunt.taxPaid, 100_000n);
-  assert.equal(getTreasury(), 100_000n);
+  assert.equal(hunt.taxPaid, 400_000n);
+  assert.equal(getTreasury(), 400_000n);
 });

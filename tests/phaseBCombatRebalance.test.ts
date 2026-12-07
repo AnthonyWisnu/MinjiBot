@@ -216,12 +216,28 @@ void test("Anti-Exploit .sabungpet: blokir selisih power > 220, pair cooldown 3j
 void test("Phase B4: expired .bounty refunds 85% and failed .burubounty charges proportional 8% penalty with ATM fallback", async () => {
   const h = createPhaseBHarness(
     [
-      { userJid: U1, moneyBalance: 60_000_000n, bankBalance: 0n, level: 15 },
-      { userJid: U2, moneyBalance: 100_000n, bankBalance: 10_000_000n, level: 1 }, // low wallet, rich bank
+      {
+        userJid: U1,
+        moneyBalance: 10_000_000n,
+        bankBalance: 0n,
+        level: 75,
+        messageCount: 60,
+        createdAt: new Date("1969-12-01T00:00:00Z"),
+      },
+      {
+        userJid: U2,
+        moneyBalance: 100_000n,
+        bankBalance: 10_000_000n,
+        level: 75,
+        messageCount: 60,
+        createdAt: new Date("1969-12-01T00:00:00Z"),
+      }, // low wallet, rich bank (Lv.75 -> cap 5jt/minggu)
       {
         id: "pb_target",
         userJid: "6282220003@s.whatsapp.net",
-        level: 80, // Strong target so hunter U2 loses
+        level: 150, // Strong target so hunter U2 loses
+        messageCount: 60,
+        createdAt: new Date("1969-12-01T00:00:00Z"),
       },
     ],
     { fixedInt: (min) => min },
@@ -235,19 +251,19 @@ void test("Phase B4: expired .bounty refunds 85% and failed .burubounty charges 
   );
 
   const t0 = 1_760_000_000_000;
-  await raidService.postBounty(GID, U1, "6282220003@s.whatsapp.net", 20_000_000n, t0);
-  assert.equal(h.profiles.get(U1)?.moneyBalance, 40_000_000n);
+  await raidService.postBounty(GID, U1, "6282220003@s.whatsapp.net", 5_000_000n, t0);
+  assert.equal(h.profiles.get(U1)?.moneyBalance, 5_000_000n);
 
-  // Failed hunt on 20M bounty -> 8% capped at BOUNTY_FAIL_MAX_PENALTY (1_500_000n) -> takes 100k wallet + 1.4M bank!
+  // Failed hunt on 5M bounty -> 8% = 400k penalty -> takes 100k wallet + 300k bank!
   const failHunt = await raidService.huntBounty(GID, U2, "6282220003@s.whatsapp.net", t0 + 1_000);
   assert.equal(failHunt.won, false);
-  assert.equal(failHunt.failPenaltyPaid, 1_500_000n);
+  assert.equal(failHunt.failPenaltyPaid, 400_000n);
   assert.equal(h.profiles.get(U2)?.moneyBalance, 0n);
-  assert.equal(h.profiles.get(U2)?.bankBalance, 8_600_000n);
+  assert.equal(h.profiles.get(U2)?.bankBalance, 9_700_000n);
 
-  // Fast-forward past 24h TTL -> loadBounties sweeps & refunds 85% of 20M = 17M back to U1
+  // Fast-forward past 24h TTL -> loadBounties sweeps & refunds 85% of 5M = 4.25M back to U1
   const afterExpiry = await raidService.loadBounties(GID, t0 + 25 * 3_600_000);
   assert.equal(afterExpiry.length, 0);
-  const expectedRefund = (20_000_000n * BigInt(BOUNTY_EXPIRE_REFUND_PERCENT)) / 100n;
-  assert.equal(h.profiles.get(U1)?.moneyBalance, 40_000_000n + expectedRefund);
+  const expectedRefund = (5_000_000n * BigInt(BOUNTY_EXPIRE_REFUND_PERCENT)) / 100n;
+  assert.equal(h.profiles.get(U1)?.moneyBalance, 5_000_000n + expectedRefund);
 });

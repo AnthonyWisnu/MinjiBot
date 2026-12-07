@@ -1,4 +1,9 @@
-import type { DailyAuctionState, DailyGiftOut, DailyTradeUsage } from "../economy/p2pDailyUsage";
+import type {
+  BountyActivityState,
+  DailyAuctionState,
+  DailyGiftOut,
+  DailyTradeUsage,
+} from "../economy/p2pDailyUsage";
 import type {
   DailyTransferInState,
   DailyTransferOutState,
@@ -8,6 +13,7 @@ import type { ProfileThemeId } from "../../member/profileThemes";
 import type { SeasonProfileState } from "../../member/season/seasonProfileState";
 
 export type {
+  BountyActivityState,
   DailyAuctionState,
   DailyGiftOut,
   DailyTradeUsage,
@@ -308,6 +314,7 @@ export interface MemberRpgState extends SeasonProfileState {
   dailyTradeOut: DailyTradeUsage;
   dailyTradeIn: DailyTradeUsage;
   dailyAuction: DailyAuctionState;
+  bountyActivity: BountyActivityState;
   autoWealthTaxDay: string;
   pendingWealthTax: string;
   npcRomance: NpcRomanceState;

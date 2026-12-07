@@ -30,9 +30,11 @@ export const BUFF_MAX_STACK_MS = 6 * 60 * 60 * 1000;
 
 export const BOUNTY_MIN_AMOUNT = 200_000n;
 
-export const BOUNTY_MAX_AMOUNT = 25_000_000n;
+export const BOUNTY_MAX_AMOUNT = 5_000_000n;
 
 export const BOUNTY_TTL_MS = 24 * 60 * 60 * 1000;
+
+export const BOUNTY_TARGET_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const BOUNTY_FAIL_PENALTY = 100_000n;
 
@@ -44,4 +46,4 @@ export const BOUNTY_EXPIRE_REFUND_PERCENT = 85;
 
 export const BOUNTY_UGD_MS = 5 * 60 * 1000;
 
-export const BOUNTY_TAX_PERCENT = 5;
+export const BOUNTY_TAX_PERCENT = 20;

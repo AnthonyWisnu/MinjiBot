@@ -360,8 +360,8 @@ void test("Tahap 7.3 & 7.4: enchant anti-downgrade, paidSink/farm XP caps, .buru
 
   // Bounty contributor cannot hunt same target
   const raidBounty = createRaidHarness([
-    { userJid: USER_A, level: 40, experience: 12_000, moneyBalance: 50_000_000n },
-    { userJid: USER_B, level: 20, experience: 3_000, moneyBalance: 50_000_000n },
+    { userJid: USER_A, level: 40, experience: 12_000, messageCount: 60, moneyBalance: 50_000_000n },
+    { userJid: USER_B, level: 20, experience: 3_000, messageCount: 60, moneyBalance: 50_000_000n },
   ]);
   await raidBounty.service.postBounty("120@g.us", USER_A, USER_B, 2_000_000n, Date.UTC(2026, 11, 2, 5, 0, 0));
   await assert.rejects(() => raidBounty.service.huntBounty("120@g.us", USER_A, USER_B, Date.UTC(2026, 11, 2, 5, 1, 0)), /penyumbang bounty/i);

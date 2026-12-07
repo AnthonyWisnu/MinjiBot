@@ -1,11 +1,19 @@
 import { MAX_BOUNTIES_PER_GROUP } from "./raid.constants";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
-import { assertEligibleForP2pEconomy } from "../economy/p2pSecurity.guard";
+import { assertBountyTargetCooldownClear, recordWeeklyBountyPost } from "../economy/p2pDailyUsage";
+import {
+  assertActiveChatForP2pTransfer,
+  assertEligibleForP2pEconomy,
+  assertWealthTaxClearForP2p,
+  P2P_VALUE_TRANSFER_MIN_MESSAGES,
+} from "../economy/p2pSecurity.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah, MAX_SAFE_MONEY_BIGINT, minBigInt } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { parseRpgState, serializeRpgState } from "../rpgState";
 import { BOUNTY_MIN_AMOUNT, BOUNTY_MAX_AMOUNT, BOUNTY_TTL_MS } from "./raid.constants";
 import type { BountyEntry, PostBountyResult } from "./raid.types";
 import { BlackMarket } from "./blackMarket";
@@ -39,7 +47,7 @@ export abstract class BountyBoard extends BlackMarket {
 
       return this.db.$transaction(async (tx) => {
         await this.lockBountyStateInTx(tx, groupJid);
-        await lockMemberProfilesInTx(tx, groupJid, normPoster);
+        await lockMemberProfilesInTx(tx, groupJid, normPoster, normTarget);
         await this.hydrateGroupBountyState(groupJid, tx, true);
         this.sweepBounties(nowMs);
 
@@ -51,16 +59,48 @@ export abstract class BountyBoard extends BlackMarket {
         }
 
         const poster = await this.profileRepo.findOrCreate(groupJid, normPoster, tx);
-        assertEligibleForP2pEconomy(poster, nowMs);
+        const target = await this.profileRepo.findOrCreate(groupJid, normTarget, tx);
+        const posterState = assertEligibleForP2pEconomy(poster, nowMs, "Pemasang");
+        assertWealthTaxClearForP2p(posterState, "Pemasang");
+        assertActiveChatForP2pTransfer(poster, P2P_VALUE_TRANSFER_MIN_MESSAGES, "Pemasang");
+
+        const targetState = assertEligibleForP2pEconomy(target, nowMs, "Target");
+        assertActiveChatForP2pTransfer(target, P2P_VALUE_TRANSFER_MIN_MESSAGES, "Target");
+        assertBountyTargetCooldownClear(targetState.bountyActivity, nowMs);
+
+        const existing = groupBoard.get(normTarget);
+        const existingAmount = existing?.amount ?? 0n;
+        if (existingAmount + amount > BOUNTY_MAX_AMOUNT) {
+          const roomLeft =
+            BOUNTY_MAX_AMOUNT > existingAmount ? BOUNTY_MAX_AMOUNT - existingAmount : 0n;
+          throw new AppUserError(
+            `Total bounty aktif pada 1 target maksimal *${formatRupiah(BOUNTY_MAX_AMOUNT)}* (saat ini: ${formatRupiah(existingAmount)}, sisa ruang: ${formatRupiah(roomLeft)}).`,
+          );
+        }
+
         if (poster.moneyBalance < amount) {
           throw new AppUserError(
             `Uang dompet kurang! Butuh *${formatRupiah(amount)}*, dompetmu ${formatRupiah(poster.moneyBalance)}.`,
           );
         }
 
+        const nextPosterActivity = recordWeeklyBountyPost(
+          posterState.bountyActivity,
+          resolveEffectiveLevel(poster),
+          amount,
+          new Date(nowMs),
+        );
+        const nextPosterState = {
+          ...parseRpgState(poster.rpgState),
+          bountyActivity: nextPosterActivity,
+        };
+
         const debit = await tx.groupMemberProfile.updateMany({
           where: { id: poster.id, moneyBalance: { gte: amount } },
-          data: { moneyBalance: { decrement: amount } },
+          data: {
+            moneyBalance: { decrement: amount },
+            rpgState: serializeRpgState(nextPosterState),
+          },
         });
         if (debit.count === 0) {
           throw new AppUserError("Saldo dompet tidak cukup untuk memasang bounty.");
@@ -86,7 +126,6 @@ export abstract class BountyBoard extends BlackMarket {
           tx,
         );
 
-        const existing = groupBoard.get(normTarget);
         const nextContributors: Record<string, string> = existing?.contributors
           ? { ...existing.contributors }
           : existing?.lastPosterJid

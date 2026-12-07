@@ -1,9 +1,14 @@
 import {
+  BOUNTY_MAX_AMOUNT,
   BOUNTY_MIN_AMOUNT,
   raidFarmBuffBountyService,
 } from "../../../services/rpg/raidFarmBuffBounty.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
-import { formatCompactRupiah, formatRupiah, parsePositiveBigIntMoneyInput } from "../../../utils/currency";
+import {
+  formatCompactRupiah,
+  formatRupiah,
+  parsePositiveBigIntMoneyInput,
+} from "../../../utils/currency";
 import { sendEventBannerOrReply } from "../../../utils/eventBannerSender";
 import { isBotUserJid } from "../../../utils/jid";
 import { formatUserSafeError } from "../../../utils/userSafeError";
@@ -13,7 +18,12 @@ import {
   formatListBountyMessage,
   formatPostBountyMessage,
 } from "./bounty.formatter";
-import { ensureActiveGroup, getDisplayName, resolveSender, resolveTargetMember } from "./raidContext";
+import {
+  ensureActiveGroup,
+  getDisplayName,
+  resolveSender,
+  resolveTargetMember,
+} from "./raidContext";
 
 async function handleBounty(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
@@ -22,7 +32,7 @@ async function handleBounty(context: CommandContext): Promise<void> {
 
   if (!targetJid) {
     await context.reply(
-      `Format: *.bounty @user <uang>* (atau reply pesan target).\nMinimal: ${formatRupiah(BOUNTY_MIN_AMOUNT)}\nContoh: *.bounty @user 5jt*`,
+      `Format: *.bounty @user <uang>* (atau reply pesan target).\nRentang: ${formatRupiah(BOUNTY_MIN_AMOUNT)} - ${formatRupiah(BOUNTY_MAX_AMOUNT)}\nContoh: *.bounty @user 2jt*`,
     );
     return;
   }
@@ -38,7 +48,7 @@ async function handleBounty(context: CommandContext): Promise<void> {
   const amount = parsePositiveBigIntMoneyInput(rawAmount);
   if (!amount) {
     await context.reply(
-      `Masukkan nominal uang sayembara yang valid (minimal ${formatRupiah(BOUNTY_MIN_AMOUNT)}). Contoh: *.bounty @user 5jt*`,
+      `Masukkan nominal uang sayembara yang valid (${formatRupiah(BOUNTY_MIN_AMOUNT)} - ${formatRupiah(BOUNTY_MAX_AMOUNT)}). Contoh: *.bounty @user 2jt*`,
     );
     return;
   }
@@ -98,11 +108,7 @@ async function handleBuruBounty(context: CommandContext): Promise<void> {
   }
 
   try {
-    const res = await raidFarmBuffBountyService.huntBounty(
-      context.chatJid,
-      senderJid,
-      targetJid,
-    );
+    const res = await raidFarmBuffBountyService.huntBounty(context.chatJid, senderJid, targetJid);
     const mentions = [res.hunterJid, res.targetJid];
 
     if (res.won) {

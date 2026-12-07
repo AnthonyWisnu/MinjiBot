@@ -25,13 +25,14 @@ export function assertAccountMinAge(
 export function assertEligibleForP2pEconomy(
   profile: Pick<GroupMemberProfile, "level" | "createdAt" | "rpgState"> & { experience?: number },
   nowMs = Date.now(),
+  accountLabel = "Akun",
 ) {
   const state = parseRpgState(profile.rpgState);
   if (state.loan) {
     const total = BigInt(state.loan.principal) + BigInt(state.loan.interest);
     if (total > 0n) {
       throw new InvalidAmountError(
-        `Tagihan pinjol aktif sebesar ${formatRupiah(total)} harus dilunasi lewat .bayarutang sebelum melakukan transaksi P2P.`,
+        `${accountLabel === "Akun" ? "Tagihan pinjol aktif" : `${accountLabel} masih memiliki tagihan pinjol aktif`} sebesar ${formatRupiah(total)} yang harus dilunasi lewat .bayarutang sebelum transaksi antarpemain.`,
       );
     }
   }
@@ -41,9 +42,10 @@ export function assertEligibleForP2pEconomy(
   });
   const ageRemaining = P2P_MIN_ACCOUNT_AGE_MS - (nowMs - profile.createdAt.getTime());
   if (effectiveLevel < P2P_MIN_LEVEL || ageRemaining > 0) {
-    const ageNote = ageRemaining > 0 ? `tersisa ${formatRemainingDuration(ageRemaining)} lagi` : "terpenuhi";
+    const ageNote =
+      ageRemaining > 0 ? `tersisa ${formatRemainingDuration(ageRemaining)} lagi` : "terpenuhi";
     throw new InvalidAmountError(
-      `Transaksi antarpemain belum terbuka. Memerlukan minimal level 15 dan usia akun grup 24 jam.\nProgres saat ini: Lv.${String(effectiveLevel)}/${String(P2P_MIN_LEVEL)} | Usia akun: ${ageNote}.`,
+      `${accountLabel} belum memenuhi syarat transaksi antarpemain. Memerlukan minimal level ${String(P2P_MIN_LEVEL)} dan usia akun grup 24 jam.\nProgres saat ini: Lv.${String(effectiveLevel)}/${String(P2P_MIN_LEVEL)} | Usia akun: ${ageNote}.`,
     );
   }
   return state;

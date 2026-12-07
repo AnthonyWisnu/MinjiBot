@@ -41,6 +41,13 @@ export interface DailyAuctionState {
   settledWithSellerAt?: Record<string, number>;
 }
 
+export interface BountyActivityState {
+  postDateKey?: string;
+  postWindowStartAt?: number;
+  postAmount: string;
+  targetClaimedAt?: number;
+}
+
 function parseCount(value: unknown): number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
@@ -125,8 +132,7 @@ export function recordDailyTradeUsage(
   direction: "kirim" | "terima",
 ): DailyTradeUsage {
   const dateKey = toWibDateKey(now);
-  const current =
-    usage.dateKey === dateKey ? usage : { dateKey, crates: 0, items: 0, cards: 0 };
+  const current = usage.dateKey === dateKey ? usage : { dateKey, crates: 0, items: 0, cards: 0 };
   const field = itemType === "crate" ? "crates" : itemType === "card" ? "cards" : "items";
   const cap =
     itemType === "crate"
@@ -165,10 +171,9 @@ export function parseDailyAuctionState(value?: unknown): DailyAuctionState {
     !Array.isArray(raw.settledWithSellerAt)
   ) {
     const clean: Record<string, number> = {};
-    for (const [jid, ts] of Object.entries(raw.settledWithSellerAt as Record<string, unknown>).slice(
-      0,
-      AUCTION_MAX_STORED_PAIRS,
-    )) {
+    for (const [jid, ts] of Object.entries(
+      raw.settledWithSellerAt as Record<string, unknown>,
+    ).slice(0, AUCTION_MAX_STORED_PAIRS)) {
       if (typeof ts === "number" && Number.isFinite(ts) && ts > 0) {
         clean[jid] = Math.floor(ts);
       }
@@ -187,8 +192,7 @@ export function hasDailyAuctionStateData(state: DailyAuctionState | undefined): 
   if (!state) return false;
   return (
     state.receivedAmount !== "0" ||
-    (state.settledWithSellerAt !== undefined &&
-      Object.keys(state.settledWithSellerAt).length > 0)
+    (state.settledWithSellerAt !== undefined && Object.keys(state.settledWithSellerAt).length > 0)
   );
 }
 
@@ -239,7 +243,10 @@ export function assertAndRecordAuctionPair(
   }
 
   const pruned = Object.entries(bidderAuctionState.settledWithSellerAt ?? {})
-    .filter(([k, ts]) => k !== sellerJid && ts > 0 && nowMs >= ts && nowMs - ts < AUCTION_PAIR_COOLDOWN_MS)
+    .filter(
+      ([k, ts]) =>
+        k !== sellerJid && ts > 0 && nowMs >= ts && nowMs - ts < AUCTION_PAIR_COOLDOWN_MS,
+    )
     .sort(([, a], [, b]) => b - a)
     .slice(0, AUCTION_MAX_STORED_PAIRS - 1);
 
@@ -250,4 +257,83 @@ export function assertAndRecordAuctionPair(
       [sellerJid]: nowMs,
     },
   };
+}
+
+export const BOUNTY_TARGET_WEEKLY_LOCK_MS = TRANSFER_WEEKLY_WINDOW_MS;
+
+export function parseBountyActivity(value?: unknown): BountyActivityState {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { postAmount: "0" };
+  }
+  const raw = value as Record<string, unknown>;
+  const postWindowStartAt =
+    typeof raw.postWindowStartAt === "number" &&
+    Number.isFinite(raw.postWindowStartAt) &&
+    raw.postWindowStartAt > 0
+      ? Math.floor(raw.postWindowStartAt)
+      : undefined;
+  const targetClaimedAt =
+    typeof raw.targetClaimedAt === "number" &&
+    Number.isFinite(raw.targetClaimedAt) &&
+    raw.targetClaimedAt > 0
+      ? Math.floor(raw.targetClaimedAt)
+      : undefined;
+  return {
+    ...(typeof raw.postDateKey === "string" && raw.postDateKey
+      ? { postDateKey: raw.postDateKey.slice(0, 10) }
+      : {}),
+    ...(postWindowStartAt !== undefined ? { postWindowStartAt } : {}),
+    postAmount: parseDigitsString(raw.postAmount),
+    ...(targetClaimedAt !== undefined ? { targetClaimedAt } : {}),
+  };
+}
+
+export function hasBountyActivityData(state: BountyActivityState | undefined): boolean {
+  if (!state) return false;
+  return state.postAmount !== "0" || (state.targetClaimedAt ?? 0) > 0;
+}
+
+/** Memvalidasi dan mencatat kuota pasang sayembara buronan mingguan (rolling 7 hari). */
+export function recordWeeklyBountyPost(
+  state: BountyActivityState,
+  posterLevel: number,
+  amount: bigint,
+  now: Date,
+): BountyActivityState {
+  const dateKey = toWibDateKey(now);
+  const nowMs = now.getTime();
+  const hasStart = (state.postWindowStartAt ?? 0) > 0;
+  const active = hasStart
+    ? nowMs >= (state.postWindowStartAt ?? 0) &&
+      nowMs - (state.postWindowStartAt ?? 0) < TRANSFER_WEEKLY_WINDOW_MS
+    : state.postDateKey === dateKey && BigInt(parseDigitsString(state.postAmount)) > 0n;
+  const postedInWindow = active ? BigInt(parseDigitsString(state.postAmount)) : 0n;
+  const cap = getWeeklyTransferInCap(posterLevel);
+  if (postedInWindow + amount > cap) {
+    const left = cap > postedInWindow ? cap - postedInWindow : 0n;
+    throw new InvalidAmountError(
+      `Batas pasang sayembara mingguanmu (${formatRp(cap)} per 7 hari untuk Lv.${String(posterLevel)}) tercapai. Sisa kuota pasang 7 hari: ${formatRp(left)}.`,
+    );
+  }
+  return {
+    ...state,
+    postDateKey: dateKey,
+    postWindowStartAt: active && hasStart ? state.postWindowStartAt : nowMs,
+    postAmount: (postedInWindow + amount).toString(),
+  };
+}
+
+/** Menolak target buronan bila baru saja berhasil ditangkap dalam 7 hari terakhir. */
+export function assertBountyTargetCooldownClear(
+  targetActivity: BountyActivityState,
+  nowMs: number,
+): void {
+  const claimedAt = targetActivity.targetClaimedAt ?? 0;
+  if (claimedAt > 0 && nowMs >= claimedAt && nowMs - claimedAt < BOUNTY_TARGET_WEEKLY_LOCK_MS) {
+    const remMs = BOUNTY_TARGET_WEEKLY_LOCK_MS - (nowMs - claimedAt);
+    const hours = Math.max(1, Math.ceil(remMs / (60 * 60 * 1000)));
+    throw new InvalidAmountError(
+      `Target ini baru saja tertangkap sebagai buronan dan masih dalam perlindungan mingguan. Bisa ditarget/diburu lagi dalam sekitar ${String(hours)} jam.`,
+    );
+  }
 }
