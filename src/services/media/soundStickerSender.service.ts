@@ -17,6 +17,7 @@ import {
   installAudioStickerCodecHooks,
   markAudioStickerEnvelope,
 } from "../../bot/proto/audioStickerCodec";
+import { rememberIncomingAudioSticker } from "./sticker/soundStickerStore";
 
 const STICKER_PIXEL_SIZE = 512;
 
@@ -78,7 +79,10 @@ export class SoundStickerSenderService {
       throw new Error("Identitas JID bot belum tersedia untuk mengirim Sound Sticker.");
     }
 
-    if (typeof socket.waUploadToServer !== "function" || typeof socket.relayMessage !== "function") {
+    if (
+      typeof socket.waUploadToServer !== "function" ||
+      typeof socket.relayMessage !== "function"
+    ) {
       throw new Error("Socket Baileys belum mendukung upload/relay media Sound Sticker.");
     }
 
@@ -142,9 +146,16 @@ export class SoundStickerSenderService {
     attachSoundStickerAudio(outMessage.stickerMessage, audioProto);
     markAudioStickerEnvelope(outMessage);
 
-    return socket.relayMessage(chatJid, outMessage, {
-      messageId: fullMsg.key.id ?? messageId,
+    const messageKeyId = fullMsg.key.id ?? messageId;
+    const sentId = await socket.relayMessage(chatJid, outMessage, {
+      messageId: messageKeyId,
     });
+    const canonicalId = typeof sentId === "string" && sentId ? sentId : messageKeyId;
+    rememberIncomingAudioSticker(chatJid, canonicalId, {
+      stickerMessage: outMessage.stickerMessage,
+      audioMessage: audioProto,
+    });
+    return sentId;
   }
 
   private async encryptAndUploadMedia(

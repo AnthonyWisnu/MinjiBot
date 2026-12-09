@@ -1,6 +1,6 @@
-import type { WAMessage, WAMessageContent } from "@whiskeysockets/baileys";
+import type { proto, WAMessage, WAMessageContent } from "@whiskeysockets/baileys";
 
-import { getDecodedAudioSticker } from "../bot/proto/audioStickerCodec";
+import { getDecodedAudioSticker, getSoundStickerAudio } from "../bot/proto/audioStickerCodec";
 import type { CommandContext } from "../types/command";
 import { getBotCanonicalJids, normalizeUserJid } from "./jid";
 
@@ -32,6 +32,28 @@ export interface SoundStickerMetadataSummary {
   seconds?: number;
   hasWaveform: boolean;
   waveformLength?: number;
+}
+
+/**
+ * Mengambil pasangan payload proto Sound Sticker (stickerMessage & audioMessage)
+ * baik dari tag 26 langsung di StickerMessage maupun dari wire tag 134 (FutureProofMessage).
+ */
+export function extractSoundStickerPayloads(content: WAMessageContent | null | undefined): {
+  stickerMessage?: proto.Message.IStickerMessage;
+  audioMessage?: proto.Message.IAudioMessage;
+} | null {
+  const unwrapped = unwrapMessageContent(content);
+  if (!unwrapped) return null;
+
+  const decoded = getDecodedAudioSticker(unwrapped);
+  const stickerMessage = unwrapped.stickerMessage ?? decoded?.stickerMessage;
+  const audioMessage =
+    getSoundStickerAudio(unwrapped.stickerMessage) ??
+    decoded?.audioMessage ??
+    getSoundStickerAudio(decoded?.stickerMessage);
+
+  if (!stickerMessage && !audioMessage) return null;
+  return { stickerMessage: stickerMessage ?? undefined, audioMessage: audioMessage ?? undefined };
 }
 
 /**
@@ -102,18 +124,24 @@ export function resolveImageMediaTarget(context: CommandContext): ImageMediaTarg
   };
 }
 
-export function resolveMediaTarget(
+export function resolveDirectMediaTarget(
   context: CommandContext,
   allowedTypes: readonly MediaTargetType[],
 ): MediaTarget | null {
   const currentMedia = extractMediaInfo(context.message.message);
-  if (currentMedia && allowedTypes.includes(currentMedia.type)) {
-    return {
-      ...currentMedia,
-      message: context.message,
-    };
+  if (!currentMedia || !allowedTypes.includes(currentMedia.type)) {
+    return null;
   }
+  return {
+    ...currentMedia,
+    message: context.message,
+  };
+}
 
+export function resolveQuotedMediaTarget(
+  context: CommandContext,
+  allowedTypes: readonly MediaTargetType[],
+): MediaTarget | null {
   if (!context.quoted?.message || !context.quoted.id) {
     return null;
   }
@@ -143,13 +171,24 @@ export function resolveMediaTarget(
   };
 }
 
+export function resolveMediaTarget(
+  context: CommandContext,
+  allowedTypes: readonly MediaTargetType[],
+): MediaTarget | null {
+  return (
+    resolveDirectMediaTarget(context, allowedTypes) ??
+    resolveQuotedMediaTarget(context, allowedTypes)
+  );
+}
+
 function extractMediaInfo(
   content: WAMessageContent | null | undefined,
 ): Omit<MediaTarget, "message"> | null {
   const unwrappedContent = unwrapMessageContent(content);
+  const decodedAudioSticker = getDecodedAudioSticker(unwrappedContent);
   const imageMessage = unwrappedContent?.imageMessage;
   const videoMessage = unwrappedContent?.videoMessage;
-  const stickerMessage = unwrappedContent?.stickerMessage;
+  const stickerMessage = unwrappedContent?.stickerMessage ?? decodedAudioSticker?.stickerMessage;
   const audioMessage = unwrappedContent?.audioMessage;
 
   if (imageMessage) {

@@ -18,7 +18,8 @@ import { levelService } from "../services/member/level.service";
 import { activityBufferService } from "../services/stats/activityBuffer.service";
 import { formatCompactRupiah } from "../utils/currency";
 import { isGroupJid, normalizeUserJid } from "../utils/jid";
-import { extractSoundStickerMetadata } from "../utils/mediaTarget";
+import { extractSoundStickerMetadata, extractSoundStickerPayloads } from "../utils/mediaTarget";
+import { rememberIncomingAudioSticker } from "../services/media/sticker/soundStickerStore";
 import { formatUserSafeError } from "../utils/userSafeError";
 import { parseCommandMessage, parseSyntheticCommandMessage } from "./messageParser";
 import { defaultMessagePipeline } from "./pipeline";
@@ -79,6 +80,14 @@ async function handleIncomingMessage(
 ): Promise<void> {
   const remoteJid = message.key.remoteJid;
   const isGroup = Boolean(remoteJid && isGroupJid(remoteJid));
+
+  const soundStickerPayloads = extractSoundStickerPayloads(message.message);
+  if (soundStickerPayloads?.audioMessage && remoteJid && message.key.id) {
+    rememberIncomingAudioSticker(remoteJid, message.key.id, {
+      stickerMessage: soundStickerPayloads.stickerMessage,
+      audioMessage: soundStickerPayloads.audioMessage,
+    });
+  }
 
   const soundStickerMeta = extractSoundStickerMetadata(message.message);
   if (soundStickerMeta) {
@@ -195,7 +204,8 @@ async function handleIncomingMessage(
     const hasSocketSend = typeof (socket as { sendMessage?: unknown }).sendMessage === "function";
 
     const ux = classifyCommandUx(context.commandName);
-    const hasPresence = typeof (socket as { sendPresenceUpdate?: unknown }).sendPresenceUpdate === "function";
+    const hasPresence =
+      typeof (socket as { sendPresenceUpdate?: unknown }).sendPresenceUpdate === "function";
     if (ux.autoReact && hasSocketSend && context.message.key.id) {
       void socket
         .sendMessage(context.chatJid, { react: { text: "⏳", key: context.message.key } })

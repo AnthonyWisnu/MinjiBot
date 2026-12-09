@@ -8,12 +8,19 @@ import { AppUserError } from "../../../errors/appUserError";
 import { MAX_SAFE_ANIMATED_PAGES, MAX_SAFE_IMAGE_PIXELS } from "../../../utils/imageSafety";
 import { runExternalProcess } from "../../../utils/processRunner";
 import { createTempDir, removeTempDir } from "../../../utils/tempFile";
+import { getAudioTempFileName } from "./staticSoundStickerFfmpeg.helper";
+
+export {
+  encodeStaticImageToSoundStickerWebp,
+  staticStickerToVideoBuffer,
+} from "./staticSoundStickerFfmpeg.helper";
 
 export const STICKER_SIZE = 512;
 const ANIMATED_STICKER_SECONDS = 6;
-export const SOUND_STICKER_MAX_SECONDS = 10;
+export const SOUND_STICKER_MAX_SECONDS = 15;
+export const STICKER_TO_VIDEO_MAX_SECONDS = 60;
 const ANIMATED_STICKER_MAX_BYTES = 850 * 1024;
-const SOUND_STICKER_AUDIO_MAX_BYTES = 500 * 1024;
+export const SOUND_STICKER_AUDIO_MAX_BYTES = 500 * 1024;
 
 export type VideoStickerWithSoundResult =
   | { webpBuffer: Buffer; hasAudio: false }
@@ -32,9 +39,10 @@ const ANIMATED_STICKER_PRESETS: readonly AnimatedStickerPreset[] = [
 ];
 
 export const SOUND_STICKER_PRESETS: readonly AnimatedStickerPreset[] = [
-  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 12, quality: 45 },
-  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 10, quality: 30 },
-  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 8, quality: 22 },
+  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 9, quality: 38 },
+  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 8, quality: 28 },
+  { seconds: SOUND_STICKER_MAX_SECONDS, fps: 7, quality: 20 },
+  { seconds: 10, fps: 10, quality: 22 },
   { seconds: ANIMATED_STICKER_SECONDS, fps: 10, quality: 22 },
 ];
 
@@ -66,6 +74,8 @@ async function encodeAnimatedStickerPreset(
     "-i",
     inputPath,
     "-an",
+    "-frames:v",
+    String(MAX_SAFE_ANIMATED_PAGES),
     "-vf",
     `fps=${String(preset.fps)},scale=${String(STICKER_SIZE)}:${String(STICKER_SIZE)}:force_original_aspect_ratio=decrease,pad=${String(STICKER_SIZE)}:${String(STICKER_SIZE)}:(ow-iw)/2:(oh-ih)/2:color=0x00000000,format=rgba`,
     "-loop",
@@ -111,9 +121,27 @@ export async function extractOpusAudioTrack(
     await runExternalProcess(
       ffmpegPath,
       [
-        "-y", "-threads", "1", "-t", String(durationSeconds), "-i", inputPath,
-        "-vn", "-map", "0:a:0", "-ac", "1", "-ar", "16000",
-        "-c:a", "libopus", "-b:a", "24k", "-f", "ogg", audioOutputPath,
+        "-y",
+        "-threads",
+        "1",
+        "-t",
+        String(durationSeconds),
+        "-i",
+        inputPath,
+        "-vn",
+        "-map",
+        "0:a:0",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "libopus",
+        "-b:a",
+        "24k",
+        "-f",
+        "ogg",
+        audioOutputPath,
       ],
       { timeoutMs: env.DOWNLOADER_TIMEOUT_MS, throwOnNonZeroExit: false },
     );
@@ -132,17 +160,85 @@ export async function extractOpusAudioTrack(
   return null;
 }
 
-async function convertAnimatedInputToVideo(inputPath: string, outputPath: string): Promise<void> {
+async function convertAnimatedInputToVideo(
+  visualPath: string,
+  outputPath: string,
+  audioPath?: string,
+): Promise<void> {
+  if (!audioPath) {
+    await runStickerFfmpeg([
+      "-y",
+      "-threads",
+      "1",
+      "-t",
+      String(STICKER_TO_VIDEO_MAX_SECONDS),
+      "-i",
+      visualPath,
+      "-an",
+      "-vf",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+      "-c:v",
+      "libx264",
+      "-profile:v",
+      "main",
+      "-level",
+      "4.1",
+      "-preset",
+      "veryfast",
+      "-movflags",
+      "+faststart",
+      outputPath,
+    ]);
+    return;
+  }
+
   await runStickerFfmpeg([
-    "-y", "-threads", "1", "-t", String(SOUND_STICKER_MAX_SECONDS), "-i", inputPath, "-an",
-    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-    "-c:v", "libx264", "-profile:v", "main", "-level", "4.1", "-preset", "veryfast",
-    "-movflags", "+faststart", outputPath,
+    "-y",
+    "-threads",
+    "1",
+    "-stream_loop",
+    "-1",
+    "-i",
+    visualPath,
+    "-t",
+    String(STICKER_TO_VIDEO_MAX_SECONDS),
+    "-i",
+    audioPath,
+    "-map",
+    "0:v:0",
+    "-map",
+    "1:a:0",
+    "-shortest",
+    "-vf",
+    "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+    "-c:v",
+    "libx264",
+    "-profile:v",
+    "main",
+    "-level",
+    "4.1",
+    "-preset",
+    "veryfast",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "96k",
+    "-ac",
+    "2",
+    "-movflags",
+    "+faststart",
+    outputPath,
   ]);
 }
 
-export async function animatedStickerToVideoBuffer(inputBuffer: Buffer): Promise<Buffer> {
-  const metadata = await sharp(inputBuffer, { animated: true, limitInputPixels: MAX_SAFE_IMAGE_PIXELS }).metadata();
+export async function animatedStickerToVideoBuffer(
+  inputBuffer: Buffer,
+  audioBuffer?: Buffer,
+): Promise<Buffer> {
+  const metadata = await sharp(inputBuffer, {
+    animated: true,
+    limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
+  }).metadata();
   if ((metadata.pages ?? 1) > MAX_SAFE_ANIMATED_PAGES) {
     throw new AppUserError("Durasi/jumlah frame stiker terlalu panjang (maks 150 frame).");
   }
@@ -151,13 +247,31 @@ export async function animatedStickerToVideoBuffer(inputBuffer: Buffer): Promise
   const inputPath = path.join(tempDir, "sticker.webp");
   const gifPath = path.join(tempDir, "sticker.gif");
   const outputPath = path.join(tempDir, "sticker.mp4");
+  const audioPath = audioBuffer ? path.join(tempDir, getAudioTempFileName(audioBuffer)) : undefined;
 
   try {
+    if (audioBuffer && audioPath) {
+      await writeFile(audioPath, audioBuffer);
+      // FFmpeg webp demuxer dapat macet saat memakai -stream_loop -1; konversi ke GIF lebih dulu agar looping instan
+      const gifBuffer = await sharp(inputBuffer, {
+        animated: true,
+        limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
+      })
+        .gif({ effort: 4 })
+        .toBuffer();
+      await writeFile(gifPath, gifBuffer);
+      await convertAnimatedInputToVideo(gifPath, outputPath, audioPath);
+      return await readFile(outputPath);
+    }
+
     await writeFile(inputPath, inputBuffer);
     try {
       await convertAnimatedInputToVideo(inputPath, outputPath);
     } catch {
-      const gifBuffer = await sharp(inputBuffer, { animated: true, limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+      const gifBuffer = await sharp(inputBuffer, {
+        animated: true,
+        limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
+      })
         .gif({ effort: 4 })
         .toBuffer();
       await writeFile(gifPath, gifBuffer);

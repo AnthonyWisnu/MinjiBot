@@ -10,17 +10,32 @@ import sharp from "sharp";
 import {
   getDecodedAudioSticker,
   installAudioStickerCodecHooks,
+  markAudioStickerEnvelope,
   patchAudioStickerBeforeSending,
+  attachSoundStickerAudio,
 } from "../src/bot/proto/audioStickerCodec";
 import { commandRouter } from "../src/commands";
 import { handleSoundSticker, handleSticker } from "../src/commands/media/sticker.command";
+import {
+  findAttachedAudioForSticker,
+  resolveStickerTargetWithCache,
+  resolveVisualAndQuotedAudioTargets,
+} from "../src/commands/media/sticker/soundStickerMedia.helper";
 import { env } from "../src/config/env";
 import { SoundStickerSenderService } from "../src/services/media/soundStickerSender.service";
+import {
+  clearPendingUserSoundClip,
+  clearSoundStickerStoresForTests,
+  peekPendingUserSoundClip,
+  rememberIncomingAudioSticker,
+  setPendingUserSoundClip,
+} from "../src/services/media/sticker/soundStickerStore";
 import {
   DEFAULT_STICKER_AUTHOR,
   DEFAULT_STICKER_PACK,
   stickerService,
 } from "../src/services/media/sticker.service";
+import { extractSoundStickerPayloads } from "../src/utils/mediaTarget";
 import { runExternalProcess } from "../src/utils/processRunner";
 import { createTempDir, removeTempDir } from "../src/utils/tempFile";
 import { buildCommandContext } from "./helpers/factories";
@@ -38,7 +53,7 @@ async function generateSyntheticMp4(withAudio: boolean, durationSeconds = 1.4): 
           "-f",
           "lavfi",
           "-i",
-          `color=c=0x8ACE00:s=320x320:d=${durStr}`,
+          `testsrc=s=320x320:d=${durStr}:r=12`,
           "-f",
           "lavfi",
           "-i",
@@ -57,7 +72,7 @@ async function generateSyntheticMp4(withAudio: boolean, durationSeconds = 1.4): 
           "-f",
           "lavfi",
           "-i",
-          "color=c=0x3366FF:s=320x320:d=1.2",
+          "testsrc=s=320x320:d=1.2:r=12",
           "-c:v",
           "libx264",
           "-pix_fmt",
@@ -288,16 +303,194 @@ void test("handleSticker: memberi petunjuk perbedaan .s dan .sa saat tidak ada m
   assert.match(ctxNoMedia.replies[0] ?? "", /\.sa/);
 });
 
-void test("StickerService.createVideoStickerWithSound: mendukung audio & visual hingga 10 detik untuk .sa", async () => {
-  const longMp4Buffer = await generateSyntheticMp4(true, 12);
+void test("StickerService.createVideoStickerWithSound: mendukung audio & visual hingga 15 detik untuk .sa", async () => {
+  const longMp4Buffer = await generateSyntheticMp4(true, 17);
   const result = await stickerService.createVideoStickerWithSound(longMp4Buffer);
 
   assert.equal(result.hasAudio, true);
   assert.ok(result.webpBuffer.byteLength <= 850 * 1024);
   const meta = await sharp(result.webpBuffer, { animated: true }).metadata();
   assert.equal(meta.format, "webp");
-  assert.ok((meta.pages ?? 1) <= 150, "Frame count tidak boleh melewati MAX_SAFE_ANIMATED_PAGES (150)");
+  assert.ok(
+    (meta.pages ?? 1) <= 150,
+    "Frame count tidak boleh melewati MAX_SAFE_ANIMATED_PAGES (150)",
+  );
 
   const actualAudioSec = await getAudioDuration(result.audioBuffer);
-  assert.ok(actualAudioSec !== undefined && actualAudioSec >= 8.5 && actualAudioSec <= 10.5, `Expected ~10s audio, got ${String(actualAudioSec)}`);
+  assert.ok(
+    actualAudioSec !== undefined && actualAudioSec >= 13.5 && actualAudioSec <= 15.5,
+    `Expected ~15s audio, got ${String(actualAudioSec)}`,
+  );
+});
+
+void test("Opsi A (.toimg/.tovideo): stiker gerak dan stiker diam bersuara diubah ke MP4 dengan trek AAC", async () => {
+  const shortVideo = await generateSyntheticMp4(true, 2.5);
+  const soundSticker = await stickerService.createVideoStickerWithSound(shortVideo);
+  assert.equal(soundSticker.hasAudio, true);
+
+  // Gunakan klip audio 4 detik (lebih panjang dari animasi WebP 2.5s) untuk menguji looping visual
+  const longerAudioClip = await stickerService.extractSoundClip(
+    await generateSyntheticMp4(true, 4),
+  );
+  const animatedOut = await stickerService.stickerToMedia(
+    soundSticker.webpBuffer,
+    true,
+    longerAudioClip.audioBuffer,
+  );
+  assert.equal(animatedOut.type, "video");
+  assert.equal(animatedOut.mimetype, "video/mp4");
+  assert.ok(animatedOut.buffer.includes(Buffer.from("avc1")), "MP4 harus punya trek video H.264");
+  assert.ok(animatedOut.buffer.includes(Buffer.from("mp4a")), "MP4 harus punya trek audio AAC");
+  const animatedDur = await getAudioDuration(animatedOut.buffer);
+  assert.ok(
+    animatedDur !== undefined && animatedDur >= 3.5,
+    `Durasi MP4 harus mengikuti audio ~4s, dapat ${String(animatedDur)}`,
+  );
+
+  // Stiker gambar diam (1 frame) + audio -> tetap keluar video MP4 bersuara
+  const staticPng = await sharp({
+    create: {
+      width: 320,
+      height: 320,
+      channels: 4,
+      background: { r: 255, g: 80, b: 20, alpha: 1 },
+    },
+  })
+    .png()
+    .toBuffer();
+  const staticWebp = await stickerService.createSticker(staticPng, "image");
+  const staticOut = await stickerService.stickerToMedia(
+    staticWebp,
+    false,
+    longerAudioClip.audioBuffer,
+  );
+  assert.equal(staticOut.type, "video");
+  assert.ok(staticOut.buffer.includes(Buffer.from("avc1")));
+  assert.ok(staticOut.buffer.includes(Buffer.from("mp4a")));
+});
+
+void test("SoundSticker Cache & Resolver: memulihkan audio wire tag 134/26 saat quoted reply kehilangan tag", () => {
+  clearSoundStickerStoresForTests();
+  installAudioStickerCodecHooks();
+
+  const innerSticker = proto.Message.StickerMessage.fromObject({
+    url: "https://mmg.whatsapp.net/sticker.enc",
+    mediaKey: Buffer.alloc(32, 1),
+    mimetype: "image/webp",
+    isAnimated: true,
+  });
+  const innerAudio = proto.Message.AudioMessage.fromObject({
+    url: "https://mmg.whatsapp.net/audio.enc",
+    mediaKey: Buffer.alloc(32, 2),
+    mimetype: "audio/ogg; codecs=opus",
+    seconds: 12,
+  });
+  attachSoundStickerAudio(innerSticker, innerAudio);
+  const wireMsg: proto.IMessage = { stickerMessage: innerSticker };
+  markAudioStickerEnvelope(wireMsg);
+  const encoded = proto.Message.encode(patchAudioStickerBeforeSending(wireMsg)).finish();
+  const decoded = proto.Message.decode(encoded);
+
+  const payloads = extractSoundStickerPayloads(decoded);
+  assert.ok(payloads?.stickerMessage);
+  assert.ok(payloads?.audioMessage);
+  if (payloads?.audioMessage) {
+    rememberIncomingAudioSticker("120363@g.us", "stanza-ss-1", {
+      stickerMessage: payloads.stickerMessage,
+      audioMessage: payloads.audioMessage,
+    });
+  }
+
+  // Simulasikan WhatsApp reply hanya menyimpan stickerMessage polos tanpa audioMessage
+  const ctxReply = buildCommandContext({
+    commandName: "toimg",
+    isGroup: true,
+    chatJid: "120363@g.us",
+    quoted: {
+      id: "stanza-ss-1",
+      participantJid: "628111@s.whatsapp.net",
+      message: {
+        stickerMessage: {
+          url: "https://mmg.whatsapp.net/sticker.enc",
+          mediaKey: Buffer.alloc(32, 1),
+          mimetype: "image/webp",
+          isAnimated: true,
+        },
+      },
+    },
+  });
+
+  const resolvedTarget = resolveStickerTargetWithCache(ctxReply);
+  assert.ok(resolvedTarget);
+  const attached = findAttachedAudioForSticker(ctxReply, resolvedTarget);
+  assert.ok(attached);
+  assert.equal(attached.audioMessage.seconds, 12);
+  clearSoundStickerStoresForTests();
+});
+
+void test("StickerService.createCustomSoundSticker: mencampur video polosan atau foto dengan audio terpisah", async () => {
+  const silentMp4 = await generateSyntheticMp4(false);
+  const audioMp4 = await generateSyntheticMp4(true, 3.2);
+  const clip = await stickerService.extractSoundClip(audioMp4);
+
+  // 1. Video polosan (bisu) + klip audio -> WebP animasi berbranding + OGG Opus ~3.2s
+  const mixedVideo = await stickerService.createCustomSoundSticker({
+    visualBuffer: silentMp4,
+    visualType: "video",
+    audioSourceBuffer: audioMp4,
+  });
+  const vidMeta = await sharp(mixedVideo.webpBuffer, { animated: true }).metadata();
+  assert.equal(vidMeta.format, "webp");
+  assert.ok((vidMeta.pages ?? 1) > 1);
+  const mixedAudioDur = await getAudioDuration(mixedVideo.audioBuffer);
+  assert.ok(mixedAudioDur !== undefined && mixedAudioDur >= 2.8);
+
+  // 2. Foto statis + pending audio -> WebP 512x512 + OGG Opus
+  const pngBuf = await sharp({
+    create: {
+      width: 200,
+      height: 200,
+      channels: 4,
+      background: { r: 20, g: 160, b: 90, alpha: 1 },
+    },
+  })
+    .png()
+    .toBuffer();
+  const mixedPhoto = await stickerService.createCustomSoundSticker({
+    visualBuffer: pngBuf,
+    visualType: "image",
+    preEncodedAudio: clip,
+  });
+  const imgMeta = await sharp(mixedPhoto.webpBuffer, { animated: true }).metadata();
+  assert.equal(imgMeta.format, "webp");
+  assert.equal(imgMeta.width, 512);
+  assert.equal(imgMeta.height, 512);
+
+  // Cek resolver pair langsung (video di pesan utama + reply audio) & pending cache store
+  const directPairCtx = buildCommandContext({
+    commandName: "sa",
+    isGroup: true,
+    chatJid: "120363@g.us",
+    message: {
+      key: { remoteJid: "120363@g.us", id: "main-vid", fromMe: false },
+      message: { videoMessage: { mimetype: "video/mp4", fileLength: 2048 } },
+    },
+    quoted: {
+      id: "q-aud",
+      participantJid: "628222@s.whatsapp.net",
+      message: { audioMessage: { mimetype: "audio/ogg; codecs=opus", fileLength: 1024 } },
+    },
+  });
+  const pair = resolveVisualAndQuotedAudioTargets(directPairCtx);
+  assert.equal(pair.visualTarget?.type, "video");
+  assert.equal(pair.audioTarget?.type, "audio");
+
+  clearSoundStickerStoresForTests();
+  setPendingUserSoundClip("120363@g.us", "628111@s.whatsapp.net", clip);
+  assert.equal(
+    peekPendingUserSoundClip("120363@g.us", "628111@s.whatsapp.net")?.durationSeconds,
+    clip.durationSeconds,
+  );
+  clearPendingUserSoundClip("120363@g.us", "628111@s.whatsapp.net");
+  assert.equal(peekPendingUserSoundClip("120363@g.us", "628111@s.whatsapp.net"), null);
 });

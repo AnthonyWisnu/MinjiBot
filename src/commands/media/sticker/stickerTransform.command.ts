@@ -3,26 +3,51 @@ import { stickerService } from "../../../services/media/sticker.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { resolveMediaTarget } from "../../../utils/mediaTarget";
 import {
-  acquireAllowedStickerTarget,
+  downloadSoundStickerAudio,
+  resolveStickerTargetWithCache,
+} from "./soundStickerMedia.helper";
+import {
   ensureStickerMediaAllowed,
   fetchValidatedMediaBuffer,
   formatStickerError,
   parseMemeText,
 } from "./stickerHelper";
 
-async function handleStickerToImage(context: CommandContext): Promise<void> {
+async function executeReverseSticker(
+  context: CommandContext,
+  mode: "toimg" | "tovideo",
+): Promise<void> {
   try {
-    const target = await acquireAllowedStickerTarget(
-      context,
-      "Reply sticker dengan command .gambar atau .toimg.",
-      ["sticker"],
-    );
-    if (!target) {
+    if (!(await ensureStickerMediaAllowed(context))) {
       return;
     }
 
-    const inputBuffer = await fetchValidatedMediaBuffer(context, target, "sticker-toimg-download");
-    const output = await stickerService.stickerToMedia(inputBuffer, Boolean(target.isAnimated));
+    const target = resolveStickerTargetWithCache(context);
+    if (!target) {
+      await context.reply(
+        mode === "toimg"
+          ? "Reply sticker dengan command .gambar atau .toimg."
+          : "Reply sticker bergerak atau sound sticker dengan command .tovideo.",
+      );
+      return;
+    }
+
+    const modulePrefix = mode === "toimg" ? "sticker-toimg" : "sticker-tovideo";
+    const [inputBuffer, soundResult] = await Promise.all([
+      fetchValidatedMediaBuffer(context, target, `${modulePrefix}-download`),
+      downloadSoundStickerAudio(context, target, modulePrefix),
+    ]);
+
+    const output = await stickerService.stickerToMedia(
+      inputBuffer,
+      Boolean(target.isAnimated),
+      soundResult.audioBuffer,
+    );
+
+    const expiredAudioCaption =
+      soundResult.hadAudioMetadata && !soundResult.audioBuffer
+        ? "_(Trek audio sound sticker ini tidak tersedia atau sudah kedaluwarsa di CDN WhatsApp.)_"
+        : undefined;
 
     if (output.type === "video") {
       await context.socket.sendMessage(
@@ -31,8 +56,16 @@ async function handleStickerToImage(context: CommandContext): Promise<void> {
           video: output.buffer,
           mimetype: output.mimetype,
           fileName: output.fileName,
+          ...(expiredAudioCaption ? { caption: expiredAudioCaption } : {}),
         },
         { quoted: context.message },
+      );
+      return;
+    }
+
+    if (mode === "tovideo") {
+      await context.reply(
+        "Stiker ini bukan stiker bergerak/animasi atau sound sticker. Gunakan .toimg untuk stiker biasa.",
       );
       return;
     }
@@ -42,6 +75,7 @@ async function handleStickerToImage(context: CommandContext): Promise<void> {
       {
         image: output.buffer,
         mimetype: output.mimetype,
+        ...(expiredAudioCaption ? { caption: expiredAudioCaption } : {}),
       },
       { quoted: context.message },
     );
@@ -50,42 +84,12 @@ async function handleStickerToImage(context: CommandContext): Promise<void> {
   }
 }
 
+async function handleStickerToImage(context: CommandContext): Promise<void> {
+  await executeReverseSticker(context, "toimg");
+}
+
 async function handleStickerToVideo(context: CommandContext): Promise<void> {
-  try {
-    const target = await acquireAllowedStickerTarget(
-      context,
-      "Reply sticker bergerak/animasi dengan command .tovideo.",
-      ["sticker"],
-    );
-    if (!target) {
-      return;
-    }
-
-    const inputBuffer = await fetchValidatedMediaBuffer(
-      context,
-      target,
-      "sticker-tovideo-download",
-    );
-    const output = await stickerService.stickerToMedia(inputBuffer, true);
-    if (output.type === "video") {
-      await context.socket.sendMessage(
-        context.chatJid,
-        {
-          video: output.buffer,
-          mimetype: output.mimetype,
-          fileName: output.fileName,
-        },
-        { quoted: context.message },
-      );
-      return;
-    }
-
-    await context.reply(
-      "Stiker ini bukan stiker bergerak/animasi. Gunakan .toimg untuk stiker biasa.",
-    );
-  } catch (error: unknown) {
-    await context.reply(formatStickerError(error));
-  }
+  await executeReverseSticker(context, "tovideo");
 }
 
 async function handleBratSticker(context: CommandContext): Promise<void> {
@@ -158,22 +162,8 @@ async function handleStickerMeme(context: CommandContext): Promise<void> {
 }
 
 export const stickerTransformCommands: CommandDefinition[] = [
-  {
-    name: "gambar",
-    aliases: ["toimg"],
-    execute: handleStickerToImage,
-  },
-  {
-    name: "tovideo",
-    aliases: ["tovid", "togif"],
-    execute: handleStickerToVideo,
-  },
-  {
-    name: "smeme",
-    execute: handleStickerMeme,
-  },
-  {
-    name: "brat",
-    execute: handleBratSticker,
-  },
+  { name: "gambar", aliases: ["toimg"], execute: handleStickerToImage },
+  { name: "tovideo", aliases: ["tovid", "togif"], execute: handleStickerToVideo },
+  { name: "smeme", execute: handleStickerMeme },
+  { name: "brat", execute: handleBratSticker },
 ];
