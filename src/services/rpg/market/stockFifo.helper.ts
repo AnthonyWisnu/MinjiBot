@@ -10,7 +10,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const WIB_OFFSET_MS = 7 * HOUR_MS;
 export const STOCK_SETTLEMENT_ACTIVE_MS = 2 * HOUR_MS;
-export const STOCK_DIVIDEND_HOLD_MS = 7 * DAY_MS;
+export const STOCK_DIVIDEND_HOLD_MS = DAY_MS;
 
 export function activeMarketTime(nowMs: number): number {
   const shifted = nowMs + WIB_OFFSET_MS;
@@ -25,27 +25,46 @@ export function parseStockBatches(raw: unknown, expectedLots: number): StockLotS
   for (const value of raw) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
     const batch = value as Record<string, unknown>;
-    if (!Number.isSafeInteger(batch.qty) || (batch.qty as number) <= 0 ||
-        !Number.isSafeInteger(batch.boughtAtMs) || (batch.boughtAtMs as number) <= 0 ||
-        !Number.isSafeInteger(batch.boughtActiveMs) ||
-        batch.boughtActiveMs !== activeMarketTime(batch.boughtAtMs as number) ||
-        typeof batch.price !== "string" || !/^\d+$/.test(batch.price)) return undefined;
+    if (
+      !Number.isSafeInteger(batch.qty) ||
+      (batch.qty as number) <= 0 ||
+      !Number.isSafeInteger(batch.boughtAtMs) ||
+      (batch.boughtAtMs as number) <= 0 ||
+      !Number.isSafeInteger(batch.boughtActiveMs) ||
+      batch.boughtActiveMs !== activeMarketTime(batch.boughtAtMs as number) ||
+      typeof batch.price !== "string" ||
+      !/^\d+$/.test(batch.price)
+    )
+      return undefined;
     batches.push({
-      qty: batch.qty as number, boughtAtMs: batch.boughtAtMs as number,
-      boughtActiveMs: batch.boughtActiveMs, price: batch.price,
+      qty: batch.qty as number,
+      boughtAtMs: batch.boughtAtMs as number,
+      boughtActiveMs: batch.boughtActiveMs,
+      price: batch.price,
     });
   }
   if (batches.reduce((sum, batch) => sum + batch.qty, 0) !== expectedLots) return undefined;
   return batches;
 }
 
-export function normalizeStockBatches(holding: StockHoldingState, fallbackBoughtAtMs: number): StockLotState[] {
+export function normalizeStockBatches(
+  holding: StockHoldingState,
+  fallbackBoughtAtMs: number,
+): StockLotState[] {
   const batches = holding.batches ?? [];
   if (batches.length > 0 && batches.reduce((sum, batch) => sum + batch.qty, 0) === holding.lots) {
     return batches.map((batch) => ({ ...batch }));
   }
-  const boughtAtMs = holding.boughtAt && holding.boughtAt > 0 ? holding.boughtAt : fallbackBoughtAtMs;
-  return [{ qty: holding.lots, boughtAtMs, boughtActiveMs: activeMarketTime(boughtAtMs), price: holding.avgPrice }];
+  const boughtAtMs =
+    holding.boughtAt && holding.boughtAt > 0 ? holding.boughtAt : fallbackBoughtAtMs;
+  return [
+    {
+      qty: holding.lots,
+      boughtAtMs,
+      boughtActiveMs: activeMarketTime(boughtAtMs),
+      price: holding.avgPrice,
+    },
+  ];
 }
 
 export function appendStockBatch(
@@ -56,7 +75,12 @@ export function appendStockBatch(
   fallbackBoughtAtMs: number,
 ): StockHoldingState {
   const batches = holding ? normalizeStockBatches(holding, fallbackBoughtAtMs) : [];
-  batches.push({ qty: quantity, boughtAtMs: nowMs, boughtActiveMs: activeMarketTime(nowMs), price: unitCost.toString() });
+  batches.push({
+    qty: quantity,
+    boughtAtMs: nowMs,
+    boughtActiveMs: activeMarketTime(nowMs),
+    price: unitCost.toString(),
+  });
   return stockHoldingFromBatches(batches);
 }
 
@@ -84,7 +108,10 @@ export function consumeSettledStockBatches(
   const remaining: StockLotState[] = [];
   const nowActive = activeMarketTime(nowMs);
   for (const batch of batches) {
-    if (needed <= 0) { remaining.push(batch); continue; }
+    if (needed <= 0) {
+      remaining.push(batch);
+      continue;
+    }
     if (nowActive - batch.boughtActiveMs < STOCK_SETTLEMENT_ACTIVE_MS) {
       throw new AppUserError("Lot saham belum melewati penyelesaian dua jam bursa aktif.");
     }
@@ -95,14 +122,23 @@ export function consumeSettledStockBatches(
     if (taken < batch.qty) remaining.push({ ...batch, qty: batch.qty - taken });
   }
   if (needed > 0) throw new AppUserError("Jumlah lot saham tidak mencukupi.");
-  return { remaining: remaining.length ? stockHoldingFromBatches(remaining) : null, costBasis, soldBatches };
+  return {
+    remaining: remaining.length ? stockHoldingFromBatches(remaining) : null,
+    costBasis,
+    soldBatches,
+  };
 }
 
 export function consumeAllSettledStockBatches(
   holding: StockHoldingState,
   nowMs: number,
   fallbackBoughtAtMs: number,
-): { soldLots: number; remaining: StockHoldingState | null; costBasis: bigint; soldBatches: StockLotState[] } {
+): {
+  soldLots: number;
+  remaining: StockHoldingState | null;
+  costBasis: bigint;
+  soldBatches: StockLotState[];
+} {
   const batches = normalizeStockBatches(holding, fallbackBoughtAtMs);
   let soldLots = 0;
   let costBasis = 0n;
@@ -173,7 +209,8 @@ export function settleConsumedStockBatches(input: {
 
   const totalFee = exchangeFee + capitalGainTax;
   return {
-    sellTaxBps: input.grossProceeds > 0n ? Number((exchangeFee * 10_000n) / input.grossProceeds) : 0,
+    sellTaxBps:
+      input.grossProceeds > 0n ? Number((exchangeFee * 10_000n) / input.grossProceeds) : 0,
     tierLabel: highestTier,
     heldMs: Number.isFinite(minHeldMs) && minHeldMs < Number.MAX_SAFE_INTEGER ? minHeldMs : 0,
     exchangeFee,
@@ -184,7 +221,11 @@ export function settleConsumedStockBatches(input: {
   };
 }
 
-export function dividendEligibleLots(holding: StockHoldingState, nowMs: number, fallbackBoughtAtMs: number): number {
+export function dividendEligibleLots(
+  holding: StockHoldingState,
+  nowMs: number,
+  fallbackBoughtAtMs: number,
+): number {
   return normalizeStockBatches(holding, fallbackBoughtAtMs)
     .filter((batch) => nowMs - batch.boughtAtMs >= STOCK_DIVIDEND_HOLD_MS)
     .reduce((sum, batch) => sum + batch.qty, 0);

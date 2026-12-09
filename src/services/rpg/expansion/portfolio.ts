@@ -59,7 +59,7 @@ export abstract class Portfolio extends StockTrade {
       if (lastClaimedAt > 0 && nowMs - lastClaimedAt < STOCK_DIVIDEND_COOLDOWN_MS) {
         const remaining = STOCK_DIVIDEND_COOLDOWN_MS - (nowMs - lastClaimedAt);
         throw new AppUserError(
-          `Dividen saham hanya bisa diklaim setiap 7 hari. Tunggu *${formatRemainingDuration(remaining)}* lagi.`,
+          `Dividen saham hanya bisa diklaim setiap 24 jam. Tunggu *${formatRemainingDuration(remaining)}* lagi.`,
         );
       }
 
@@ -91,9 +91,9 @@ export abstract class Portfolio extends StockTrade {
       if (eligibleTickers.length === 0) {
         const waitLabel = Number.isFinite(minRemainingHoldMs)
           ? formatRemainingDuration(minRemainingHoldMs)
-          : "7 hari";
+          : "24 jam";
         throw new AppUserError(
-          `Belum ada saham yang ditahan selama 7 hari untuk dividen. Tunggu *${waitLabel}* lagi.`,
+          `Belum ada saham yang ditahan selama 24 jam untuk dividen. Tunggu *${waitLabel}* lagi.`,
         );
       }
 

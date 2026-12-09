@@ -30,14 +30,14 @@ void test("FIFO menjual lot lama tanpa memutihkan umur lot baru", () => {
   assert.throws(() => consumeSettledStockBatches(both, 11, start + 120 * 60_000, start), /dua jam/);
 });
 
-void test("lot saham tetap utuh setelah serialisasi dan dividen hanya menghitung lot tujuh hari", () => {
+void test("lot saham tetap utuh setelah serialisasi dan dividen hanya menghitung lot >= 24 jam", () => {
   const start = Date.parse("2026-12-01T09:00:00+07:00");
   const first = appendStockBatch(undefined, 10, 1_000n, start, start);
-  const both = appendStockBatch(first, 5, 2_000n, start + 86_400_000, start);
+  const both = appendStockBatch(first, 5, 2_000n, start + 12 * 3_600_000, start);
   const state = withStockHolding(createDefaultRpgState(), "BBCA", both);
   const loaded = parseRpgState(serializeRpgState(state));
   assert.deepEqual(loaded.stocks.BBCA, both);
-  assert.equal(dividendEligibleLots(loaded.stocks.BBCA!, start + 7 * 86_400_000, start), 10);
+  assert.equal(dividendEligibleLots(loaded.stocks.BBCA!, start + 24 * 3_600_000, start), 10);
 });
 
 void test("kuota beli saham dan jeda order berlaku per hari WIB", () => {

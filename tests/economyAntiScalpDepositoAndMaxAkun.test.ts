@@ -370,23 +370,23 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     );
   });
 
-  void it(".dividensaham membayar 0,4%/minggu hanya untuk saham yang di-hold >= 7 hari & enforce cooldown 24 jam", async () => {
+  void it(".dividensaham membayar 3%/hari hanya untuk saham yang di-hold >= 24 jam & enforce cooldown 24 jam", async () => {
     resetDynamicMarketsForTests();
     const h = createMarketTestHarness();
     const t0 = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB
     const t0Ms = t0.getTime();
 
-    // TLKM baru 30 jam (<7 hari), ANTM sudah >= 7 hari
+    // TLKM baru 10 jam (<24 jam), ANTM sudah >= 24 jam (30 jam)
     let state = createDefaultRpgState();
     state = withStockHolding(state, "TLKM", {
       lots: 100,
       avgPrice: "420000",
-      boughtAt: t0Ms - 30 * 3_600_000,
+      boughtAt: t0Ms - 10 * 3_600_000,
     });
     state = withStockHolding(state, "ANTM", {
       lots: 200,
       avgPrice: "280000",
-      boughtAt: t0Ms - 8 * 24 * 3_600_000,
+      boughtAt: t0Ms - 30 * 3_600_000,
     });
     h.seed(USER_A, {
       moneyBalance: 100_000_000n,
@@ -413,17 +413,22 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     assert.equal(divRes.eligibleTickers.length, 1);
     assert.equal(divRes.eligibleTickers[0]?.ticker, "ANTM");
     assert.deepEqual(divRes.ineligibleTickers, ["TLKM"]);
+    assert.equal(STOCK_DIVIDEND_RATE_BPS, 300);
     const grossDiv = (antmPrice * 200n * BigInt(STOCK_DIVIDEND_RATE_BPS)) / 10_000n;
     const expectedDiv = grossDiv - (grossDiv * 1_000n) / 10_000n;
     assert.equal(divRes.dividendMoney, expectedDiv);
 
-    // Klaim ulang sebelum 7 hari ditolak
+    // Klaim ulang sebelum 24 jam ditolak
     await assert.rejects(
       () => exp.claimStockDividend(GROUP_JID, USER_A, new Date(t0Ms + 3_600_000)),
-      /setiap 7 hari/i,
+      /setiap 24 jam/i,
     );
 
-    // Kalau hanya punya saham < 7 hari, ditolak dengan pesan hold 7 hari
+    // Klaim setelah >= 24 jam kembali terbuka dan TLKM sudah ikut eligible
+    const divDay2 = await exp.claimStockDividend(GROUP_JID, USER_A, new Date(t0Ms + 24 * 3_600_000));
+    assert.equal(divDay2.eligibleTickers.length, 2);
+
+    // Kalau hanya punya saham < 24 jam, ditolak dengan pesan hold 24 jam
     let freshState = createDefaultRpgState();
     freshState = withStockHolding(freshState, "TLKM", {
       lots: 10,
@@ -436,7 +441,7 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     });
     await assert.rejects(
       () => exp.claimStockDividend(GROUP_JID, "628999@s.whatsapp.net", t0),
-      /selama 7 hari/i,
+      /selama 24 jam/i,
     );
   });
 

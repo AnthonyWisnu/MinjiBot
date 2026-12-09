@@ -48,7 +48,7 @@ void test("service saham menjaga FIFO dan dua jam bursa aktif lintas malam", asy
   );
 });
 
-void test("service dividen memilih lot yang ditahan tujuh hari dan memotong pajak", async () => {
+void test("service dividen memilih lot yang ditahan 24 jam, membayar 3%, dan memotong pajak 10%", async () => {
   resetDynamicMarketsForTests();
   resetMarketRegimeForTests();
   const start = Date.parse("2026-12-01T09:00:00+07:00");
@@ -65,19 +65,18 @@ void test("service dividen memilih lot yang ditahan tujuh hari dan memotong paja
     "6281@s.whatsapp.net",
     "BBCA",
     5,
-    new Date(start + 24 * 60 * 60_000),
+    new Date(start + 12 * 60 * 60_000),
   );
   const result = await service.claimStockDividend(
     "120@g.us",
     "6281@s.whatsapp.net",
-    new Date(start + 7 * 24 * 60 * 60_000),
+    new Date(start + 24 * 60 * 60_000),
   );
   assert.equal(result.eligibleTickers[0]?.lots, 10);
-  assert.equal(result.dividendTax, (result.eligibleTickers[0]?.dividend ?? 0n) / 10n);
-  assert.equal(
-    result.dividendMoney,
-    (result.eligibleTickers[0]?.dividend ?? 0n) - result.dividendTax,
-  );
+  const gross = result.eligibleTickers[0]?.dividend ?? 0n;
+  assert.equal(gross, ((result.eligibleTickers[0]?.marketValue ?? 0n) * 300n) / 10_000n);
+  assert.equal(result.dividendTax, gross / 10n);
+  assert.equal(result.dividendMoney, gross - result.dividendTax);
 });
 
 void test("service kripto menerapkan FIFO 3 jam per batch tanpa mereset batch lama saat beli lagi", async () => {

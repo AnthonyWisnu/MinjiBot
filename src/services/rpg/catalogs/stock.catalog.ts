@@ -1,5 +1,10 @@
 import { toWibDateKey } from "../../../utils/wibDate";
-import { EXCHANGE_BUY_FEE_BPS, EXCHANGE_SELL_TAX_BPS, getDynamicMarketSnapshot, type DynamicMarketConfig } from "../dynamicMarket.engine";
+import {
+  EXCHANGE_BUY_FEE_BPS,
+  EXCHANGE_SELL_TAX_BPS,
+  getDynamicMarketSnapshot,
+  type DynamicMarketConfig,
+} from "../dynamicMarket.engine";
 import { resolveDailyStockMultiplier, type MarketRegime } from "../market/marketRegime.helper";
 
 export interface StockSpec {
@@ -90,8 +95,8 @@ export const STOCK_MARKET_HOURS_LABEL = "06:00 - 23:00 WIB";
 export const MAX_STOCK_BUY_LOTS_PER_TX = 1_000;
 export const MAX_STOCK_LOTS_PER_TICKER = 50_000;
 export const MAX_STOCK_PORTFOLIO_VALUE = 2_000_000_000n; // Maks total nilai portofolio saham Rp 2 Miliar
-export const STOCK_DIVIDEND_MIN_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
-export const STOCK_DIVIDEND_RATE_BPS = 150;
+export const STOCK_DIVIDEND_MIN_HOLD_MS = 24 * 60 * 60 * 1000;
+export const STOCK_DIVIDEND_RATE_BPS = 300;
 
 export interface StockMarketSessionStatus {
   isOpen: boolean;
@@ -137,7 +142,7 @@ const STOCK_MARKET_CONFIG: DynamicMarketConfig = {
     id: s.ticker,
     volatility: s.volatility,
     minMultiplier: 0.25,
-    maxMultiplier: 2.20,
+    maxMultiplier: 2.2,
     targetMeanMultiplier: 1,
   })),
 };
@@ -178,14 +183,23 @@ export function getStockMarketOverviewAt(now: Date = new Date()): StockMarketOve
   const quotes: StockQuote[] = STOCK_CATALOG.map((spec) => {
     const asset = snapshot.assets[spec.ticker];
     const market = resolveDailyStockMultiplier({
-      symbol: spec.ticker, sector: spec.sector, volatility: spec.volatility,
-      raw: asset?.multiplier ?? 1, previous: asset?.previousMultiplier ?? 1,
-      nowMs: now.getTime(), isOpen: session.isOpen,
+      symbol: spec.ticker,
+      sector: spec.sector,
+      volatility: spec.volatility,
+      raw: asset?.multiplier ?? 1,
+      previous: asset?.previousMultiplier ?? 1,
+      nowMs: now.getTime(),
+      isOpen: session.isOpen,
     });
     const roundedPrice = computeStockPriceFromMultiplier(spec, market.multiplier);
-    const minPrice = spec.baseLotPrice * BigInt(Math.ceil(market.opening * (1 - market.limit) * 10_000)) / 10_000n;
-    const maxPrice = spec.baseLotPrice * BigInt(Math.floor(market.opening * (1 + market.limit) * 10_000)) / 10_000n;
-    const lotPrice = roundedPrice < minPrice ? minPrice : roundedPrice > maxPrice ? maxPrice : roundedPrice;
+    const minPrice =
+      (spec.baseLotPrice * BigInt(Math.ceil(market.opening * (1 - market.limit) * 10_000))) /
+      10_000n;
+    const maxPrice =
+      (spec.baseLotPrice * BigInt(Math.floor(market.opening * (1 + market.limit) * 10_000))) /
+      10_000n;
+    const lotPrice =
+      roundedPrice < minPrice ? minPrice : roundedPrice > maxPrice ? maxPrice : roundedPrice;
     const previousLotPrice = computeStockPriceFromMultiplier(spec, market.previous);
     const changePercent =
       previousLotPrice > 0n

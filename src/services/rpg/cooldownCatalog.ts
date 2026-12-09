@@ -48,7 +48,7 @@ export const PET_EXPEDITION_DURATION_MS = 4 * HOUR; // 4 jam
 // 4. Karir, Startup & Properti
 export const CAREER_SHIFT_COOLDOWN_MS = 3 * HOUR; // sebelumnya 1j
 export const STARTUP_DIVIDEND_COOLDOWN_MS = 18 * HOUR; // sebelumnya 6j
-export const STOCK_DIVIDEND_COOLDOWN_MS = 7 * 24 * HOUR;
+export const STOCK_DIVIDEND_COOLDOWN_MS = 24 * HOUR;
 export const PROPERTY_MIN_HARVEST_MS = 6 * HOUR; // 6 jam
 
 // 5. Interaksi Grup & PvP
