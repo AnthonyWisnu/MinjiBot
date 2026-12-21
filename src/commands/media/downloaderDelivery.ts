@@ -2,6 +2,7 @@ export {
   handleDownloaderFailure,
   notifyProcessingOrQueued,
   sendAudioMessage,
+  sendExtractedAudioIfPresent,
   sendMediaItem,
   sleep,
 } from "./downloader/delivery";

@@ -1,5 +1,8 @@
 import { logger } from "../../../config/logger";
-import type { DownloadedMediaItem, ExtractedAudio } from "../../../services/media/downloader.service";
+import type {
+  DownloadedMediaItem,
+  ExtractedAudio,
+} from "../../../services/media/downloader.service";
 import type { CommandContext } from "../../../types/command";
 import { mediaQueueService } from "../../../utils/boundedQueue";
 import { refundFeatureLimit, type LimitReservation } from "../heavyFeatureHelper";
@@ -64,8 +67,17 @@ export async function sendAudioMessage(
       { quoted: context.message },
     );
   } catch (err: unknown) {
-    logger.warn({ err, chatJid: context.chatJid }, "Gagal mengirim audio pengiring TikTok");
+    logger.warn({ err, chatJid: context.chatJid }, "Gagal mengirim audio unduhan");
   }
+}
+
+export async function sendExtractedAudioIfPresent(
+  context: CommandContext,
+  audio: ExtractedAudio | undefined,
+): Promise<void> {
+  if (!audio) return;
+  await sleep(500);
+  await sendAudioMessage(context, audio);
 }
 
 export async function sendMediaItem(
@@ -119,9 +131,12 @@ export async function sendMediaItemsWithDelay(
   context: CommandContext,
   items: readonly DownloadedMediaItem[],
   delayMs = 300,
+  firstItemCaption?: string,
 ): Promise<void> {
-  for (const item of items) {
-    await sendMediaItem(context, item);
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (!item) continue;
+    await sendMediaItem(context, item, i === 0 ? firstItemCaption : undefined);
     await sleep(delayMs);
   }
 }

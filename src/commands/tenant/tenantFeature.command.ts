@@ -61,6 +61,7 @@ function formatFeatureUpdated(tenantGroup: TenantGroup, setting: TenantFeatureSe
     `Tag all: ${formatEnabled(setting.tagAllEnabled)}`,
     `Anti-Delete: ${formatEnabled(setting.antiDeleteEnabled)}`,
     `Anti-Raid: ${formatEnabled(setting.antiRaidEnabled)}`,
+    `Auto BMKG: ${formatEnabled(setting.bmkgEnabled)}`,
   ].join("\n");
 }
 

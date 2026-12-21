@@ -27,6 +27,7 @@ model TenantFeatureSetting {
   antiDeleteEnabled   Boolean  @default(true)
   goodbyeEnabled      Boolean  @default(true)
   antiRaidEnabled     Boolean  @default(true)
+  bmkgEnabled         Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -46,6 +47,7 @@ model TenantGroupSetting {
   warnAction           String       @default("KICK")
   antiRaidThreshold    Int          @default(4)
   antiRaidWindowSec    Int          @default(10)
+  bmkgWeatherProvinces Json?
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
 
@@ -158,4 +160,12 @@ model GroupStickerCommand {
 
   @@unique([groupJid, stickerHash])
   @@index([groupJid])
+}
+
+model BmkgBroadcastState {
+  id               String   @id @default("global")
+  lastGempaKey     String?
+  seenWeatherGuids Json     @default("[]")
+  initializedAt    DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }

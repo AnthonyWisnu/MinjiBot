@@ -75,6 +75,7 @@ test("menuRegistryConsistency - all commands declared in menuService must exist 
       hdEnabled: true,
       reminderEnabled: true,
       tagAllEnabled: true,
+      bmkgEnabled: true,
     }),
     findByGroupJid: async () => ({
       antiLinkEnabled: true,
@@ -88,6 +89,7 @@ test("menuRegistryConsistency - all commands declared in menuService must exist 
       hdEnabled: true,
       reminderEnabled: true,
       tagAllEnabled: true,
+      bmkgEnabled: true,
     }),
   };
 
@@ -135,6 +137,7 @@ test("menuRegistryConsistency - all commands declared in menuService must exist 
       antiRaidThreshold: 4,
       warnThreshold: 3,
       warnAction: "KICK",
+      bmkgWeatherProvinces: null,
     }),
   };
 

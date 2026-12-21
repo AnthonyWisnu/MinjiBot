@@ -26,6 +26,7 @@ import {
   TWITTER_CANONICAL_DOMAINS,
   TWITTER_MEDIA_ALLOWED_DOMAINS,
   type DownloadedMediaItem,
+  type DownloaderMediaMeta,
   type DownloadResult,
   type ScanMediaOptions,
 } from "./downloader.types";
@@ -38,6 +39,11 @@ import {
   runProcess,
   scanDownloadedMediaFiles,
 } from "./downloader.utils";
+import {
+  extractMetadataFromTempDir,
+  formatDownloaderCaption,
+  tryExtractAutoAudioFromItems,
+} from "./downloaderMetadata.helper";
 
 interface FxTwitterMediaEntry {
   type?: string;
@@ -48,6 +54,11 @@ interface FxTwitterMediaEntry {
 interface FxTwitterResponse {
   code?: number;
   tweet?: {
+    text?: string;
+    author?: {
+      name?: string;
+      screen_name?: string;
+    };
     media?: {
       all?: FxTwitterMediaEntry[];
     };
@@ -94,10 +105,18 @@ export async function executeTwitterDownload(url: string): Promise<DownloadResul
 
   try {
     let items: DownloadedMediaItem[] = [];
+    let fxMeta: DownloaderMediaMeta | null = null;
     const cookiesPath = env.TWITTER_COOKIES_PATH ?? env.DOWNLOADER_COOKIES_PATH;
 
     try {
-      const args = ["--range", `1-${String(MAX_TWITTER_ITEMS)}`, "--no-mtime", "-D", tempDir];
+      const args = [
+        "--write-metadata",
+        "--range",
+        `1-${String(MAX_TWITTER_ITEMS)}`,
+        "--no-mtime",
+        "-D",
+        tempDir,
+      ];
       if (cookiesPath && existsSync(cookiesPath)) {
         args.push("--cookies", cookiesPath);
       }
@@ -120,6 +139,7 @@ export async function executeTwitterDownload(url: string): Promise<DownloadResul
         const rawOutputTemplate = path.join(tempDir, "item-%(playlist_index)s.%(ext)s");
         const args = [
           "--no-warnings",
+          "--write-info-json",
           "--yes-playlist",
           "--playlist-items",
           `1-${String(MAX_TWITTER_ITEMS)}`,
@@ -163,7 +183,9 @@ export async function executeTwitterDownload(url: string): Promise<DownloadResul
 
     if (items.length === 0) {
       try {
-        items = await downloadTwitterFxFallback(parsedUrl, tempDir);
+        const fxResult = await downloadTwitterFxFallback(parsedUrl, tempDir);
+        items = fxResult.items;
+        fxMeta = fxResult.meta;
       } catch (fxErr: unknown) {
         if (isPolicyLimitError(fxErr)) {
           throw fxErr;
@@ -176,8 +198,11 @@ export async function executeTwitterDownload(url: string): Promise<DownloadResul
       throw new AppUserError("Media X (Twitter) tidak ditemukan atau gagal diunduh.");
     }
 
+    const caption = formatDownloaderCaption(fxMeta ?? (await extractMetadataFromTempDir(tempDir)));
+    const audio = await tryExtractAutoAudioFromItems(items);
+
     logger.info(
-      { elapsedMs: Date.now() - startedAt, itemCount: items.length },
+      { elapsedMs: Date.now() - startedAt, itemCount: items.length, hasAudio: !!audio },
       "Twitter / X download selesai",
     );
 
@@ -186,11 +211,11 @@ export async function executeTwitterDownload(url: string): Promise<DownloadResul
       if (!first) {
         throw new AppUserError("Media X (Twitter) tidak ditemukan.");
       }
-      return { type: "single", item: first };
+      return { type: "single", item: first, caption, audio };
     }
 
     const targetItems = items.slice(0, MAX_TWITTER_ITEMS);
-    return { type: "multi", items: targetItems, totalCount: items.length };
+    return { type: "multi", items: targetItems, totalCount: items.length, caption, audio };
   } finally {
     await removeTempDir(tempDir);
   }
@@ -199,11 +224,11 @@ export async function executeTwitterDownload(url: string): Promise<DownloadResul
 async function downloadTwitterFxFallback(
   tweetUrl: URL,
   tempDir: string,
-): Promise<DownloadedMediaItem[]> {
+): Promise<{ items: DownloadedMediaItem[]; meta: DownloaderMediaMeta | null }> {
   const match = /\/status\/(\d+)/i.exec(tweetUrl.pathname);
   const tweetId = match?.[1];
   if (!tweetId) {
-    return [];
+    return { items: [], meta: null };
   }
 
   const apiUrl = `https://api.fxtwitter.com/i/status/${tweetId}`;
@@ -223,8 +248,20 @@ async function downloadTwitterFxFallback(
   const json = (await response.json()) as FxTwitterResponse;
   const mediaList = json.tweet?.media?.all;
   if (!Array.isArray(mediaList) || mediaList.length === 0) {
-    return [];
+    return { items: [], meta: null };
   }
+
+  const authorName = json.tweet?.author?.name;
+  const screenName = json.tweet?.author?.screen_name;
+  const authorLabel = authorName
+    ? screenName
+      ? `${authorName} (@${screenName})`
+      : authorName
+    : screenName
+      ? `@${screenName}`
+      : undefined;
+  const meta: DownloaderMediaMeta | null =
+    authorLabel || json.tweet?.text ? { author: authorLabel, description: json.tweet?.text } : null;
 
   const targetEntries = mediaList.slice(0, MAX_TWITTER_ITEMS);
   const maxBytes = env.MAX_DOWNLOAD_FILE_MB * BYTES_PER_MB;
@@ -295,5 +332,5 @@ async function downloadTwitterFxFallback(
     }
   }
 
-  return items;
+  return { items, meta };
 }

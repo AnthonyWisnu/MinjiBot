@@ -60,6 +60,7 @@ void test("AntiDelete: caches incoming message and restores it upon revoke", asy
     antiDeleteEnabled: true,
     goodbyeEnabled: true,
     antiRaidEnabled: true,
+    bmkgEnabled: true,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -146,6 +147,7 @@ void test("AntiDelete: ignores revoke when antiDeleteEnabled is false", async ()
     antiDeleteEnabled: false,
     goodbyeEnabled: true,
     antiRaidEnabled: true,
+    bmkgEnabled: true,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

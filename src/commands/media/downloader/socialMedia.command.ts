@@ -4,14 +4,11 @@ import { downloaderService } from "../../../services/media/downloader.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import {
   notifyProcessingOrQueued,
+  sendExtractedAudioIfPresent,
   sendMediaItem,
   sendMediaItemsWithDelay,
 } from "./delivery";
-import {
-  formatFacebookError,
-  formatThreadsError,
-  formatTwitterError,
-} from "./errorFormatters";
+import { formatFacebookError, formatThreadsError, formatTwitterError } from "./errorFormatters";
 import { resolveDownloaderUrlOrReply, runDownloaderWithLimit } from "./runner";
 
 async function handleTwitterDownloader(context: CommandContext): Promise<void> {
@@ -23,7 +20,7 @@ async function handleTwitterDownloader(context: CommandContext): Promise<void> {
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
 
-  await runDownloaderWithLimit({
+  const execution = await runDownloaderWithLimit({
     context,
     feature: HeavyFeatureType.TWITTER_DOWNLOAD,
     commandName: "x",
@@ -35,8 +32,8 @@ async function handleTwitterDownloader(context: CommandContext): Promise<void> {
       const result = await downloaderService.downloadTwitter(url);
 
       if (result.type === "single") {
-        await sendMediaItem(context, result.item);
-        return;
+        await sendMediaItem(context, result.item, result.caption);
+        return result.audio;
       }
 
       const videoCount = result.items.filter((it) => it.mediaType === "video").length;
@@ -57,9 +54,14 @@ async function handleTwitterDownloader(context: CommandContext): Promise<void> {
           : `Terdeteksi ${String(result.items.length)} media X (Twitter)${detail}. Mengirim satu per satu...`;
 
       await context.reply(totalMsg);
-      await sendMediaItemsWithDelay(context, result.items);
+      await sendMediaItemsWithDelay(context, result.items, 300, result.caption);
+      return result.audio;
     },
   });
+
+  if (execution.ok) {
+    await sendExtractedAudioIfPresent(context, execution.value);
+  }
 }
 
 async function handleFacebookDownloader(context: CommandContext): Promise<void> {
@@ -71,7 +73,7 @@ async function handleFacebookDownloader(context: CommandContext): Promise<void> 
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
 
-  await runDownloaderWithLimit({
+  const execution = await runDownloaderWithLimit({
     context,
     feature: HeavyFeatureType.FACEBOOK_DOWNLOAD,
     commandName: "facebook",
@@ -81,9 +83,14 @@ async function handleFacebookDownloader(context: CommandContext): Promise<void> 
     task: async () => {
       await notifyProcessingOrQueued(context, "video Facebook");
       const result = await downloaderService.downloadFacebook(url);
-      await sendMediaItem(context, result);
+      await sendMediaItem(context, result, result.caption);
+      return result.audio;
     },
   });
+
+  if (execution.ok) {
+    await sendExtractedAudioIfPresent(context, execution.value);
+  }
 }
 
 async function handleThreadsDownloader(context: CommandContext): Promise<void> {
@@ -95,7 +102,7 @@ async function handleThreadsDownloader(context: CommandContext): Promise<void> {
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
 
-  await runDownloaderWithLimit({
+  const execution = await runDownloaderWithLimit({
     context,
     feature: HeavyFeatureType.THREADS_DOWNLOAD,
     commandName: "threads",
@@ -106,15 +113,20 @@ async function handleThreadsDownloader(context: CommandContext): Promise<void> {
       await notifyProcessingOrQueued(context, "media Threads");
       const result = await downloaderService.downloadThreads(url);
       if (result.type === "single") {
-        await sendMediaItem(context, result.item);
+        await sendMediaItem(context, result.item, result.caption);
       } else {
         await context.reply(
           `Terdeteksi ${String(result.items.length)} media Threads. Mengirim satu per satu...`,
         );
-        await sendMediaItemsWithDelay(context, result.items);
+        await sendMediaItemsWithDelay(context, result.items, 300, result.caption);
       }
+      return result.audio;
     },
   });
+
+  if (execution.ok) {
+    await sendExtractedAudioIfPresent(context, execution.value);
+  }
 }
 
 export const socialMediaDownloaderCommands: CommandDefinition[] = [

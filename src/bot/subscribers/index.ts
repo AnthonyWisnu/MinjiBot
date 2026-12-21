@@ -2,6 +2,7 @@ import type { BinaryNode, ConnectionState, WASocket } from "@whiskeysockets/bail
 
 import { logger } from "../../config/logger";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
+import { bmkgScheduler } from "../../services/info/bmkg/bmkgScheduler";
 import { reminderScheduler } from "../../services/reminder/reminderScheduler";
 import { levelUpNotifierService } from "../../services/member/levelUpNotifier.service";
 import { seasonScheduler } from "../../services/member/season/seasonScheduler";
@@ -76,7 +77,10 @@ export function registerEventSubscribers(socket: WASocket, options: EventSubscri
   });
 
   socket.ev.on("connection.update", (update) => {
-    if (update.connection === "open") seasonScheduler.onSocketOpen(socket);
+    if (update.connection === "open") {
+      seasonScheduler.onSocketOpen(socket);
+      bmkgScheduler.onSocketOpen(socket);
+    }
     options.onConnectionUpdate(update);
   });
 
@@ -130,6 +134,7 @@ export function registerEventSubscribers(socket: WASocket, options: EventSubscri
 
   reminderScheduler.start(socket);
   seasonScheduler.start(socket);
+  bmkgScheduler.start(socket);
   levelUpNotifierService.setSocket(socket);
 }
 

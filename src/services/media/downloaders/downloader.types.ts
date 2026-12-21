@@ -12,6 +12,9 @@ export const MAX_YOUTUBE_DURATION_SEC = 3600; // 1 jam
 export const MAX_YOUTUBE_MUSIC_DURATION_SEC = 5400; // 90 menit (1 jam 30 menit)
 export const MAX_TWITTER_DURATION_SEC = 5400; // 90 menit (1 jam 30 menit)
 export const MAX_TWITTER_ITEMS = 10;
+export const MAX_AUTO_AUDIO_DURATION_SEC = 20 * 60; // 20 menit untuk ekstrak audio otomatis
+export const MAX_AUTO_AUDIO_BYTES = 50 * 1024 * 1024; // 50 MB untuk audio otomatis
+export const MAX_DOWNLOADER_CAPTION_CHARS = 700;
 
 export const TIKTOK_MEDIA_ALLOWED_DOMAINS = [
   "tikwm.com",
@@ -86,11 +89,20 @@ export type DownloaderKind =
   | "github";
 export type MediaType = "video" | "image";
 
+export interface DownloaderMediaMeta {
+  title?: string;
+  author?: string;
+  description?: string;
+}
+
 export interface DownloadedMediaItem {
   buffer: Buffer;
   fileName: string;
   mimetype: string;
   mediaType: MediaType;
+  caption?: string;
+  audio?: ExtractedAudio;
+  durationSec?: number;
 }
 
 export interface DownloadedVideo {
@@ -100,8 +112,14 @@ export interface DownloadedVideo {
 }
 
 export type DownloadResult =
-  | { type: "single"; item: DownloadedMediaItem }
-  | { type: "multi"; items: DownloadedMediaItem[]; totalCount: number };
+  | { type: "single"; item: DownloadedMediaItem; caption?: string; audio?: ExtractedAudio }
+  | {
+      type: "multi";
+      items: DownloadedMediaItem[];
+      totalCount: number;
+      caption?: string;
+      audio?: ExtractedAudio;
+    };
 
 export interface ExtractedAudio {
   buffer: Buffer;
@@ -109,8 +127,14 @@ export interface ExtractedAudio {
 }
 
 export type TikTokDownloadResult =
-  | { type: "video"; video: DownloadedVideo; audio?: ExtractedAudio }
-  | { type: "images"; items: DownloadedMediaItem[]; totalCount: number; audio?: ExtractedAudio };
+  | { type: "video"; video: DownloadedVideo; audio?: ExtractedAudio; caption?: string }
+  | {
+      type: "images";
+      items: DownloadedMediaItem[];
+      totalCount: number;
+      audio?: ExtractedAudio;
+      caption?: string;
+    };
 
 export interface ScanMediaOptions {
   maxVideoDurationSec?: number;

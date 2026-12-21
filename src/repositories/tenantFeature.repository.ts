@@ -29,6 +29,7 @@ export class TenantFeatureRepository {
         antiDeleteEnabled: true,
         goodbyeEnabled: true,
         antiRaidEnabled: true,
+        bmkgEnabled: true,
       },
       update: {},
     });

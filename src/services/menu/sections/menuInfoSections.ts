@@ -2,7 +2,6 @@ import { MenuFunSections } from "./menuFunSections";
 import type { MenuSection } from "../menu.types";
 
 export class MenuInfoSections extends MenuFunSections {
-
   protected buildMediaCreativeSection(): MenuSection {
     return {
       title: "*── [ MEDIA & STIKER ] ──*",
@@ -58,15 +57,15 @@ export class MenuInfoSections extends MenuFunSections {
     return {
       title: "*── [ DOWNLOADER ] ──*",
       items: [
-        ".tt <url> (L)",
-        ".ig <url> (L)",
-        ".yt <url> (L)",
+        ".tt / .tiktok <url> (L)",
+        ".ig / .instagram <url> (L)",
+        ".yt / .ytmp4 <url> (L)",
         ".x <url> (L)",
         ".pin <kata/url> (L)",
         ".facebook / .fb <url> (L)",
         ".threads <url> (L)",
         ".gitclone <url> (L)",
-        ".play <judul> (L)",
+        ".play / .ytmp3 <judul> (L)",
         ".lirik [doc] <judul> (L)",
         ".hd [doc] (L)",
       ],
@@ -96,6 +95,7 @@ export class MenuInfoSections extends MenuFunSections {
       title: "*── [ INFO PUBLIK ] ──*",
       items: [
         ".infogempa",
+        ".bmkg [on|off|provinsi]",
         ".infocuaca <kota>",
         ".wikipedia <topik>",
         ".translate <bhs> <teks>",

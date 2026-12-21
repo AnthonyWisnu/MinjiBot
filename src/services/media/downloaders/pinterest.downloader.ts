@@ -24,6 +24,11 @@ import {
   runProcess,
   scanDownloadedMediaFiles,
 } from "./downloader.utils";
+import {
+  extractAudioWithPolicyFromBuffer,
+  extractMetadataFromTempDir,
+  formatDownloaderCaption,
+} from "./downloaderMetadata.helper";
 
 export async function executePinterestDownload(url: string): Promise<DownloadedMediaItem> {
   const initialParsed = parseSupportedUrl(url.trim(), "pinterest");
@@ -51,7 +56,7 @@ export async function executePinterestDownload(url: string): Promise<DownloadedM
     let items: DownloadedMediaItem[] = [];
 
     try {
-      const args = ["--no-mtime", "-D", tempDir, "--", canonicalUrl];
+      const args = ["--write-metadata", "--no-mtime", "-D", tempDir, "--", canonicalUrl];
       await runProcess(env.GALLERY_DL_BIN, args, env.DOWNLOADER_TIMEOUT_MS);
       items = await scanDownloadedMediaFiles(tempDir, "minjibot-pinterest");
     } catch (gdlErr: unknown) {
@@ -70,6 +75,7 @@ export async function executePinterestDownload(url: string): Promise<DownloadedM
         const args = [
           "--no-warnings",
           "--no-playlist",
+          "--write-info-json",
           "--ies",
           "pinterest,pinterestcollection",
           "--max-filesize",
@@ -115,12 +121,17 @@ export async function executePinterestDownload(url: string): Promise<DownloadedM
     if (!chosenItem) {
       throw new AppUserError("Media Pinterest tidak ditemukan atau gagal diunduh.");
     }
+    const caption = formatDownloaderCaption(await extractMetadataFromTempDir(tempDir));
+    const audio =
+      chosenItem.mediaType === "video"
+        ? await extractAudioWithPolicyFromBuffer(chosenItem.buffer)
+        : undefined;
     logger.info(
-      { elapsedMs: Date.now() - startedAt, mediaType: chosenItem.mediaType },
+      { elapsedMs: Date.now() - startedAt, mediaType: chosenItem.mediaType, hasAudio: !!audio },
       "Pinterest download selesai",
     );
 
-    return chosenItem;
+    return { ...chosenItem, caption, audio };
   } finally {
     await removeTempDir(tempDir);
   }

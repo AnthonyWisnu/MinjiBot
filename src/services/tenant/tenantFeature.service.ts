@@ -21,6 +21,7 @@ const FEATURE_SETTING_FIELD = {
   antidelete: "antiDeleteEnabled",
   goodbye: "goodbyeEnabled",
   antiraid: "antiRaidEnabled",
+  bmkg: "bmkgEnabled",
 } as const satisfies Record<TenantFeatureKey, keyof TenantFeatureSetting>;
 
 export interface UpdateTenantFeatureInput {
@@ -169,6 +170,10 @@ export class TenantFeatureService {
       return "goodbye";
     }
 
+    if (normalized === "auto-bmkg" || normalized === "autobmkg") {
+      return "bmkg";
+    }
+
     if (isTenantFeatureKey(normalized)) {
       return normalized;
     }
@@ -212,6 +217,7 @@ function isTenantFeatureKey(value: string): value is TenantFeatureKey {
     "antidelete",
     "goodbye",
     "antiraid",
+    "bmkg",
   ].includes(value);
 }
 

@@ -3,8 +3,27 @@ import { EXPANSION_POLITICS_AND_SOCIAL_COMMANDS } from "./catalog/expansionSocia
 import { RPG_CORE_ECONOMY_AND_COMBAT_COMMANDS } from "./catalog/rpgCoreGameCommands.catalog";
 
 const DOWNLOADER_COMMANDS = [
-  "tt", "ig", "igstory", "yt", "x", "twt", "pin", "pinterest",
-  "facebook", "fb", "threads", "gitclone", "play", "lirik",
+  "tt",
+  "tiktok",
+  "ig",
+  "instagram",
+  "igstory",
+  "yt",
+  "ytmp4",
+  "ytv",
+  "youtube",
+  "x",
+  "twt",
+  "pin",
+  "pinterest",
+  "facebook",
+  "fb",
+  "threads",
+  "gitclone",
+  "play",
+  "ytmp3",
+  "yta",
+  "lirik",
 ] as const;
 
 const REMINDER_COMMANDS = ["remind", "remindall", "listreminder", "delreminder"] as const;

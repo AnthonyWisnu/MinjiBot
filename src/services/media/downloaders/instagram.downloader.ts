@@ -25,6 +25,11 @@ import {
   runProcess,
   scanDownloadedMediaFiles,
 } from "./downloader.utils";
+import {
+  extractMetadataFromTempDir,
+  formatDownloaderCaption,
+  tryExtractAutoAudioFromItems,
+} from "./downloaderMetadata.helper";
 
 export async function executeInstagramDownload(url: string): Promise<DownloadResult> {
   const preParsed = parseSupportedUrl(url, "instagram");
@@ -107,8 +112,11 @@ export async function executeInstagramDownload(url: string): Promise<DownloadRes
       throw new AppUserError("Tidak ada media yang berhasil diunduh.");
     }
 
+    const caption = formatDownloaderCaption(await extractMetadataFromTempDir(tempDir));
+    const audio = await tryExtractAutoAudioFromItems(items);
+
     logger.info(
-      { elapsedMs: Date.now() - startedAt, itemCount: items.length },
+      { elapsedMs: Date.now() - startedAt, itemCount: items.length, hasAudio: !!audio },
       "Instagram download selesai",
     );
 
@@ -117,11 +125,11 @@ export async function executeInstagramDownload(url: string): Promise<DownloadRes
       if (!first) {
         throw new AppUserError("Tidak ada media yang berhasil diunduh.");
       }
-      return { type: "single", item: first };
+      return { type: "single", item: first, caption, audio };
     }
 
     const targetItems = items.slice(0, MAX_INSTAGRAM_SLIDES);
-    return { type: "multi", items: targetItems, totalCount: items.length };
+    return { type: "multi", items: targetItems, totalCount: items.length, caption, audio };
   } finally {
     await removeTempDir(tempDir);
   }
@@ -131,6 +139,7 @@ async function runYtDlpInstagram(url: string, tempDir: string): Promise<void> {
   const args = [
     "--no-warnings",
     "--no-playlist",
+    "--write-info-json",
     "--ies",
     "instagram,instagram:story",
     "--max-filesize",
@@ -164,6 +173,7 @@ async function runYtDlpInstagram(url: string, tempDir: string): Promise<void> {
 
 async function runGalleryDlInstagram(url: string, tempDir: string): Promise<void> {
   const args: string[] = [
+    "--write-metadata",
     "--range",
     `1-${String(MAX_INSTAGRAM_SLIDES)}`,
     "--no-mtime",

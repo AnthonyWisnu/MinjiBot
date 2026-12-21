@@ -17,6 +17,7 @@ import {
   type ExtractedAudio,
   type TikTokDownloadResult,
 } from "./downloader.types";
+import { formatDownloaderCaption } from "./downloaderMetadata.helper";
 
 interface TikWmResponse {
   code: number;
@@ -27,6 +28,10 @@ interface TikWmResponse {
     hdplay?: string;
     wmplay?: string;
     title?: string;
+    author?: {
+      unique_id?: string;
+      nickname?: string;
+    };
     images?: string[];
     music?: string;
     music_info?: {
@@ -103,6 +108,18 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
     }
   }
 
+  const authorLabel = json.data.author?.nickname
+    ? json.data.author.unique_id
+      ? `${json.data.author.nickname} (@${json.data.author.unique_id})`
+      : json.data.author.nickname
+    : json.data.author?.unique_id
+      ? `@${json.data.author.unique_id}`
+      : undefined;
+  const caption = formatDownloaderCaption({
+    author: authorLabel,
+    description: json.data.title,
+  });
+
   if (isSlidePost && json.data.images) {
     const totalCount = json.data.images.length;
     const targetUrls = json.data.images.slice(0, MAX_TIKTOK_SLIDES);
@@ -170,6 +187,7 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
       items,
       totalCount,
       audio,
+      caption,
     };
   }
 
@@ -198,5 +216,6 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
       mimetype: "video/mp4",
     },
     audio,
+    caption,
   };
 }

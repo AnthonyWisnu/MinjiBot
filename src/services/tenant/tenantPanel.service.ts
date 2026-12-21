@@ -69,19 +69,30 @@ export class TenantPanelService {
       uiBullet(`*Status Bot*: ${botAdminStatus}`),
       "",
       uiSection("TIM PENGELOLA"),
-      uiBullet(`*Owner*: ${tenantGroup.ownerJid ? `@${tenantGroup.ownerJid.split("@")[0] ?? ""}` : "-"}`),
+      uiBullet(
+        `*Owner*: ${tenantGroup.ownerJid ? `@${tenantGroup.ownerJid.split("@")[0] ?? ""}` : "-"}`,
+      ),
       uiBullet(`*Admin*: ${this.formatAdminList(tenantAdmins.map((a) => a.userJid))}`),
       "",
       uiSection("MODERASI & KEAMANAN"),
-      uiBullet(`*Anti-Link*: ${this.fmtBool(feature.antiLinkEnabled)} (Kick: ${this.fmtBool(groupSetting.antiLinkAutoKick)})`),
-      uiBullet(`*Anti-Spam*: ${this.fmtBool(feature.antiSpamEnabled)} (${groupSetting.antiSpamMode})`),
+      uiBullet(
+        `*Anti-Link*: ${this.fmtBool(feature.antiLinkEnabled)} (Kick: ${this.fmtBool(groupSetting.antiLinkAutoKick)})`,
+      ),
+      uiBullet(
+        `*Anti-Spam*: ${this.fmtBool(feature.antiSpamEnabled)} (${groupSetting.antiSpamMode})`,
+      ),
       uiBullet(`*Anti-Delete*: ${this.fmtBool(feature.antiDeleteEnabled)}`),
-      uiBullet(`*Anti-Raid*: ${this.fmtBool(feature.antiRaidEnabled)} (${String(groupSetting.antiRaidThreshold)}/10s)`),
-      uiBullet(`*Peringatan*: Max ${String(groupSetting.warnThreshold)}x (${groupSetting.warnAction})`),
+      uiBullet(
+        `*Anti-Raid*: ${this.fmtBool(feature.antiRaidEnabled)} (${String(groupSetting.antiRaidThreshold)}/10s)`,
+      ),
+      uiBullet(
+        `*Peringatan*: Max ${String(groupSetting.warnThreshold)}x (${groupSetting.warnAction})`,
+      ),
       "",
       uiSection("NOTIFIKASI"),
       uiBullet(`*Welcome*: ${this.fmtBool(feature.welcomeEnabled)}`),
       uiBullet(`*Goodbye*: ${this.fmtBool(feature.goodbyeEnabled)}`),
+      uiBullet(`*Auto BMKG*: ${this.fmtBool(feature.bmkgEnabled)}`),
       "",
       uiSection("UTILITAS & FITUR"),
       uiBullet(`*Game & Kuis*: ${this.fmtBool(feature.gameEnabled)}`),
@@ -94,6 +105,7 @@ export class TenantPanelService {
       uiBullet(".feature <fitur> <on/off>"),
       uiBullet(".setwelcome / .setgoodbye <teks>"),
       uiBullet(".setwarn <1-10> | .antiraid setting"),
+      uiBullet(".bmkg <on|off|provinsi>"),
       uiBullet(".grup <buka|tutup>"),
     ];
 

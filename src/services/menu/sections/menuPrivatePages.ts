@@ -2,7 +2,6 @@ import { MenuLayout } from "./menuLayout";
 import type { CommandContext } from "../../../types/command";
 
 export class MenuPrivatePages extends MenuLayout {
-
   buildOwnerMenu(): string {
     return this.renderNumberedSections(
       ["*── [ MENU SUPER OWNER ] ──*", "Mode: Private Chat"],
@@ -63,6 +62,7 @@ export class MenuPrivatePages extends MenuLayout {
             ".setgoodbye <pesan>",
             ".antilink [on|off]",
             ".antispam [on|off]",
+            ".bmkg [on|off]",
           ],
         },
         {
@@ -72,10 +72,10 @@ export class MenuPrivatePages extends MenuLayout {
             ".simi <pesan> (L)",
             ".tt <url> (L)",
             ".ig <url> (L)",
-            ".yt <url> (L)",
+            ".yt / .ytmp4 <url> (L)",
             ".x <url> (L)",
             ".pin <kata/url> (L)",
-            ".play <lagu> (L)",
+            ".play / .ytmp3 <lagu> (L)",
             ".lirik [doc] <judul> (L)",
             ".hd [doc] (L)",
             ".s / .sticker",
@@ -107,6 +107,9 @@ export class MenuPrivatePages extends MenuLayout {
       "7. reminder",
       "8. tagall",
       "9. antidelete",
+      "10. goodbye",
+      "11. antiraid",
+      "12. bmkg",
     ].join("\n");
   }
 

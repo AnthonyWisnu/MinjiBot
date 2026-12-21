@@ -5,6 +5,7 @@ import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { parseAllowedDownloaderUrl } from "../../../utils/urlValidator";
 import {
   notifyProcessingOrQueued,
+  sendExtractedAudioIfPresent,
   sendMediaItem,
   sendMediaItemsWithDelay,
 } from "./delivery";
@@ -38,7 +39,7 @@ async function handlePinterestDownloader(context: CommandContext): Promise<void>
     return;
   }
 
-  await runDownloaderWithLimit({
+  const execution = await runDownloaderWithLimit({
     context,
     feature: HeavyFeatureType.PINTEREST_DOWNLOAD,
     commandName: "pin",
@@ -49,14 +50,19 @@ async function handlePinterestDownloader(context: CommandContext): Promise<void>
       if (targetUrl !== null) {
         await notifyProcessingOrQueued(context, "media Pinterest");
         const result = await downloaderService.downloadPinterest(targetUrl);
-        await sendMediaItem(context, result);
-      } else {
-        await notifyProcessingOrQueued(context, `3 foto Pinterest "${rawInput}"`);
-        const items = await downloaderService.searchPinterest(rawInput, 3);
-        await sendMediaItemsWithDelay(context, items);
+        await sendMediaItem(context, result, result.caption);
+        return result.audio;
       }
+      await notifyProcessingOrQueued(context, `3 foto Pinterest "${rawInput}"`);
+      const items = await downloaderService.searchPinterest(rawInput, 3);
+      await sendMediaItemsWithDelay(context, items);
+      return undefined;
     },
   });
+
+  if (execution.ok) {
+    await sendExtractedAudioIfPresent(context, execution.value);
+  }
 }
 
 async function handleGitCloneDownloader(context: CommandContext): Promise<void> {

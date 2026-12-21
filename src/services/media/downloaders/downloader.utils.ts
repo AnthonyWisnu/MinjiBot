@@ -262,7 +262,7 @@ async function runFfmpegAudio(
         "-c:a",
         "libmp3lame",
         "-b:a",
-        "192k",
+        "128k",
         outputPath,
       ],
       { timeoutMs },

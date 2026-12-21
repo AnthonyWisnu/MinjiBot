@@ -12,14 +12,20 @@ import {
   YT_VIDEO_FORMAT_SMART,
   type DownloadedMediaItem,
 } from "./downloader.types";
+import { AppUserError } from "../../../errors/appUserError";
+import { videoNormalizeService } from "../videoNormalize.service";
 import {
   assertFileSizeAllowed,
-  assertVideoDurationAllowed,
   findFirstDownloadedFile,
   parseSupportedUrl,
   prepareMobileVideo,
   runProcess,
 } from "./downloader.utils";
+import {
+  extractAudioWithPolicyFromBuffer,
+  extractMetadataFromTempDir,
+  formatDownloaderCaption,
+} from "./downloaderMetadata.helper";
 
 export async function executeYoutubeDownload(url: string): Promise<DownloadedMediaItem> {
   const preParsed = parseSupportedUrl(url, "youtube");
@@ -42,6 +48,7 @@ export async function executeYoutubeDownload(url: string): Promise<DownloadedMed
     const args = [
       "--no-warnings",
       "--no-playlist",
+      "--write-info-json",
       "--remote-components",
       "ejs:github",
       "--ies",
@@ -73,13 +80,14 @@ export async function executeYoutubeDownload(url: string): Promise<DownloadedMed
     await runProcess(env.DOWNLOADER_BIN, args, env.DOWNLOADER_TIMEOUT_MS);
 
     const rawVideoPath = await findFirstDownloadedFile(tempDir, "raw.");
-    await assertVideoDurationAllowed(
-      rawVideoPath,
-      maxDurationSec,
-      isYoutubeMusicUrl
-        ? `Video YouTube Music melebihi batas durasi ${durationLabel}.`
-        : `Video YouTube melebihi batas durasi ${durationLabel}.`,
-    );
+    const durationSec = await videoNormalizeService.getVideoDurationSeconds(rawVideoPath);
+    if (durationSec !== null && durationSec > maxDurationSec) {
+      throw new AppUserError(
+        isYoutubeMusicUrl
+          ? `Video YouTube Music melebihi batas durasi ${durationLabel}.`
+          : `Video YouTube melebihi batas durasi ${durationLabel}.`,
+      );
+    }
     const outputPath = await prepareMobileVideo(
       rawVideoPath,
       remuxedOutputPath,
@@ -87,9 +95,11 @@ export async function executeYoutubeDownload(url: string): Promise<DownloadedMed
     );
     await assertFileSizeAllowed(outputPath);
     const buffer = await readFile(outputPath);
+    const caption = formatDownloaderCaption(await extractMetadataFromTempDir(tempDir));
+    const audio = await extractAudioWithPolicyFromBuffer(buffer, durationSec);
 
     logger.info(
-      { elapsedMs: Date.now() - startedAt, sizeBytes: buffer.byteLength },
+      { elapsedMs: Date.now() - startedAt, sizeBytes: buffer.byteLength, hasAudio: !!audio },
       "YouTube video download selesai",
     );
 
@@ -98,6 +108,9 @@ export async function executeYoutubeDownload(url: string): Promise<DownloadedMed
       fileName: "minjibot-yt.mp4",
       mimetype: "video/mp4",
       mediaType: "video",
+      caption,
+      audio,
+      durationSec: durationSec ?? undefined,
     };
   } finally {
     await removeTempDir(tempDir);

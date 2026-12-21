@@ -43,6 +43,7 @@ function createMockPanelService(options?: { isRegisteredTenant?: boolean; botIsA
     antiDeleteEnabled: true,
     goodbyeEnabled: true,
     antiRaidEnabled: true,
+    bmkgEnabled: true,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -60,6 +61,7 @@ function createMockPanelService(options?: { isRegisteredTenant?: boolean; botIsA
     warnAction: "KICK",
     antiRaidThreshold: 4,
     antiRaidWindowSec: 10,
+    bmkgWeatherProvinces: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

@@ -4,6 +4,7 @@ import qrcode from "qrcode-terminal";
 import { env } from "../config/env";
 import { logger } from "../config/logger";
 import { disconnectPrisma } from "../repositories/prismaClient";
+import { bmkgScheduler } from "../services/info/bmkg/bmkgScheduler";
 import { levelUpNotifierService } from "../services/member/levelUpNotifier.service";
 import { seasonScheduler } from "../services/member/season/seasonScheduler";
 import { reminderScheduler } from "../services/reminder/reminderScheduler";
@@ -41,6 +42,7 @@ export class BotLifecycle {
   async stop(reason: string): Promise<void> {
     this.isStopping = true;
     const seasonStopped = seasonScheduler.stop();
+    const bmkgStopped = bmkgScheduler.stop();
     this.clearTimers();
 
     if (this.socket) {
@@ -70,6 +72,7 @@ export class BotLifecycle {
     });
 
     await seasonStopped;
+    await bmkgStopped;
     await disconnectPrisma();
     logger.info({ reason }, "Lifecycle MinjiBot dihentikan");
   }
@@ -85,6 +88,7 @@ export class BotLifecycle {
       const oldSocket = this.socket;
       this.socket = null;
       await seasonScheduler.stop();
+      await bmkgScheduler.stop();
       if (oldSocket) await oldSocket.end(undefined).catch(() => undefined);
 
       await flushCredsQueue().catch(() => undefined);
@@ -166,6 +170,7 @@ export class BotLifecycle {
 
     this.socket = null;
     void seasonScheduler.stop();
+    void bmkgScheduler.stop();
 
     if (statusCode === DisconnectReason.restartRequired) {
       this.reconnectAttempt = 0;

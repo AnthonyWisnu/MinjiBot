@@ -4,23 +4,18 @@ import { downloaderService } from "../../../services/media/downloader.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import {
   notifyProcessingOrQueued,
-  sendAudioMessage,
+  sendExtractedAudioIfPresent,
   sendMediaItem,
   sendMediaItemsWithDelay,
-  sleep,
 } from "./delivery";
-import {
-  formatInstagramError,
-  formatTikTokError,
-  formatYoutubeError,
-} from "./errorFormatters";
+import { formatInstagramError, formatTikTokError, formatYoutubeError } from "./errorFormatters";
 import { resolveDownloaderUrlOrReply, runDownloaderWithLimit } from "./runner";
 
 async function handleTikTokDownloader(context: CommandContext): Promise<void> {
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "tiktok",
-    "Format command salah.\nGunakan: .tt <link TikTok>",
+    "Format command salah.\nGunakan: .tt <link TikTok> atau .tiktok <link TikTok>",
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
@@ -37,16 +32,20 @@ async function handleTikTokDownloader(context: CommandContext): Promise<void> {
       const result = await downloaderService.downloadTikTok(url);
 
       if (result.type === "video") {
-        await sendMediaItem(context, {
-          buffer: result.video.buffer,
-          fileName: result.video.fileName,
-          mimetype: result.video.mimetype,
-          mediaType: "video",
-        });
+        await sendMediaItem(
+          context,
+          {
+            buffer: result.video.buffer,
+            fileName: result.video.fileName,
+            mimetype: result.video.mimetype,
+            mediaType: "video",
+          },
+          result.caption,
+        );
       } else if (result.items.length === 1) {
         const firstItem = result.items[0];
         if (firstItem) {
-          await sendMediaItem(context, firstItem);
+          await sendMediaItem(context, firstItem, result.caption);
         }
       } else {
         const totalMsg =
@@ -54,16 +53,15 @@ async function handleTikTokDownloader(context: CommandContext): Promise<void> {
             ? `Terdeteksi ${String(result.totalCount)} foto slide TikTok (mengirim maks. ${String(result.items.length)}). Mengirim satu per satu...`
             : `Terdeteksi ${String(result.items.length)} foto slide TikTok. Mengirim satu per satu...`;
         await context.reply(totalMsg);
-        await sendMediaItemsWithDelay(context, result.items);
+        await sendMediaItemsWithDelay(context, result.items, 300, result.caption);
       }
 
       return result.audio;
     },
   });
 
-  if (execution.ok && execution.value) {
-    await sleep(500);
-    await sendAudioMessage(context, execution.value);
+  if (execution.ok) {
+    await sendExtractedAudioIfPresent(context, execution.value);
   }
 }
 
@@ -71,12 +69,12 @@ async function handleInstagramDownloader(context: CommandContext): Promise<void>
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "instagram",
-    "Format command salah.\nGunakan: .ig <link Instagram>",
+    "Format command salah.\nGunakan: .ig <link Instagram> atau .instagram <link Instagram>",
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
 
-  await runDownloaderWithLimit({
+  const execution = await runDownloaderWithLimit({
     context,
     feature: HeavyFeatureType.INSTAGRAM_REELS_DOWNLOAD,
     commandName: "ig",
@@ -88,29 +86,35 @@ async function handleInstagramDownloader(context: CommandContext): Promise<void>
       const result = await downloaderService.downloadInstagram(url);
 
       if (result.type === "single") {
-        await sendMediaItem(context, result.item);
+        await sendMediaItem(context, result.item, result.caption);
       } else {
         const totalMsg =
           result.totalCount > result.items.length
             ? `Terdeteksi ${String(result.totalCount)} item Instagram (mengirim maks. ${String(result.items.length)}). Mengirim satu per satu...`
             : `Terdeteksi ${String(result.items.length)} item Instagram. Mengirim satu per satu...`;
         await context.reply(totalMsg);
-        await sendMediaItemsWithDelay(context, result.items);
+        await sendMediaItemsWithDelay(context, result.items, 300, result.caption);
       }
+
+      return result.audio;
     },
   });
+
+  if (execution.ok) {
+    await sendExtractedAudioIfPresent(context, execution.value);
+  }
 }
 
 async function handleYoutubeVideoDownloader(context: CommandContext): Promise<void> {
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "youtube",
-    "Format command salah.\nGunakan: .yt <link YouTube>",
+    "Format command salah.\nGunakan: .yt <link YouTube> atau .ytmp4 <link YouTube>",
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
 
-  await runDownloaderWithLimit({
+  const execution = await runDownloaderWithLimit({
     context,
     feature: HeavyFeatureType.YOUTUBE_VIDEO_DOWNLOAD,
     commandName: "yt",
@@ -124,13 +128,18 @@ async function handleYoutubeVideoDownloader(context: CommandContext): Promise<vo
         isYtMusic ? "YouTube Music (maks. 90 menit)" : "video YouTube (maks. 1 jam, hingga 720p)",
       );
       const result = await downloaderService.downloadYoutube(url);
-      await sendMediaItem(context, result);
+      await sendMediaItem(context, result, result.caption);
+      return result.audio;
     },
   });
+
+  if (execution.ok) {
+    await sendExtractedAudioIfPresent(context, execution.value);
+  }
 }
 
 export const shortVideoDownloaderCommands: CommandDefinition[] = [
-  { name: "tt", execute: handleTikTokDownloader },
-  { name: "ig", execute: handleInstagramDownloader },
-  { name: "yt", execute: handleYoutubeVideoDownloader },
+  { name: "tt", aliases: ["tiktok"], execute: handleTikTokDownloader },
+  { name: "ig", aliases: ["instagram"], execute: handleInstagramDownloader },
+  { name: "yt", aliases: ["ytmp4", "ytv", "youtube"], execute: handleYoutubeVideoDownloader },
 ];

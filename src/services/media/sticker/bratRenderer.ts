@@ -3,18 +3,21 @@ import sharp from "sharp";
 import { MAX_SAFE_IMAGE_PIXELS } from "../../../utils/imageSafety";
 import {
   clampText,
-  codePointLength,
   escapeXml,
+  splitGraphemes,
   splitLongToken,
   stripInvalidXmlChars,
 } from "../../../utils/xml";
 
 const STICKER_SIZE = 512;
-const BRAT_MARGIN = 40;
-const BRAT_SAFE_BOX_SIZE = STICKER_SIZE - BRAT_MARGIN * 2; // 432x432 px
+const BRAT_MARGIN = 26;
+const BRAT_SAFE_BOX_SIZE = STICKER_SIZE - BRAT_MARGIN * 2; // 460x460 px
 const BRAT_MAX_INPUT_CHARS = 1200;
-const BRAT_MAX_FONT_SIZE = 64;
-const BRAT_MIN_FONT_SIZE = 10;
+const BRAT_MAX_FONT_SIZE = 92;
+const BRAT_MIN_FONT_SIZE = 12;
+const BRAT_CHAR_WIDTH_FACTOR = 0.54;
+const BRAT_LINE_HEIGHT_FACTOR = 1.14;
+const EMOJI_GRAPHEME_REGEX = /\p{Extended_Pictographic}/u;
 
 export interface BratLayout {
   lines: string[];
@@ -22,8 +25,25 @@ export interface BratLayout {
   lineHeight: number;
 }
 
-function wrapAllLinesForWidth(text: string, maxCharsPerLine: number): string[] {
-  const safeMaxChars = Math.max(4, maxCharsPerLine);
+function visualUnitWidth(text: string): number {
+  let width = 0;
+  for (const grapheme of splitGraphemes(text)) {
+    width += EMOJI_GRAPHEME_REGEX.test(grapheme) ? 1.7 : 1;
+  }
+  return width;
+}
+
+function normalizeBratText(rawText: string): string {
+  const cleaned = stripInvalidXmlChars(rawText)
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+
+  return clampText(cleaned, BRAT_MAX_INPUT_CHARS, "");
+}
+
+function wrapAllLinesForWidth(text: string, maxUnitsPerLine: number): string[] {
+  const safeMaxUnits = Math.max(4, maxUnitsPerLine);
   const paragraphs = text.split("\n");
   const lines: string[] = [];
 
@@ -32,7 +52,12 @@ function wrapAllLinesForWidth(text: string, maxCharsPerLine: number): string[] {
       .trim()
       .split(/\s+/)
       .filter((w) => w.length > 0)
-      .flatMap((w) => splitLongToken(w, safeMaxChars));
+      .flatMap((w) => {
+        if (visualUnitWidth(w) <= safeMaxUnits) {
+          return [w];
+        }
+        return splitLongToken(w, Math.max(4, Math.floor(safeMaxUnits / 1.1)));
+      });
 
     if (words.length === 0) {
       continue;
@@ -41,7 +66,7 @@ function wrapAllLinesForWidth(text: string, maxCharsPerLine: number): string[] {
     let current = "";
     for (const word of words) {
       const candidate = current ? `${current} ${word}` : word;
-      if (codePointLength(candidate) <= safeMaxChars) {
+      if (visualUnitWidth(candidate) <= safeMaxUnits) {
         current = candidate;
       } else {
         if (current) {
@@ -56,22 +81,19 @@ function wrapAllLinesForWidth(text: string, maxCharsPerLine: number): string[] {
     }
   }
 
-  return lines.length > 0 ? lines : [clampText(text, safeMaxChars, "")];
+  return lines.length > 0 ? lines : [clampText(text, Math.max(4, Math.floor(safeMaxUnits)), "")];
 }
 
 export function computeBratLayout(rawText: string): BratLayout {
-  const cleaned = stripInvalidXmlChars(rawText)
-    .replace(/\r\n?/g, "\n")
-    .replace(/[ \t]+/g, " ")
-    .trim();
-
-  const boundedText = clampText(cleaned, BRAT_MAX_INPUT_CHARS, "");
+  const boundedText = normalizeBratText(rawText);
 
   for (let fontSize = BRAT_MAX_FONT_SIZE; fontSize >= BRAT_MIN_FONT_SIZE; fontSize -= 2) {
-    // Faktor lebar karakter 0.62 memberikan margin horizontal yang aman untuk huruf kapital maupun kecil
-    const maxCharsPerLine = Math.max(5, Math.floor(BRAT_SAFE_BOX_SIZE / (fontSize * 0.62)));
-    const lineHeight = Math.round(fontSize * 1.22);
-    const lines = wrapAllLinesForWidth(boundedText, maxCharsPerLine);
+    const maxUnitsPerLine = Math.max(
+      4,
+      Math.floor(BRAT_SAFE_BOX_SIZE / (fontSize * BRAT_CHAR_WIDTH_FACTOR)),
+    );
+    const lineHeight = Math.round(fontSize * BRAT_LINE_HEIGHT_FACTOR);
+    const lines = wrapAllLinesForWidth(boundedText, maxUnitsPerLine);
     const totalHeight = lines.length * lineHeight;
 
     if (totalHeight <= BRAT_SAFE_BOX_SIZE) {
@@ -83,18 +105,25 @@ export function computeBratLayout(rawText: string): BratLayout {
     }
   }
 
-  // Fallback untuk teks sangat panjang pada batas ukuran font minimum
   const minFontSize = BRAT_MIN_FONT_SIZE;
-  const maxCharsAtMin = Math.max(5, Math.floor(BRAT_SAFE_BOX_SIZE / (minFontSize * 0.62)));
-  const minLineHeight = Math.round(minFontSize * 1.22);
+  const maxUnitsAtMin = Math.max(
+    4,
+    Math.floor(BRAT_SAFE_BOX_SIZE / (minFontSize * BRAT_CHAR_WIDTH_FACTOR)),
+  );
+  const minLineHeight = Math.round(minFontSize * BRAT_LINE_HEIGHT_FACTOR);
   const maxLinesAtMin = Math.max(1, Math.floor(BRAT_SAFE_BOX_SIZE / minLineHeight));
-  const allLines = wrapAllLinesForWidth(boundedText, maxCharsAtMin).slice(0, maxLinesAtMin);
+  const allLines = wrapAllLinesForWidth(boundedText, maxUnitsAtMin).slice(0, maxLinesAtMin);
 
   return {
     lines: allLines,
     fontSize: minFontSize,
     lineHeight: minLineHeight,
   };
+}
+
+export function buildBratPangoMarkup(text: string): string {
+  const bounded = normalizeBratText(text);
+  return `<span foreground="#000000">${escapeXml(bounded)}</span>`;
 }
 
 export function createBratSvg(text: string): string {
@@ -129,18 +158,85 @@ export function createBratSvg(text: string): string {
   ].join("\n");
 }
 
-export async function renderBratStickerWebp(text: string): Promise<Buffer> {
-  const svgString = createBratSvg(text);
-  return sharp(Buffer.from(svgString), {
-    limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
+async function renderBratPangoBuffer(text: string): Promise<Buffer> {
+  const layout = computeBratLayout(text);
+  const markup = buildBratPangoMarkup(text);
+  const spacing = Math.max(2, Math.round(layout.fontSize * 0.14));
+
+  let rendered = await sharp({
+    text: {
+      text: markup,
+      width: BRAT_SAFE_BOX_SIZE,
+      dpi: 72,
+      rgba: true,
+      align: "centre",
+      font: `Sans Bold ${String(layout.fontSize)}`,
+      spacing,
+    },
   })
-    .resize(STICKER_SIZE, STICKER_SIZE, {
-      fit: "contain",
-      background: { r: 255, g: 255, b: 255, alpha: 1 },
+    .png()
+    .toBuffer({ resolveWithObject: true });
+
+  if (rendered.info.height > BRAT_SAFE_BOX_SIZE || rendered.info.width > BRAT_SAFE_BOX_SIZE) {
+    rendered = await sharp({
+      text: {
+        text: markup,
+        width: BRAT_SAFE_BOX_SIZE,
+        height: BRAT_SAFE_BOX_SIZE,
+        rgba: true,
+        align: "centre",
+        font: "Sans Bold",
+        spacing: 4,
+      },
     })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+  }
+
+  let textLayer = rendered.data;
+  if (rendered.info.height > BRAT_SAFE_BOX_SIZE || rendered.info.width > BRAT_SAFE_BOX_SIZE) {
+    textLayer = await sharp(textLayer, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS })
+      .resize(BRAT_SAFE_BOX_SIZE, BRAT_SAFE_BOX_SIZE, {
+        fit: "inside",
+        background: { r: 255, g: 255, b: 255, alpha: 0 },
+      })
+      .png()
+      .toBuffer();
+  }
+
+  return sharp({
+    create: {
+      width: STICKER_SIZE,
+      height: STICKER_SIZE,
+      channels: 4,
+      background: { r: 255, g: 255, b: 255, alpha: 1 },
+    },
+  })
+    .composite([{ input: textLayer, gravity: "center" }])
+    .blur(0.6)
     .webp({
       quality: 88,
       effort: 4,
     })
     .toBuffer();
+}
+
+export async function renderBratStickerWebp(text: string): Promise<Buffer> {
+  try {
+    return await renderBratPangoBuffer(text);
+  } catch {
+    const svgString = createBratSvg(text);
+    return sharp(Buffer.from(svgString), {
+      limitInputPixels: MAX_SAFE_IMAGE_PIXELS,
+    })
+      .resize(STICKER_SIZE, STICKER_SIZE, {
+        fit: "contain",
+        background: { r: 255, g: 255, b: 255, alpha: 1 },
+      })
+      .webp({
+        quality: 88,
+        effort: 4,
+      })
+      .toBuffer();
+  }
 }

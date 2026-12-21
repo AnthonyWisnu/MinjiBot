@@ -11,46 +11,96 @@ import {
   haversineKm,
 } from "./publicInfo.types";
 
-export async function fetchInfoGempa(
-  fetchFn: typeof safeFetchExternal,
-  gempaCache: BoundedTtlCache<GempaInfo>,
-): Promise<GempaInfo> {
-  const cached = gempaCache.get("latest");
-  if (cached) return cached;
-
-  const resp = await fetchFn("https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json", {
-    allowedDomains: ["data.bmkg.go.id"],
-    headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!resp.ok) throw new AppUserError("Gagal mengambil data gempa terkini dari BMKG.");
-
-  const json = (await resp.json()) as {
-    Infogempa?: {
-      gempa?: {
-        Tanggal?: string; Jam?: string; Magnitude?: string; Kedalaman?: string;
-        Coordinates?: string; Wilayah?: string; Potensi?: string; Dirasakan?: string; Shakemap?: string;
-      };
+interface BmkgAutoGempaResponse {
+  Infogempa?: {
+    gempa?: {
+      Tanggal?: string;
+      Jam?: string;
+      DateTime?: string;
+      Magnitude?: string;
+      Kedalaman?: string;
+      Coordinates?: string;
+      Wilayah?: string;
+      Potensi?: string;
+      Dirasakan?: string;
+      Shakemap?: string;
     };
   };
-  const g = json.Infogempa?.gempa;
-  if (!g) throw new AppUserError("Data gempa BMKG tidak tersedia saat ini.");
+}
 
-  let shakemapBuffer: Buffer | null = null;
-  if (g.Shakemap && /^[A-Za-z0-9._-]+$/.test(g.Shakemap)) {
+async function fetchBmkgShakemapImage(
+  fetchFn: typeof safeFetchExternal,
+  shakemapFile: string,
+): Promise<Buffer | null> {
+  const candidates: readonly { url: string; allowedDomains: readonly string[] }[] = [
+    {
+      url: `https://bmkg-content-inatews.storage.googleapis.com/${shakemapFile}`,
+      allowedDomains: ["bmkg-content-inatews.storage.googleapis.com"],
+    },
+    {
+      url: `https://cdn.bmkg.go.id/${shakemapFile}`,
+      allowedDomains: ["cdn.bmkg.go.id"],
+    },
+  ];
+
+  for (const candidate of candidates) {
     try {
-      const imgResp = await fetchFn(`https://data.bmkg.go.id/DataMKG/TEWS/${g.Shakemap}`, {
-        allowedDomains: ["data.bmkg.go.id"],
+      const imgResp = await fetchFn(candidate.url, {
+        allowedDomains: candidate.allowedDomains,
         headers: { "User-Agent": PUBLIC_INFO_USER_AGENT },
         signal: AbortSignal.timeout(8_000),
       });
-      if (imgResp.ok) shakemapBuffer = Buffer.from(await imgResp.arrayBuffer());
+      if (!imgResp.ok) {
+        await imgResp.body?.cancel();
+        continue;
+      }
+      const contentType = (imgResp.headers.get("content-type") ?? "").toLowerCase();
+      if (!contentType.startsWith("image/")) {
+        await imgResp.body?.cancel();
+        continue;
+      }
+      const buf = Buffer.from(await imgResp.arrayBuffer());
+      if (buf.byteLength > 0) return buf;
     } catch {
-      shakemapBuffer = null;
+      // Lanjut ke mirror CDN Shakemap berikutnya
     }
   }
 
-  const info: GempaInfo = {
+  return null;
+}
+
+export async function fetchBmkgGempaFresh(fetchFn: typeof safeFetchExternal): Promise<GempaInfo> {
+  let resp: Response | null = null;
+  try {
+    resp = await fetchFn("https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json", {
+      allowedDomains: ["data.bmkg.go.id"],
+      headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    resp = null;
+  }
+
+  if (!resp?.ok) {
+    await resp?.body?.cancel();
+    resp = await fetchFn("https://www.bmkg.go.id/publik/gempa", {
+      allowedDomains: ["www.bmkg.go.id", "bmkg.go.id"],
+      headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT },
+      signal: AbortSignal.timeout(10_000),
+    });
+  }
+  if (!resp.ok) throw new AppUserError("Gagal mengambil data gempa terkini dari BMKG.");
+
+  const json = (await resp.json()) as BmkgAutoGempaResponse;
+  const g = json.Infogempa?.gempa;
+  if (!g) throw new AppUserError("Data gempa BMKG tidak tersedia saat ini.");
+
+  const shakemapBuffer =
+    g.Shakemap && /^[A-Za-z0-9._-]+$/.test(g.Shakemap)
+      ? await fetchBmkgShakemapImage(fetchFn, g.Shakemap)
+      : null;
+
+  return {
     tanggal: g.Tanggal ?? "-",
     jam: g.Jam ?? "-",
     magnitude: g.Magnitude ?? "-",
@@ -60,7 +110,18 @@ export async function fetchInfoGempa(
     potensi: g.Potensi ?? "-",
     dirasakan: g.Dirasakan ?? "-",
     shakemapBuffer,
+    dateTime: g.DateTime ?? `${g.Tanggal ?? ""}|${g.Jam ?? ""}|${g.Coordinates ?? ""}`,
   };
+}
+
+export async function fetchInfoGempa(
+  fetchFn: typeof safeFetchExternal,
+  gempaCache: BoundedTtlCache<GempaInfo>,
+): Promise<GempaInfo> {
+  const cached = gempaCache.get("latest");
+  if (cached) return cached;
+
+  const info = await fetchBmkgGempaFresh(fetchFn);
   gempaCache.set("latest", info);
   return info;
 }
@@ -80,7 +141,13 @@ export async function geocodeCityLocation(
     );
     if (resp.ok) {
       const json = (await resp.json()) as {
-        results?: { name: string; country?: string; admin1?: string; latitude: number; longitude: number }[];
+        results?: {
+          name: string;
+          country?: string;
+          admin1?: string;
+          latitude: number;
+          longitude: number;
+        }[];
       };
       const first = json.results?.[0];
       if (first) {
@@ -104,15 +171,25 @@ export async function geocodeCityLocation(
       signal: AbortSignal.timeout(8_000),
     },
   );
-  if (!nomResp.ok) throw new AppUserError("Layanan peta/cuaca sedang sibuk. Coba lagi sebentar ya.");
+  if (!nomResp.ok)
+    throw new AppUserError("Layanan peta/cuaca sedang sibuk. Coba lagi sebentar ya.");
 
-  const nomResults = (await nomResp.json()) as { display_name?: string; name?: string; lat?: string; lon?: string }[];
+  const nomResults = (await nomResp.json()) as {
+    display_name?: string;
+    name?: string;
+    lat?: string;
+    lon?: string;
+  }[];
   const hit = nomResults[0];
   const lat = hit?.lat ? Number.parseFloat(hit.lat) : Number.NaN;
   const lon = hit?.lon ? Number.parseFloat(hit.lon) : Number.NaN;
-  if (!hit || Number.isNaN(lat) || Number.isNaN(lon)) throw new AppUserError(`Lokasi *${city}* tidak ditemukan.`);
+  if (!hit || Number.isNaN(lat) || Number.isNaN(lon))
+    throw new AppUserError(`Lokasi *${city}* tidak ditemukan.`);
 
-  const parts = (hit.display_name ?? city).split(",").map((s) => s.trim()).filter(Boolean);
+  const parts = (hit.display_name ?? city)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   return {
     name: parts.slice(0, 2).join(", ") || (hit.name ?? city),
     country: parts[parts.length - 1] ?? "-",
@@ -148,8 +225,11 @@ export async function fetchInfoCuaca(
   const json = (await resp.json()) as {
     timezone?: string;
     current?: {
-      temperature_2m?: number; apparent_temperature?: number;
-      relative_humidity_2m?: number; wind_speed_10m?: number; weather_code?: number;
+      temperature_2m?: number;
+      apparent_temperature?: number;
+      relative_humidity_2m?: number;
+      wind_speed_10m?: number;
+      weather_code?: number;
     };
   };
   const cur = json.current;
@@ -178,7 +258,10 @@ export async function computeCityDistance(
   const c2 = rawCity2.trim();
   if (!c1 || !c2) throw new AppUserError("Format salah. Gunakan: *.jarak Jakarta | Surabaya*");
 
-  const [loc1, loc2] = await Promise.all([geocodeCityLocation(fetchFn, c1), geocodeCityLocation(fetchFn, c2)]);
+  const [loc1, loc2] = await Promise.all([
+    geocodeCityLocation(fetchFn, c1),
+    geocodeCityLocation(fetchFn, c2),
+  ]);
   const km = haversineKm(loc1.latitude, loc1.longitude, loc2.latitude, loc2.longitude);
   return {
     fromName: `${loc1.name} (${loc1.country})`,
@@ -207,7 +290,11 @@ export async function fetchWikipediaSummary(
     const domain = `${lang}.wikipedia.org`;
     const searchResp = await fetchFn(
       `https://${domain}/w/api.php?action=opensearch&search=${encodeURIComponent(query)}&limit=1&format=json`,
-      { allowedDomains: [domain], headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT }, signal: AbortSignal.timeout(8_000) },
+      {
+        allowedDomains: [domain],
+        headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT },
+        signal: AbortSignal.timeout(8_000),
+      },
     );
     if (!searchResp.ok) continue;
 
@@ -217,17 +304,27 @@ export async function fetchWikipediaSummary(
 
     const summaryResp = await fetchFn(
       `https://${domain}/api/rest_v1/page/summary/${encodeURIComponent(topTitle.replace(/\s+/g, "_"))}`,
-      { allowedDomains: [domain], headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT }, signal: AbortSignal.timeout(8_000) },
+      {
+        allowedDomains: [domain],
+        headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT },
+        signal: AbortSignal.timeout(8_000),
+      },
     );
     if (!summaryResp.ok) continue;
 
-    const sumJson = (await summaryResp.json()) as { title?: string; extract?: string; content_urls?: { desktop?: { page?: string } } };
+    const sumJson = (await summaryResp.json()) as {
+      title?: string;
+      extract?: string;
+      content_urls?: { desktop?: { page?: string } };
+    };
     if (!sumJson.extract) continue;
 
     const result: WikipediaSummaryInfo = {
       title: sumJson.title ?? topTitle,
       extract: sumJson.extract.slice(0, 1200),
-      pageUrl: sumJson.content_urls?.desktop?.page ?? `https://${domain}/wiki/${encodeURIComponent(topTitle.replace(/\s+/g, "_"))}`,
+      pageUrl:
+        sumJson.content_urls?.desktop?.page ??
+        `https://${domain}/wiki/${encodeURIComponent(topTitle.replace(/\s+/g, "_"))}`,
       lang,
     };
     wikiCache.set(cacheKey, result);

@@ -23,7 +23,6 @@ import {
 import {
   assertFileSizeAllowed,
   assertVideoDurationAllowed,
-  extractAudioFromVideoBuffer,
   findFirstDownloadedFile,
   findMediaFilesRecursive,
   isPolicyLimitError,
@@ -32,6 +31,11 @@ import {
   runProcess,
   scanDownloadedMediaFiles,
 } from "./downloader.utils";
+import {
+  extractAudioWithPolicyFromBuffer,
+  extractMetadataFromTempDir,
+  formatDownloaderCaption,
+} from "./downloaderMetadata.helper";
 import { downloadTikTokDirect } from "./tiktokApi";
 
 export async function executeTikTokDownload(url: string): Promise<TikTokDownloadResult> {
@@ -44,11 +48,7 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
   try {
     const directResult = await downloadTikTokDirect(parsedUrl.toString());
     if (directResult.type === "video" && !directResult.audio) {
-      try {
-        directResult.audio = await extractAudioFromVideoBuffer(directResult.video.buffer);
-      } catch (err: unknown) {
-        logger.warn({ err }, "Extract audio dari video TikWM gagal");
-      }
+      directResult.audio = await extractAudioWithPolicyFromBuffer(directResult.video.buffer);
     }
 
     logger.info(
@@ -99,7 +99,14 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
   const tryGalleryDl = async (): Promise<TikTokDownloadResult | null> => {
     const gdlDir = await createTempDir("dl-tt-gdl");
     try {
-      const gdlArgs = ["--range", `1-${String(MAX_TIKTOK_SLIDES + 1)}`, "--no-mtime", "-D", gdlDir];
+      const gdlArgs = [
+        "--write-metadata",
+        "--range",
+        `1-${String(MAX_TIKTOK_SLIDES + 1)}`,
+        "--no-mtime",
+        "-D",
+        gdlDir,
+      ];
       const cookiesPath = env.TIKTOK_COOKIES_PATH ?? env.DOWNLOADER_COOKIES_PATH;
       if (cookiesPath && existsSync(cookiesPath)) {
         gdlArgs.push("--cookies", cookiesPath);
@@ -126,6 +133,7 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
 
       const imageItems = items.filter((it) => it.mediaType === "image");
       const videoItems = items.filter((it) => it.mediaType === "video");
+      const caption = formatDownloaderCaption(await extractMetadataFromTempDir(gdlDir));
 
       if (imageItems.length > 0) {
         const targetImages = imageItems.slice(0, MAX_TIKTOK_SLIDES);
@@ -143,18 +151,13 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
           items: targetImages,
           totalCount: imageItems.length,
           audio,
+          caption,
         };
       }
 
       if (videoItems[0]) {
         const firstVideo = videoItems[0];
-        if (!audio) {
-          try {
-            audio = await extractAudioFromVideoBuffer(firstVideo.buffer);
-          } catch (err: unknown) {
-            logger.warn({ err }, "Extract audio dari video TikTok gallery-dl gagal");
-          }
-        }
+        audio ??= await extractAudioWithPolicyFromBuffer(firstVideo.buffer);
         return {
           type: "video",
           video: {
@@ -163,6 +166,7 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
             mimetype: "video/mp4",
           },
           audio,
+          caption,
         };
       }
 
@@ -195,6 +199,7 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
     const args = [
       "--no-playlist",
       "--no-warnings",
+      "--write-info-json",
       "--concurrent-fragments",
       "2",
       "--max-filesize",
@@ -227,13 +232,8 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
     const finalPath = await prepareMobileVideo(filePath, remuxedPath, normalizedPath);
     await assertFileSizeAllowed(finalPath);
     const buffer = await readFile(finalPath);
-
-    let audio: ExtractedAudio | undefined;
-    try {
-      audio = await extractAudioFromVideoBuffer(buffer);
-    } catch (err: unknown) {
-      logger.warn({ err }, "Extract audio dari video TikTok fallback gagal");
-    }
+    const caption = formatDownloaderCaption(await extractMetadataFromTempDir(tempDir));
+    const audio = await extractAudioWithPolicyFromBuffer(buffer);
 
     logger.info(
       {
@@ -253,6 +253,7 @@ export async function executeTikTokDownload(url: string): Promise<TikTokDownload
         mimetype: "video/mp4",
       },
       audio,
+      caption,
     };
   } catch (ytdlpError: unknown) {
     if (isPolicyLimitError(ytdlpError)) {

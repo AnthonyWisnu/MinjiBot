@@ -25,6 +25,7 @@ function createMockAntiRaid(options?: {
     warnAction: "KICK",
     antiRaidThreshold: options?.threshold ?? 4,
     antiRaidWindowSec: options?.windowSec ?? 10,
+    bmkgWeatherProvinces: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -43,6 +44,7 @@ function createMockAntiRaid(options?: {
     antiDeleteEnabled: true,
     goodbyeEnabled: true,
     antiRaidEnabled: options?.antiRaidEnabled ?? true,
+    bmkgEnabled: true,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

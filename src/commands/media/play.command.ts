@@ -15,6 +15,7 @@ import {
 export const playCommands: CommandDefinition[] = [
   {
     name: "play",
+    aliases: ["ytmp3", "yta"],
     execute: handlePlay,
   },
 ];

@@ -27,6 +27,12 @@ import {
   runProcess,
   scanDownloadedMediaFiles,
 } from "./downloader.utils";
+import {
+  extractAudioWithPolicyFromBuffer,
+  extractMetadataFromTempDir,
+  formatDownloaderCaption,
+  tryExtractAutoAudioFromItems,
+} from "./downloaderMetadata.helper";
 
 const MAX_THREADS_ITEMS = 10;
 
@@ -77,7 +83,10 @@ export async function executeFacebookDownload(url: string): Promise<DownloadedMe
   const initialParsed = parseSupportedUrl(url.trim(), "facebook");
   let targetUrlStr = initialParsed.toString();
 
-  if (initialParsed.hostname.toLowerCase() === "fb.watch" || initialParsed.hostname.toLowerCase() === "fb.com") {
+  if (
+    initialParsed.hostname.toLowerCase() === "fb.watch" ||
+    initialParsed.hostname.toLowerCase() === "fb.com"
+  ) {
     try {
       targetUrlStr = await resolveRedirectUrl(targetUrlStr, {
         allowedDomains: ALLOWED_DOWNLOADER_DOMAINS.facebook,
@@ -102,6 +111,7 @@ export async function executeFacebookDownload(url: string): Promise<DownloadedMe
     const args = [
       "--no-warnings",
       "--no-playlist",
+      "--write-info-json",
       "--max-filesize",
       `${String(env.MAX_DOWNLOAD_FILE_MB)}M`,
       "-f",
@@ -127,12 +137,17 @@ export async function executeFacebookDownload(url: string): Promise<DownloadedMe
       normalizedOutputPath,
     );
     await assertFileSizeAllowed(finalPath);
+    const buffer = await readFile(finalPath);
+    const caption = formatDownloaderCaption(await extractMetadataFromTempDir(tempDir));
+    const audio = await extractAudioWithPolicyFromBuffer(buffer);
 
     return {
-      buffer: await readFile(finalPath),
+      buffer,
       fileName: "minjibot-facebook.mp4",
       mimetype: "video/mp4",
       mediaType: "video",
+      caption,
+      audio,
     };
   } finally {
     await removeTempDir(tempDir);
@@ -153,7 +168,7 @@ export async function executeThreadsDownload(url: string): Promise<DownloadResul
     try {
       await runProcess(
         env.GALLERY_DL_BIN,
-        ["--no-mtime", "-D", tempDir, "--", canonicalUrl],
+        ["--write-metadata", "--no-mtime", "-D", tempDir, "--", canonicalUrl],
         env.DOWNLOADER_TIMEOUT_MS,
       );
       items = await scanDownloadedMediaFiles(tempDir, "minjibot-threads");
@@ -172,6 +187,7 @@ export async function executeThreadsDownload(url: string): Promise<DownloadResul
       const args = [
         "--no-warnings",
         "--no-playlist",
+        "--write-info-json",
         "--max-filesize",
         `${String(env.MAX_DOWNLOAD_FILE_MB)}M`,
         "-f",
@@ -209,12 +225,14 @@ export async function executeThreadsDownload(url: string): Promise<DownloadResul
       throw new AppUserError("Media Threads tidak ditemukan. Pastikan postingan bersifat publik.");
     }
 
+    const caption = formatDownloaderCaption(await extractMetadataFromTempDir(tempDir));
+    const audio = await tryExtractAutoAudioFromItems(items);
     const totalCount = items.length;
     const bounded = items.slice(0, MAX_THREADS_ITEMS);
     if (bounded.length === 1 && bounded[0]) {
-      return { type: "single", item: bounded[0] };
+      return { type: "single", item: bounded[0], caption, audio };
     }
-    return { type: "multi", items: bounded, totalCount };
+    return { type: "multi", items: bounded, totalCount, caption, audio };
   } finally {
     await removeTempDir(tempDir);
   }

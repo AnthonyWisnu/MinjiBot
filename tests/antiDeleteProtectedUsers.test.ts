@@ -46,6 +46,7 @@ void test("AntiDelete: ignores revoke when sender is Super Owner or Tenant Owner
     antiDeleteEnabled: true,
     goodbyeEnabled: true,
     antiRaidEnabled: true,
+    bmkgEnabled: true,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
