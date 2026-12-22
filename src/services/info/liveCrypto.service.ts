@@ -89,7 +89,7 @@ export class LiveCryptoService {
       if (!cleaned) {
         throw new AppUserError("Masukkan nama atau kode koin yang valid. Contoh: .hargakripto btc");
       }
-      const mapped = COIN_ALIASES[cleaned];
+      const mapped = Object.hasOwn(COIN_ALIASES, cleaned) ? COIN_ALIASES[cleaned] : undefined;
       if (mapped) {
         metas.push(mapped);
       } else {

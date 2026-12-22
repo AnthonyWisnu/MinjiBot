@@ -2,13 +2,16 @@ import { Prisma } from "@prisma/client";
 import type { WASocket } from "@whiskeysockets/baileys";
 
 import { logger } from "../../../config/logger";
+import { AppUserError } from "../../../errors/appUserError";
 import {
   bmkgBroadcastRepository,
   type BmkgBroadcastRepository,
 } from "../../../repositories/bmkgBroadcast.repository";
 import { TenantGroupSettingRepository } from "../../../repositories/tenantGroupSetting.repository";
 import type { CommandContext } from "../../../types/command";
+import type { Role } from "../../../types/role";
 import { safeFetchExternal } from "../../../utils/urlValidator";
+import { identityResolverService } from "../../identity/identityResolver.service";
 import { tenantFeatureService } from "../../tenant/tenantFeature.service";
 import { tenantRuntimeCacheService } from "../../tenant/tenantRuntimeCache.service";
 import { fetchBmkgGempaFresh } from "../public/weatherAndGeo.helper";
@@ -22,6 +25,15 @@ import {
   resolveEffectiveBmkgProvinces,
 } from "./bmkg.constants";
 import {
+  fetchBmkgCapDetail,
+  filterWeatherAlertsByProvinces,
+  parseSeenWeatherGuids,
+  partitionFreshWeatherAlerts,
+  resolveLiveWeatherTarget,
+  sendBmkgGroupPayload,
+  type BmkgCapDetail,
+} from "./bmkgCap.helper";
+import {
   fetchBmkgWeatherNowcast,
   formatBmkgGempaBroadcast,
   formatBmkgWeatherBroadcast,
@@ -30,11 +42,6 @@ import {
 } from "./bmkgFeed.helper";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-function parseSeenGuids(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((item): item is string => typeof item === "string" && item.length > 0);
-}
 
 export interface BmkgPollResult {
   gempaSent: number;
@@ -50,6 +57,17 @@ export interface BmkgGroupConfigSummary {
   isDefaultJava: boolean;
 }
 
+export interface BmkgLiveWeatherResult {
+  filterLabel: string;
+  alerts: BmkgWeatherAlert[];
+  topCapDetail: BmkgCapDetail | null;
+}
+
+type FeatureServiceLike = Pick<
+  typeof tenantFeatureService,
+  "resolveManagedTenant" | "getFeatureSetting" | "updateFeature" | "invalidateCache"
+>;
+
 export class BmkgBroadcastService {
   constructor(
     private readonly repo: Pick<
@@ -58,6 +76,13 @@ export class BmkgBroadcastService {
     > = bmkgBroadcastRepository,
     private readonly groupSettingRepo = new TenantGroupSettingRepository(),
     private readonly fetchFn: typeof safeFetchExternal = safeFetchExternal,
+    private readonly isGroupAdminFn: typeof identityResolverService.isGroupAdmin = (
+      socket,
+      groupJid,
+      senderJid,
+      altJids,
+    ) => identityResolverService.isGroupAdmin(socket, groupJid, senderJid, altJids),
+    private readonly featureSvc: FeatureServiceLike = tenantFeatureService,
   ) {}
 
   async pollAndBroadcast(socket: WASocket, now = new Date()): Promise<BmkgPollResult> {
@@ -77,7 +102,6 @@ export class BmkgBroadcastService {
     if (weatherOutcome.status === "rejected") {
       logger.warn({ err: weatherOutcome.reason }, "Polling nowcast cuaca BMKG gagal");
     }
-
     if (!gempa && !weatherAlerts) {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
@@ -90,10 +114,7 @@ export class BmkgBroadcastService {
       const initialGuids = [
         ...new Set((weatherAlerts ?? []).flatMap((alert) => [alert.guid, alert.contentHash])),
       ].slice(0, BMKG_MAX_SEEN_WEATHER_GUIDS);
-      await this.repo.saveState({
-        lastGempaKey: gempaKey,
-        seenWeatherGuids: initialGuids,
-      });
+      await this.repo.saveState({ lastGempaKey: gempaKey, seenWeatherGuids: initialGuids });
       logger.info(
         { lastGempaKey: gempaKey, seededWeatherCount: initialGuids.length },
         "Baseline Auto-BMKG berhasil diinisialisasi tanpa spam berita lama",
@@ -102,68 +123,26 @@ export class BmkgBroadcastService {
     }
 
     const hasNewGempa = Boolean(gempa && gempaKey && gempaKey !== state.lastGempaKey);
-    const existingGuids = parseSeenGuids(state.seenWeatherGuids);
-    const seenSet = new Set(existingGuids);
-    const legacyOids: { timestampMs: number; provSeq: string }[] = [];
-    for (const storedKey of existingGuids) {
-      const parsedOid = parseBmkgOidTimestampAndSuffix(storedKey);
-      if (parsedOid) {
-        legacyOids.push(parsedOid);
-      }
-    }
-
-    const freshWeatherAlerts: BmkgWeatherAlert[] = [];
-    const migratedOrNewKeys: string[] = [];
-
-    if (weatherAlerts) {
-      for (const alert of weatherAlerts) {
-        const alertOid = alert.rawGuid ? parseBmkgOidTimestampAndSuffix(alert.rawGuid) : null;
-        const matchedLegacyOid =
-          alertOid !== null &&
-          legacyOids.some(
-            (legacy) =>
-              legacy.provSeq === alertOid.provSeq &&
-              Math.abs(alertOid.timestampMs - legacy.timestampMs) <= BMKG_WEATHER_MAX_AGE_MS,
-          );
-        const alreadySeen =
-          seenSet.has(alert.guid) ||
-          seenSet.has(alert.contentHash) ||
-          (alert.rawGuid.length > 0 && seenSet.has(alert.rawGuid)) ||
-          matchedLegacyOid;
-
-        if (!seenSet.has(alert.guid)) {
-          migratedOrNewKeys.push(alert.guid);
-          seenSet.add(alert.guid);
-        }
-        if (!seenSet.has(alert.contentHash)) {
-          migratedOrNewKeys.push(alert.contentHash);
-          seenSet.add(alert.contentHash);
-        }
-
-        if (!alreadySeen) {
-          const isRecent =
-            alert.pubDateMs === null || now.getTime() - alert.pubDateMs <= BMKG_WEATHER_MAX_AGE_MS;
-          if (isRecent) {
-            freshWeatherAlerts.push(alert);
-          }
-        }
-      }
-    }
+    const existingGuids = parseSeenWeatherGuids(state.seenWeatherGuids);
+    const { freshWeatherAlerts, migratedOrNewKeys } = partitionFreshWeatherAlerts(
+      weatherAlerts,
+      existingGuids,
+      BMKG_WEATHER_MAX_AGE_MS,
+      now.getTime(),
+      parseBmkgOidTimestampAndSuffix,
+    );
 
     if (!hasNewGempa && migratedOrNewKeys.length === 0) {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
 
-    const nextGempaKey = hasNewGempa ? gempaKey : state.lastGempaKey;
-    const nextSeenGuids = [...new Set([...migratedOrNewKeys, ...existingGuids])].slice(
-      0,
-      BMKG_MAX_SEEN_WEATHER_GUIDS,
-    );
-
     // Simpan state lebih dulu agar restart di tengah siaran tidak menyebabkan duplikasi
     await this.repo.saveState({
-      lastGempaKey: nextGempaKey,
-      seenWeatherGuids: nextSeenGuids,
+      lastGempaKey: hasNewGempa ? gempaKey : state.lastGempaKey,
+      seenWeatherGuids: [...new Set([...migratedOrNewKeys, ...existingGuids])].slice(
+        0,
+        BMKG_MAX_SEEN_WEATHER_GUIDS,
+      ),
     });
 
     if (!hasNewGempa && freshWeatherAlerts.length === 0) {
@@ -179,19 +158,17 @@ export class BmkgBroadcastService {
     if (hasNewGempa && gempa) {
       const caption = formatBmkgGempaBroadcast(gempa);
       for (const group of eligibleGroups) {
-        try {
-          if (gempa.shakemapBuffer) {
-            await socket.sendMessage(group.groupJid, {
-              image: gempa.shakemapBuffer,
-              mimetype: "image/jpeg",
-              caption,
-            });
-          } else {
-            await socket.sendMessage(group.groupJid, { text: caption });
-          }
+        if (
+          await sendBmkgGroupPayload(
+            socket,
+            group.groupJid,
+            caption,
+            gempa.shakemapBuffer,
+            {},
+            "Gagal mengirim info gempa BMKG ke grup",
+          )
+        ) {
           gempaSent += 1;
-        } catch (err: unknown) {
-          logger.warn({ err, groupJid: group.groupJid }, "Gagal mengirim info gempa BMKG ke grup");
         }
         await sleep(BMKG_BROADCAST_DELAY_MS);
       }
@@ -199,21 +176,31 @@ export class BmkgBroadcastService {
 
     let weatherSent = 0;
     for (const alert of freshWeatherAlerts) {
-      const text = formatBmkgWeatherBroadcast(alert);
-      const matchTarget = `${alert.province} ${alert.title}`;
-      for (const group of eligibleGroups) {
-        const provinces = resolveEffectiveBmkgProvinces(group.groupSetting?.bmkgWeatherProvinces);
-        if (!matchesAnyBmkgProvince(matchTarget, provinces)) {
-          continue;
-        }
-        try {
-          await socket.sendMessage(group.groupJid, { text });
-          weatherSent += 1;
-        } catch (err: unknown) {
-          logger.warn(
-            { err, groupJid: group.groupJid, guid: alert.guid },
+      const matchTarget = alert.province || alert.title;
+      const targetGroups = eligibleGroups.filter((group) =>
+        matchesAnyBmkgProvince(
+          matchTarget,
+          resolveEffectiveBmkgProvinces(group.groupSetting?.bmkgWeatherProvinces),
+        ),
+      );
+      if (targetGroups.length === 0) continue;
+
+      const capDetail = alert.link ? await fetchBmkgCapDetail(this.fetchFn, alert.link, now) : null;
+      if (capDetail?.isExpired) continue;
+
+      const caption = formatBmkgWeatherBroadcast(alert, capDetail);
+      for (const group of targetGroups) {
+        if (
+          await sendBmkgGroupPayload(
+            socket,
+            group.groupJid,
+            caption,
+            capDetail?.infographicBuffer,
+            { guid: alert.guid },
             "Gagal mengirim peringatan cuaca BMKG ke grup",
-          );
+          )
+        ) {
+          weatherSent += 1;
         }
         await sleep(BMKG_BROADCAST_DELAY_MS);
       }
@@ -232,24 +219,47 @@ export class BmkgBroadcastService {
     return { gempaSent, weatherSent, bootstrapped: false };
   }
 
+  private async resolveBmkgManagerRole(context: CommandContext): Promise<Role> {
+    if (
+      context.role === "SUPER_OWNER" ||
+      context.role === "TENANT_OWNER" ||
+      context.role === "TENANT_ADMIN"
+    ) {
+      return context.role;
+    }
+    if (context.isGroup && context.tenantGroup) {
+      const altJids = [...new Set([context.senderJid, ...context.senderAltJids])];
+      const isWaAdmin = await this.isGroupAdminFn(
+        context.socket,
+        context.chatJid,
+        context.senderUserJid,
+        altJids,
+      );
+      if (isWaAdmin) return "TENANT_ADMIN";
+    }
+    throw new AppUserError(
+      "Perintah ini hanya dapat digunakan oleh Admin Grup WA atau Pengelola Tenant.",
+    );
+  }
+
   async getGroupBmkgConfig(context: CommandContext): Promise<BmkgGroupConfigSummary> {
-    const tenantGroup = await tenantFeatureService.resolveManagedTenant({
+    const effectiveRole = await this.resolveBmkgManagerRole(context);
+    const tenantGroup = await this.featureSvc.resolveManagedTenant({
       actorJid: context.senderUserJid,
-      actorRole: context.role,
+      actorRole: effectiveRole,
       tenantGroup: context.tenantGroup,
       isGroup: context.isGroup,
     });
-    const feature = await tenantFeatureService.getFeatureSetting(tenantGroup.groupJid);
+    const feature = await this.featureSvc.getFeatureSetting(tenantGroup.groupJid);
     const groupSetting = await this.groupSettingRepo.ensureForGroup(tenantGroup.groupJid);
     const rawProvinces = groupSetting.bmkgWeatherProvinces;
-    const isDefaultJava = rawProvinces === null;
 
     return {
       tenantName: tenantGroup.name ?? "Tanpa Nama",
       tenantCode: tenantGroup.tenantCode,
       enabled: feature.bmkgEnabled,
       provinces: resolveEffectiveBmkgProvinces(rawProvinces),
-      isDefaultJava,
+      isDefaultJava: rawProvinces === null,
     };
   }
 
@@ -257,36 +267,38 @@ export class BmkgBroadcastService {
     context: CommandContext,
     enabled: boolean,
   ): Promise<BmkgGroupConfigSummary> {
-    const tenantGroup = await tenantFeatureService.resolveManagedTenant({
+    const effectiveRole = await this.resolveBmkgManagerRole(context);
+    const tenantGroup = await this.featureSvc.resolveManagedTenant({
       actorJid: context.senderUserJid,
-      actorRole: context.role,
+      actorRole: effectiveRole,
       tenantGroup: context.tenantGroup,
       isGroup: context.isGroup,
     });
-    await tenantFeatureService.updateFeature({
+    await this.featureSvc.updateFeature({
       actorJid: context.senderUserJid,
-      actorRole: context.role,
+      actorRole: effectiveRole,
       tenantGroup,
       feature: "bmkg",
       enabled,
     });
-    return this.getGroupBmkgConfig({ ...context, tenantGroup });
+    return this.getGroupBmkgConfig({ ...context, role: effectiveRole, tenantGroup });
   }
 
   async setGroupBmkgProvinces(
     context: CommandContext,
     rawInput: string,
   ): Promise<{ config: BmkgGroupConfigSummary; label: string }> {
-    const tenantGroup = await tenantFeatureService.resolveManagedTenant({
+    const effectiveRole = await this.resolveBmkgManagerRole(context);
+    const tenantGroup = await this.featureSvc.resolveManagedTenant({
       actorJid: context.senderUserJid,
-      actorRole: context.role,
+      actorRole: effectiveRole,
       tenantGroup: context.tenantGroup,
       isGroup: context.isGroup,
     });
 
     const parsed = parseProvinceCommandInput(rawInput);
     if (!parsed.ok) {
-      throw new Error(parsed.message);
+      throw new AppUserError(parsed.message);
     }
 
     await this.groupSettingRepo.ensureForGroup(tenantGroup.groupJid);
@@ -295,12 +307,45 @@ export class BmkgBroadcastService {
     });
 
     tenantRuntimeCacheService.invalidate(tenantGroup.groupJid);
-    tenantFeatureService.invalidateCache(tenantGroup.groupJid);
+    this.featureSvc.invalidateCache(tenantGroup.groupJid);
 
-    const config = await this.getGroupBmkgConfig({ ...context, tenantGroup });
+    const config = await this.getGroupBmkgConfig({ ...context, role: effectiveRole, tenantGroup });
     return {
       config,
       label: parsed.value === null ? DEFAULT_BMKG_JAVA_PROVINCES.join(", ") : parsed.label,
+    };
+  }
+
+  async getLiveWeatherWarnings(
+    context: CommandContext,
+    rawFilter: string,
+    now = new Date(),
+  ): Promise<BmkgLiveWeatherResult> {
+    const allAlerts = await fetchBmkgWeatherNowcast(this.fetchFn);
+    let groupProvinces: readonly string[] | null = null;
+    let isGroupDefaultJava = false;
+
+    if (!rawFilter.trim() && context.isGroup && context.tenantGroup) {
+      const setting = await this.groupSettingRepo.ensureForGroup(context.tenantGroup.groupJid);
+      groupProvinces = resolveEffectiveBmkgProvinces(setting.bmkgWeatherProvinces);
+      isGroupDefaultJava = setting.bmkgWeatherProvinces === null;
+    }
+
+    const { targetProvinces, filterLabel } = resolveLiveWeatherTarget({
+      rawFilter,
+      groupProvinces,
+      isGroupDefaultJava,
+    });
+    const matched = filterWeatherAlertsByProvinces(allAlerts, targetProvinces);
+    const first = matched[0];
+    const topCapDetail = first?.link
+      ? await fetchBmkgCapDetail(this.fetchFn, first.link, now)
+      : null;
+
+    return {
+      filterLabel,
+      alerts: matched,
+      topCapDetail: topCapDetail?.isExpired ? null : topCapDetail,
     };
   }
 }

@@ -1,25 +1,60 @@
-import { publicInfoService } from "../../../services/info/publicInfo.service";
+import {
+  buildGoogleMapsUrl,
+  classifyGempaUrgency,
+  formatBmkgGempaMessage,
+} from "../../../services/info/bmkg/bmkgFeed.helper";
+import { publicInfoService, type GempaInfo } from "../../../services/info/publicInfo.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
+function formatGempaList(mode: "m5" | "dirasakan", list: GempaInfo[]): string {
+  const title =
+    mode === "m5" ? "*[ 5 GEMPA TERKINI M >= 5.0 BMKG ]*" : "*[ 5 GEMPA DIRASAKAN TERBARU BMKG ]*";
+
+  const rows = list.slice(0, 5).map((g, idx) => {
+    const mapsUrl = buildGoogleMapsUrl(g.koordinat);
+    const urgency = classifyGempaUrgency(g);
+    const badge = urgency.tsunamiRisk
+      ? " [POTENSI TSUNAMI]"
+      : urgency.highMagnitude
+        ? " [M>=6.0]"
+        : "";
+    const detailLine =
+      mode === "dirasakan" ? `   Dirasakan: ${g.dirasakan}` : `   Potensi  : ${g.potensi}`;
+    return [
+      `${String(idx + 1)}. *M ${g.magnitude} SR*${badge} - ${g.wilayah}`,
+      `   Waktu    : ${g.tanggal}, ${g.jam} | Kedalaman: ${g.kedalaman}`,
+      detailLine,
+      ...(mapsUrl ? [`   Peta     : ${mapsUrl}`] : []),
+    ].join("\n");
+  });
+
+  return [title, "", ...rows, "", "_Sumber: BMKG Indonesia_"].join("\n");
+}
+
 async function handleInfoGempa(context: CommandContext): Promise<void> {
   try {
     if (!(await ensureMediaCommandAllowed(context))) return;
+    const sub = (context.args[0] ?? "").trim().toLowerCase();
+
+    if (sub === "m5" || sub === "terkini" || sub === "5+") {
+      const list = await publicInfoService.getInfoGempaList("m5");
+      await context.reply(formatGempaList("m5", list));
+      return;
+    }
+
+    if (sub === "dirasakan" || sub === "felt" || sub === "mmi") {
+      const list = await publicInfoService.getInfoGempaList("dirasakan");
+      await context.reply(formatGempaList("dirasakan", list));
+      return;
+    }
+
     const info = await publicInfoService.getInfoGempa();
-    const caption = [
-      "*── [ INFO GEMPA BMKG ] ──*",
-      `Tanggal   : ${info.tanggal}`,
-      `Waktu     : ${info.jam}`,
-      `Magnitudo : *${info.magnitude} SR*`,
-      `Kedalaman : ${info.kedalaman}`,
-      `Koordinat : ${info.koordinat}`,
-      `Wilayah   : ${info.wilayah}`,
-      `Potensi   : ${info.potensi}`,
-      `Dirasakan : ${info.dirasakan}`,
-      "",
-      "_Sumber: BMKG Indonesia_",
-    ].join("\n");
+    const caption = formatBmkgGempaMessage(
+      info,
+      "_Sumber: BMKG Indonesia | Cek list: .gempa m5 / .gempa dirasakan_",
+    );
 
     if (info.shakemapBuffer) {
       await context.socket.sendMessage(
@@ -40,14 +75,16 @@ async function handleInfoCuaca(context: CommandContext): Promise<void> {
     if (!(await ensureMediaCommandAllowed(context))) return;
     const city = context.argsText.trim();
     if (!city) {
-      await context.reply("Format salah.\nGunakan: *.infocuaca <kota>*\nContoh: *.infocuaca Jakarta*");
+      await context.reply(
+        "Format salah.\nGunakan: *.infocuaca <kota>*\nContoh: *.infocuaca Jakarta*",
+      );
       return;
     }
 
     const c = await publicInfoService.getInfoCuaca(city);
     await context.reply(
       [
-        "*── [ INFO CUACA ] ──*",
+        "*-- [ INFO CUACA ] --*",
         `Lokasi     : *${c.cityName}* (${c.country})`,
         `Kondisi    : ${c.condition}`,
         `Suhu       : *${c.temperatureC.toFixed(1)} °C* (Terasa ${c.feelsLikeC.toFixed(1)} °C)`,
@@ -68,14 +105,16 @@ async function handleWikipedia(context: CommandContext): Promise<void> {
     if (!(await ensureMediaCommandAllowed(context))) return;
     const query = context.argsText.trim();
     if (!query) {
-      await context.reply("Format salah.\nGunakan: *.wikipedia <topik>*\nContoh: *.wikipedia Indonesia*");
+      await context.reply(
+        "Format salah.\nGunakan: *.wikipedia <topik>*\nContoh: *.wikipedia Indonesia*",
+      );
       return;
     }
 
     const wiki = await publicInfoService.getWikipediaSummary(query);
     await context.reply(
       [
-        `*── [ WIKIPEDIA (${wiki.lang.toUpperCase()}) ] ──*`,
+        `*-- [ WIKIPEDIA (${wiki.lang.toUpperCase()}) ] --*`,
         `*${wiki.title}*`,
         "",
         wiki.extract,

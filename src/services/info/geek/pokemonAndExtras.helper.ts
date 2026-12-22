@@ -19,22 +19,38 @@ export async function lookupPokemonApi(
   transport: GeekNetTransport,
   rawQuery: string,
 ): Promise<PokemonResult> {
-  const q = rawQuery.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-  if (!q) throw new AppUserError("Masukkan nama atau nomor Pokedex. Contoh: .pokemon pikachu atau .pokemon 25");
+  const q = rawQuery
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "");
+  if (!q)
+    throw new AppUserError(
+      "Masukkan nama atau nomor Pokedex. Contoh: .pokemon pikachu atau .pokemon 25",
+    );
 
   try {
-    const res = await transport.fetchWithTimeout(`https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(q)}`);
-    if (res.status === 404) throw new AppUserError(`Pokemon "${rawQuery}" tidak ditemukan di PokeAPI.`);
+    const res = await transport.fetchWithTimeout(
+      `https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(q)}`,
+    );
+    if (res.status === 404)
+      throw new AppUserError(`Pokemon "${rawQuery}" tidak ditemukan di PokeAPI.`);
     if (!res.ok) throw new AppUserError("Gagal menghubungi PokeAPI saat ini.");
 
     const data = (await res.json()) as {
-      id?: number; name?: string; height?: number; weight?: number;
+      id?: number;
+      name?: string;
+      height?: number;
+      weight?: number;
       types?: { type?: { name?: string } }[];
       abilities?: { ability?: { name?: string } }[];
       stats?: { base_stat?: number; stat?: { name?: string } }[];
-      sprites?: { front_default?: string | null; other?: { "official-artwork"?: { front_default?: string | null } } };
+      sprites?: {
+        front_default?: string | null;
+        other?: { "official-artwork"?: { front_default?: string | null } };
+      };
     };
-    const spriteUrl = data.sprites?.other?.["official-artwork"]?.front_default ?? data.sprites?.front_default;
+    const spriteUrl =
+      data.sprites?.other?.["official-artwork"]?.front_default ?? data.sprites?.front_default;
 
     return {
       id: data.id ?? 0,
@@ -42,8 +58,13 @@ export async function lookupPokemonApi(
       types: (data.types ?? []).map((t) => t.type?.name ?? "").filter((s) => s.length > 0),
       heightM: (data.height ?? 0) / 10,
       weightKg: (data.weight ?? 0) / 10,
-      abilities: (data.abilities ?? []).map((a) => a.ability?.name ?? "").filter((s) => s.length > 0),
-      stats: (data.stats ?? []).map((s) => ({ name: s.stat?.name ?? "stat", value: s.base_stat ?? 0 })),
+      abilities: (data.abilities ?? [])
+        .map((a) => a.ability?.name ?? "")
+        .filter((s) => s.length > 0),
+      stats: (data.stats ?? []).map((s) => ({
+        name: s.stat?.name ?? "stat",
+        value: s.base_stat ?? 0,
+      })),
       imageBuffer: await transport.downloadImageSafe(spriteUrl),
     };
   } catch (error: unknown) {
@@ -71,7 +92,11 @@ export async function listFreeGamesApi(
     if (!res.ok) throw new AppUserError("Gagal mengambil daftar game gratis dari FreeToGame.");
 
     const data = (await res.json()) as {
-      title?: string; genre?: string; platform?: string; publisher?: string; game_url?: string;
+      title?: string;
+      genre?: string;
+      platform?: string;
+      publisher?: string;
+      game_url?: string;
     }[];
     const games: FreeGameEntry[] = data.slice(0, 8).map((g) => ({
       title: g.title ?? "Unknown",
@@ -123,7 +148,11 @@ export async function getHttpCatApi(
       `Kode HTTP ${String(code)} tidak memiliki kartu HTTP Cat. Coba: 200, 301, 400, 403, 404, 418, 429, 500, 503.`,
     );
   }
-  return { code, meaning: HTTP_STATUS_MEANINGS[code] ?? `HTTP Status ${String(code)}`, imageBuffer };
+  return {
+    code,
+    meaning: HTTP_STATUS_MEANINGS[code] ?? `HTTP Status ${String(code)}`,
+    imageBuffer,
+  };
 }
 
 export async function lookupIpInfoApi(
@@ -132,17 +161,23 @@ export async function lookupIpInfoApi(
   ipCache: BoundedTtlCache<IpLookupResult>,
   rawTarget: string,
 ): Promise<IpLookupResult> {
-  const cleaned = rawTarget
+  const stripped = rawTarget
     .trim()
     .replace(/^https?:\/\//i, "")
     .replace(/\/.*$/, "")
-    .replace(/:\d+$/, "")
     .toLowerCase();
-  if (!cleaned) throw new AppUserError("Masukkan IP publik atau domain. Contoh: .cekip 8.8.8.8 atau .cekip github.com");
+  const bracketIpv6 = /^\[([0-9a-f:.]+)\](?::\d+)?$/i.exec(stripped);
+  const cleaned =
+    bracketIpv6?.[1] ?? (isIP(stripped) !== 0 ? stripped : stripped.replace(/:\d+$/, ""));
+  if (!cleaned)
+    throw new AppUserError(
+      "Masukkan IP publik atau domain. Contoh: .cekip 8.8.8.8 atau .cekip github.com",
+    );
 
   let resolvedIp = cleaned;
   if (isIP(cleaned) !== 0) {
-    if (isPrivateOrReservedIp(cleaned)) throw new AppUserError("Alamat IP privat/lokal tidak diperbolehkan untuk dicek.");
+    if (isPrivateOrReservedIp(cleaned))
+      throw new AppUserError("Alamat IP privat/lokal tidak diperbolehkan untuk dicek.");
   } else {
     if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(cleaned) || cleaned === "localhost") {
       throw new AppUserError("Format IP atau domain tidak valid.");
@@ -153,7 +188,9 @@ export async function lookupIpInfoApi(
       throw new AppUserError(`Domain "${cleaned}" tidak dapat di-resolve ke alamat IP.`);
     }
     if (isPrivateOrReservedIp(resolvedIp)) {
-      throw new AppUserError("Domain tersebut mengarah ke jaringan lokal/privat dan ditolak demi keamanan.");
+      throw new AppUserError(
+        "Domain tersebut mengarah ke jaringan lokal/privat dan ditolak demi keamanan.",
+      );
     }
   }
 
@@ -161,13 +198,22 @@ export async function lookupIpInfoApi(
   if (cached) return cached;
 
   try {
-    const res = await transport.fetchWithTimeout(`https://ipwho.is/${encodeURIComponent(resolvedIp)}`);
+    const res = await transport.fetchWithTimeout(
+      `https://ipwho.is/${encodeURIComponent(resolvedIp)}`,
+    );
     if (!res.ok) throw new AppUserError("Gagal mengambil info IP dari ipwho.is.");
     const data = (await res.json()) as {
-      success?: boolean; message?: string; ip?: string; country?: string; region?: string; city?: string;
-      connection?: { asn?: number; org?: string; isp?: string }; timezone?: { id?: string; utc?: string };
+      success?: boolean;
+      message?: string;
+      ip?: string;
+      country?: string;
+      region?: string;
+      city?: string;
+      connection?: { asn?: number; org?: string; isp?: string };
+      timezone?: { id?: string; utc?: string };
     };
-    if (data.success === false) throw new AppUserError(`Gagal cek IP: ${data.message ?? "IP tidak valid"}`);
+    if (data.success === false)
+      throw new AppUserError(`Gagal cek IP: ${data.message ?? "IP tidak valid"}`);
 
     const result: IpLookupResult = {
       ip: data.ip ?? resolvedIp,

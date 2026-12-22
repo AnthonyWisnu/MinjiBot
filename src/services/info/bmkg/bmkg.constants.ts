@@ -1,58 +1,18 @@
-export const DEFAULT_BMKG_JAVA_PROVINCES = [
-  "Banten",
-  "DKI Jakarta",
-  "Jawa Barat",
-  "Jawa Tengah",
-  "DI Yogyakarta",
-  "Jawa Timur",
-] as const;
+import {
+  ALL_BMKG_PROVINCES,
+  BMKG_REGIONAL_PRESETS,
+  DEFAULT_BMKG_JAVA_PROVINCES,
+  PROVINCE_ALIAS_MAP,
+} from "./bmkgRegions.catalog";
+
+export { ALL_BMKG_PROVINCES, BMKG_REGIONAL_PRESETS, DEFAULT_BMKG_JAVA_PROVINCES };
 
 export const BMKG_POLL_INTERVAL_MS = 3 * 60 * 1000;
 export const BMKG_MAX_SEEN_WEATHER_GUIDS = 500;
+export const BMKG_MAX_CONFIGURED_PROVINCES = 38;
 export const BMKG_WEATHER_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 export const BMKG_BROADCAST_DELAY_MS = 350;
 export const BMKG_NOWCAST_RSS_URL = "https://www.bmkg.go.id/alerts/nowcast/id";
-
-const PROVINCE_ALIAS_MAP: Record<string, string> = {
-  banten: "Banten",
-  jakarta: "DKI Jakarta",
-  dki: "DKI Jakarta",
-  "dki jakarta": "DKI Jakarta",
-  jabar: "Jawa Barat",
-  "jawa barat": "Jawa Barat",
-  jateng: "Jawa Tengah",
-  "jawa tengah": "Jawa Tengah",
-  jogja: "DI Yogyakarta",
-  yogyakarta: "DI Yogyakarta",
-  diy: "DI Yogyakarta",
-  "di yogyakarta": "DI Yogyakarta",
-  "d.i. yogyakarta": "DI Yogyakarta",
-  "daerah istimewa yogyakarta": "DI Yogyakarta",
-  jatim: "Jawa Timur",
-  "jawa timur": "Jawa Timur",
-  bali: "Bali",
-  ntb: "Nusa Tenggara Barat",
-  ntt: "Nusa Tenggara Timur",
-  sumut: "Sumatera Utara",
-  sumbar: "Sumatera Barat",
-  sumsel: "Sumatera Selatan",
-  kalbar: "Kalimantan Barat",
-  kalteng: "Kalimantan Tengah",
-  kalsel: "Kalimantan Selatan",
-  kaltim: "Kalimantan Timur",
-  kaltara: "Kalimantan Utara",
-  sulsel: "Sulawesi Selatan",
-  sulteng: "Sulawesi Tengah",
-  sulut: "Sulawesi Utara",
-  sultra: "Sulawesi Tenggara",
-  lampung: "Lampung",
-  riau: "Riau",
-  jambi: "Jambi",
-  bengkulu: "Bengkulu",
-  aceh: "Aceh",
-  maluku: "Maluku",
-  papua: "Papua",
-};
 
 function normalizeProvinceToken(raw: string): string {
   return raw.toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ").trim();
@@ -61,7 +21,9 @@ function normalizeProvinceToken(raw: string): string {
 function canonicalizeProvinceName(raw: string): string {
   const cleaned = raw.replace(/\s+/g, " ").trim();
   const normalized = normalizeProvinceToken(cleaned);
-  return PROVINCE_ALIAS_MAP[normalized] ?? cleaned;
+  return Object.hasOwn(PROVINCE_ALIAS_MAP, normalized)
+    ? (PROVINCE_ALIAS_MAP[normalized] ?? cleaned)
+    : cleaned;
 }
 
 export function resolveEffectiveBmkgProvinces(rawJson: unknown): string[] {
@@ -76,23 +38,46 @@ export function resolveEffectiveBmkgProvinces(rawJson: unknown): string[] {
     .map((entry) => canonicalizeProvinceName(entry));
 }
 
+export function formatProvinceListSummary(
+  provinces: readonly string[],
+  isDefaultJava = false,
+): string {
+  if (provinces.length === 0) {
+    return "Nonaktif (hanya info gempa bumi)";
+  }
+  if (isDefaultJava) {
+    return `${provinces.join(", ")} (Default Pulau Jawa)`;
+  }
+  if (provinces.length === ALL_BMKG_PROVINCES.length) {
+    return `Seluruh Indonesia (${String(provinces.length)} provinsi)`;
+  }
+  if (provinces.length > 10) {
+    return `${String(provinces.length)} provinsi (${provinces.slice(0, 5).join(", ")}, ..., ${provinces[provinces.length - 1] ?? ""})`;
+  }
+  return provinces.join(", ");
+}
+
 export type ParsedBmkgProvinceInput =
   | { ok: true; value: string[] | null; label: string }
   | { ok: false; message: string };
 
 export function parseProvinceCommandInput(rawInput: string): ParsedBmkgProvinceInput {
   const trimmed = rawInput.trim();
-  const lower = trimmed.toLowerCase();
+  const lower = normalizeProvinceToken(trimmed);
 
   if (!trimmed) {
     return {
       ok: false,
-      message:
-        "Format salah.\nGunakan: .bmkg provinsi <jawa | off | nama provinsi dipisah koma>\nContoh: .bmkg provinsi jatim, jateng",
+      message: [
+        "Format salah.",
+        "Gunakan: .bmkg provinsi <preset pulau | nama provinsi dipisah koma | off>",
+        "Preset pulau: jawa, sumatra, bali, nusra, kalimantan, sulawesi, maluku, papua, semua",
+        "Contoh: .bmkg provinsi jawa, bali, sumatra, ntb, ntt",
+      ].join("\n"),
     };
   }
 
-  if (lower === "jawa" || lower === "default" || lower === "reset") {
+  if (lower === "jawa" || lower === "pulau jawa" || lower === "default" || lower === "reset") {
     return {
       ok: true,
       value: null,
@@ -108,24 +93,40 @@ export function parseProvinceCommandInput(rawInput: string): ParsedBmkgProvinceI
     };
   }
 
-  const rawItems = trimmed
-    .split(/[,;|]/)
-    .map((part) => canonicalizeProvinceName(part))
-    .filter((part) => part.length >= 2 && part.length <= 45);
+  const expanded: string[] = [];
+  for (const part of trimmed.split(/[,;|]/)) {
+    const cleaned = part.replace(/\s+/g, " ").trim();
+    if (cleaned.length < 2 || cleaned.length > 45) continue;
+    const normalized = normalizeProvinceToken(cleaned);
 
-  const unique = [...new Set(rawItems)].slice(0, 12);
+    if (Object.hasOwn(BMKG_REGIONAL_PRESETS, normalized)) {
+      const preset = BMKG_REGIONAL_PRESETS[normalized];
+      if (preset) {
+        expanded.push(...preset);
+        continue;
+      }
+    }
+    expanded.push(canonicalizeProvinceName(cleaned));
+  }
+
+  const unique = [...new Set(expanded)].slice(0, BMKG_MAX_CONFIGURED_PROVINCES);
   if (unique.length === 0) {
     return {
       ok: false,
-      message: "Nama provinsi tidak valid. Contoh: .bmkg provinsi Jawa Timur, Jawa Barat",
+      message:
+        "Nama provinsi/pulau tidak valid. Contoh: .bmkg provinsi jawa, bali, sumatra, ntb, ntt",
     };
   }
 
   return {
     ok: true,
     value: unique,
-    label: unique.join(", "),
+    label: formatProvinceListSummary(unique),
   };
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function expandProvinceMatchAliases(province: string): string[] {
@@ -136,7 +137,35 @@ function expandProvinceMatchAliases(province: string): string[] {
   if (normalized === "dki jakarta" || normalized === "jakarta" || normalized === "dki") {
     return ["dki jakarta", "jakarta"];
   }
+  if (normalized === "kepulauan riau" || normalized === "kep riau" || normalized === "kepri") {
+    return ["kepulauan riau", "kep riau", "kepri"];
+  }
+  if (
+    normalized === "kepulauan bangka belitung" ||
+    normalized === "kep bangka belitung" ||
+    normalized === "bangka belitung" ||
+    normalized === "babel"
+  ) {
+    return ["kepulauan bangka belitung", "kep bangka belitung", "bangka belitung", "babel"];
+  }
+  if (normalized.startsWith("sumatera ")) {
+    return [normalized, normalized.replace(/^sumatera /, "sumatra ")];
+  }
+  if (normalized.startsWith("sumatra ")) {
+    return [normalized, normalized.replace(/^sumatra /, "sumatera ")];
+  }
   return [normalized];
+}
+
+const AMBIGUOUS_LONG_SIBLINGS: Record<string, readonly string[]> = {
+  riau: ["kepulauan riau", "kep riau"],
+  maluku: ["maluku utara"],
+  papua: ["papua barat daya", "papua barat", "papua selatan", "papua tengah", "papua pegunungan"],
+};
+
+function matchesWordBoundary(hay: string, alias: string): boolean {
+  const regex = new RegExp(`(?:^|\\s)${escapeRegExp(alias)}(?:$|\\s)`, "i");
+  return regex.test(hay);
 }
 
 export function matchesAnyBmkgProvince(
@@ -150,9 +179,16 @@ export function matchesAnyBmkgProvince(
   for (const province of configuredProvinces) {
     const aliases = expandProvinceMatchAliases(province);
     for (const alias of aliases) {
-      if (alias.length > 0 && hay.includes(alias)) {
-        return true;
+      if (alias.length === 0 || !matchesWordBoundary(hay, alias)) {
+        continue;
       }
+      const longerSiblings = Object.hasOwn(AMBIGUOUS_LONG_SIBLINGS, alias)
+        ? AMBIGUOUS_LONG_SIBLINGS[alias]
+        : undefined;
+      if (longerSiblings?.some((sibling) => matchesWordBoundary(hay, sibling))) {
+        continue;
+      }
+      return true;
     }
   }
   return false;

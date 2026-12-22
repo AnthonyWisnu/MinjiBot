@@ -22,8 +22,6 @@ export interface FeatureSearchResponse {
   totalCommandsWithAliases: number;
 }
 
-
-
 export class FeatureSearchService {
   constructor(private readonly menu: Pick<MenuService, "getSearchableCatalog"> = menuService) {}
 
@@ -57,7 +55,7 @@ export class FeatureSearchService {
     const tokens = query.split(/\s+/).filter((t) => t.length > 0);
     const synonymTargets = new Set<string>();
     for (const token of tokens) {
-      const direct = KEYWORD_SYNONYMS[token];
+      const direct = Object.hasOwn(KEYWORD_SYNONYMS, token) ? KEYWORD_SYNONYMS[token] : undefined;
       if (direct) {
         for (const t of direct) synonymTargets.add(t);
       }

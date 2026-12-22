@@ -35,24 +35,47 @@ export function calculateAgeLogic(birthDate: Date, now: Date = new Date()): AgeR
   }
 
   const totalDaysLived = Math.floor((now.getTime() - birthDate.getTime()) / 86_400_000);
-  const birthWeekday = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long" }).format(birthDate);
+  const birthWeekday = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    weekday: "long",
+  }).format(birthDate);
 
-  let nextBday = new Date(Date.UTC(now.getUTCFullYear(), birthDate.getUTCMonth(), birthDate.getUTCDate(), 5, 0, 0));
+  let nextBday = new Date(
+    Date.UTC(now.getUTCFullYear(), birthDate.getUTCMonth(), birthDate.getUTCDate(), 5, 0, 0),
+  );
   if (nextBday.getTime() < now.getTime() - 43_200_000) {
-    nextBday = new Date(Date.UTC(now.getUTCFullYear() + 1, birthDate.getUTCMonth(), birthDate.getUTCDate(), 5, 0, 0));
+    nextBday = new Date(
+      Date.UTC(now.getUTCFullYear() + 1, birthDate.getUTCMonth(), birthDate.getUTCDate(), 5, 0, 0),
+    );
   }
-  const daysUntilNextBirthday = Math.max(0, Math.ceil((nextBday.getTime() - now.getTime()) / 86_400_000));
+  const daysUntilNextBirthday = Math.max(
+    0,
+    Math.ceil((nextBday.getTime() - now.getTime()) / 86_400_000),
+  );
   return { years, months, days, totalDaysLived, birthWeekday, daysUntilNextBirthday };
 }
 
 export function calculateBmiLogic(weightKg: number, heightCm: number): BmiResult {
-  if (!Number.isFinite(weightKg) || !Number.isFinite(heightCm) || weightKg < 10 || weightKg > 500 || heightCm < 50 || heightCm > 280) {
+  if (
+    !Number.isFinite(weightKg) ||
+    !Number.isFinite(heightCm) ||
+    weightKg < 10 ||
+    weightKg > 500 ||
+    heightCm < 50 ||
+    heightCm > 280
+  ) {
     throw new AppUserError("Masukkan berat (10-500 kg) dan tinggi (50-280 cm) yang masuk akal.");
   }
   const heightM = heightCm / 100;
   const bmi = weightKg / (heightM * heightM);
   const category =
-    bmi < 18.5 ? "Kurus (Underweight)" : bmi < 25 ? "Normal (Ideal)" : bmi < 30 ? "Kelebihan Berat (Overweight)" : "Obesitas";
+    bmi < 18.5
+      ? "Kurus (Underweight)"
+      : bmi < 25
+        ? "Normal (Ideal)"
+        : bmi < 30
+          ? "Kelebihan Berat (Overweight)"
+          : "Obesitas";
   return {
     bmi: Math.round(bmi * 10) / 10,
     category,
@@ -61,14 +84,22 @@ export function calculateBmiLogic(weightKg: number, heightCm: number): BmiResult
   };
 }
 
-export function getWorldClocksList(query?: string, now: Date = new Date()): { label: string; timeText: string }[] {
+export function getWorldClocksList(
+  query?: string,
+  now: Date = new Date(),
+): { label: string; timeText: string }[] {
   const q = (query ?? "").trim().toLowerCase();
   const selected = q
-    ? WORLD_CLOCK_ZONES.filter((z) => z.key.includes(q) || z.label.toLowerCase().includes(q) || z.tz.toLowerCase().includes(q))
+    ? WORLD_CLOCK_ZONES.filter(
+        (z) =>
+          z.key.includes(q) || z.label.toLowerCase().includes(q) || z.tz.toLowerCase().includes(q),
+      )
     : WORLD_CLOCK_ZONES;
 
   if (selected.length === 0) {
-    throw new AppUserError(`Kota "${query ?? ""}" tidak tersedia.\nPilihan: ${WORLD_CLOCK_ZONES.map((z) => z.key).join(", ")}`);
+    throw new AppUserError(
+      `Kota "${query ?? ""}" tidak tersedia.\nPilihan: ${WORLD_CLOCK_ZONES.map((z) => z.key).join(", ")}`,
+    );
   }
   return selected.map((z) => ({
     label: z.label,
@@ -85,7 +116,11 @@ export function getWorldClocksList(query?: string, now: Date = new Date()): { la
   }));
 }
 
-export function convertUnitLogic(value: number, rawFrom: string, rawTo: string): { result: number; group: string } {
+export function convertUnitLogic(
+  value: number,
+  rawFrom: string,
+  rawTo: string,
+): { result: number; group: string } {
   if (!Number.isFinite(value)) throw new AppUserError("Nilai konversi harus berupa angka.");
   const from = rawFrom.trim().toLowerCase();
   const to = rawTo.trim().toLowerCase();
@@ -100,14 +135,23 @@ export function convertUnitLogic(value: number, rawFrom: string, rawTo: string):
     if (to === "k") out = celsius + 273.15;
     return { result: out, group: "Suhu" };
   }
-  if (from in LENGTH_TO_METER && to in LENGTH_TO_METER) {
-    return { result: (value * (LENGTH_TO_METER[from] ?? 1)) / (LENGTH_TO_METER[to] ?? 1), group: "Panjang" };
+  if (Object.hasOwn(LENGTH_TO_METER, from) && Object.hasOwn(LENGTH_TO_METER, to)) {
+    return {
+      result: (value * (LENGTH_TO_METER[from] ?? 1)) / (LENGTH_TO_METER[to] ?? 1),
+      group: "Panjang",
+    };
   }
-  if (from in WEIGHT_TO_GRAM && to in WEIGHT_TO_GRAM) {
-    return { result: (value * (WEIGHT_TO_GRAM[from] ?? 1)) / (WEIGHT_TO_GRAM[to] ?? 1), group: "Berat" };
+  if (Object.hasOwn(WEIGHT_TO_GRAM, from) && Object.hasOwn(WEIGHT_TO_GRAM, to)) {
+    return {
+      result: (value * (WEIGHT_TO_GRAM[from] ?? 1)) / (WEIGHT_TO_GRAM[to] ?? 1),
+      group: "Berat",
+    };
   }
-  if (from in DATA_TO_BYTE && to in DATA_TO_BYTE) {
-    return { result: (value * (DATA_TO_BYTE[from] ?? 1)) / (DATA_TO_BYTE[to] ?? 1), group: "Data Digital" };
+  if (Object.hasOwn(DATA_TO_BYTE, from) && Object.hasOwn(DATA_TO_BYTE, to)) {
+    return {
+      result: (value * (DATA_TO_BYTE[from] ?? 1)) / (DATA_TO_BYTE[to] ?? 1),
+      group: "Data Digital",
+    };
   }
 
   throw new AppUserError(
@@ -119,17 +163,35 @@ export function encodeMorseText(text: string): string {
   return text
     .toUpperCase()
     .split(/\s+/)
-    .map((word) => word.split("").map((ch) => MORSE_ENCODE[ch] ?? "").filter((c) => c.length > 0).join(" "))
+    .map((word) =>
+      word
+        .split("")
+        .map((ch) => (Object.hasOwn(MORSE_ENCODE, ch) ? (MORSE_ENCODE[ch] ?? "") : ""))
+        .filter((c) => c.length > 0)
+        .join(" "),
+    )
     .filter((w) => w.length > 0)
     .join(" / ");
 }
 
 export function decodeMorseText(morse: string): string {
-  return morse.trim().split(/\s*\/\s*/).map((word) => word.trim().split(/\s+/).map((code) => MORSE_DECODE[code] ?? "?").join("")).join(" ");
+  return morse
+    .trim()
+    .split(/\s*\/\s*/)
+    .map((word) =>
+      word
+        .trim()
+        .split(/\s+/)
+        .map((code) => (Object.hasOwn(MORSE_DECODE, code) ? (MORSE_DECODE[code] ?? "?") : "?"))
+        .join(""),
+    )
+    .join(" ");
 }
 
 export function encodeBinaryText(text: string): string {
-  return Array.from(Buffer.from(text, "utf8")).map((b) => b.toString(2).padStart(8, "0")).join(" ");
+  return Array.from(Buffer.from(text, "utf8"))
+    .map((b) => b.toString(2).padStart(8, "0"))
+    .join(" ");
 }
 
 export function decodeBinaryText(binary: string): string {
@@ -173,10 +235,15 @@ export function shuffleArrayItems<T>(items: readonly T[]): T[] {
 export async function renderColorPreviewImage(rawHex: string): Promise<ColorPreviewResult> {
   const cleaned = rawHex.trim().replace(/^#/, "").toUpperCase();
   const fullHex = /^[0-9A-F]{3}$/.test(cleaned)
-    ? cleaned.split("").map((c) => `${c}${c}`).join("")
+    ? cleaned
+        .split("")
+        .map((c) => `${c}${c}`)
+        .join("")
     : cleaned;
   if (!/^[0-9A-F]{6}$/.test(fullHex)) {
-    throw new AppUserError("Masukkan kode warna HEX valid. Contoh: .color #38BDF8 atau .color FF5733");
+    throw new AppUserError(
+      "Masukkan kode warna HEX valid. Contoh: .color #38BDF8 atau .color FF5733",
+    );
   }
 
   const r = Number.parseInt(fullHex.slice(0, 2), 16);
@@ -219,5 +286,14 @@ export async function renderColorPreviewImage(rawHex: string): Promise<ColorPrev
   const pngBuffer = await mediaQueueService.imageComputeQueue.run(async () =>
     sharp(svg, { limitInputPixels: MAX_SAFE_IMAGE_PIXELS }).png().toBuffer(),
   );
-  return { hex: hexLabel, r, g, b, h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100), pngBuffer };
+  return {
+    hex: hexLabel,
+    r,
+    g,
+    b,
+    h: Math.round(h),
+    s: Math.round(s * 100),
+    l: Math.round(l * 100),
+    pngBuffer,
+  };
 }

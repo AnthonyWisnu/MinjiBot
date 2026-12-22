@@ -5,6 +5,7 @@ import type { safeFetchExternal } from "../../../utils/urlValidator";
 import { clampText } from "../../../utils/xml";
 import { type GempaInfo, PUBLIC_INFO_USER_AGENT } from "../public/publicInfo.types";
 import { BMKG_NOWCAST_RSS_URL } from "./bmkg.constants";
+import type { BmkgCapDetail } from "./bmkgCap.helper";
 
 const BMKG_OID_REGEX = /^2\.49\.0\.1\.360\.0\.(\d{4})\.(\d{2})\.(\d{2})\.(\d{2})\.(\d{2}\.\d{3})$/;
 
@@ -17,6 +18,59 @@ export interface BmkgWeatherAlert {
   description: string;
   link: string;
   pubDateMs: number | null;
+}
+
+export function buildGoogleMapsUrl(koordinat: string): string | null {
+  const raw = koordinat.trim();
+  if (!raw || raw === "-") return null;
+
+  const decimalMatch = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/.exec(raw);
+  if (decimalMatch?.[1] && decimalMatch[2]) {
+    const lat = Number.parseFloat(decimalMatch[1]);
+    const lon = Number.parseFloat(decimalMatch[2]);
+    if (
+      Number.isFinite(lat) &&
+      Number.isFinite(lon) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lon) <= 180
+    ) {
+      return `https://maps.google.com/?q=${String(lat)},${String(lon)}`;
+    }
+  }
+
+  const compassMatch = /^(\d+(?:\.\d+)?)\s*(LS|LU)\s*[-,\s]\s*(\d+(?:\.\d+)?)\s*(BT|BB)$/i.exec(
+    raw,
+  );
+  if (compassMatch?.[1] && compassMatch[2] && compassMatch[3] && compassMatch[4]) {
+    const latMag = Number.parseFloat(compassMatch[1]);
+    const lonMag = Number.parseFloat(compassMatch[3]);
+    const lat = compassMatch[2].toUpperCase() === "LS" ? -latMag : latMag;
+    const lon = compassMatch[4].toUpperCase() === "BB" ? -lonMag : lonMag;
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      return `https://maps.google.com/?q=${String(lat)},${String(lon)}`;
+    }
+  }
+
+  return null;
+}
+
+export function classifyGempaUrgency(info: GempaInfo): {
+  tsunamiRisk: boolean;
+  highMagnitude: boolean;
+  urgent: boolean;
+  magnitudeValue: number;
+} {
+  const potensiLower = info.potensi.toLowerCase();
+  const tsunamiRisk =
+    potensiLower.includes("tsunami") && !potensiLower.includes("tidak berpotensi tsunami");
+  const magnitudeValue = Number.parseFloat(info.magnitude.replace(",", "."));
+  const highMagnitude = Number.isFinite(magnitudeValue) && magnitudeValue >= 6.0;
+  return {
+    tsunamiRisk,
+    highMagnitude,
+    urgent: tsunamiRisk || highMagnitude,
+    magnitudeValue: Number.isFinite(magnitudeValue) ? magnitudeValue : 0,
+  };
 }
 
 export function parseBmkgOidTimestampAndSuffix(
@@ -157,14 +211,23 @@ export async function fetchBmkgWeatherNowcast(
   return parseBmkgNowcastRss(xml);
 }
 
-export function formatBmkgGempaBroadcast(info: GempaInfo): string {
-  const potensiLower = info.potensi.toLowerCase();
-  const tsunamiRisk =
-    potensiLower.includes("tsunami") && !potensiLower.includes("tidak berpotensi tsunami");
+export function formatBmkgGempaMessage(info: GempaInfo, footer: string): string {
+  const urgency = classifyGempaUrgency(info);
+  const mapsUrl = buildGoogleMapsUrl(info.koordinat);
 
-  const lines: string[] = ["*[ INFO GEMPA BMKG ]*"];
-  if (tsunamiRisk) {
-    lines.push("[PERINGATAN POTENSI TSUNAMI]");
+  const lines: string[] = [];
+  if (urgency.tsunamiRisk && urgency.highMagnitude) {
+    lines.push("*[ DARURAT GEMPA KUAT & POTENSI TSUNAMI ]*");
+  } else if (urgency.tsunamiRisk) {
+    lines.push("*[ PERINGATAN POTENSI TSUNAMI BMKG ]*");
+  } else if (urgency.highMagnitude) {
+    lines.push("*[ PERINGATAN GEMPA KUAT BMKG (M>=6.0) ]*");
+  } else {
+    lines.push("*[ INFO GEMPA BMKG ]*");
+  }
+
+  if (urgency.urgent) {
+    lines.push("Waspada gempa signifikan. Ikuti arahan resmi BMKG / BPBD setempat.");
   }
 
   lines.push(
@@ -177,27 +240,45 @@ export function formatBmkgGempaBroadcast(info: GempaInfo): string {
     `Wilayah   : ${info.wilayah}`,
     `Potensi   : ${info.potensi}`,
     `Dirasakan : ${info.dirasakan}`,
+    ...(mapsUrl ? [`Peta      : ${mapsUrl}`] : []),
     "",
-    "_Sumber: BMKG Indonesia | .bmkg off untuk mematikan_",
+    footer,
   );
 
   return lines.join("\n");
 }
 
-export function formatBmkgWeatherBroadcast(alert: BmkgWeatherAlert): string {
+export function formatBmkgGempaBroadcast(info: GempaInfo): string {
+  return formatBmkgGempaMessage(info, "_Sumber: BMKG Indonesia | .bmkg off untuk mematikan_");
+}
+
+export function formatBmkgWeatherBroadcast(
+  alert: BmkgWeatherAlert,
+  capDetail?: Pick<BmkgCapDetail, "severity" | "expiresTextWib"> | null,
+  footer = "_Sumber: BMKG Nowcast | .bmkg off untuk mematikan_",
+): string {
   const cleanDescription = clampText(
     alert.description.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n"),
     650,
     "...",
   );
 
+  const metaLines: string[] = [];
+  if (capDetail?.severity) {
+    metaLines.push(`Tingkat   : ${capDetail.severity}`);
+  }
+  if (capDetail?.expiresTextWib) {
+    metaLines.push(`Berlaku   : s/d ${capDetail.expiresTextWib}`);
+  }
+
   const lines = [
     "*[ PERINGATAN CUACA EKSTREM BMKG ]*",
     `*${alert.title}*`,
+    ...(metaLines.length > 0 ? ["", ...metaLines] : []),
     "",
     cleanDescription || "Waspada potensi cuaca ekstrem di wilayah ini.",
     "",
-    "_Sumber: BMKG Nowcast | .bmkg off untuk mematikan_",
+    footer,
   ];
 
   return lines.join("\n");

@@ -58,6 +58,7 @@ export function resolveSurahNumber(input: string): number | null {
   }
 
   const key = normalizeSurahKey(trimmed);
+  if (!key) return null;
   const exactIdx = SURAH_NAMES.findIndex((name) => normalizeSurahKey(name) === key);
   if (exactIdx >= 0) return exactIdx + 1;
 
@@ -119,7 +120,9 @@ export class IslamiService {
     if (ayatSpec?.trim()) {
       const rangeMatch = /^(\d+)(?:-(\d+))?$/.exec(ayatSpec.trim());
       if (!rangeMatch?.[1]) {
-        throw new AppUserError("Format ayat tidak valid. Contoh: *.alquran 2 255* atau *.alquran 112 1-4*.");
+        throw new AppUserError(
+          "Format ayat tidak valid. Contoh: *.alquran 2 255* atau *.alquran 112 1-4*.",
+        );
       }
       start = Number.parseInt(rangeMatch[1], 10);
       end = rangeMatch[2] ? Number.parseInt(rangeMatch[2], 10) : start;
@@ -209,7 +212,7 @@ export class IslamiService {
     };
 
     const data = schedJson.data;
-    if (!schedJson.status || !data) {
+    if (!schedJson.status || !data?.jadwal) {
       throw new AppUserError("Jadwal shalat untuk kota tersebut belum tersedia.");
     }
 
@@ -239,7 +242,11 @@ export class IslamiService {
     return item;
   }
 
-  getAsmaulHusnaPage(page: number): { page: number; totalPages: number; items: readonly AsmaulHusnaItem[] } {
+  getAsmaulHusnaPage(page: number): {
+    page: number;
+    totalPages: number;
+    items: readonly AsmaulHusnaItem[];
+  } {
     const perPage = 33;
     const totalPages = Math.ceil(ASMAUL_HUSNA.length / perPage);
     if (page < 1 || page > totalPages) {

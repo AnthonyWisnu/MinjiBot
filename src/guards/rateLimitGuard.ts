@@ -51,7 +51,10 @@ export class RateLimitGuard {
       return { allowed: true, warnUser: false };
     }
 
-    const key = getPreferredUserJid(candidateJids) || context.senderUserJid;
+    const key =
+      (candidateJids.length > 0 ? getPreferredUserJid(candidateJids) : "") ||
+      context.senderUserJid ||
+      context.senderJid;
     const now = this.now();
 
     let bucket = this.buckets.get(key);

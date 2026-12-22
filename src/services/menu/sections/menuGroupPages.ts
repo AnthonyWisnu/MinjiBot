@@ -6,7 +6,6 @@ import { SUB_MENU_NAV_LINES, MENU_LEGEND } from "../menu.constants";
 import { countSectionItems } from "./menuLayout";
 
 export class MenuGroupPages extends MenuPrivatePages {
-
   protected buildCommonGroupSections(featureSetting: TenantFeatureSetting | null): MenuSection[] {
     const sections: MenuSection[] = [this.buildAiSection(), this.buildEconomySection()];
 
@@ -90,6 +89,7 @@ export class MenuGroupPages extends MenuPrivatePages {
           ".addtenantadmin <nomor>",
           ".removetenantadmin <nomor>",
           ".listtenantadmin",
+          ".bc [-raw] [-tag] [kode] <pesan>",
         ],
       },
       this.buildModerationSection(true),
@@ -151,7 +151,7 @@ export class MenuGroupPages extends MenuPrivatePages {
       ...this.buildCommonGroupSections(featureSetting),
       {
         title: "*── [ INFORMASI ] ──*",
-        items: [".panel / .tenantstatus", ".carifitur <kata>", ".status", ".featuremenu", ".menu"],
+        items: [".panel / .tenantstatus", ".carifitur <kata>", ".status", ".menu"],
       },
     ];
 
@@ -219,7 +219,7 @@ export class MenuGroupPages extends MenuPrivatePages {
       ...this.buildCommonGroupSections(featureSetting),
       {
         title: "*── [ BANTUAN ] ──*",
-        items: [".carifitur <kata>", ".status", ".menu"],
+        items: [".carifitur <kata>", ".kontakowner / .owner", ".menu"],
       },
     ];
 

@@ -20,7 +20,7 @@ export class MenuInfoSections extends MenuFunSections {
         ".resize <w> <h>",
         ".getfoto [detik]",
         ".quote [-s] [teks]",
-        ".tweet [@user] <teks>",
+        ".tweet <teks>",
         ".toimg",
         ".tovideo",
         ".ptv / .videonote",
@@ -94,8 +94,8 @@ export class MenuInfoSections extends MenuFunSections {
     return {
       title: "*── [ INFO PUBLIK ] ──*",
       items: [
-        ".infogempa",
-        ".bmkg [on|off|provinsi]",
+        ".infogempa [m5|dirasakan]",
+        ".bmkg [cuaca|on|off|provinsi]",
         ".infocuaca <kota>",
         ".wikipedia <topik>",
         ".translate <bhs> <teks>",

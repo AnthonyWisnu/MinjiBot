@@ -1,9 +1,11 @@
 import { publicInfoService } from "../../../services/info/publicInfo.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleTranslate(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const lang = context.args[0]?.trim() ?? "";
     const argBody = context.args.slice(1).join(" ").trim();
     const body = argBody.length > 0 ? argBody : (context.quoted?.text?.trim() ?? "");
@@ -23,6 +25,7 @@ async function handleTranslate(context: CommandContext): Promise<void> {
 
 async function handleKbbi(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const word = context.argsText.trim();
     if (!word) {
       await context.reply("Format salah.\nGunakan: *.kbbi <kata>*\nContoh: *.kbbi merdeka*");
@@ -38,11 +41,19 @@ async function handleKbbi(context: CommandContext): Promise<void> {
 
 async function handleJarak(context: CommandContext): Promise<void> {
   try {
+    if (!(await ensureMediaCommandAllowed(context))) return;
     const raw = context.argsText.trim();
     const sep = raw.includes("|") ? "|" : raw.includes("-") ? "-" : "";
-    const parts = sep ? raw.split(sep).map((s) => s.trim()).filter(Boolean) : [];
+    const parts = sep
+      ? raw
+          .split(sep)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
     if (parts.length < 2 || !parts[0] || !parts[1]) {
-      await context.reply("Format salah.\nGunakan: *.jarak <kota1> | <kota2>*\nContoh: *.jarak Jakarta | Bali*");
+      await context.reply(
+        "Format salah.\nGunakan: *.jarak <kota1> | <kota2>*\nContoh: *.jarak Jakarta | Bali*",
+      );
       return;
     }
 

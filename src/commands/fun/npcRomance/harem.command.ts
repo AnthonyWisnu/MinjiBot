@@ -33,7 +33,10 @@ export async function handleWaifuSlot(context: CommandContext): Promise<void> {
 }
 
 export interface WaifukuCommandDeps {
-  romanceService?: Pick<typeof npcRomanceService, "getOverview" | "setPrimaryPartner" | "buyExtraSlot">;
+  romanceService?: Pick<
+    typeof npcRomanceService,
+    "getOverview" | "setPrimaryPartner" | "buyExtraSlot"
+  >;
   cardService?: Pick<typeof waifuCardService, "renderCard">;
   avatars?: Pick<typeof avatarService, "fetchUserAvatar">;
 }
@@ -57,11 +60,7 @@ export async function handleWaifuku(
         await context.reply("Format: `.waifuku utama <nomor/nama>`\nContoh: `.waifuku utama 2`");
         return;
       }
-      const primary = await romanceSvc.setPrimaryPartner(
-        context.chatJid,
-        sender,
-        targetQuery,
-      );
+      const primary = await romanceSvc.setPrimaryPartner(context.chatJid, sender, targetQuery);
       await context.reply(
         `*${primary.name}* (${formatNpcRelationLabel(primary.relation)}) kini dijadikan *Pasangan Utama* dan tampil di *.profile*!`,
       );
@@ -69,7 +68,12 @@ export async function handleWaifuku(
     }
 
     if (sub === "belislot" || sub === "slot") {
-      await handleWaifuSlot(context);
+      const slicedArgs = context.args.slice(1);
+      await handleWaifuSlot({
+        ...context,
+        args: slicedArgs,
+        argsText: slicedArgs.join(" "),
+      });
       return;
     }
 

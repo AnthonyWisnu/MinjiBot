@@ -34,19 +34,72 @@ export interface CommandUxProfile {
 }
 
 const AI_PRESENCE_COMMANDS = new Set<string>([
-  "ai", "tanya", "gpt", "minji", "simi", "ringkas", "tldr", "tanyachat", "ocr",
-  "baca", "jelaskanfoto", "roast", "puji", "pantunai", "cerpen", "curhat",
-  "debat", "koding", "perbaiki", "summarize", "ide",
+  "ai",
+  "tanya",
+  "gpt",
+  "minji",
+  "simi",
+  "ringkas",
+  "tldr",
+  "tanyachat",
+  "ocr",
+  "baca",
+  "jelaskanfoto",
+  "roast",
+  "puji",
+  "pantunai",
+  "cerpen",
+  "curhat",
+  "debat",
+  "koding",
+  "perbaiki",
+  "summarize",
+  "ide",
 ]);
 
 const AUDIO_PRESENCE_COMMANDS = new Set<string>([
-  "play", "song", "tovn", "vn", "bass", "chipmunk", "slowed", "nightcore", "robot", "reverse", "tomp3",
+  "play",
+  "song",
+  "ytmp3",
+  "yta",
+  "tovn",
+  "vn",
+  "bass",
+  "chipmunk",
+  "slowed",
+  "nightcore",
+  "robot",
+  "reverse",
+  "tomp3",
 ]);
 
 const HEAVY_MEDIA_COMMANDS = new Set<string>([
-  "tt", "tiktok", "ig", "instagram", "yt", "youtube", "x", "twt", "twitter",
-  "pin", "pinterest", "fb", "facebook", "threads", "gitclone", "hd", "remini",
-  "lirik", "lyrics", "tovideo", "tovid", "smeme", "sa", "setppgrup",
+  "tt",
+  "tiktok",
+  "ig",
+  "instagram",
+  "yt",
+  "ytmp4",
+  "ytv",
+  "youtube",
+  "x",
+  "twt",
+  "twitter",
+  "pin",
+  "pinterest",
+  "fb",
+  "facebook",
+  "threads",
+  "gitclone",
+  "hd",
+  "remini",
+  "lirik",
+  "lyrics",
+  "tovideo",
+  "tovid",
+  "smeme",
+  "sa",
+  "setppgrup",
 ]);
 
 export function classifyCommandUx(commandName: string): CommandUxProfile {
@@ -59,10 +112,13 @@ export function classifyCommandUx(commandName: string): CommandUxProfile {
 
 export function parsePinDurationSeconds(raw?: string): PinDurationSeconds {
   const val = (raw ?? "7h").trim().toLowerCase();
-  if (val === "24j" || val === "24h" || val === "1h" || val === "1d" || val === "1hari") return 86400;
+  if (val === "24j" || val === "24h" || val === "1h" || val === "1d" || val === "1hari")
+    return 86400;
   if (val === "7h" || val === "7d" || val === "7hari" || val === "1m") return 604800;
   if (val === "30h" || val === "30d" || val === "30hari" || val === "1b") return 2592000;
-  throw new AppUserError("Durasi pin tidak valid. Pilih: *24j* (24 jam), *7h* (7 hari), atau *30h* (30 hari).");
+  throw new AppUserError(
+    "Durasi pin tidak valid. Pilih: *24j* (24 jam), *7h* (7 hari), atau *30h* (30 hari).",
+  );
 }
 
 export function parseEphemeralDurationSeconds(raw?: string): EphemeralDurationSeconds {
@@ -71,10 +127,18 @@ export function parseEphemeralDurationSeconds(raw?: string): EphemeralDurationSe
   if (val === "24j" || val === "24h" || val === "1h" || val === "1d") return 86400;
   if (val === "7h" || val === "7d" || val === "7hari") return 604800;
   if (val === "90h" || val === "90d" || val === "90hari") return 7776000;
-  throw new AppUserError("Durasi pesan sementara tidak valid. Pilih: *off*, *24j*, *7h*, atau *90h*.");
+  throw new AppUserError(
+    "Durasi pesan sementara tidak valid. Pilih: *off*, *24j*, *7h*, atau *90h*.",
+  );
 }
 
-function getWibComponents(date: Date): { year: number; month: number; day: number; hour: number; minute: number } {
+function getWibComponents(date: Date): {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+} {
   const shifted = new Date(date.getTime() + WIB_OFFSET_MS);
   return {
     year: shifted.getUTCFullYear(),
@@ -85,8 +149,23 @@ function getWibComponents(date: Date): { year: number; month: number; day: numbe
   };
 }
 
-function buildDateFromWib(year: number, month: number, day: number, hour: number, minute: number): Date | null {
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+function buildDateFromWib(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+): Date | null {
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
     return null;
   }
   const candidate = new Date(Date.UTC(year, month - 1, day, hour, minute, 0, 0) - WIB_OFFSET_MS);
@@ -103,7 +182,8 @@ export function parseEventDateTimeWib(raw: string, now: Date = new Date()): Date
     const qty = Number.parseInt(relMatch[1] ?? "0", 10);
     const unit = relMatch[2] ?? "";
     if (qty <= 0) return null;
-    if (unit === "m" || unit === "mnt" || unit === "menit") return new Date(now.getTime() + qty * 60_000);
+    if (unit === "m" || unit === "mnt" || unit === "menit")
+      return new Date(now.getTime() + qty * 60_000);
     if (unit === "j" || unit === "jam") return new Date(now.getTime() + qty * 3_600_000);
     return new Date(now.getTime() + qty * 86_400_000);
   }
@@ -113,7 +193,13 @@ export function parseEventDateTimeWib(raw: string, now: Date = new Date()): Date
     const keyword = natMatch[1] ?? "";
     const addDays = keyword === "besok" ? 1 : keyword === "lusa" ? 2 : 0;
     const base = getWibComponents(new Date(now.getTime() + addDays * 86_400_000));
-    return buildDateFromWib(base.year, base.month, base.day, Number.parseInt(natMatch[2] ?? "0", 10), Number.parseInt(natMatch[3] ?? "0", 10));
+    return buildDateFromWib(
+      base.year,
+      base.month,
+      base.day,
+      Number.parseInt(natMatch[2] ?? "0", 10),
+      Number.parseInt(natMatch[3] ?? "0", 10),
+    );
   }
 
   const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s+(\d{1,2})[:.](\d{2})$/.exec(text);
@@ -167,14 +253,17 @@ export function parseEventCommandInput(argsText: string, now: Date = new Date())
     );
   }
   if (startDate.getTime() < now.getTime() - 60_000) {
-    throw new AppUserError("Waktu event tidak boleh di masa lalu! Masukkan jadwal mendatang (WIB).");
+    throw new AppUserError(
+      "Waktu event tidak boleh di masa lalu! Masukkan jadwal mendatang (WIB).",
+    );
   }
   if (startDate.getTime() > now.getTime() + 365 * 86_400_000) {
     throw new AppUserError("Jadwal event maksimal 1 tahun ke depan.");
   }
 
   const endDate = new Date(startDate.getTime() + 2 * 3_600_000);
-  const description = customDesc ?? `Event resmi grup dibuat via MinjiBot${locationName ? ` (${locationName})` : ""}`;
+  const description =
+    customDesc ?? `Event resmi grup dibuat via MinjiBot${locationName ? ` (${locationName})` : ""}`;
   return { title, startDate, endDate, locationName, description };
 }
 
@@ -187,7 +276,11 @@ export function normalizeContactPhone(rawPhone: string): string {
 }
 
 export function buildVCard(rawName: string, rawPhone: string): VCardPayload {
-  const displayName = rawName.replace(/[\r\n:;\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const displayName = rawName
+    .replace(/[\r\n:;\\]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
   if (!displayName) throw new AppUserError("Nama kontak tidak boleh kosong.");
   const phoneDigits = normalizeContactPhone(rawPhone);
   const vcard = [
@@ -202,10 +295,15 @@ export function buildVCard(rawName: string, rawPhone: string): VCardPayload {
 }
 
 export function buildOwnerVCard(): VCardPayload {
-  const primaryOwnerJid = env.SUPER_OWNER_JIDS[0] ?? "";
-  const phonePart = primaryOwnerJid.split("@")[0]?.split(":")[0] ?? "";
+  const phoneOwnerJid =
+    env.SUPER_OWNER_JIDS.find((jid) => jid.toLowerCase().endsWith("@s.whatsapp.net")) ??
+    env.SUPER_OWNER_JIDS.find((jid) => !jid.toLowerCase().endsWith("@lid")) ??
+    "";
+  const phonePart = phoneOwnerJid.split("@")[0]?.split(":")[0] ?? "";
   if (!/^\d{8,15}$/.test(phonePart)) {
-    throw new AppUserError("Nomor kontak Super Owner belum dikonfigurasi dengan format nomor telepon.");
+    throw new AppUserError(
+      "Nomor kontak Super Owner belum dikonfigurasi dengan format nomor telepon.",
+    );
   }
   return buildVCard("Owner MinjiBot", phonePart);
 }
@@ -226,16 +324,31 @@ export async function sendLiveEditedText(
   mentions?: string[],
 ): Promise<void> {
   const rawSocket = (context as { socket?: unknown }).socket as
-    | { sendMessage?: (chatJid: string, content: Record<string, unknown>, opts?: Record<string, unknown>) => Promise<{ key?: Record<string, unknown> } | undefined> }
+    | {
+        sendMessage?: (
+          chatJid: string,
+          content: Record<string, unknown>,
+          opts?: Record<string, unknown>,
+        ) => Promise<{ key?: Record<string, unknown> } | undefined>;
+      }
     | undefined;
 
-  if (!rawSocket || typeof rawSocket.sendMessage !== "function" || frames.length === 0 || isAutomatedTestRuntime()) {
+  if (
+    !rawSocket ||
+    typeof rawSocket.sendMessage !== "function" ||
+    frames.length === 0 ||
+    isAutomatedTestRuntime()
+  ) {
     await context.reply(finalText, mentions && mentions.length > 0 ? { mentions } : undefined);
     return;
   }
 
   try {
-    const sent = await rawSocket.sendMessage(context.chatJid, { text: frames[0] ?? finalText }, { quoted: context.message });
+    const sent = await rawSocket.sendMessage(
+      context.chatJid,
+      { text: frames[0] ?? finalText },
+      { quoted: context.message },
+    );
     const editKey = sent?.key;
     if (!editKey) {
       await context.reply(finalText, mentions && mentions.length > 0 ? { mentions } : undefined);
@@ -245,7 +358,8 @@ export async function sendLiveEditedText(
     const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
     for (let i = 1; i < frames.length; i += 1) {
       await sleep(delayMs);
-      if (frames[i]) await rawSocket.sendMessage(context.chatJid, { text: frames[i], edit: editKey });
+      if (frames[i])
+        await rawSocket.sendMessage(context.chatJid, { text: frames[i], edit: editKey });
     }
     await sleep(delayMs);
     await rawSocket.sendMessage(context.chatJid, {

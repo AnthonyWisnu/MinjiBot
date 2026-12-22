@@ -21,9 +21,11 @@ import {
 } from "./public/publicInfo.types";
 import {
   computeCityDistance,
+  fetchBmkgGempaList,
   fetchInfoCuaca,
   fetchInfoGempa,
   fetchWikipediaSummary,
+  type GempaListMode,
 } from "./public/weatherAndGeo.helper";
 
 export {
@@ -31,6 +33,7 @@ export {
   type CuacaInfo,
   describeWmoCode,
   type GempaInfo,
+  type GempaListMode,
   type GithubProfileInfo,
   haversineKm,
   type NpmPackageItem,
@@ -40,6 +43,7 @@ export {
 
 export class PublicInfoService {
   private readonly gempaCache = new BoundedTtlCache<GempaInfo>(4, 5 * 60 * 1000);
+  private readonly gempaListCache = new BoundedTtlCache<GempaInfo[]>(4, 5 * 60 * 1000);
   private readonly cuacaCache = new BoundedTtlCache<CuacaInfo>(100, 15 * 60 * 1000);
   private readonly wikiCache = new BoundedTtlCache<WikipediaSummaryInfo>(100, 30 * 60 * 1000);
   private readonly kbbiCache = new BoundedTtlCache<string>(100, 30 * 60 * 1000);
@@ -52,6 +56,10 @@ export class PublicInfoService {
 
   getInfoGempa(): Promise<GempaInfo> {
     return fetchInfoGempa(this.fetchFn, this.gempaCache);
+  }
+
+  getInfoGempaList(mode: GempaListMode): Promise<GempaInfo[]> {
+    return fetchBmkgGempaList(this.fetchFn, this.gempaListCache, mode);
   }
 
   getInfoCuaca(rawCity: string): Promise<CuacaInfo> {

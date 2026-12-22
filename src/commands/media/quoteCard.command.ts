@@ -56,11 +56,12 @@ async function handleQuote(context: CommandContext): Promise<void> {
   const authorPhone = cleanAuthorJid.split("@")[0] ?? "Anonymous";
   const authorName = `@${authorPhone}`;
 
-  // Fetch avatar buffer
+  const isQuotedTarget = Boolean(context.quoted?.text && context.quoted.text.trim().length > 0);
+  // Fetch avatar buffer (only pass senderAltJids when quoting self)
   const avatarBuffer = await avatarService.fetchUserAvatar(
     context.socket,
     cleanAuthorJid,
-    context.senderAltJids,
+    isQuotedTarget ? undefined : context.senderAltJids,
   );
 
   try {

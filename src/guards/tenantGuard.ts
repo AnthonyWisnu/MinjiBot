@@ -11,9 +11,12 @@ const EXPIRED_ALLOWED_COMMANDS = new Set([
   "ping",
   "whoami",
   "panel",
+  "status",
   "tenantstatus",
   "infosewa",
   "sewa",
+  "owner",
+  "kontakowner",
 ]);
 
 interface TenantGroupLookup {

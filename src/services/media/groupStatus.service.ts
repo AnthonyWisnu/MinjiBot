@@ -1,7 +1,10 @@
+import { randomBytes } from "node:crypto";
+
 import {
   generateWAMessageContent,
   generateWAMessageFromContent,
   type AnyMessageContent,
+  type WAMessageContent,
   type WASocket,
 } from "@whiskeysockets/baileys";
 
@@ -43,6 +46,57 @@ export interface GroupStatusDeps {
   buildFromContent: typeof generateWAMessageFromContent;
 }
 
+function attachGroupStatusContextInfo(innerContent: WAMessageContent): WAMessageContent {
+  const next: WAMessageContent = { ...innerContent };
+
+  if (next.extendedTextMessage) {
+    next.extendedTextMessage = {
+      ...next.extendedTextMessage,
+      contextInfo: {
+        ...next.extendedTextMessage.contextInfo,
+        isGroupStatus: true,
+      },
+    };
+  } else if (next.imageMessage) {
+    next.imageMessage = {
+      ...next.imageMessage,
+      contextInfo: {
+        ...next.imageMessage.contextInfo,
+        isGroupStatus: true,
+      },
+    };
+  } else if (next.videoMessage) {
+    next.videoMessage = {
+      ...next.videoMessage,
+      contextInfo: {
+        ...next.videoMessage.contextInfo,
+        isGroupStatus: true,
+      },
+    };
+  } else if (next.audioMessage) {
+    next.audioMessage = {
+      ...next.audioMessage,
+      contextInfo: {
+        ...next.audioMessage.contextInfo,
+        isGroupStatus: true,
+      },
+    };
+  } else if (typeof next.conversation === "string") {
+    next.extendedTextMessage = {
+      text: next.conversation,
+      contextInfo: { isGroupStatus: true },
+    };
+    delete next.conversation;
+  }
+
+  next.messageContextInfo = {
+    ...next.messageContextInfo,
+    messageSecret: next.messageContextInfo?.messageSecret ?? randomBytes(32),
+  };
+
+  return next;
+}
+
 export class GroupStatusService {
   private readonly lastPostByGroup = new Map<string, number>();
 
@@ -74,11 +128,12 @@ export class GroupStatusService {
     }
 
     const bgColor = this.pickBackgroundColor(input.backgroundColor);
-    const innerContent = await this.deps.buildContent(input.content, {
+    const rawInnerContent = await this.deps.buildContent(input.content, {
       upload: input.socket.waUploadToServer,
       backgroundColor: bgColor,
       font: 1,
     });
+    const innerContent = attachGroupStatusContextInfo(rawInnerContent);
 
     const botUserJid = normalizeUserJid(input.socket.user?.id ?? input.senderUserJid);
     const wrapped = this.deps.buildFromContent(
@@ -86,6 +141,9 @@ export class GroupStatusService {
       {
         groupStatusMessageV2: {
           message: innerContent,
+        },
+        messageContextInfo: {
+          messageSecret: innerContent.messageContextInfo?.messageSecret ?? randomBytes(32),
         },
       },
       {
@@ -99,6 +157,12 @@ export class GroupStatusService {
 
     await input.socket.relayMessage(input.groupJid, wrapped.message, {
       messageId: wrapped.key.id ?? undefined,
+      additionalNodes: [
+        {
+          tag: "meta",
+          attrs: { is_group_status: "true" },
+        },
+      ],
     });
 
     this.lastPostByGroup.set(input.groupJid, nowMs);

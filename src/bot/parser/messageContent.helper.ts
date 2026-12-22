@@ -96,16 +96,25 @@ export function buildParsedContext(params: {
   if (message.key.fromMe) return null;
 
   const chatJid = message.key.remoteJid;
-  if (!chatJid || isStatusBroadcastJid(chatJid)) return null;
+  if (
+    !chatJid ||
+    isStatusBroadcastJid(chatJid) ||
+    chatJid.endsWith("@newsletter") ||
+    chatJid.endsWith("@broadcast")
+  ) {
+    return null;
+  }
 
   const content = unwrapMessageContent(message.message);
   if (!content) return null;
 
   const senderJid = getMessageSenderJid(chatJid, message.key.participant);
   const senderAltJids = extractMessageKeyAltJids(message.key);
-  const senderUserJid = getPreferredUserJid(
-    senderAltJids.includes(senderJid) ? senderAltJids : [senderJid, ...senderAltJids],
-  );
+  const candidateSenderJids = getUniqueNormalizedJids([...senderAltJids, senderJid]);
+  if (candidateSenderJids.length === 0) {
+    return null;
+  }
+  const senderUserJid = getPreferredUserJid(candidateSenderJids);
   const mentionedJids = extractMentionedJids(content);
   const knownJids = [...new Set([...mentionedJids, ...senderAltJids, senderJid, senderUserJid])];
 

@@ -16,7 +16,7 @@ export async function handlePrivateWerewolf(context: CommandContext): Promise<vo
     jaga: "lindungi",
   };
 
-  const action = actionMap[sub];
+  const action = Object.hasOwn(actionMap, sub) ? actionMap[sub] : undefined;
   if (!action) {
     await context.reply(
       [
@@ -36,11 +36,9 @@ export async function handlePrivateWerewolf(context: CommandContext): Promise<vo
     return;
   }
 
-  const candidateJids = [
-    context.senderUserJid,
-    context.senderJid,
-    ...context.senderAltJids,
-  ].filter(Boolean);
+  const candidateJids = [context.senderUserJid, context.senderJid, ...context.senderAltJids].filter(
+    Boolean,
+  );
 
   const result = await werewolfService.performNightAction(candidateJids, action, slot);
   await context.reply(result.dmReply);

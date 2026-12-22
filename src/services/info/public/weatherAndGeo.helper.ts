@@ -4,127 +4,18 @@ import type { safeFetchExternal } from "../../../utils/urlValidator";
 import {
   type CityDistanceInfo,
   type CuacaInfo,
-  type GempaInfo,
   PUBLIC_INFO_USER_AGENT,
   type WikipediaSummaryInfo,
   describeWmoCode,
   haversineKm,
 } from "./publicInfo.types";
 
-interface BmkgAutoGempaResponse {
-  Infogempa?: {
-    gempa?: {
-      Tanggal?: string;
-      Jam?: string;
-      DateTime?: string;
-      Magnitude?: string;
-      Kedalaman?: string;
-      Coordinates?: string;
-      Wilayah?: string;
-      Potensi?: string;
-      Dirasakan?: string;
-      Shakemap?: string;
-    };
-  };
-}
-
-async function fetchBmkgShakemapImage(
-  fetchFn: typeof safeFetchExternal,
-  shakemapFile: string,
-): Promise<Buffer | null> {
-  const candidates: readonly { url: string; allowedDomains: readonly string[] }[] = [
-    {
-      url: `https://bmkg-content-inatews.storage.googleapis.com/${shakemapFile}`,
-      allowedDomains: ["bmkg-content-inatews.storage.googleapis.com"],
-    },
-    {
-      url: `https://cdn.bmkg.go.id/${shakemapFile}`,
-      allowedDomains: ["cdn.bmkg.go.id"],
-    },
-  ];
-
-  for (const candidate of candidates) {
-    try {
-      const imgResp = await fetchFn(candidate.url, {
-        allowedDomains: candidate.allowedDomains,
-        headers: { "User-Agent": PUBLIC_INFO_USER_AGENT },
-        signal: AbortSignal.timeout(8_000),
-      });
-      if (!imgResp.ok) {
-        await imgResp.body?.cancel();
-        continue;
-      }
-      const contentType = (imgResp.headers.get("content-type") ?? "").toLowerCase();
-      if (!contentType.startsWith("image/")) {
-        await imgResp.body?.cancel();
-        continue;
-      }
-      const buf = Buffer.from(await imgResp.arrayBuffer());
-      if (buf.byteLength > 0) return buf;
-    } catch {
-      // Lanjut ke mirror CDN Shakemap berikutnya
-    }
-  }
-
-  return null;
-}
-
-export async function fetchBmkgGempaFresh(fetchFn: typeof safeFetchExternal): Promise<GempaInfo> {
-  let resp: Response | null = null;
-  try {
-    resp = await fetchFn("https://data.bmkg.go.id/DataMKG/TEWS/autogempa.json", {
-      allowedDomains: ["data.bmkg.go.id"],
-      headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT },
-      signal: AbortSignal.timeout(10_000),
-    });
-  } catch {
-    resp = null;
-  }
-
-  if (!resp?.ok) {
-    await resp?.body?.cancel();
-    resp = await fetchFn("https://www.bmkg.go.id/publik/gempa", {
-      allowedDomains: ["www.bmkg.go.id", "bmkg.go.id"],
-      headers: { Accept: "application/json", "User-Agent": PUBLIC_INFO_USER_AGENT },
-      signal: AbortSignal.timeout(10_000),
-    });
-  }
-  if (!resp.ok) throw new AppUserError("Gagal mengambil data gempa terkini dari BMKG.");
-
-  const json = (await resp.json()) as BmkgAutoGempaResponse;
-  const g = json.Infogempa?.gempa;
-  if (!g) throw new AppUserError("Data gempa BMKG tidak tersedia saat ini.");
-
-  const shakemapBuffer =
-    g.Shakemap && /^[A-Za-z0-9._-]+$/.test(g.Shakemap)
-      ? await fetchBmkgShakemapImage(fetchFn, g.Shakemap)
-      : null;
-
-  return {
-    tanggal: g.Tanggal ?? "-",
-    jam: g.Jam ?? "-",
-    magnitude: g.Magnitude ?? "-",
-    kedalaman: g.Kedalaman ?? "-",
-    koordinat: g.Coordinates ?? "-",
-    wilayah: g.Wilayah ?? "-",
-    potensi: g.Potensi ?? "-",
-    dirasakan: g.Dirasakan ?? "-",
-    shakemapBuffer,
-    dateTime: g.DateTime ?? `${g.Tanggal ?? ""}|${g.Jam ?? ""}|${g.Coordinates ?? ""}`,
-  };
-}
-
-export async function fetchInfoGempa(
-  fetchFn: typeof safeFetchExternal,
-  gempaCache: BoundedTtlCache<GempaInfo>,
-): Promise<GempaInfo> {
-  const cached = gempaCache.get("latest");
-  if (cached) return cached;
-
-  const info = await fetchBmkgGempaFresh(fetchFn);
-  gempaCache.set("latest", info);
-  return info;
-}
+export {
+  fetchBmkgGempaFresh,
+  fetchBmkgGempaList,
+  fetchInfoGempa,
+  type GempaListMode,
+} from "./bmkgGempa.helper";
 
 export async function geocodeCityLocation(
   fetchFn: typeof safeFetchExternal,

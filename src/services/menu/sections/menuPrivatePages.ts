@@ -24,6 +24,7 @@ export class MenuPrivatePages extends MenuLayout {
             ".setglobalgroup <on|off> <kode>",
             ".season reset",
             ".pajaktop <kode> <persen>",
+            ".bc [-raw] [-tag] [kode] <pesan>",
           ],
         },
         {
@@ -81,7 +82,7 @@ export class MenuPrivatePages extends MenuLayout {
             ".s / .sticker",
             ".sa (stiker suara)",
             ".smeme <teks>",
-            ".gambar <teks>",
+            ".brat <teks>",
             ".toimg",
           ],
         },

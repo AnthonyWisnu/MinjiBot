@@ -3,7 +3,6 @@ import type { TenantFeatureSetting } from "@prisma/client";
 import type { MenuSection } from "../menu.types";
 
 export class MenuUtilitySections extends MenuInfoSections {
-
   protected buildInteractiveToolsSection(): MenuSection {
     return {
       title: "*── [ INTERAKSI GRUP ] ──*",
@@ -13,7 +12,7 @@ export class MenuUtilitySections extends MenuInfoSections {
         ".cekabsen",
         ".hapusabsen",
         ".poll tanya|opsi1|opsi2",
-        ".mulaivote <topik>",
+        ".mulaivote / .vote <topik>",
         ".upvote",
         ".devote",
         ".cekvote",
@@ -31,7 +30,7 @@ export class MenuUtilitySections extends MenuInfoSections {
         ".unpinpesan (Admin)",
         ".react <emoji>",
         ".lokasi <tempat>",
-        ".kontakowner",
+        ".kontakowner / .owner",
         ".buatkontak <nama>|<no>",
         ".setnamagrup <nama> (Admin)",
         ".setdeskripsigrup <teks> (Admin)",

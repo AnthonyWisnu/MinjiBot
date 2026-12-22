@@ -8,33 +8,38 @@ import {
   tag,
 } from "./groupToolsContext";
 
-function renderVoteSummary(topic: string, upvoters: Set<string>, downvoters: Set<string>): {
-  text: string;
-  mentions: string[];
-} {
-  const upList = [...upvoters];
-  const downList = [...downvoters];
-  const total = upList.length + downList.length;
-  const upPct = total > 0 ? Math.round((upList.length / total) * 100) : 0;
+function renderVoteSummary(topic: string, upvoters: Set<string>, downvoters: Set<string>): string {
+  const upCount = upvoters.size;
+  const downCount = downvoters.size;
+  const total = upCount + downCount;
+  const upPct = total > 0 ? Math.round((upCount / total) * 100) : 0;
   const downPct = total > 0 ? 100 - upPct : 0;
 
-  return {
-    text: [
-      "*VOTING GRUP*",
-      "",
-      `Topik: *${topic}*`,
-      "",
-      `- SETUJU (.upvote): *${String(upList.length)}* (${String(upPct)}%)`,
-      `- TIDAK SETUJU (.devote): *${String(downList.length)}* (${String(downPct)}%)`,
-      `- Total Suara: ${String(total)}`,
-    ].join("\n"),
-    mentions: [...upList, ...downList],
-  };
+  return [
+    "*VOTING GRUP*",
+    "",
+    `Topik: *${topic}*`,
+    "",
+    `- SETUJU (.upvote): *${String(upCount)}* (${String(upPct)}%)`,
+    `- TIDAK SETUJU (.devote): *${String(downCount)}* (${String(downPct)}%)`,
+    `- Total Suara: ${String(total)}`,
+  ].join("\n");
 }
 
 async function handleStartVote(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   try {
+    if (!context.argsText.trim() && context.commandName.toLowerCase() === "vote") {
+      try {
+        const active = await groupToolsService.getVotePersisted(context.chatJid);
+        await context.reply(
+          `${renderVoteSummary(active.topic, active.upvoters, active.downvoters)}\n\nKetik *.upvote* (Setuju) atau *.devote* (Tidak Setuju).`,
+        );
+        return;
+      } catch {
+        // Tidak ada sesi aktif; lanjut ke pesan bantuan format mulai vote
+      }
+    }
     const senderJid = await resolveCanonicalSender(context);
     const session = await groupToolsService.startVotePersisted(
       context.chatJid,
@@ -63,8 +68,7 @@ async function handleCastVote(context: CommandContext, choice: "up" | "down"): P
   try {
     const senderJid = await resolveCanonicalSender(context);
     const session = await groupToolsService.castVotePersisted(context.chatJid, senderJid, choice);
-    const summary = renderVoteSummary(session.topic, session.upvoters, session.downvoters);
-    await context.reply(summary.text, { mentions: summary.mentions });
+    await context.reply(renderVoteSummary(session.topic, session.upvoters, session.downvoters));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mencatat suara voting."));
   }
@@ -74,8 +78,7 @@ async function handleCheckVote(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   try {
     const session = await groupToolsService.getVotePersisted(context.chatJid);
-    const summary = renderVoteSummary(session.topic, session.upvoters, session.downvoters);
-    await context.reply(summary.text, { mentions: summary.mentions });
+    await context.reply(renderVoteSummary(session.topic, session.upvoters, session.downvoters));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mengecek hasil voting."));
   }
@@ -91,10 +94,8 @@ async function handleDeleteVote(context: CommandContext): Promise<void> {
       senderJid,
       privileged,
     );
-    const summary = renderVoteSummary(closed.topic, closed.upvoters, closed.downvoters);
-    await context.reply(`${summary.text}\n\n_Sesi voting telah ditutup._`, {
-      mentions: summary.mentions,
-    });
+    const summaryText = renderVoteSummary(closed.topic, closed.upvoters, closed.downvoters);
+    await context.reply(`${summaryText}\n\n_Sesi voting telah ditutup._`);
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal menutup voting."));
   }
@@ -136,7 +137,7 @@ async function handleNativePoll(context: CommandContext): Promise<void> {
 }
 
 export const votingAndPollCommands: CommandDefinition[] = [
-  { name: "mulaivote", execute: handleStartVote },
+  { name: "mulaivote", aliases: ["vote"], execute: handleStartVote },
   { name: "upvote", execute: (ctx) => handleCastVote(ctx, "up") },
   { name: "devote", execute: (ctx) => handleCastVote(ctx, "down") },
   { name: "cekvote", execute: handleCheckVote },

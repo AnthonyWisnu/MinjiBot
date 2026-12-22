@@ -4,6 +4,7 @@ import {
   buildVCard,
 } from "../../../services/group/baileysNative.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function sendVCardMessage(
@@ -23,6 +24,7 @@ async function sendVCardMessage(
 }
 
 async function handleLokasi(context: CommandContext): Promise<void> {
+  if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
     await context.reply("Masukkan nama lokasi atau kota.\nContoh: *.lokasi Monas Jakarta*");
@@ -75,6 +77,10 @@ async function handleBuatKontak(context: CommandContext): Promise<void> {
 
 export const nativeContactLocationCommands: CommandDefinition[] = [
   { name: "lokasi", aliases: ["maps", "peta", "loc"], execute: handleLokasi },
-  { name: "kontakowner", aliases: ["ownercontact", "vcardowner"], execute: handleKontakOwner },
+  {
+    name: "kontakowner",
+    aliases: ["owner", "ownercontact", "vcardowner"],
+    execute: handleKontakOwner,
+  },
   { name: "buatkontak", aliases: ["vcard", "kontak"], execute: handleBuatKontak },
 ];

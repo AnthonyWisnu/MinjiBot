@@ -2,6 +2,7 @@ import type { GroupMetadata, WASocket } from "@whiskeysockets/baileys";
 import type { TenantGroup } from "@prisma/client";
 
 import { env } from "../config/env";
+import { roleGuard } from "./roleGuard";
 import { TenantAdminRepository } from "../repositories/tenantAdmin.repository";
 import {
   extractContactCandidateJids,
@@ -191,7 +192,9 @@ export class ModerationGuard {
 
     return {
       userJid,
-      isSuperOwner: candidateJids.some((jid) => this.superOwnerJids.has(jid)),
+      isSuperOwner: candidateJids.some(
+        (jid) => this.superOwnerJids.has(jid) || roleGuard.isSuperOwner(jid),
+      ),
       isTenantOwner,
       isTenantAdmin: await this.isTenantAdmin(input.groupJid, candidateJids),
       isGroupAdmin: this.isParticipantAdmin(input.metadata, candidateJids),

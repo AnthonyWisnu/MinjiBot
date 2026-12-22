@@ -3,6 +3,20 @@ import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
+function parseKursAmount(raw: string): number {
+  const cleaned = raw.trim().replace(/\s+/g, "");
+  if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(cleaned)) {
+    return Number.parseFloat(cleaned.replace(/,/g, ""));
+  }
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(cleaned)) {
+    return Number.parseFloat(cleaned.replace(/\./g, "").replace(",", "."));
+  }
+  if (/^\d+,\d+$/.test(cleaned)) {
+    return Number.parseFloat(cleaned.replace(",", "."));
+  }
+  return Number.parseFloat(cleaned);
+}
+
 async function handleKurs(context: CommandContext): Promise<void> {
   if (!(await ensureMediaCommandAllowed(context))) return;
   const rawAmount = context.args[0];
@@ -14,7 +28,7 @@ async function handleKurs(context: CommandContext): Promise<void> {
     );
     return;
   }
-  const amount = Number.parseFloat(rawAmount.replace(/,/g, "."));
+  const amount = parseKursAmount(rawAmount);
   try {
     const res = await dailyUtilityService.convertCurrency(amount, from, to);
     await context.reply(

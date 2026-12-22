@@ -14,7 +14,8 @@ export const antiSpamCommands: CommandDefinition[] = [
 
 async function handleAntiSpam(context: CommandContext): Promise<void> {
   try {
-    const [action, value] = context.args;
+    const [rawAction, value] = context.args;
+    const action = rawAction?.trim().toLowerCase();
     if (!action) {
       await context.reply(
         "Format command salah.\nGunakan: .antispam on, .antispam off, .antispam status, atau .antispam mode <normal/soft/strict>",
@@ -24,7 +25,7 @@ async function handleAntiSpam(context: CommandContext): Promise<void> {
 
     if (action === "status") {
       const result = await antiSpamService.getAntiSpamConfig(context);
-      await context.reply(formatAntiSpamConfig(result));
+      await context.reply(formatAntiSpamConfig(result, "Status antispam saat ini."));
       return;
     }
 
@@ -48,13 +49,16 @@ async function handleAntiSpam(context: CommandContext): Promise<void> {
   }
 }
 
-function formatAntiSpamConfig(result: {
-  tenantGroup: TenantGroup;
-  featureSetting: TenantFeatureSetting;
-  groupSetting: TenantGroupSetting;
-}): string {
+function formatAntiSpamConfig(
+  result: {
+    tenantGroup: TenantGroup;
+    featureSetting: TenantFeatureSetting;
+    groupSetting: TenantGroupSetting;
+  },
+  header = "Pengaturan antispam berhasil diperbarui.",
+): string {
   return [
-    "Pengaturan antispam berhasil diperbarui.",
+    header,
     "",
     `Grup: ${formatNullableText(result.tenantGroup.name)}`,
     `Kode: ${result.tenantGroup.tenantCode}`,

@@ -156,10 +156,11 @@ async function handleIncomingMessage(
       context.senderUserJid = resolvedSender;
     }
 
+    const roleAltJids = [...new Set([context.senderJid, ...context.senderAltJids])];
     context.role = await roleGuard.resolveRole({
       chatJid: context.chatJid,
-      senderJid: context.senderJid,
-      senderAltJids: context.senderAltJids,
+      senderJid: context.senderUserJid,
+      senderAltJids: roleAltJids,
       isGroup: context.isGroup,
     });
 

@@ -96,7 +96,7 @@ export class SocialDramaService {
 
   getZodiak(rawName: string): ZodiakInfo {
     const key = rawName.trim().toLowerCase();
-    const info = ZODIAK_MAP[key];
+    const info = Object.hasOwn(ZODIAK_MAP, key) ? ZODIAK_MAP[key] : undefined;
     if (!info) {
       throw new AppUserError(
         "Zodiak tidak dikenali. Pilih: aries, taurus, gemini, cancer, leo, virgo, libra, scorpio, sagitarius, capricorn, aquarius, pisces.",
@@ -107,7 +107,9 @@ export class SocialDramaService {
 
   getShio(year: number): ShioInfo {
     if (!Number.isInteger(year) || year < 1900 || year > 2100) {
-      throw new AppUserError("Masukkan tahun lahir yang valid antara 1900 sampai 2100. Contoh: *.shio 2002*");
+      throw new AppUserError(
+        "Masukkan tahun lahir yang valid antara 1900 sampai 2100. Contoh: *.shio 2002*",
+      );
     }
     // 1900 = Tikus (index 0)
     const idx = (((year - 1900) % 12) + 12) % 12;
