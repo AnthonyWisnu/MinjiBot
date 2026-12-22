@@ -8,7 +8,7 @@ export const DEFAULT_BMKG_JAVA_PROVINCES = [
 ] as const;
 
 export const BMKG_POLL_INTERVAL_MS = 3 * 60 * 1000;
-export const BMKG_MAX_SEEN_WEATHER_GUIDS = 150;
+export const BMKG_MAX_SEEN_WEATHER_GUIDS = 500;
 export const BMKG_WEATHER_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 export const BMKG_BROADCAST_DELAY_MS = 350;
 export const BMKG_NOWCAST_RSS_URL = "https://www.bmkg.go.id/alerts/nowcast/id";

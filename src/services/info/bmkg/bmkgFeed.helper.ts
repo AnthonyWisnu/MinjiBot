@@ -1,16 +1,71 @@
+import { createHash } from "node:crypto";
+
 import { AppUserError } from "../../../errors/appUserError";
 import type { safeFetchExternal } from "../../../utils/urlValidator";
 import { clampText } from "../../../utils/xml";
 import { type GempaInfo, PUBLIC_INFO_USER_AGENT } from "../public/publicInfo.types";
 import { BMKG_NOWCAST_RSS_URL } from "./bmkg.constants";
 
+const BMKG_OID_REGEX = /^2\.49\.0\.1\.360\.0\.(\d{4})\.(\d{2})\.(\d{2})\.(\d{2})\.(\d{2}\.\d{3})$/;
+
 export interface BmkgWeatherAlert {
   guid: string;
+  rawGuid: string;
+  contentHash: string;
   title: string;
   province: string;
   description: string;
   link: string;
   pubDateMs: number | null;
+}
+
+export function parseBmkgOidTimestampAndSuffix(
+  rawGuid: string,
+): { timestampMs: number; provSeq: string } | null {
+  const match = BMKG_OID_REGEX.exec(rawGuid.trim());
+  if (!match?.[1] || !match[2] || !match[3] || !match[4] || !match[5]) {
+    return null;
+  }
+
+  const year = Number.parseInt(match[1], 10);
+  const month = Number.parseInt(match[2], 10);
+  const day = Number.parseInt(match[3], 10);
+  const hour = Number.parseInt(match[4], 10);
+  const timestampMs = Date.UTC(year, month - 1, day, hour);
+
+  if (!Number.isFinite(timestampMs)) return null;
+  return { timestampMs, provSeq: match[5] };
+}
+
+export function buildStableWeatherAlertKey(link: string, rawGuid: string, title: string): string {
+  const cleanLink = link.trim();
+  if (cleanLink) {
+    try {
+      const parsed = new URL(cleanLink);
+      const segments = parsed.pathname.split("/").filter(Boolean);
+      const lastSegment = segments[segments.length - 1];
+      if (lastSegment) {
+        return `link:${lastSegment.toLowerCase()}`;
+      }
+    } catch {
+      return `link:${cleanLink.toLowerCase()}`;
+    }
+    return `link:${cleanLink.toLowerCase()}`;
+  }
+
+  const oid = parseBmkgOidTimestampAndSuffix(rawGuid);
+  if (oid) {
+    return `oid:${oid.provSeq}`;
+  }
+
+  return rawGuid.trim() || title.trim();
+}
+
+export function buildWeatherContentHash(title: string, description: string): string {
+  const normTitle = title.toLowerCase().replace(/\s+/g, " ").trim();
+  const normDesc = description.toLowerCase().replace(/\s+/g, " ").trim();
+  const digest = createHash("sha256").update(`${normTitle}|${normDesc}`).digest("hex");
+  return `hash:${digest.slice(0, 16)}`;
 }
 
 function decodeXmlEntities(raw: string): string {
@@ -58,7 +113,9 @@ export function parseBmkgNowcastRss(xml: string): BmkgWeatherAlert[] {
       .replace(/[ \t]+/g, " ")
       .trim();
     const link = extractXmlTag(block, "link");
-    const guid = extractXmlTag(block, "guid") || link || title;
+    const rawGuid = extractXmlTag(block, "guid");
+    const guid = buildStableWeatherAlertKey(link, rawGuid, title);
+    const contentHash = buildWeatherContentHash(title, description);
     const pubDateRaw = extractXmlTag(block, "pubDate");
     const parsedTime = pubDateRaw ? Date.parse(pubDateRaw) : Number.NaN;
     const pubDateMs = Number.isFinite(parsedTime) ? parsedTime : null;
@@ -66,6 +123,8 @@ export function parseBmkgNowcastRss(xml: string): BmkgWeatherAlert[] {
     if (!guid || !title) continue;
     alerts.push({
       guid,
+      rawGuid,
+      contentHash,
       title,
       province: extractProvinceFromTitle(title),
       description,

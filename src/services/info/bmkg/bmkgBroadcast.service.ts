@@ -25,6 +25,7 @@ import {
   fetchBmkgWeatherNowcast,
   formatBmkgGempaBroadcast,
   formatBmkgWeatherBroadcast,
+  parseBmkgOidTimestampAndSuffix,
   type BmkgWeatherAlert,
 } from "./bmkgFeed.helper";
 
@@ -86,9 +87,9 @@ export class BmkgBroadcastService {
       : null;
 
     if (!state) {
-      const initialGuids = (weatherAlerts ?? [])
-        .map((alert) => alert.guid)
-        .slice(0, BMKG_MAX_SEEN_WEATHER_GUIDS);
+      const initialGuids = [
+        ...new Set((weatherAlerts ?? []).flatMap((alert) => [alert.guid, alert.contentHash])),
+      ].slice(0, BMKG_MAX_SEEN_WEATHER_GUIDS);
       await this.repo.saveState({
         lastGempaKey: gempaKey,
         seenWeatherGuids: initialGuids,
@@ -103,14 +104,43 @@ export class BmkgBroadcastService {
     const hasNewGempa = Boolean(gempa && gempaKey && gempaKey !== state.lastGempaKey);
     const existingGuids = parseSeenGuids(state.seenWeatherGuids);
     const seenSet = new Set(existingGuids);
+    const legacyOids: { timestampMs: number; provSeq: string }[] = [];
+    for (const storedKey of existingGuids) {
+      const parsedOid = parseBmkgOidTimestampAndSuffix(storedKey);
+      if (parsedOid) {
+        legacyOids.push(parsedOid);
+      }
+    }
 
     const freshWeatherAlerts: BmkgWeatherAlert[] = [];
-    const newestGuids: string[] = [];
+    const migratedOrNewKeys: string[] = [];
 
     if (weatherAlerts) {
       for (const alert of weatherAlerts) {
+        const alertOid = alert.rawGuid ? parseBmkgOidTimestampAndSuffix(alert.rawGuid) : null;
+        const matchedLegacyOid =
+          alertOid !== null &&
+          legacyOids.some(
+            (legacy) =>
+              legacy.provSeq === alertOid.provSeq &&
+              Math.abs(alertOid.timestampMs - legacy.timestampMs) <= BMKG_WEATHER_MAX_AGE_MS,
+          );
+        const alreadySeen =
+          seenSet.has(alert.guid) ||
+          seenSet.has(alert.contentHash) ||
+          (alert.rawGuid.length > 0 && seenSet.has(alert.rawGuid)) ||
+          matchedLegacyOid;
+
         if (!seenSet.has(alert.guid)) {
-          newestGuids.push(alert.guid);
+          migratedOrNewKeys.push(alert.guid);
+          seenSet.add(alert.guid);
+        }
+        if (!seenSet.has(alert.contentHash)) {
+          migratedOrNewKeys.push(alert.contentHash);
+          seenSet.add(alert.contentHash);
+        }
+
+        if (!alreadySeen) {
           const isRecent =
             alert.pubDateMs === null || now.getTime() - alert.pubDateMs <= BMKG_WEATHER_MAX_AGE_MS;
           if (isRecent) {
@@ -120,12 +150,12 @@ export class BmkgBroadcastService {
       }
     }
 
-    if (!hasNewGempa && newestGuids.length === 0) {
+    if (!hasNewGempa && migratedOrNewKeys.length === 0) {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
 
     const nextGempaKey = hasNewGempa ? gempaKey : state.lastGempaKey;
-    const nextSeenGuids = [...new Set([...newestGuids, ...existingGuids])].slice(
+    const nextSeenGuids = [...new Set([...migratedOrNewKeys, ...existingGuids])].slice(
       0,
       BMKG_MAX_SEEN_WEATHER_GUIDS,
     );

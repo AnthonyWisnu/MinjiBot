@@ -239,3 +239,147 @@ void test("BmkgBroadcastService: bootstrap skips old alerts, broadcasts new gemp
   assert.equal(commandRouter.has("autobmkg"), true);
   assert.equal(tenantFeatureService.parseFeatureKey("bmkg"), "bmkg");
 });
+
+void test("BmkgBroadcastService: deduplicates hourly GUID rollovers, content hash, and migrates legacy OIDs", async () => {
+  let state: {
+    id: string;
+    lastGempaKey: string | null;
+    seenWeatherGuids: unknown;
+    initializedAt: Date;
+    updatedAt: Date;
+  } | null = {
+    id: "global",
+    lastGempaKey: "2026-12-20T06:45:43+00:00",
+    seenWeatherGuids: ["2.49.0.1.360.0.2026.12.22.00.36.004"],
+    initializedAt: new Date("2026-12-21T12:00:00Z"),
+    updatedAt: new Date("2026-12-22T00:00:00Z"),
+  };
+  let currentRss = "";
+  const sent: Array<{ jid: string; content: Record<string, unknown> }> = [];
+
+  const mockGroups = [
+    {
+      ...buildTenantGroup({ groupJid: "java@g.us", tenantCode: "JAVA1" }),
+      featureSetting: buildTenantFeatureSetting({ groupJid: "java@g.us", bmkgEnabled: true }),
+      groupSetting: buildTenantGroupSetting({ groupJid: "java@g.us", bmkgWeatherProvinces: null }),
+    },
+  ];
+
+  const mockRepo = {
+    getState: async () => state,
+    saveState: async (input: { lastGempaKey: string | null; seenWeatherGuids: string[] }) => {
+      state = {
+        id: "global",
+        lastGempaKey: input.lastGempaKey,
+        seenWeatherGuids: input.seenWeatherGuids,
+        initializedAt: state?.initializedAt ?? new Date(),
+        updatedAt: new Date(),
+      };
+      return state;
+    },
+    listEligibleActiveGroups: async () => mockGroups,
+  };
+
+  const mockFetch = async (url: string) => {
+    if (url.includes("autogempa.json")) {
+      return Response.json({
+        Infogempa: {
+          gempa: {
+            Tanggal: "20 Des 2026",
+            Jam: "13:45:43 WIB",
+            DateTime: "2026-12-20T06:45:43+00:00",
+            Magnitude: "3.8",
+            Kedalaman: "5 km",
+            Coordinates: "-2.75,122.17",
+            Wilayah: "Morowali",
+            Potensi: "Tidak berpotensi tsunami",
+            Dirasakan: "III Morowali",
+          },
+        },
+      });
+    }
+    return new Response(currentRss, {
+      status: 200,
+      headers: { "content-type": "application/xml" },
+    });
+  };
+
+  const socket = {
+    sendMessage: async (jid: string, content: Record<string, unknown>) => {
+      sent.push({ jid, content });
+      return {};
+    },
+  };
+
+  const svc = new BmkgBroadcastService(mockRepo as never, undefined, mockFetch as never);
+
+  // 1. Legacy VPS DB OID migration: 00.36.004 -> 01.36.004 with same link CBT20261221004_alert.xml
+  currentRss = `<rss version="2.0"><channel>
+    <item>
+      <title>Hujan Lebat disertai Petir di Banten</title>
+      <link>https://www.bmkg.go.id/alerts/nowcast/id/CBT20261221004_alert.xml</link>
+      <description>Hujan lebat di Serang dan Tangerang.</description>
+      <guid isPermaLink="false">2.49.0.1.360.0.2026.12.22.01.36.004</guid>
+      <pubDate>Mon, 21 Dec 2026 23:50:00 +0000</pubDate>
+    </item>
+  </channel></rss>`;
+
+  const m1 = await svc.pollAndBroadcast(socket as never, new Date("2026-12-22T01:05:00Z"));
+  assert.equal(m1.weatherSent, 0);
+  assert.equal(sent.length, 0);
+  const migratedKeys = state.seenWeatherGuids as string[];
+  assert.equal(migratedKeys.includes("link:cbt20261221004_alert.xml"), true);
+  assert.equal(
+    migratedKeys.some((key) => key.startsWith("hash:")),
+    true,
+  );
+
+  // 2. Hourly GUID rollover including UTC midnight crossing (18 -> 19 -> 23 -> 00) sends ONLY once
+  const rolloverGuids = [
+    "2.49.0.1.360.0.2026.12.21.18.36.003",
+    "2.49.0.1.360.0.2026.12.21.19.36.003",
+    "2.49.0.1.360.0.2026.12.21.23.36.003",
+    "2.49.0.1.360.0.2026.12.22.00.36.003",
+  ];
+  for (let i = 0; i < rolloverGuids.length; i += 1) {
+    currentRss = `<rss version="2.0"><channel>
+      <item>
+        <title>Hujan Lebat disertai Petir di Banten</title>
+        <link>https://www.bmkg.go.id/alerts/nowcast/id/CBT20261221003_alert.xml</link>
+        <description>Hujan lebat di Pandeglang dan Lebak.</description>
+        <guid isPermaLink="false">${rolloverGuids[i] ?? ""}</guid>
+        <pubDate>Tue, 22 Dec 2026 00:10:00 +0000</pubDate>
+      </item>
+    </channel></rss>`;
+    await svc.pollAndBroadcast(socket as never, new Date("2026-12-22T01:05:00Z"));
+  }
+  assert.equal(sent.length, 1);
+
+  // 3. Same content with a different link is blocked by contentHash
+  currentRss = `<rss version="2.0"><channel>
+    <item>
+      <title>Hujan Lebat disertai Petir di Banten</title>
+      <link>https://www.bmkg.go.id/alerts/nowcast/id/CBT20261221099_alert.xml</link>
+      <description>Hujan lebat di Pandeglang dan Lebak.</description>
+      <guid isPermaLink="false">2.49.0.1.360.0.2026.12.22.02.36.099</guid>
+      <pubDate>Tue, 22 Dec 2026 01:00:00 +0000</pubDate>
+    </item>
+  </channel></rss>`;
+  const dupContent = await svc.pollAndBroadcast(socket as never, new Date("2026-12-22T01:10:00Z"));
+  assert.equal(dupContent.weatherSent, 0);
+  assert.equal(sent.length, 1);
+
+  // 4. Genuinely new alert next day with new description IS broadcast
+  currentRss = `<rss version="2.0"><channel>
+    <item>
+      <title>Hujan Lebat disertai Petir di Banten</title>
+      <link>https://www.bmkg.go.id/alerts/nowcast/id/CBT20261222001_alert.xml</link>
+      <description>Hujan lebat disertai angin kencang di Cilegon.</description>
+      <guid isPermaLink="false">2.49.0.1.360.0.2026.12.22.08.36.001</guid>
+      <pubDate>Tue, 22 Dec 2026 08:00:00 +0000</pubDate>
+    </item>
+  </channel></rss>`;
+  const freshDay = await svc.pollAndBroadcast(socket as never, new Date("2026-12-22T08:05:00Z"));
+  assert.equal(freshDay.weatherSent, 1);
+  assert.equal(sent.length, 2);
+});
