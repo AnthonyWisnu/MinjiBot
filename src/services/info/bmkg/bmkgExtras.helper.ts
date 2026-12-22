@@ -152,12 +152,12 @@ export function formatTsunamiAlertBroadcast(alert: InatewsTsunamiAlert): string 
     `*[ ${alert.subject.toUpperCase()} - INATEWS BMKG ]*`,
     ...(alert.headline ? [`*${alert.headline}*`] : []),
     "",
-    `Status    : ${alert.msgType}`,
-    `Waktu     : ${alert.sent || "-"}`,
-    `Magnitudo : *${alert.magnitude} SR* | Kedalaman: ${alert.depth}`,
-    `Wilayah   : ${alert.area}`,
-    ...(mapsUrl ? [`Peta      : ${mapsUrl}`] : []),
-    ...(alert.instruction ? ["", `Arahan    : ${alert.instruction}`] : []),
+    `Status: *${alert.msgType}*`,
+    `Waktu: ${alert.sent || "-"}`,
+    `Magnitudo: *${alert.magnitude} SR* | Kedalaman: ${alert.depth}`,
+    `Wilayah: ${alert.area}`,
+    ...(mapsUrl ? ["", `Peta Lokasi: ${mapsUrl}`] : []),
+    ...(alert.instruction ? ["", `*Arahan*: ${alert.instruction}`] : []),
     "",
     "_Sumber: InaTEWS BMKG | .bmkg off untuk mematikan_",
   ];
@@ -202,6 +202,15 @@ export function buildPm25StateKey(location: string, category: string): string {
   return `pm25:${locSlug}:${catSlug}`;
 }
 
+function formatPm25Badge(category: string): string {
+  const lower = category.toLowerCase();
+  if (lower.includes("berbahaya")) return "[BERBAHAYA]";
+  if (lower.includes("sangat tidak sehat")) return "[SGT TIDAK SEHAT]";
+  if (lower.includes("tidak sehat")) return "[TIDAK SEHAT]";
+  if (lower.includes("sedang")) return "[SEDANG]";
+  return "[BAIK]";
+}
+
 export function formatPm25Report(
   stations: readonly BmkgPm25Station[],
   filterQuery?: string,
@@ -216,32 +225,33 @@ export function formatPm25Report(
   }
 
   const lines = matched.map(
-    (s, idx) => `${String(idx + 1)}. *${s.location}* : ${String(s.pm25)} ug/m3 (${s.category})`,
+    (s, idx) =>
+      `${String(idx + 1)}. ${formatPm25Badge(s.category)} *${s.location}*: ${String(s.pm25)} ug/m3`,
   );
 
   return [
-    "*[ KUALITAS UDARA PM2.5 - BMKG ]*",
-    ...(q
-      ? [`Filter : ${filterQuery ?? ""}`]
-      : [`Total  : ${String(matched.length)} stasiun aktif`]),
+    "*[ KUALITAS UDARA PM2.5 ]*",
+    q ? `Filter: ${filterQuery ?? ""}` : `Total: ${String(matched.length)} stasiun aktif`,
     "",
     ...lines,
     "",
+    "Pantauan Resmi: https://www.bmkg.go.id/kualitas-udara/pm25",
     "_Sumber: BMKG Indonesia (update per jam)_",
   ].join("\n");
 }
 
 export function formatPm25AlertBroadcast(stations: readonly BmkgPm25Station[]): string {
   const lines = stations.map(
-    (s) => `- *${s.location}* : ${String(s.pm25)} ug/m3 (*${s.category}*)`,
+    (s) => `- ${formatPm25Badge(s.category)} *${s.location}*: ${String(s.pm25)} ug/m3`,
   );
   return [
-    "*[ PERINGATAN KUALITAS UDARA PM2.5 BMKG ]*",
+    "*[ PERINGATAN KUALITAS UDARA PM2.5 ]*",
     "Terdeteksi peningkatan polusi udara di stasiun berikut:",
     "",
     ...lines,
     "",
-    "_Gunakan masker saat beraktivitas di luar ruangan. Cek lengkap: .bmkg udara_",
+    "Pantauan Resmi: https://www.bmkg.go.id/kualitas-udara/pm25",
+    "_Gunakan masker di luar ruangan. Cek lengkap: .bmkg udara | Sumber: BMKG Indonesia_",
   ].join("\n");
 }
 
@@ -255,14 +265,24 @@ export async function fetchBmkgSatelliteImage(
           {
             url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H09_RP_Indonesia.png",
             title: "Citra Satelit Potensi Hujan",
-            caption:
-              "*[ SATELIT POTENSI HUJAN INDONESIA - BMKG ]*\nSemakin merah/ungu menunjukkan potensi hujan lebat.\n\n_Sumber: Himawari-9 BMKG_",
+            caption: [
+              "*[ SATELIT POTENSI HUJAN ]*",
+              "Warna merah/ungu menandakan potensi hujan lebat.",
+              "",
+              "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
+              "_Sumber: Himawari-9 BMKG_",
+            ].join("\n"),
           },
           {
             url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H08_RP_Indonesia.png",
             title: "Citra Satelit Potensi Hujan",
-            caption:
-              "*[ SATELIT POTENSI HUJAN INDONESIA - BMKG ]*\nSemakin merah/ungu menunjukkan potensi hujan lebat.\n\n_Sumber: Himawari BMKG_",
+            caption: [
+              "*[ SATELIT POTENSI HUJAN ]*",
+              "Warna merah/ungu menandakan potensi hujan lebat.",
+              "",
+              "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
+              "_Sumber: Himawari BMKG_",
+            ].join("\n"),
           },
         ]
       : mode === "hotspot"
@@ -270,22 +290,37 @@ export async function fetchBmkgSatelliteImage(
             {
               url: "https://inderaja.bmkg.go.id/IMAGE/HOTSPOT/Hotspot_Indonesia.png",
               title: "Peta Titik Panas (Karhutla)",
-              caption:
-                "*[ PETA TITIK PANAS / KARHUTLA INDONESIA - BMKG ]*\nMenampilkan sebaran hotspot terbaru dari pantauan satelit.\n\n_Sumber: BMKG Indonesia_",
+              caption: [
+                "*[ PETA TITIK PANAS / KARHUTLA ]*",
+                "Sebaran hotspot terbaru dari pantauan satelit.",
+                "",
+                "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
+                "_Sumber: BMKG Indonesia_",
+              ].join("\n"),
             },
           ]
         : [
             {
               url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H09_EH_Indonesia.png",
               title: "Citra Satelit Awan",
-              caption:
-                "*[ SATELIT SEBARAN AWAN INDONESIA - BMKG ]*\nWarna oranye/merah menunjukkan awan konvektif tinggi (potensi badai/hujan).\n\n_Sumber: Himawari-9 BMKG_",
+              caption: [
+                "*[ SATELIT SEBARAN AWAN ]*",
+                "Warna oranye/merah menandakan awan konvektif tinggi.",
+                "",
+                "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
+                "_Sumber: Himawari-9 BMKG_",
+              ].join("\n"),
             },
             {
               url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H08_EH_Indonesia.png",
               title: "Citra Satelit Awan",
-              caption:
-                "*[ SATELIT SEBARAN AWAN INDONESIA - BMKG ]*\nWarna oranye/merah menunjukkan awan konvektif tinggi (potensi badai/hujan).\n\n_Sumber: Himawari BMKG_",
+              caption: [
+                "*[ SATELIT SEBARAN AWAN ]*",
+                "Warna oranye/merah menandakan awan konvektif tinggi.",
+                "",
+                "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
+                "_Sumber: Himawari BMKG_",
+              ].join("\n"),
             },
           ];
 
@@ -348,17 +383,18 @@ export function formatRealtimeGempaList(items: readonly InatewsRealtimeGempaItem
   }
   const rows = items.slice(0, 8).map((g, idx) => {
     const mapsUrl = buildGoogleMapsUrl(`${g.lintang}, ${g.bujur}`);
+    const statusBadge = g.status.toLowerCase().includes("confirm") ? "[KONFIRMASI]" : "[AWAL]";
     return [
-      `${String(idx + 1)}. *M ${g.mag}* - ${g.area}`,
-      `   Waktu: ${g.waktu} UTC | Dalam: ${g.dalam} km`,
-      ...(mapsUrl ? [`   Peta : ${mapsUrl}`] : []),
+      `${String(idx + 1)}. ${statusBadge} *M ${g.mag}* - ${g.area}`,
+      `Waktu: ${g.waktu} UTC | Dalam: ${g.dalam} km`,
+      ...(mapsUrl ? [`Peta: ${mapsUrl}`] : []),
     ].join("\n");
   });
   return [
-    "*[ GEMPA REALTIME INATEWS BMKG ]*",
+    "*[ GEMPA REALTIME INATEWS ]*",
     "",
-    ...rows,
+    rows.join("\n\n"),
     "",
-    "_Catatan: termasuk gempa kecil yang tidak dirasakan._",
+    "_Termasuk gempa kecil yang tidak dirasakan | Sumber: InaTEWS BMKG_",
   ].join("\n");
 }

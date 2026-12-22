@@ -281,42 +281,9 @@ export async function fetchDailyForecastByCity(
   return result;
 }
 
-export function formatDailyForecastDetail(summary: DailyWeatherSummary): string {
-  const slotLines = summary.slots
-    .slice(0, 8)
-    .map(
-      (s) =>
-        `- ${s.timeLabel} : ${s.condition} (${String(Math.round(s.tempC))}°C, ${String(Math.round(s.humidityPct))}%)`,
-    );
-
-  return [
-    "*[ PRAKIRAAN CUACA BESOK ]*",
-    `Lokasi   : *${summary.locationName}* (${summary.province})`,
-    `Tanggal  : ${summary.targetDateLabel}`,
-    `Dominan  : *${summary.dominantCondition}*`,
-    `Suhu     : ${String(summary.minTempC)}°C - ${String(summary.maxTempC)}°C`,
-    `Kelembapan : ~${String(summary.avgHumidityPct)}% | Angin maks: ${String(summary.maxWindKmh)} km/jam`,
-    ...(slotLines.length > 0 ? ["", "Per Jam:", ...slotLines] : []),
-    "",
-    `_Sumber: ${summary.source}_`,
-  ].join("\n");
-}
-
-export function formatNightlyForecastDigest(
-  targetDateLabel: string,
-  summaries: readonly DailyWeatherSummary[],
-): string {
-  const lines = summaries.map(
-    (s) =>
-      `- *${s.locationName}* : ${s.dominantCondition} (${String(s.minTempC)}-${String(s.maxTempC)}°C, ${String(s.avgHumidityPct)}%)`,
-  );
-
-  return [
-    "*[ RINGKASAN CUACA BESOK - BMKG ]*",
-    `Tanggal : ${targetDateLabel}`,
-    "",
-    ...lines,
-    "",
-    "_Detail per jam: .cuacabesok <kota> | .bmkg off untuk mematikan_",
-  ].join("\n");
-}
+export {
+  BMKG_OFFICIAL_LINKS,
+  formatDailyForecastDetail,
+  formatNightlyForecastDigest,
+  type NightlyDigestBonus,
+} from "./bmkgForecastFormatter.helper";

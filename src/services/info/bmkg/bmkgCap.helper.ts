@@ -274,12 +274,13 @@ export async function sendBmkgGroupPayload(
   imageBuffer: Buffer | null | undefined,
   logContext: Record<string, unknown>,
   failMessage: string,
+  mimetype: "image/jpeg" | "image/png" = "image/jpeg",
 ): Promise<boolean> {
   try {
     if (imageBuffer) {
       await socket.sendMessage(groupJid, {
         image: imageBuffer,
-        mimetype: "image/jpeg",
+        mimetype,
         caption,
       });
     } else {

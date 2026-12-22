@@ -1,6 +1,7 @@
 import { AppUserError } from "../../../errors/appUserError";
 import type { BoundedTtlCache } from "../../../utils/ttlCache";
 import type { safeFetchExternal } from "../../../utils/urlValidator";
+import { fetchBmkgCurrentWeather } from "../bmkg/bmkgCurrentWeather.helper";
 import {
   type CityDistanceInfo,
   type CuacaInfo,
@@ -102,6 +103,12 @@ export async function fetchInfoCuaca(
   const cached = cuacaCache.get(cacheKey);
   if (cached) return cached;
 
+  const bmkgCurrent = await fetchBmkgCurrentWeather(fetchFn, city);
+  if (bmkgCurrent) {
+    cuacaCache.set(cacheKey, bmkgCurrent);
+    return bmkgCurrent;
+  }
+
   const loc = await geocodeCityLocation(fetchFn, city);
   const resp = await fetchFn(
     `https://api.open-meteo.com/v1/forecast?latitude=${String(loc.latitude)}&longitude=${String(loc.longitude)}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto`,
@@ -135,6 +142,7 @@ export async function fetchInfoCuaca(
     windKmh: cur.wind_speed_10m ?? 0,
     condition: describeWmoCode(cur.weather_code ?? 0),
     timezone: json.timezone ?? "Asia/Jakarta",
+    source: "Open-Meteo",
   };
   cuacaCache.set(cacheKey, result);
   return result;

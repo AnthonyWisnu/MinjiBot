@@ -5,6 +5,7 @@ import {
 } from "../../../services/info/bmkg/bmkgExtras.helper";
 import { formatBmkgWeatherBroadcast } from "../../../services/info/bmkg/bmkgFeed.helper";
 import { formatDailyForecastDetail } from "../../../services/info/bmkg/bmkgForecast.helper";
+import { bmkgWeatherCardService } from "../../../services/info/bmkg/bmkgWeatherCard.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
@@ -19,12 +20,13 @@ export async function replyBmkgWeatherNow(
   if (result.alerts.length === 0) {
     await context.reply(
       [
-        "*[ PERINGATAN CUACA EKSTREM BMKG ]*",
-        `Wilayah : ${result.filterLabel}`,
+        "*[ PERINGATAN CUACA EKSTREM ]*",
+        `Wilayah: *${result.filterLabel}*`,
         "",
         "Saat ini tidak ada peringatan dini cuaca ekstrem aktif untuk wilayah tersebut.",
         "",
-        "_Tip: Cek nasional dengan .bmkg cuaca semua_",
+        "Peta Nowcast: https://nowcasting.bmkg.go.id/",
+        "_Tip: Cek nasional dengan .bmkg cuaca semua | Sumber: BMKG Nowcast_",
       ].join("\n"),
     );
     return;
@@ -52,24 +54,25 @@ export async function replyBmkgWeatherNow(
   const shown = result.alerts.slice(0, 8);
   const items = shown.map((alert, idx) => {
     const shortDesc =
-      alert.description.length > 150
-        ? `${alert.description.slice(0, 147)}...`
+      alert.description.length > 140
+        ? `${alert.description.slice(0, 137)}...`
         : alert.description || "Waspada cuaca ekstrem.";
-    return `${String(idx + 1)}. *${alert.title}*\n   ${shortDesc}`;
+    return `${String(idx + 1)}. *${alert.title}*\n${shortDesc}`;
   });
   const moreNote =
     result.alerts.length > shown.length
-      ? `\n_...dan ${String(result.alerts.length - shown.length)} peringatan provinsi lain. Persempit dengan .bmkg cuaca <provinsi>._`
+      ? `_...dan ${String(result.alerts.length - shown.length)} peringatan provinsi lain. Persempit dengan .bmkg cuaca <provinsi>._`
       : "";
 
   const text = [
-    `*[ CUACA EKSTREM AKTIF BMKG (${String(result.alerts.length)}) ]*`,
-    `Filter : ${result.filterLabel}`,
+    `*[ CUACA EKSTREM AKTIF (${String(result.alerts.length)}) ]*`,
+    `Filter: *${result.filterLabel}*`,
     "",
-    ...items,
-    ...(moreNote ? [moreNote] : []),
+    items.join("\n\n"),
+    ...(moreNote ? ["", moreNote] : []),
     "",
-    "_Tip: Ketik .bmkg cuaca <nama provinsi> untuk lihat detail & peta infografis._",
+    "Peta Nowcast: https://nowcasting.bmkg.go.id/",
+    "_Tip: Ketik .bmkg cuaca <provinsi> untuk peta infografis | Sumber: BMKG Nowcast_",
   ].join("\n");
 
   if (result.topCapDetail?.infographicBuffer) {
@@ -96,7 +99,17 @@ export async function replyTomorrowForecast(
     return;
   }
   const summary = await bmkgBroadcastService.getTomorrowForecast(city);
-  await context.reply(formatDailyForecastDetail(summary));
+  const caption = formatDailyForecastDetail(summary);
+  const card = await bmkgWeatherCardService.renderSingleCityWeatherCard(summary).catch(() => null);
+  if (card) {
+    await context.socket.sendMessage(
+      context.chatJid,
+      { image: card, mimetype: "image/png", caption },
+      { quoted: context.message },
+    );
+    return;
+  }
+  await context.reply(caption);
 }
 
 export async function replyPm25Report(

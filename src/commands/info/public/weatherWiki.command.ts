@@ -1,5 +1,6 @@
 import { bmkgBroadcastService } from "../../../services/info/bmkg/bmkgBroadcast.service";
 import { formatRealtimeGempaList } from "../../../services/info/bmkg/bmkgExtras.helper";
+import { BMKG_OFFICIAL_LINKS } from "../../../services/info/bmkg/bmkgForecast.helper";
 import {
   buildGoogleMapsUrl,
   classifyGempaUrgency,
@@ -13,7 +14,7 @@ import { replyTomorrowForecast } from "./bmkgExtras.command";
 
 function formatGempaList(mode: "m5" | "dirasakan", list: GempaInfo[]): string {
   const title =
-    mode === "m5" ? "*[ 5 GEMPA TERKINI M >= 5.0 BMKG ]*" : "*[ 5 GEMPA DIRASAKAN TERBARU BMKG ]*";
+    mode === "m5" ? "*[ 5 GEMPA TERKINI M >= 5.0 ]*" : "*[ 5 GEMPA DIRASAKAN TERBARU ]*";
 
   const rows = list.slice(0, 5).map((g, idx) => {
     const mapsUrl = buildGoogleMapsUrl(g.koordinat);
@@ -23,17 +24,16 @@ function formatGempaList(mode: "m5" | "dirasakan", list: GempaInfo[]): string {
       : urgency.highMagnitude
         ? " [M>=6.0]"
         : "";
-    const detailLine =
-      mode === "dirasakan" ? `   Dirasakan: ${g.dirasakan}` : `   Potensi  : ${g.potensi}`;
+    const detailLine = mode === "dirasakan" ? `Dirasakan: ${g.dirasakan}` : `Potensi: ${g.potensi}`;
     return [
       `${String(idx + 1)}. *M ${g.magnitude} SR*${badge} - ${g.wilayah}`,
-      `   Waktu    : ${g.tanggal}, ${g.jam} | Kedalaman: ${g.kedalaman}`,
+      `Waktu: ${g.tanggal}, ${g.jam} | Dalam: ${g.kedalaman}`,
       detailLine,
-      ...(mapsUrl ? [`   Peta     : ${mapsUrl}`] : []),
+      ...(mapsUrl ? [`Peta: ${mapsUrl}`] : []),
     ].join("\n");
   });
 
-  return [title, "", ...rows, "", "_Sumber: BMKG Indonesia_"].join("\n");
+  return [title, "", rows.join("\n\n"), "", "_Sumber: BMKG Indonesia_"].join("\n");
 }
 
 async function handleInfoGempa(context: CommandContext): Promise<void> {
@@ -98,24 +98,34 @@ async function handleInfoCuaca(context: CommandContext): Promise<void> {
 
     const c = await publicInfoService.getInfoCuaca(raw);
     const tomorrow = await bmkgBroadcastService.getTomorrowForecast(raw).catch(() => null);
+    const sourceLabel =
+      c.source === "BMKG"
+        ? `BMKG Indonesia${c.observationTime ? ` (slot ${c.observationTime})` : ""}`
+        : "Open-Meteo (fallback)";
+    const feelsText = c.source === "BMKG" ? "" : ` (Terasa ${c.feelsLikeC.toFixed(1)}°C)`;
+
     await context.reply(
       [
-        "*-- [ INFO CUACA ] --*",
-        `Lokasi     : *${c.cityName}* (${c.country})`,
-        `Kondisi    : ${c.condition}`,
-        `Suhu       : *${c.temperatureC.toFixed(1)} °C* (Terasa ${c.feelsLikeC.toFixed(1)} °C)`,
-        `Kelembapan : ${String(Math.round(c.humidityPct))}%`,
-        `Angin      : ${c.windKmh.toFixed(1)} km/jam`,
-        `Zona Waktu : ${c.timezone}`,
+        "*[ INFO CUACA ]*",
+        `Lokasi: *${c.cityName}* (${c.country})`,
+        `Kondisi: *${c.condition}*`,
+        `Suhu: *${c.temperatureC.toFixed(1)}°C*${feelsText}`,
+        `Kelembapan: ${String(Math.round(c.humidityPct))}% | Angin: ${c.windKmh.toFixed(1)} km/j`,
+        `Zona Waktu: ${c.timezone}`,
         ...(tomorrow
           ? [
               "",
-              `Besok (${tomorrow.source}): *${tomorrow.dominantCondition}*, ${String(tomorrow.minTempC)}-${String(tomorrow.maxTempC)}°C`,
-              `_Detail per jam: .cuacabesok ${raw}_`,
+              "*Prakiraan Besok*",
+              `- ${tomorrow.dominantCondition} (${String(tomorrow.minTempC)}-${String(tomorrow.maxTempC)}°C, RH ~${String(tomorrow.avgHumidityPct)}%)`,
+              `- Kartu & per jam: .cuacabesok ${raw}`,
             ]
           : []),
         "",
-        "_Sumber: Open-Meteo & BMKG_",
+        "*Tautan Resmi BMKG*",
+        `- Prakiraan: ${BMKG_OFFICIAL_LINKS.forecast}`,
+        `- Peta Peringatan: ${BMKG_OFFICIAL_LINKS.nowcast}`,
+        "",
+        `_Sumber: ${sourceLabel}_`,
       ].join("\n"),
     );
   } catch (error: unknown) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import sharp from "sharp";
 
 import { commandRouter } from "../src/commands";
 import {
@@ -33,6 +34,13 @@ import {
   getJakartaDateKey,
   getJakartaHour,
 } from "../src/services/info/bmkg/bmkgForecast.helper";
+import {
+  buildWeatherAdvice,
+  extractFourDayPeriods,
+  extractRainWindow,
+} from "../src/services/info/bmkg/bmkgForecastFormatter.helper";
+import { bmkgWeatherCardService } from "../src/services/info/bmkg/bmkgWeatherCard.service";
+import { fetchInfoCuaca } from "../src/services/info/public/weatherAndGeo.helper";
 import { formatBmkgGempaBroadcast } from "../src/services/info/bmkg/bmkgFeed.helper";
 import { mergeSeenBmkgEntries } from "../src/services/info/bmkg/bmkgGempaDedup.helper";
 import { parseBmkgOidTimestampAndSuffix } from "../src/services/info/bmkg/bmkgFeed.helper";
@@ -94,7 +102,7 @@ void test("BMKG tsunami XML parser, bootstrap, PD update dedup, and PM2.5 escala
   assert.ok(first);
   const formatted = formatTsunamiAlertBroadcast(first);
   assert.match(formatted, /WARNING TSUNAMI PD-4/);
-  assert.match(formatted, /Arahan\s+: Tetap waspada\./);
+  assert.match(formatted, /Arahan\*?:\s*Tetap waspada\./);
   assert.match(formatted, /maps\.google\.com\/\?q=-8\.41,121\.39/);
 
   const tsFetch = async () => new Response(sampleXml, { status: 200 });
@@ -171,7 +179,7 @@ void test("BMKG tsunami XML parser, bootstrap, PD update dedup, and PM2.5 escala
     instruction: "Hati-hati terhadap gempabumi susulan",
     shakemapBuffer: null,
   });
-  assert.match(gempaMsg, /Arahan\s+: Hati-hati terhadap gempabumi susulan/);
+  assert.match(gempaMsg, /Arahan\*?:\s*Hati-hati terhadap gempabumi susulan/);
 
   // Preserved prefixes survive 2200 weather entries
   const merged = mergeSeenBmkgEntries(
@@ -268,8 +276,8 @@ void test("Nightly tomorrow weather digest fires once at 20:00 WIB window using 
   assert.equal(palu.source, "Open-Meteo");
   assert.match(formatNightlyForecastDigest("Rabu, 23 Desember 2026", [sby, palu]), /Surabaya/);
 
-  // dispatchExtraBmkgBroadcasts respects empty bmkgWeatherProvinces (gempa-only group)
-  const sent: string[] = [];
+  // dispatchExtraBmkgBroadcasts respects empty bmkgWeatherProvinces (gempa-only group) and sends PNG card
+  const sentPayloads: Array<{ jid: string; content: Record<string, unknown> }> = [];
   const groups = [
     {
       ...buildTenantGroup({ groupJid: "g-java@g.us", tenantCode: "JAVA1" }),
@@ -287,8 +295,8 @@ void test("Nightly tomorrow weather digest fires once at 20:00 WIB window using 
   ];
   const dispatched = await dispatchExtraBmkgBroadcasts(
     {
-      sendMessage: async (jid: string) => {
-        sent.push(jid);
+      sendMessage: async (jid: string, content: Record<string, unknown>) => {
+        sentPayloads.push({ jid, content });
         return {};
       },
     } as never,
@@ -302,9 +310,150 @@ void test("Nightly tomorrow weather digest fires once at 20:00 WIB window using 
       nextNightlyEntries: firstRun.nextNightlyEntries,
       shouldSendNightly: true,
       tomorrowDateKey: "2026-12-23",
+      currentPm25Stations: [
+        { location: "Sorong", lat: 0, lon: 0, time: "", pm25: 68, category: "Tidak Sehat" },
+      ],
       changed: true,
     },
+    [
+      {
+        guid: "link:cjt_1.xml",
+        rawGuid: "",
+        contentHash: "hash:cjt1",
+        title: "Hujan Lebat di Jawa Timur",
+        province: "Jawa Timur",
+        description: "Waspada hujan petir.",
+        link: "https://www.bmkg.go.id/alerts/nowcast/id/cjt_1.xml",
+        pubDateMs: Date.now(),
+      },
+    ],
   );
   assert.equal(dispatched.nightlySent, 1);
-  assert.deepEqual(sent, ["g-java@g.us"]);
+  assert.deepEqual(
+    sentPayloads.map((p) => p.jid),
+    ["g-java@g.us"],
+  );
+  const nightlyContent = sentPayloads[0]?.content;
+  assert.ok(Buffer.isBuffer(nightlyContent?.image));
+  assert.equal(nightlyContent?.mimetype, "image/png");
+  const nightlyCaption = String(nightlyContent?.caption ?? "");
+  assert.match(nightlyCaption, /Nowcast aktif: 1 peringatan \(Jawa Timur\)/);
+  assert.match(nightlyCaption, /PM2\.5 Tidak Sehat: Sorong 68 ug\/m3/);
+  assert.match(nightlyCaption, /https:\/\/www\.bmkg\.go\.id\/cuaca\/prakiraan-cuaca/);
+  assert.match(nightlyCaption, /https:\/\/nowcasting\.bmkg\.go\.id\//);
+  assert.match(nightlyCaption, /https:\/\/www\.bmkg\.go\.id\/cuaca\/satelit/);
+  assert.match(nightlyCaption, /https:\/\/www\.bmkg\.go\.id\/kualitas-udara\/pm25/);
+});
+
+void test("BMKG-first current weather, rich forecast formatter helpers, and Sharp PNG weather cards", async () => {
+  const bmkgFirstFetch = async (url: string) => {
+    if (url.includes("www.bmkg.go.id/publik/cuaca/35.78.01.1001")) {
+      return Response.json({
+        lokasi: { provinsi: "Jawa Timur", timezone: "Asia/Jakarta" },
+        data: [
+          {
+            cuaca: [
+              [
+                {
+                  utc_datetime: "2026-12-22 12:00:00",
+                  local_datetime: "2026-12-22 19:00:00",
+                  t: 27,
+                  hu: 86,
+                  ws: 11,
+                  weather_desc: "Hujan Ringan",
+                },
+              ],
+            ],
+          },
+        ],
+      });
+    }
+    return Response.json({
+      timezone: "Asia/Jakarta",
+      results: [{ name: "Palu", country: "Indonesia", latitude: -0.89, longitude: 119.87 }],
+      current: {
+        temperature_2m: 29.5,
+        apparent_temperature: 32,
+        relative_humidity_2m: 72,
+        wind_speed_10m: 9,
+        weather_code: 2,
+      },
+    });
+  };
+
+  const sbyCurrent = await fetchInfoCuaca(
+    bmkgFirstFetch as never,
+    new BoundedTtlCache(10, 1000),
+    "Surabaya",
+  );
+  assert.equal(sbyCurrent.source, "BMKG");
+  assert.equal(sbyCurrent.condition, "Hujan Ringan");
+  assert.equal(sbyCurrent.observationTime, "19:00");
+
+  const paluCurrent = await fetchInfoCuaca(
+    bmkgFirstFetch as never,
+    new BoundedTtlCache(10, 1000),
+    "Palu",
+  );
+  assert.equal(paluCurrent.source, "Open-Meteo");
+
+  const slots = [
+    { timeLabel: "06:00", condition: "Cerah Berawan", tempC: 25, humidityPct: 84, windKmh: 8 },
+    { timeLabel: "12:00", condition: "Hujan Sedang", tempC: 31, humidityPct: 74, windKmh: 18 },
+    { timeLabel: "15:00", condition: "Hujan Petir", tempC: 28, humidityPct: 86, windKmh: 27 },
+    { timeLabel: "19:00", condition: "Berawan", tempC: 26, humidityPct: 88, windKmh: 10 },
+  ];
+  assert.equal(extractRainWindow(slots), "12:00-15:00");
+  assert.equal(extractFourDayPeriods(slots).length, 4);
+
+  const sampleSummary = {
+    locationName: "Surabaya <Test>",
+    province: "Jawa Timur & Sekitar",
+    targetDateKey: "2026-12-23",
+    targetDateLabel: "Rabu, 23 Desember 2026",
+    source: "BMKG" as const,
+    minTempC: 25,
+    maxTempC: 33,
+    avgHumidityPct: 83,
+    maxWindKmh: 27,
+    dominantCondition: "Hujan Petir",
+    slots,
+  };
+  assert.match(buildWeatherAdvice([sampleSummary]), /payung/i);
+  assert.match(buildWeatherAdvice([sampleSummary]), /angin kencang/i);
+  assert.match(buildWeatherAdvice([sampleSummary]), /minum air/i);
+
+  const digest = formatNightlyForecastDigest("Rabu, 23 Desember 2026", [
+    sampleSummary,
+    {
+      ...sampleSummary,
+      locationName: "Denpasar",
+      province: "Bali",
+      dominantCondition: "Cerah",
+      minTempC: 26,
+      maxTempC: 31,
+      maxWindKmh: 10,
+      slots: [{ timeLabel: "06:00", condition: "Cerah", tempC: 26, humidityPct: 70, windKmh: 10 }],
+    },
+  ]);
+  assert.match(digest, /\*Waspada Hujan \(1\)\*/);
+  assert.match(digest, /\*Cerah \/ Berawan \(1\)\*/);
+  assert.match(digest, /Rawan 12:00-15:00/);
+  assert.doesNotMatch(digest, /[—–]/);
+
+  const multiPng = await bmkgWeatherCardService.renderNightlyWeatherCard(
+    "Rabu, 23 Desember 2026",
+    [sampleSummary],
+    { activeNowcastCount: 2 },
+  );
+  assert.deepEqual([...multiPng.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+  const multiMeta = await sharp(multiPng).metadata();
+  assert.equal(multiMeta.width, 960);
+  assert.ok((multiMeta.height ?? 0) > 350);
+
+  const singlePng = await bmkgWeatherCardService.renderSingleCityWeatherCard(sampleSummary);
+  assert.deepEqual([...singlePng.subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+  const singleMeta = await sharp(singlePng).metadata();
+  assert.equal(singleMeta.width, 880);
+  assert.equal(singleMeta.height, 470);
 });

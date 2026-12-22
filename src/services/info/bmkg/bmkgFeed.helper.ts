@@ -232,16 +232,16 @@ export function formatBmkgGempaMessage(info: GempaInfo, footer: string): string 
 
   lines.push(
     "",
-    `Tanggal   : ${info.tanggal}`,
-    `Waktu     : ${info.jam}`,
-    `Magnitudo : *${info.magnitude} SR*`,
-    `Kedalaman : ${info.kedalaman}`,
-    `Koordinat : ${info.koordinat}`,
-    `Wilayah   : ${info.wilayah}`,
-    `Potensi   : ${info.potensi}`,
-    `Dirasakan : ${info.dirasakan}`,
-    ...(info.instruction ? [`Arahan    : ${info.instruction}`] : []),
-    ...(mapsUrl ? [`Peta      : ${mapsUrl}`] : []),
+    `Tanggal: ${info.tanggal}`,
+    `Waktu: *${info.jam}*`,
+    `Magnitudo: *${info.magnitude} SR*`,
+    `Kedalaman: ${info.kedalaman}`,
+    `Koordinat: ${info.koordinat}`,
+    `Wilayah: ${info.wilayah}`,
+    `Potensi: ${info.potensi}`,
+    `Dirasakan: ${info.dirasakan}`,
+    ...(info.instruction ? ["", `*Arahan*: ${info.instruction}`] : []),
+    ...(mapsUrl ? ["", `Peta Lokasi: ${mapsUrl}`] : []),
     "",
     footer,
   );
@@ -266,18 +266,20 @@ export function formatBmkgWeatherBroadcast(
 
   const metaLines: string[] = [];
   if (capDetail?.severity) {
-    metaLines.push(`Tingkat   : ${capDetail.severity}`);
+    metaLines.push(`Tingkat: *${capDetail.severity}*`);
   }
   if (capDetail?.expiresTextWib) {
-    metaLines.push(`Berlaku   : s/d ${capDetail.expiresTextWib}`);
+    metaLines.push(`Berlaku: s/d ${capDetail.expiresTextWib}`);
   }
 
   const lines = [
-    "*[ PERINGATAN CUACA EKSTREM BMKG ]*",
+    "*[ PERINGATAN CUACA EKSTREM ]*",
     `*${alert.title}*`,
     ...(metaLines.length > 0 ? ["", ...metaLines] : []),
     "",
     cleanDescription || "Waspada potensi cuaca ekstrem di wilayah ini.",
+    "",
+    "Peta Peringatan: https://nowcasting.bmkg.go.id/",
     "",
     footer,
   ];

@@ -21,6 +21,8 @@ export interface CuacaInfo {
   windKmh: number;
   condition: string;
   timezone: string;
+  source?: "BMKG" | "Open-Meteo";
+  observationTime?: string;
 }
 
 export interface WikipediaSummaryInfo {

@@ -124,8 +124,9 @@ void test("BMKG upgrades: regional presets, 38 provinces, boundary match, CAP ma
     },
     activeCap,
   );
-  assert.match(weatherText, /Tingkat\s+: Tinggi \(Waspada\)/);
-  assert.match(weatherText, /Berlaku\s+: s\/d /);
+  assert.match(weatherText, /Tingkat:\s*\*Tinggi \(Waspada\)\*/);
+  assert.match(weatherText, /Berlaku:\s*s\/d /);
+  assert.match(weatherText, /https:\/\/nowcasting\.bmkg\.go\.id\//);
 
   // Gempa list endpoint (m5 & dirasakan)
   const listFetch = async () =>
@@ -236,7 +237,7 @@ void test("BmkgBroadcastService attaches CAP infographic map and skips expired C
   assert.equal(res.weatherSent, 1);
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0]?.content.image, fakeJpg);
-  assert.match(String(sent[0]?.content.caption ?? ""), /Tingkat\s+: Sedang/);
+  assert.match(String(sent[0]?.content.caption ?? ""), /Tingkat:\s*\*Sedang\*/);
 });
 
 void test("SuperOwnerBroadcastService: parses flags, targets active groups/single code, blocks MNJ typo", async () => {

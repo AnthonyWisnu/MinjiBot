@@ -212,6 +212,7 @@ export class BmkgBroadcastService {
       this.fetchFn,
       eligibleGroups,
       extraPlan,
+      weatherAlerts ?? [],
     );
 
     logger.info(

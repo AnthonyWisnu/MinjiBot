@@ -8,10 +8,12 @@ import {
   BMKG_BROADCAST_DELAY_MS,
   BMKG_NIGHTLY_FORECAST_END_HOUR_WIB,
   BMKG_NIGHTLY_FORECAST_HOUR_WIB,
+  matchesAnyBmkgProvince,
   resolveEffectiveBmkgProvinces,
 } from "./bmkg.constants";
 import { sendBmkgGroupPayload } from "./bmkgCap.helper";
 import { getCapitalCityByProvince } from "./bmkgCities.catalog";
+import type { BmkgWeatherAlert } from "./bmkgFeed.helper";
 import {
   buildPm25StateKey,
   fetchBmkgPm25,
@@ -29,8 +31,10 @@ import {
   getJakartaDateKey,
   getJakartaHour,
   type DailyWeatherSummary,
+  type NightlyDigestBonus,
 } from "./bmkgForecast.helper";
 import { NIGHTLY_PREFIX, PM25_PREFIX, TSUNAMI_PREFIX } from "./bmkgGempaDedup.helper";
+import { bmkgWeatherCardService } from "./bmkgWeatherCard.service";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -42,6 +46,7 @@ export interface ExtraPollStatePlan {
   nextNightlyEntries: string[];
   shouldSendNightly: boolean;
   tomorrowDateKey: string;
+  currentPm25Stations?: BmkgPm25Station[];
   changed: boolean;
 }
 
@@ -112,6 +117,7 @@ export function planNightlyForecast(
   nextNightlyEntries: string[];
   shouldSendNightly: boolean;
   tomorrowDateKey: string;
+  currentPm25Stations?: BmkgPm25Station[];
   changed: boolean;
 } {
   const existing = existingEntries.filter((e) => e.startsWith(NIGHTLY_PREFIX));
@@ -171,6 +177,7 @@ export async function pollExtraBmkgFeeds(
     nextNightlyEntries: nightPlan.nextNightlyEntries,
     shouldSendNightly: nightPlan.shouldSendNightly,
     tomorrowDateKey: nightPlan.tomorrowDateKey,
+    ...(pm25Stations ? { currentPm25Stations: pm25Stations } : {}),
     changed: tsPlan.changed || pmPlan.changed || nightPlan.changed,
   };
 }
@@ -180,6 +187,7 @@ export async function dispatchExtraBmkgBroadcasts(
   fetchFn: typeof safeFetchExternal,
   eligibleGroups: readonly BmkgEligibleGroup[],
   plan: ExtraPollStatePlan,
+  activeWeatherAlerts: readonly BmkgWeatherAlert[] = [],
 ): Promise<{ tsunamiSent: number; pm25Sent: number; nightlySent: number }> {
   let tsunamiSent = 0;
   for (const alert of plan.freshTsunamiAlerts) {
@@ -228,10 +236,34 @@ export async function dispatchExtraBmkgBroadcasts(
       fetchFn,
       eligibleGroups,
       plan.tomorrowDateKey,
+      activeWeatherAlerts,
+      plan.currentPm25Stations ?? [],
     );
   }
 
   return { tsunamiSent, pm25Sent, nightlySent };
+}
+
+function buildGroupNightlyBonus(
+  provinces: readonly string[],
+  activeWeatherAlerts: readonly BmkgWeatherAlert[],
+  currentPm25Stations: readonly BmkgPm25Station[],
+): NightlyDigestBonus {
+  const matchedAlerts = activeWeatherAlerts.filter((alert) =>
+    matchesAnyBmkgProvince(alert.province || alert.title, provinces),
+  );
+  const activeNowcastProvinces = [
+    ...new Set(matchedAlerts.map((a) => a.province).filter((p) => p.length > 0)),
+  ];
+  const unhealthyPm25 = currentPm25Stations
+    .filter((s) => isUnhealthyPm25Category(s.category))
+    .map((s) => ({ location: s.location, pm25: s.pm25, category: s.category }));
+
+  return {
+    activeNowcastCount: matchedAlerts.length,
+    activeNowcastProvinces,
+    unhealthyPm25,
+  };
 }
 
 async function dispatchNightlyTomorrowDigest(
@@ -239,6 +271,8 @@ async function dispatchNightlyTomorrowDigest(
   fetchFn: typeof safeFetchExternal,
   eligibleGroups: readonly BmkgEligibleGroup[],
   tomorrowDateKey: string,
+  activeWeatherAlerts: readonly BmkgWeatherAlert[],
+  currentPm25Stations: readonly BmkgPm25Station[],
 ): Promise<number> {
   const uniqueProvinces = new Set<string>();
   for (const group of eligibleGroups) {
@@ -279,15 +313,28 @@ async function dispatchNightlyTomorrowDigest(
       .filter((s): s is DailyWeatherSummary => s !== undefined);
     if (summaries.length === 0) continue;
 
-    const text = formatNightlyForecastDigest(targetDateLabel, summaries);
+    const bonus = buildGroupNightlyBonus(provinces, activeWeatherAlerts, currentPm25Stations);
+    const text = formatNightlyForecastDigest(targetDateLabel, summaries, bonus);
+    let cardBuffer: Buffer | null = null;
+    try {
+      cardBuffer = await bmkgWeatherCardService.renderNightlyWeatherCard(
+        targetDateLabel,
+        summaries,
+        bonus,
+      );
+    } catch (err: unknown) {
+      logger.warn({ err, groupJid: group.groupJid }, "Render kartu PNG cuaca besok gagal");
+    }
+
     if (
       await sendBmkgGroupPayload(
         socket,
         group.groupJid,
         text,
-        null,
+        cardBuffer,
         { tomorrowDateKey },
         "Gagal mengirim ringkasan cuaca besok ke grup",
+        "image/png",
       )
     ) {
       sentCount += 1;
