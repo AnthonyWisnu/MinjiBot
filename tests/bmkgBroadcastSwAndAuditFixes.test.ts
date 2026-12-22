@@ -10,15 +10,21 @@ import { TenantGuard } from "../src/guards/tenantGuard";
 import { classifyCommandUx } from "../src/services/group/baileysNativeParsers.helper";
 import {
   ALL_BMKG_PROVINCES,
+  BMKG_MAX_SEEN_WEATHER_GUIDS,
   matchesAnyBmkgProvince,
   parseProvinceCommandInput,
 } from "../src/services/info/bmkg/bmkg.constants";
 import { BmkgBroadcastService } from "../src/services/info/bmkg/bmkgBroadcast.service";
 import { parseBmkgCapXml } from "../src/services/info/bmkg/bmkgCap.helper";
 import {
+  evaluateGempaUpdate,
+  mergeSeenBmkgEntries,
+} from "../src/services/info/bmkg/bmkgGempaDedup.helper";
+import {
   buildGoogleMapsUrl,
   formatBmkgGempaBroadcast,
   formatBmkgWeatherBroadcast,
+  parseBmkgOidTimestampAndSuffix,
 } from "../src/services/info/bmkg/bmkgFeed.helper";
 import { lookupIpInfoApi } from "../src/services/info/geek/pokemonAndExtras.helper";
 import { translateTextExternal } from "../src/services/info/public/langAndDev.helper";
@@ -573,4 +579,101 @@ void test("BMKG settings allow WhatsApp Group Admin (MEMBER with WA admin) and r
     "Jawa Timur",
     "Bali",
   ]);
+});
+
+void test("BMKG earthquake dedup prevents CDN flip-flop, timezone format changes, minor revisions, and weather eviction", () => {
+  assert.equal(BMKG_MAX_SEEN_WEATHER_GUIDS, 2000);
+
+  const baseEq = {
+    tanggal: "22 Des 2026",
+    jam: "16:30:16 WIB",
+    dateTime: "2026-12-22T09:30:16+00:00",
+    magnitude: "5.1",
+    kedalaman: "18 km",
+    koordinat: "-6.18,104.31",
+    wilayah: "Tanggamus",
+    potensi: "Gempa dirasakan",
+    dirasakan: "III Bengkunat",
+    shakemapBuffer: null,
+  };
+
+  // Initial seed matching live VPS state (only lastGempaKey, no gempa: entries yet)
+  const e0 = evaluateGempaUpdate(baseEq, "2026-12-22T09:30:16+00:00", []);
+  assert.equal(e0.isNew, false);
+  assert.equal(e0.nextGempaEntries.length, 1);
+
+  // Same earthquake with Z or +07:00 timezone format must be skipped
+  const eTzZ = evaluateGempaUpdate(
+    { ...baseEq, dateTime: "2026-12-22T09:30:16Z" },
+    e0.nextLastGempaKey,
+    e0.nextGempaEntries,
+  );
+  assert.equal(eTzZ.isNew, false);
+
+  const eTzWib = evaluateGempaUpdate(
+    { ...baseEq, dateTime: "2026-12-22T16:30:16+07:00" },
+    e0.nextLastGempaKey,
+    e0.nextGempaEntries,
+  );
+  assert.equal(eTzWib.isNew, false);
+
+  // Minor BMKG revision (+15s, +0.05 deg) must be skipped
+  const eRev = evaluateGempaUpdate(
+    { ...baseEq, dateTime: "2026-12-22T09:30:31+00:00", koordinat: "-6.23,104.35" },
+    e0.nextLastGempaKey,
+    e0.nextGempaEntries,
+  );
+  assert.equal(eRev.isNew, false);
+
+  // CDN flip-flop returning older earthquake (16:11:55) must be skipped and NOT regress lastGempaKey
+  const olderEq = {
+    ...baseEq,
+    jam: "16:11:55 WIB",
+    dateTime: "2026-12-22T09:11:55+00:00",
+    koordinat: "-7.95,108.15",
+    wilayah: "Pangandaran",
+  };
+  const eFlip = evaluateGempaUpdate(olderEq, e0.nextLastGempaKey, e0.nextGempaEntries);
+  assert.equal(eFlip.isNew, false);
+  assert.equal(eFlip.nextLastGempaKey, "2026-12-22T09:30:16+00:00");
+
+  // Re-receiving 16:30:16 after flip-flop must still be skipped
+  const eBack = evaluateGempaUpdate(baseEq, eFlip.nextLastGempaKey, eFlip.nextGempaEntries);
+  assert.equal(eBack.isNew, false);
+
+  // Genuinely new aftershock at same spot 5 minutes later (zero cooldown) IS sent
+  const aftershock = {
+    ...baseEq,
+    jam: "16:35:16 WIB",
+    dateTime: "2026-12-22T09:35:16+00:00",
+  };
+  const eAfter = evaluateGempaUpdate(aftershock, eBack.nextLastGempaKey, eBack.nextGempaEntries);
+  assert.equal(eAfter.isNew, true);
+  assert.equal(eAfter.nextLastGempaKey, "2026-12-22T09:35:16+00:00");
+
+  // Legacy OIDs >24h are pruned while recent OIDs (<24h) are preserved
+  const oidMerged = mergeSeenBmkgEntries(
+    eAfter.nextGempaEntries,
+    ["link:fresh_1_alert.xml"],
+    ["2.49.0.1.360.0.2026.12.20.12.36.001", "2.49.0.1.360.0.2026.12.22.10.36.002"],
+    Date.parse("2026-12-22T12:00:00Z"),
+    parseBmkgOidTimestampAndSuffix,
+  );
+  assert.equal(oidMerged.includes("2.49.0.1.360.0.2026.12.20.12.36.001"), false);
+  assert.equal(oidMerged.includes("2.49.0.1.360.0.2026.12.22.10.36.002"), true);
+
+  // Weather key saturation (2200 entries) caps at 2000 without ever evicting gempa: entries
+  const manyWeather = Array.from({ length: 2200 }, (_, i) => `link:prov_${String(i)}_alert.xml`);
+  const merged = mergeSeenBmkgEntries(
+    eAfter.nextGempaEntries,
+    manyWeather,
+    [],
+    Date.parse("2026-12-22T12:00:00Z"),
+    parseBmkgOidTimestampAndSuffix,
+  );
+  assert.equal(
+    merged.some((k) => k.startsWith("gempa:ev:")),
+    true,
+  );
+  assert.equal(merged.filter((k) => k.startsWith("link:")).length, 2000);
 });

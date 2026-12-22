@@ -34,6 +34,11 @@ import {
   type BmkgCapDetail,
 } from "./bmkgCap.helper";
 import {
+  buildGempaBootstrapEntry,
+  evaluateGempaUpdate,
+  mergeSeenBmkgEntries,
+} from "./bmkgGempaDedup.helper";
+import {
   fetchBmkgWeatherNowcast,
   formatBmkgGempaBroadcast,
   formatBmkgWeatherBroadcast,
@@ -106,43 +111,56 @@ export class BmkgBroadcastService {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
 
-    const gempaKey = gempa
-      ? (gempa.dateTime ?? `${gempa.tanggal}|${gempa.jam}|${gempa.koordinat}`)
-      : null;
-
     if (!state) {
-      const initialGuids = [
+      const gempaInit = gempa
+        ? buildGempaBootstrapEntry(gempa)
+        : { lastGempaKey: null, gempaEntries: [] };
+      const initialWeatherKeys = [
         ...new Set((weatherAlerts ?? []).flatMap((alert) => [alert.guid, alert.contentHash])),
       ].slice(0, BMKG_MAX_SEEN_WEATHER_GUIDS);
-      await this.repo.saveState({ lastGempaKey: gempaKey, seenWeatherGuids: initialGuids });
+      await this.repo.saveState({
+        lastGempaKey: gempaInit.lastGempaKey,
+        seenWeatherGuids: [...gempaInit.gempaEntries, ...initialWeatherKeys],
+      });
       logger.info(
-        { lastGempaKey: gempaKey, seededWeatherCount: initialGuids.length },
+        { lastGempaKey: gempaInit.lastGempaKey, seededWeatherCount: initialWeatherKeys.length },
         "Baseline Auto-BMKG berhasil diinisialisasi tanpa spam berita lama",
       );
       return { gempaSent: 0, weatherSent: 0, bootstrapped: true };
     }
 
-    const hasNewGempa = Boolean(gempa && gempaKey && gempaKey !== state.lastGempaKey);
-    const existingGuids = parseSeenWeatherGuids(state.seenWeatherGuids);
+    const existingEntries = parseSeenWeatherGuids(state.seenWeatherGuids);
+    const gempaEval = evaluateGempaUpdate(gempa, state.lastGempaKey, existingEntries);
+    const hasNewGempa = gempaEval.isNew;
     const { freshWeatherAlerts, migratedOrNewKeys } = partitionFreshWeatherAlerts(
       weatherAlerts,
-      existingGuids,
+      existingEntries,
       BMKG_WEATHER_MAX_AGE_MS,
       now.getTime(),
       parseBmkgOidTimestampAndSuffix,
     );
 
-    if (!hasNewGempa && migratedOrNewKeys.length === 0) {
+    const nextSeenEntries = mergeSeenBmkgEntries(
+      gempaEval.nextGempaEntries,
+      migratedOrNewKeys,
+      existingEntries,
+      now.getTime(),
+      parseBmkgOidTimestampAndSuffix,
+    );
+    const stateChanged =
+      hasNewGempa ||
+      migratedOrNewKeys.length > 0 ||
+      gempaEval.nextLastGempaKey !== state.lastGempaKey ||
+      nextSeenEntries.length !== existingEntries.length;
+
+    if (!stateChanged) {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
 
     // Simpan state lebih dulu agar restart di tengah siaran tidak menyebabkan duplikasi
     await this.repo.saveState({
-      lastGempaKey: hasNewGempa ? gempaKey : state.lastGempaKey,
-      seenWeatherGuids: [...new Set([...migratedOrNewKeys, ...existingGuids])].slice(
-        0,
-        BMKG_MAX_SEEN_WEATHER_GUIDS,
-      ),
+      lastGempaKey: gempaEval.nextLastGempaKey,
+      seenWeatherGuids: nextSeenEntries,
     });
 
     if (!hasNewGempa && freshWeatherAlerts.length === 0) {
