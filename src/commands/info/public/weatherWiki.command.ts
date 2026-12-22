@@ -1,3 +1,5 @@
+import { bmkgBroadcastService } from "../../../services/info/bmkg/bmkgBroadcast.service";
+import { formatRealtimeGempaList } from "../../../services/info/bmkg/bmkgExtras.helper";
 import {
   buildGoogleMapsUrl,
   classifyGempaUrgency,
@@ -7,6 +9,7 @@ import { publicInfoService, type GempaInfo } from "../../../services/info/public
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
+import { replyTomorrowForecast } from "./bmkgExtras.command";
 
 function formatGempaList(mode: "m5" | "dirasakan", list: GempaInfo[]): string {
   const title =
@@ -50,10 +53,16 @@ async function handleInfoGempa(context: CommandContext): Promise<void> {
       return;
     }
 
+    if (sub === "realtime" || sub === "live" || sub === "kecil") {
+      const items = await bmkgBroadcastService.getRealtimeGempa();
+      await context.reply(formatRealtimeGempaList(items));
+      return;
+    }
+
     const info = await publicInfoService.getInfoGempa();
     const caption = formatBmkgGempaMessage(
       info,
-      "_Sumber: BMKG Indonesia | Cek list: .gempa m5 / .gempa dirasakan_",
+      "_Sumber: BMKG Indonesia | Cek list: .gempa m5 / .gempa dirasakan / .gempa realtime_",
     );
 
     if (info.shakemapBuffer) {
@@ -73,15 +82,22 @@ async function handleInfoGempa(context: CommandContext): Promise<void> {
 async function handleInfoCuaca(context: CommandContext): Promise<void> {
   try {
     if (!(await ensureMediaCommandAllowed(context))) return;
-    const city = context.argsText.trim();
-    if (!city) {
+    const raw = context.argsText.trim();
+    if (!raw) {
       await context.reply(
-        "Format salah.\nGunakan: *.infocuaca <kota>*\nContoh: *.infocuaca Jakarta*",
+        "Format salah.\nGunakan: *.infocuaca <kota>* atau *.cuaca <kota> besok*\nContoh: *.cuaca Surabaya besok*",
       );
       return;
     }
 
-    const c = await publicInfoService.getInfoCuaca(city);
+    if (/\bbesok$/i.test(raw)) {
+      const cityForTomorrow = raw.replace(/\s*besok$/i, "").trim();
+      await replyTomorrowForecast(context, cityForTomorrow);
+      return;
+    }
+
+    const c = await publicInfoService.getInfoCuaca(raw);
+    const tomorrow = await bmkgBroadcastService.getTomorrowForecast(raw).catch(() => null);
     await context.reply(
       [
         "*-- [ INFO CUACA ] --*",
@@ -91,8 +107,15 @@ async function handleInfoCuaca(context: CommandContext): Promise<void> {
         `Kelembapan : ${String(Math.round(c.humidityPct))}%`,
         `Angin      : ${c.windKmh.toFixed(1)} km/jam`,
         `Zona Waktu : ${c.timezone}`,
+        ...(tomorrow
+          ? [
+              "",
+              `Besok (${tomorrow.source}): *${tomorrow.dominantCondition}*, ${String(tomorrow.minTempC)}-${String(tomorrow.maxTempC)}°C`,
+              `_Detail per jam: .cuacabesok ${raw}_`,
+            ]
+          : []),
         "",
-        "_Sumber: Open-Meteo_",
+        "_Sumber: Open-Meteo & BMKG_",
       ].join("\n"),
     );
   } catch (error: unknown) {

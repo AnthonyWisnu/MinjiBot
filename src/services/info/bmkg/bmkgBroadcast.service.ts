@@ -10,17 +10,16 @@ import {
 import { TenantGroupSettingRepository } from "../../../repositories/tenantGroupSetting.repository";
 import type { CommandContext } from "../../../types/command";
 import type { Role } from "../../../types/role";
+import { BoundedTtlCache } from "../../../utils/ttlCache";
 import { safeFetchExternal } from "../../../utils/urlValidator";
 import { identityResolverService } from "../../identity/identityResolver.service";
 import { tenantFeatureService } from "../../tenant/tenantFeature.service";
 import { tenantRuntimeCacheService } from "../../tenant/tenantRuntimeCache.service";
 import { fetchBmkgGempaFresh } from "../public/weatherAndGeo.helper";
 import {
-  BMKG_BROADCAST_DELAY_MS,
   BMKG_MAX_SEEN_WEATHER_GUIDS,
   BMKG_WEATHER_MAX_AGE_MS,
   DEFAULT_BMKG_JAVA_PROVINCES,
-  matchesAnyBmkgProvince,
   parseProvinceCommandInput,
   resolveEffectiveBmkgProvinces,
 } from "./bmkg.constants";
@@ -30,27 +29,40 @@ import {
   parseSeenWeatherGuids,
   partitionFreshWeatherAlerts,
   resolveLiveWeatherTarget,
-  sendBmkgGroupPayload,
   type BmkgCapDetail,
 } from "./bmkgCap.helper";
+import { dispatchCoreBmkgBroadcasts } from "./bmkgDispatch.helper";
+import {
+  fetchBmkgPm25,
+  fetchBmkgSatelliteImage,
+  fetchInatewsRealtimeGempa,
+  type BmkgPm25Station,
+  type BmkgSatelliteMode,
+  type InatewsRealtimeGempaItem,
+} from "./bmkgExtras.helper";
+import { dispatchExtraBmkgBroadcasts, pollExtraBmkgFeeds } from "./bmkgExtrasBroadcast.helper";
+import {
+  fetchDailyForecastByCity,
+  getJakartaDateKey,
+  type DailyWeatherSummary,
+} from "./bmkgForecast.helper";
+import {
+  fetchBmkgWeatherNowcast,
+  parseBmkgOidTimestampAndSuffix,
+  type BmkgWeatherAlert,
+} from "./bmkgFeed.helper";
 import {
   buildGempaBootstrapEntry,
   evaluateGempaUpdate,
   mergeSeenBmkgEntries,
 } from "./bmkgGempaDedup.helper";
-import {
-  fetchBmkgWeatherNowcast,
-  formatBmkgGempaBroadcast,
-  formatBmkgWeatherBroadcast,
-  parseBmkgOidTimestampAndSuffix,
-  type BmkgWeatherAlert,
-} from "./bmkgFeed.helper";
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface BmkgPollResult {
   gempaSent: number;
   weatherSent: number;
+  tsunamiSent?: number;
+  pm25Sent?: number;
+  nightlySent?: number;
   bootstrapped: boolean;
 }
 
@@ -74,6 +86,9 @@ type FeatureServiceLike = Pick<
 >;
 
 export class BmkgBroadcastService {
+  private readonly forecastCache = new BoundedTtlCache<DailyWeatherSummary>(80, 20 * 60 * 1000);
+  private readonly pm25Cache = new BoundedTtlCache<BmkgPm25Station[]>(4, 10 * 60 * 1000);
+
   constructor(
     private readonly repo: Pick<
       BmkgBroadcastRepository,
@@ -131,7 +146,6 @@ export class BmkgBroadcastService {
 
     const existingEntries = parseSeenWeatherGuids(state.seenWeatherGuids);
     const gempaEval = evaluateGempaUpdate(gempa, state.lastGempaKey, existingEntries);
-    const hasNewGempa = gempaEval.isNew;
     const { freshWeatherAlerts, migratedOrNewKeys } = partitionFreshWeatherAlerts(
       weatherAlerts,
       existingEntries,
@@ -139,6 +153,7 @@ export class BmkgBroadcastService {
       now.getTime(),
       parseBmkgOidTimestampAndSuffix,
     );
+    const extraPlan = await pollExtraBmkgFeeds(this.fetchFn, existingEntries, now);
 
     const nextSeenEntries = mergeSeenBmkgEntries(
       gempaEval.nextGempaEntries,
@@ -146,10 +161,16 @@ export class BmkgBroadcastService {
       existingEntries,
       now.getTime(),
       parseBmkgOidTimestampAndSuffix,
+      {
+        tsunamiEntries: extraPlan.nextTsunamiEntries,
+        pm25Entries: extraPlan.nextPm25Entries,
+        nightlyEntries: extraPlan.nextNightlyEntries,
+      },
     );
     const stateChanged =
-      hasNewGempa ||
+      gempaEval.isNew ||
       migratedOrNewKeys.length > 0 ||
+      extraPlan.changed ||
       gempaEval.nextLastGempaKey !== state.lastGempaKey ||
       nextSeenEntries.length !== existingEntries.length;
 
@@ -157,13 +178,18 @@ export class BmkgBroadcastService {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
 
-    // Simpan state lebih dulu agar restart di tengah siaran tidak menyebabkan duplikasi
     await this.repo.saveState({
       lastGempaKey: gempaEval.nextLastGempaKey,
       seenWeatherGuids: nextSeenEntries,
     });
 
-    if (!hasNewGempa && freshWeatherAlerts.length === 0) {
+    const hasBroadcastWork =
+      gempaEval.isNew ||
+      freshWeatherAlerts.length > 0 ||
+      extraPlan.freshTsunamiAlerts.length > 0 ||
+      extraPlan.escalatedPm25Stations.length > 0 ||
+      extraPlan.shouldSendNightly;
+    if (!hasBroadcastWork) {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
 
@@ -172,69 +198,33 @@ export class BmkgBroadcastService {
       return { gempaSent: 0, weatherSent: 0, bootstrapped: false };
     }
 
-    let gempaSent = 0;
-    if (hasNewGempa && gempa) {
-      const caption = formatBmkgGempaBroadcast(gempa);
-      for (const group of eligibleGroups) {
-        if (
-          await sendBmkgGroupPayload(
-            socket,
-            group.groupJid,
-            caption,
-            gempa.shakemapBuffer,
-            {},
-            "Gagal mengirim info gempa BMKG ke grup",
-          )
-        ) {
-          gempaSent += 1;
-        }
-        await sleep(BMKG_BROADCAST_DELAY_MS);
-      }
-    }
-
-    let weatherSent = 0;
-    for (const alert of freshWeatherAlerts) {
-      const matchTarget = alert.province || alert.title;
-      const targetGroups = eligibleGroups.filter((group) =>
-        matchesAnyBmkgProvince(
-          matchTarget,
-          resolveEffectiveBmkgProvinces(group.groupSetting?.bmkgWeatherProvinces),
-        ),
-      );
-      if (targetGroups.length === 0) continue;
-
-      const capDetail = alert.link ? await fetchBmkgCapDetail(this.fetchFn, alert.link, now) : null;
-      if (capDetail?.isExpired) continue;
-
-      const caption = formatBmkgWeatherBroadcast(alert, capDetail);
-      for (const group of targetGroups) {
-        if (
-          await sendBmkgGroupPayload(
-            socket,
-            group.groupJid,
-            caption,
-            capDetail?.infographicBuffer,
-            { guid: alert.guid },
-            "Gagal mengirim peringatan cuaca BMKG ke grup",
-          )
-        ) {
-          weatherSent += 1;
-        }
-        await sleep(BMKG_BROADCAST_DELAY_MS);
-      }
-    }
+    const coreSent = await dispatchCoreBmkgBroadcasts({
+      socket,
+      fetchFn: this.fetchFn,
+      eligibleGroups,
+      hasNewGempa: gempaEval.isNew,
+      gempa,
+      freshWeatherAlerts,
+      now,
+    });
+    const extraSent = await dispatchExtraBmkgBroadcasts(
+      socket,
+      this.fetchFn,
+      eligibleGroups,
+      extraPlan,
+    );
 
     logger.info(
       {
-        gempaSent,
-        weatherSent,
+        ...coreSent,
+        ...extraSent,
         eligibleGroupCount: eligibleGroups.length,
         freshWeatherCount: freshWeatherAlerts.length,
       },
       "Broadcast Auto-BMKG selesai",
     );
 
-    return { gempaSent, weatherSent, bootstrapped: false };
+    return { ...coreSent, ...extraSent, bootstrapped: false };
   }
 
   private async resolveBmkgManagerRole(context: CommandContext): Promise<Role> {
@@ -271,7 +261,6 @@ export class BmkgBroadcastService {
     const feature = await this.featureSvc.getFeatureSetting(tenantGroup.groupJid);
     const groupSetting = await this.groupSettingRepo.ensureForGroup(tenantGroup.groupJid);
     const rawProvinces = groupSetting.bmkgWeatherProvinces;
-
     return {
       tenantName: tenantGroup.name ?? "Tanpa Nama",
       tenantCode: tenantGroup.tenantCode,
@@ -313,20 +302,14 @@ export class BmkgBroadcastService {
       tenantGroup: context.tenantGroup,
       isGroup: context.isGroup,
     });
-
     const parsed = parseProvinceCommandInput(rawInput);
-    if (!parsed.ok) {
-      throw new AppUserError(parsed.message);
-    }
-
+    if (!parsed.ok) throw new AppUserError(parsed.message);
     await this.groupSettingRepo.ensureForGroup(tenantGroup.groupJid);
     await this.groupSettingRepo.update(tenantGroup.groupJid, {
       bmkgWeatherProvinces: parsed.value ?? Prisma.DbNull,
     });
-
     tenantRuntimeCacheService.invalidate(tenantGroup.groupJid);
     this.featureSvc.invalidateCache(tenantGroup.groupJid);
-
     const config = await this.getGroupBmkgConfig({ ...context, role: effectiveRole, tenantGroup });
     return {
       config,
@@ -342,13 +325,11 @@ export class BmkgBroadcastService {
     const allAlerts = await fetchBmkgWeatherNowcast(this.fetchFn);
     let groupProvinces: readonly string[] | null = null;
     let isGroupDefaultJava = false;
-
     if (!rawFilter.trim() && context.isGroup && context.tenantGroup) {
       const setting = await this.groupSettingRepo.ensureForGroup(context.tenantGroup.groupJid);
       groupProvinces = resolveEffectiveBmkgProvinces(setting.bmkgWeatherProvinces);
       isGroupDefaultJava = setting.bmkgWeatherProvinces === null;
     }
-
     const { targetProvinces, filterLabel } = resolveLiveWeatherTarget({
       rawFilter,
       groupProvinces,
@@ -359,12 +340,38 @@ export class BmkgBroadcastService {
     const topCapDetail = first?.link
       ? await fetchBmkgCapDetail(this.fetchFn, first.link, now)
       : null;
-
     return {
       filterLabel,
       alerts: matched,
       topCapDetail: topCapDetail?.isExpired ? null : topCapDetail,
     };
+  }
+
+  async getPm25Stations(): Promise<BmkgPm25Station[]> {
+    const cached = this.pm25Cache.get("all");
+    if (cached) return cached;
+    const rows = await fetchBmkgPm25(this.fetchFn);
+    this.pm25Cache.set("all", rows);
+    return rows;
+  }
+
+  getSatelliteMap(
+    mode: BmkgSatelliteMode,
+  ): Promise<{ buffer: Buffer; title: string; caption: string }> {
+    return fetchBmkgSatelliteImage(this.fetchFn, mode);
+  }
+
+  getRealtimeGempa(): Promise<InatewsRealtimeGempaItem[]> {
+    return fetchInatewsRealtimeGempa(this.fetchFn);
+  }
+
+  getTomorrowForecast(rawCity: string, now = new Date()): Promise<DailyWeatherSummary> {
+    return fetchDailyForecastByCity(
+      this.fetchFn,
+      this.forecastCache,
+      rawCity,
+      getJakartaDateKey(now, 1),
+    );
   }
 }
 

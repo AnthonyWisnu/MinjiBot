@@ -240,6 +240,7 @@ export function formatBmkgGempaMessage(info: GempaInfo, footer: string): string 
     `Wilayah   : ${info.wilayah}`,
     `Potensi   : ${info.potensi}`,
     `Dirasakan : ${info.dirasakan}`,
+    ...(info.instruction ? [`Arahan    : ${info.instruction}`] : []),
     ...(mapsUrl ? [`Peta      : ${mapsUrl}`] : []),
     "",
     footer,

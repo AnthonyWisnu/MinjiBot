@@ -9,6 +9,7 @@ export interface GempaInfo {
   dirasakan: string;
   shakemapBuffer: Buffer | null;
   dateTime?: string;
+  instruction?: string;
 }
 
 export interface CuacaInfo {

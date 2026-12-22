@@ -3,10 +3,14 @@ import {
   bmkgBroadcastService,
   type BmkgGroupConfigSummary,
 } from "../../../services/info/bmkg/bmkgBroadcast.service";
-import { formatBmkgWeatherBroadcast } from "../../../services/info/bmkg/bmkgFeed.helper";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
-import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
 import { formatUserSafeError } from "../../../utils/userSafeError";
+import {
+  replyBmkgWeatherNow,
+  replyPm25Report,
+  replySatelliteImage,
+  replyTomorrowForecast,
+} from "./bmkgExtras.command";
 
 function formatBmkgStatus(config: BmkgGroupConfigSummary, prefix?: string): string {
   const provinceText = formatProvinceListSummary(config.provinces, config.isDefaultJava);
@@ -17,122 +21,74 @@ function formatBmkgStatus(config: BmkgGroupConfigSummary, prefix?: string): stri
     `Grup     : ${config.tenantName}`,
     `Kode     : ${config.tenantCode}`,
     `Status   : ${config.enabled ? "ON" : "OFF"}`,
-    `Gempa    : Semua gempa terbaru BMKG`,
+    `Gempa    : Semua gempa terbaru BMKG + Tsunami InaTEWS`,
     `Cuaca    : ${provinceText}`,
+    `Harian   : Ringkasan cuaca besok otomatis (20:00 WIB)`,
+    `PM2.5    : Peringatan saat naik ke Tidak Sehat+`,
     "",
-    "Perintah:",
-    "- .bmkg cuaca [wilayah/pulau] (cek peringatan aktif)",
-    "- .bmkg on / .bmkg off (Admin)",
+    "Cek manual:",
+    "- .bmkg cuaca [wilayah/pulau]",
+    "- .bmkg besok <kota> (atau .cuacabesok <kota>)",
+    "- .bmkg udara [kota] (atau .pm25 [kota])",
+    "- .bmkg satelit [awan|hujan] (atau .satelit)",
+    "- .bmkg hotspot (atau .karhutla)",
+    "",
+    "Kontrol admin (Owner / Admin Grup WA):",
+    "- .bmkg on / .bmkg off",
     "- .bmkg provinsi jawa (reset 6 provinsi Jawa)",
     "- .bmkg provinsi jawa, bali, sumatra, ntb, ntt",
     "- .bmkg provinsi semua / off",
-    "Preset pulau: jawa, sumatra, bali, nusra, kalimantan, sulawesi, maluku, papua, semua",
   ];
 
   return lines.join("\n");
 }
 
-async function handleBmkgWeatherNow(context: CommandContext, rawFilter: string): Promise<void> {
-  if (!(await ensureMediaCommandAllowed(context))) return;
-
-  const result = await bmkgBroadcastService.getLiveWeatherWarnings(context, rawFilter);
-  if (result.alerts.length === 0) {
-    await context.reply(
-      [
-        "*[ PERINGATAN CUACA EKSTREM BMKG ]*",
-        `Wilayah : ${result.filterLabel}`,
-        "",
-        "Saat ini tidak ada peringatan dini cuaca ekstrem aktif untuk wilayah tersebut.",
-        "",
-        "_Tip: Cek nasional dengan .bmkg cuaca semua_",
-      ].join("\n"),
-    );
-    return;
-  }
-
-  const first = result.alerts[0];
-  if (result.alerts.length === 1 && first) {
-    const caption = formatBmkgWeatherBroadcast(
-      first,
-      result.topCapDetail,
-      "_Sumber: BMKG Nowcast (Live)_",
-    );
-    if (result.topCapDetail?.infographicBuffer) {
-      await context.socket.sendMessage(
-        context.chatJid,
-        { image: result.topCapDetail.infographicBuffer, mimetype: "image/jpeg", caption },
-        { quoted: context.message },
-      );
-      return;
-    }
-    await context.reply(caption);
-    return;
-  }
-
-  const shown = result.alerts.slice(0, 8);
-  const items = shown.map((alert, idx) => {
-    const shortDesc =
-      alert.description.length > 150
-        ? `${alert.description.slice(0, 147)}...`
-        : alert.description || "Waspada cuaca ekstrem.";
-    return `${String(idx + 1)}. *${alert.title}*\n   ${shortDesc}`;
-  });
-  const moreNote =
-    result.alerts.length > shown.length
-      ? `\n_...dan ${String(result.alerts.length - shown.length)} peringatan provinsi lain. Persempit dengan .bmkg cuaca <provinsi>._`
-      : "";
-
-  const text = [
-    `*[ CUACA EKSTREM AKTIF BMKG (${String(result.alerts.length)}) ]*`,
-    `Filter : ${result.filterLabel}`,
-    "",
-    ...items,
-    ...(moreNote ? [moreNote] : []),
-    "",
-    "_Tip: Ketik .bmkg cuaca <nama provinsi> untuk lihat detail & peta infografis._",
-  ].join("\n");
-
-  if (result.topCapDetail?.infographicBuffer) {
-    await context.socket.sendMessage(
-      context.chatJid,
-      { image: result.topCapDetail.infographicBuffer, mimetype: "image/jpeg", caption: text },
-      { quoted: context.message },
-    );
-    return;
-  }
-  await context.reply(text);
-}
-
 async function handleBmkg(context: CommandContext): Promise<void> {
   try {
     const sub = (context.args[0] ?? "status").toLowerCase();
+    const rest = context.args.slice(1).join(" ").trim();
 
     if (sub === "cuaca" || sub === "nowcast" || sub === "peringatan" || sub === "alert") {
-      await handleBmkgWeatherNow(context, context.args.slice(1).join(" ").trim());
+      await replyBmkgWeatherNow(context, rest);
       return;
     }
-
+    if (sub === "besok" || sub === "prakiraan") {
+      await replyTomorrowForecast(context, rest);
+      return;
+    }
+    if (sub === "udara" || sub === "pm25" || sub === "polusi") {
+      await replyPm25Report(context, rest);
+      return;
+    }
+    if (sub === "satelit" || sub === "awan") {
+      await replySatelliteImage(context, rest.toLowerCase() === "hujan" ? "hujan" : "awan");
+      return;
+    }
+    if (sub === "hujan") {
+      await replySatelliteImage(context, "hujan");
+      return;
+    }
+    if (sub === "hotspot" || sub === "karhutla") {
+      await replySatelliteImage(context, "hotspot");
+      return;
+    }
     if (sub === "status") {
       const config = await bmkgBroadcastService.getGroupBmkgConfig(context);
       await context.reply(formatBmkgStatus(config));
       return;
     }
-
     if (sub === "on" || sub === "enable" || sub === "enabled") {
       const config = await bmkgBroadcastService.setGroupBmkgEnabled(context, true);
       await context.reply(formatBmkgStatus(config, "Auto-BMKG berhasil diaktifkan."));
       return;
     }
-
     if (sub === "off" || sub === "disable" || sub === "disabled") {
       const config = await bmkgBroadcastService.setGroupBmkgEnabled(context, false);
       await context.reply(formatBmkgStatus(config, "Auto-BMKG berhasil dinonaktifkan."));
       return;
     }
-
     if (sub === "provinsi" || sub === "province" || sub === "wilayah") {
-      const rawProvinces = context.args.slice(1).join(" ").trim();
-      const result = await bmkgBroadcastService.setGroupBmkgProvinces(context, rawProvinces);
+      const result = await bmkgBroadcastService.setGroupBmkgProvinces(context, rest);
       await context.reply(
         formatBmkgStatus(
           result.config,
@@ -146,10 +102,9 @@ async function handleBmkg(context: CommandContext): Promise<void> {
       [
         "Format command salah.",
         "Gunakan:",
-        "- .bmkg cuaca [wilayah/pulau]",
-        "- .bmkg status",
-        "- .bmkg on / .bmkg off",
-        "- .bmkg provinsi <preset pulau | nama provinsi | off>",
+        "- .bmkg status | on | off | provinsi <wilayah>",
+        "- .bmkg cuaca [wilayah/pulau] | besok <kota>",
+        "- .bmkg udara [kota] | satelit [awan|hujan] | hotspot",
       ].join("\n"),
     );
   } catch (error: unknown) {

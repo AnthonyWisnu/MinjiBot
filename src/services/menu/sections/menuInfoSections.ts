@@ -92,11 +92,16 @@ export class MenuInfoSections extends MenuFunSections {
 
   protected buildPublicInfoSection(): MenuSection {
     return {
-      title: "*── [ INFO PUBLIK ] ──*",
+      title: "*── [ INFO & BMKG ] ──*",
       items: [
-        ".infogempa [m5|dirasakan]",
-        ".bmkg [cuaca|on|off|provinsi]",
-        ".infocuaca <kota>",
+        ".infogempa [m5|dirasakan|realtime]",
+        ".bmkg [status|on|off|provinsi]",
+        ".bmkg cuaca [wilayah/pulau]",
+        ".infocuaca <kota> [besok]",
+        ".cuacabesok <kota>",
+        ".pm25 / .bmkg udara [kota]",
+        ".satelit [awan|hujan]",
+        ".hotspot / .karhutla",
         ".wikipedia <topik>",
         ".translate <bhs> <teks>",
         ".kbbi <kata>",

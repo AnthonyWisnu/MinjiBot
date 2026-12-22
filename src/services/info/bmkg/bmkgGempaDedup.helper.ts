@@ -2,10 +2,17 @@ import type { GempaInfo } from "../public/publicInfo.types";
 import {
   BMKG_LEGACY_OID_RETENTION_MS,
   BMKG_MAX_SEEN_GEMPA_KEYS,
+  BMKG_MAX_SEEN_NIGHTLY_KEYS,
+  BMKG_MAX_SEEN_PM25_KEYS,
+  BMKG_MAX_SEEN_TSUNAMI_KEYS,
   BMKG_MAX_SEEN_WEATHER_GUIDS,
 } from "./bmkg.constants";
 
 const GEMPA_PREFIX = "gempa:";
+export const TSUNAMI_PREFIX = "tsunami:";
+export const PM25_PREFIX = "pm25:";
+export const NIGHTLY_PREFIX = "cuacabesok:";
+const RESERVED_PREFIXES = [GEMPA_PREFIX, TSUNAMI_PREFIX, PM25_PREFIX, NIGHTLY_PREFIX] as const;
 const GEMPA_REVISION_WINDOW_MS = 120_000;
 const GEMPA_REVISION_COORD_DEG = 0.25;
 
@@ -182,9 +189,14 @@ export function mergeSeenBmkgEntries(
   existingEntries: readonly string[],
   nowMs: number,
   parseOid: (rawGuid: string) => { timestampMs: number; provSeq: string } | null,
+  extraEntries?: {
+    tsunamiEntries?: readonly string[];
+    pm25Entries?: readonly string[];
+    nightlyEntries?: readonly string[];
+  },
 ): string[] {
   const keptWeather = existingEntries.filter((entry) => {
-    if (entry.startsWith(GEMPA_PREFIX)) return false;
+    if (RESERVED_PREFIXES.some((prefix) => entry.startsWith(prefix))) return false;
     const legacyOid = parseOid(entry);
     if (legacyOid && nowMs - legacyOid.timestampMs > BMKG_LEGACY_OID_RETENTION_MS) {
       return false;
@@ -192,10 +204,27 @@ export function mergeSeenBmkgEntries(
     return true;
   });
 
+  const existingTsunami = existingEntries.filter((e) => e.startsWith(TSUNAMI_PREFIX));
+  const existingPm25 = existingEntries.filter((e) => e.startsWith(PM25_PREFIX));
+  const existingNightly = existingEntries.filter((e) => e.startsWith(NIGHTLY_PREFIX));
+
   const mergedWeather = [...new Set([...migratedOrNewWeatherKeys, ...keptWeather])].slice(
     0,
     BMKG_MAX_SEEN_WEATHER_GUIDS,
   );
   const mergedGempa = [...new Set(nextGempaEntries)].slice(0, BMKG_MAX_SEEN_GEMPA_KEYS);
-  return [...mergedGempa, ...mergedWeather];
+  const mergedTsunami = [...new Set([...(extraEntries?.tsunamiEntries ?? existingTsunami)])].slice(
+    0,
+    BMKG_MAX_SEEN_TSUNAMI_KEYS,
+  );
+  const mergedPm25 = [...new Set([...(extraEntries?.pm25Entries ?? existingPm25)])].slice(
+    0,
+    BMKG_MAX_SEEN_PM25_KEYS,
+  );
+  const mergedNightly = [...new Set([...(extraEntries?.nightlyEntries ?? existingNightly)])].slice(
+    0,
+    BMKG_MAX_SEEN_NIGHTLY_KEYS,
+  );
+
+  return [...mergedGempa, ...mergedTsunami, ...mergedPm25, ...mergedNightly, ...mergedWeather];
 }
