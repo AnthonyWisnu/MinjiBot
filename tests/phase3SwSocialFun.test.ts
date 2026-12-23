@@ -114,6 +114,30 @@ void test("GroupStatusService: wraps content in groupStatusMessageV2, relays, an
     { tag: "meta", attrs: { is_group_status: "true" } },
   ]);
   assert.ok(messageRetryStore.get("SW-VID-99"));
+
+  // Audio status transcode (tovn) turns MP3 into genuine OGG Opus 48kHz mono for WhatsApp PTT
+  const ffmpegStatic = (await import("ffmpeg-static")).default;
+  const { mkdtemp, readFile, rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { runExternalProcess } = await import("../src/utils/processRunner");
+  const { audioEffectService } = await import("../src/services/media/audioEffect.service");
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "minji-sw-audio-"));
+  try {
+    const mp3Path = path.join(tempDir, "sample.mp3");
+    await runExternalProcess(
+      ffmpegStatic ?? "ffmpeg",
+      ["-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-c:a", "libmp3lame", mp3Path],
+      { timeoutMs: 10_000 },
+    );
+    const mp3Buf = await readFile(mp3Path);
+    const oggRes = await audioEffectService.applyEffect(mp3Buf, "tovn");
+    assert.equal(oggRes.mimetype, "audio/ogg; codecs=opus");
+    assert.equal(oggRes.ptt, true);
+    assert.equal(oggRes.buffer.subarray(0, 4).toString("ascii"), "OggS");
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
 });
 
 void test("KerangAjaibService: deterministic daily checks, khodam, fun transforms, and truth/dare", () => {

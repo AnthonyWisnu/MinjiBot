@@ -2,6 +2,7 @@ import type { AnyMessageContent } from "@whiskeysockets/baileys";
 
 import { logger } from "../../../config/logger";
 import { identityResolverService } from "../../../services/identity/identityResolver.service";
+import { audioEffectService } from "../../../services/media/audioEffect.service";
 import { prepareMobileVideoBuffer } from "../../../services/media/downloaders/downloader.utils";
 import type { CommandContext } from "../../../types/command";
 import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
@@ -46,9 +47,18 @@ export async function buildStatusPayload(
       };
     }
 
+    const normalizedAudio = await audioEffectService.applyEffect(buffer, "tovn");
+    logger.info(
+      {
+        sourceMime: target.mimetype ?? "unknown",
+        inputBytes: buffer.byteLength,
+        outputBytes: normalizedAudio.buffer.byteLength,
+      },
+      "Audio status (.sw/.upsw) dinormalisasi ke OGG Opus 48kHz mono",
+    );
     return {
-      audio: buffer,
-      mimetype: target.mimetype ?? "audio/ogg; codecs=opus",
+      audio: normalizedAudio.buffer,
+      mimetype: "audio/ogg; codecs=opus",
       ptt: true,
     };
   }

@@ -56,7 +56,19 @@ export class AudioEffectService {
       const args: string[] = ["-y", "-i", inputPath, "-vn", "-t", "300"];
 
       if (isVn) {
-        args.push("-c:a", "libopus", "-b:a", "64k", "-ac", "1", outputPath);
+        args.push(
+          "-c:a",
+          "libopus",
+          "-b:a",
+          "64k",
+          "-ar",
+          "48000",
+          "-ac",
+          "1",
+          "-f",
+          "ogg",
+          outputPath,
+        );
       } else {
         const filter = EFFECT_FILTERS[effect];
         if (filter) {
