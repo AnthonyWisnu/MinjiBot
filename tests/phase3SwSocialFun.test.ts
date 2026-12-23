@@ -109,9 +109,9 @@ void test("GroupStatusService: wraps content in groupStatusMessageV2, relays, an
     senderUserJid: "628111@s.whatsapp.net",
     content: { video: Buffer.from("fake"), mimetype: "video/mp4" },
   });
-  assert.deepEqual(lastOpts?.additionalAttributes, { mediatype: "video" });
+  assert.equal(lastOpts?.additionalAttributes, undefined);
   assert.deepEqual(lastOpts?.additionalNodes, [
-    { tag: "meta", attrs: { is_group_status: "true", origin: "group_status" } },
+    { tag: "meta", attrs: { is_group_status: "true" } },
   ]);
   assert.ok(messageRetryStore.get("SW-VID-99"));
 });

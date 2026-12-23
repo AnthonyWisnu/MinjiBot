@@ -361,22 +361,20 @@ void test("GroupStatus (.sw) protocol attaches isGroupStatus, messageSecret, and
       textArgb?: number;
       contextInfo?: {
         isGroupStatus?: boolean;
-        statusAttributions?: { type?: number; groupStatus?: { authorJid?: string } }[];
       };
     };
     messageContextInfo?: { messageSecret?: Buffer };
   };
   assert.equal(inner.extendedTextMessage?.textArgb, 0xffffffff);
   assert.equal(inner.extendedTextMessage?.contextInfo?.isGroupStatus, true);
-  assert.equal(inner.extendedTextMessage?.contextInfo?.statusAttributions?.[0]?.type, 5);
-  assert.equal(
-    inner.extendedTextMessage?.contextInfo?.statusAttributions?.[0]?.groupStatus?.authorJid,
-    "6281228142960@s.whatsapp.net",
-  );
   assert.ok(Buffer.isBuffer(inner.messageContextInfo?.messageSecret));
 
+  assert.equal(
+    (relayedOpts as { additionalAttributes?: unknown } | null)?.additionalAttributes,
+    undefined,
+  );
   assert.deepEqual((relayedOpts as { additionalNodes?: unknown } | null)?.additionalNodes, [
-    { tag: "meta", attrs: { is_group_status: "true", origin: "group_status" } },
+    { tag: "meta", attrs: { is_group_status: "true" } },
   ]);
 });
 

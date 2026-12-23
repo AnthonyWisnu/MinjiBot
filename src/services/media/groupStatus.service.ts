@@ -3,7 +3,6 @@ import { randomBytes } from "node:crypto";
 import {
   generateWAMessageContent,
   generateWAMessageFromContent,
-  proto,
   type AnyMessageContent,
   type WAMessageContent,
   type WASocket,
@@ -49,17 +48,11 @@ export interface GroupStatusDeps {
   buildFromContent: typeof generateWAMessageFromContent;
 }
 
-function attachGroupStatusContextInfo(
-  innerContent: WAMessageContent,
-  authorJid: string,
-): { content: WAMessageContent; mediaType: "image" | "video" | "ptt" | "audio" | null } {
+function attachGroupStatusContextInfo(innerContent: WAMessageContent): {
+  content: WAMessageContent;
+  mediaType: "image" | "video" | "ptt" | "audio" | null;
+} {
   const next: WAMessageContent = { ...innerContent };
-  const statusAttributions: proto.IStatusAttribution[] = [
-    {
-      type: proto.StatusAttribution.Type.GROUP_STATUS,
-      groupStatus: { authorJid },
-    },
-  ];
   let mediaType: "image" | "video" | "ptt" | "audio" | null = null;
 
   if (next.extendedTextMessage) {
@@ -69,7 +62,6 @@ function attachGroupStatusContextInfo(
       contextInfo: {
         ...next.extendedTextMessage.contextInfo,
         isGroupStatus: true,
-        statusAttributions,
       },
     };
   } else if (next.imageMessage) {
@@ -79,7 +71,6 @@ function attachGroupStatusContextInfo(
       contextInfo: {
         ...next.imageMessage.contextInfo,
         isGroupStatus: true,
-        statusAttributions,
       },
     };
   } else if (next.videoMessage) {
@@ -89,7 +80,6 @@ function attachGroupStatusContextInfo(
       contextInfo: {
         ...next.videoMessage.contextInfo,
         isGroupStatus: true,
-        statusAttributions,
       },
     };
   } else if (next.audioMessage) {
@@ -99,7 +89,6 @@ function attachGroupStatusContextInfo(
       contextInfo: {
         ...next.audioMessage.contextInfo,
         isGroupStatus: true,
-        statusAttributions,
       },
     };
   } else if (typeof next.conversation === "string") {
@@ -108,7 +97,6 @@ function attachGroupStatusContextInfo(
       textArgb: 0xffffffff,
       contextInfo: {
         isGroupStatus: true,
-        statusAttributions,
       },
     };
     delete next.conversation;
@@ -159,10 +147,7 @@ export class GroupStatusService {
       font: 1,
     });
     const botUserJid = normalizeUserJid(input.socket.user?.id ?? input.senderUserJid);
-    const { content: innerContent, mediaType } = attachGroupStatusContextInfo(
-      rawInnerContent,
-      botUserJid,
-    );
+    const { content: innerContent, mediaType } = attachGroupStatusContextInfo(rawInnerContent);
 
     const wrapped = this.deps.buildFromContent(
       input.groupJid,
@@ -185,15 +170,15 @@ export class GroupStatusService {
 
     cacheMessageForRetry(wrapped.key.id, wrapped.message);
 
+    // Jangan menaruh mediatype di additionalAttributes (outer <message>) atau origin
+    // di <meta> saat pembuatan status grup karena memicu smax-invalid (479) dari server WA.
     await input.socket.relayMessage(input.groupJid, wrapped.message, {
       messageId: wrapped.key.id ?? undefined,
-      ...(mediaType ? { additionalAttributes: { mediatype: mediaType } } : {}),
       additionalNodes: [
         {
           tag: "meta",
           attrs: {
             is_group_status: "true",
-            origin: "group_status",
           },
         },
       ],
