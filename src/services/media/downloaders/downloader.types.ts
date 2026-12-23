@@ -62,6 +62,8 @@ export const TIKTOK_SHORTLINK_HOSTS = new Set([
 export const MOBILE_SAFE_FORMAT =
   "bv*[vcodec^=avc1][height<=720][ext=mp4]+ba[ext=m4a]/" +
   "b[vcodec^=avc1][height<=720][ext=mp4]/" +
+  "bv*[vcodec^=avc1][height<=480][ext=mp4]+ba[ext=m4a]/" +
+  "b[vcodec^=avc1][ext=mp4]/" +
   "bv*[height<=720][ext=mp4]+ba[ext=m4a]/" +
   "b[height<=720][ext=mp4]/" +
   "best[height<=720][ext=mp4]/best[ext=mp4]/best";
@@ -71,6 +73,9 @@ export const YT_VIDEO_FORMAT_SMART =
   "bv*[vcodec^=avc1][height<=720][fps<=30][filesize_approx<=100M][ext=mp4]+ba[ext=m4a]/" +
   "bv*[vcodec^=avc1][height<=720][ext=mp4]+ba[ext=m4a]/" +
   "bv*[vcodec^=avc1][height<=480][ext=mp4]+ba[ext=m4a]/" +
+  "bv*[vcodec^=avc1][height<=360][ext=mp4]+ba[ext=m4a]/" +
+  "b[vcodec^=avc1][height<=720][ext=mp4]/" +
+  "b[vcodec^=avc1][ext=mp4]/" +
   "bv*[height<=720][ext=mp4]+ba[ext=m4a]/" +
   "b[height<=720][ext=mp4]/" +
   "best[height<=720]/best";

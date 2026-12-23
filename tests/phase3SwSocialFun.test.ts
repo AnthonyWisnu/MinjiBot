@@ -14,7 +14,11 @@ void test("GroupStatusService: wraps content in groupStatusMessageV2, relays, an
   const relayed: { jid: string; msg: unknown }[] = [];
   const service = new GroupStatusService({
     buildContent: (content) =>
-      Promise.resolve(proto.Message.create({ extendedTextMessage: { text: (content as { text?: string }).text ?? "" } })),
+      Promise.resolve(
+        proto.Message.create({
+          extendedTextMessage: { text: (content as { text?: string }).text ?? "" },
+        }),
+      ),
     buildFromContent: (jid, message) => ({
       key: { remoteJid: jid, fromMe: true, id: "SW-MSG-1" },
       message,
@@ -77,6 +81,39 @@ void test("GroupStatusService: wraps content in groupStatusMessageV2, relays, an
     now + 6_000,
   );
   assert.equal(id2, "SW-MSG-1");
+
+  // Video status passes mediatype=video and caches message for decryption retry
+  const { messageRetryStore } = await import("../src/bot/messageRetryStore");
+  let lastOpts: Record<string, unknown> | undefined;
+  const videoService = new GroupStatusService({
+    buildContent: () =>
+      Promise.resolve(
+        proto.Message.create({ videoMessage: { mimetype: "video/mp4", caption: "Halo" } }),
+      ),
+    buildFromContent: (jid, message) => ({
+      key: { remoteJid: jid, fromMe: true, id: "SW-VID-99" },
+      message,
+    }),
+  });
+  await videoService.postGroupStatus({
+    socket: {
+      user: { id: "628000@s.whatsapp.net" },
+      waUploadToServer: () => Promise.resolve({}),
+      relayMessage: (_jid: string, _msg: unknown, opts?: Record<string, unknown>) => {
+        lastOpts = opts;
+        return Promise.resolve("SW-VID-99");
+      },
+      sendMessage: () => Promise.resolve({}),
+    } as unknown as WASocket,
+    groupJid: "120@g.us",
+    senderUserJid: "628111@s.whatsapp.net",
+    content: { video: Buffer.from("fake"), mimetype: "video/mp4" },
+  });
+  assert.deepEqual(lastOpts?.additionalAttributes, { mediatype: "video" });
+  assert.deepEqual(lastOpts?.additionalNodes, [
+    { tag: "meta", attrs: { is_group_status: "true", origin: "group_status" } },
+  ]);
+  assert.ok(messageRetryStore.get("SW-VID-99"));
 });
 
 void test("KerangAjaibService: deterministic daily checks, khodam, fun transforms, and truth/dare", () => {
@@ -103,13 +140,22 @@ void test("KerangAjaibService: deterministic daily checks, khodam, fun transform
 
 void test("CoupleService: propose, accept, checkPartner, breakUp, and pickRandomMatch", async () => {
   const store = new Map<string, GroupMemberProfile>([
-    ["120@g.us:628111@s.whatsapp.net", buildMemberProfile({ id: "p1", userJid: "628111@s.whatsapp.net" })],
-    ["120@g.us:628222@s.whatsapp.net", buildMemberProfile({ id: "p2", userJid: "628222@s.whatsapp.net" })],
+    [
+      "120@g.us:628111@s.whatsapp.net",
+      buildMemberProfile({ id: "p1", userJid: "628111@s.whatsapp.net" }),
+    ],
+    [
+      "120@g.us:628222@s.whatsapp.net",
+      buildMemberProfile({ id: "p2", userJid: "628222@s.whatsapp.net" }),
+    ],
   ]);
 
   const service = new CoupleService(
     {
-      findOrCreate: (g, u) => Promise.resolve({ ...(store.get(`${g}:${u}`) ?? buildMemberProfile({ id: u, userJid: u })) }),
+      findOrCreate: (g, u) =>
+        Promise.resolve({
+          ...(store.get(`${g}:${u}`) ?? buildMemberProfile({ id: u, userJid: u })),
+        }),
       findByGroupAndUser: (g, u) => {
         const found = store.get(`${g}:${u}`);
         return Promise.resolve(found ? { ...found } : null);
@@ -124,9 +170,14 @@ void test("CoupleService: propose, accept, checkPartner, breakUp, and pickRandom
                 if (v.id === args.where.id) {
                   const next: GroupMemberProfile = {
                     ...v,
-                    partnerJid: "partnerJid" in args.data ? (args.data.partnerJid as string | null) : v.partnerJid,
+                    partnerJid:
+                      "partnerJid" in args.data
+                        ? (args.data.partnerJid as string | null)
+                        : v.partnerJid,
                     partnerSince:
-                      "partnerSince" in args.data ? (args.data.partnerSince as Date | null) : v.partnerSince,
+                      "partnerSince" in args.data
+                        ? (args.data.partnerSince as Date | null)
+                        : v.partnerSince,
                   };
                   store.set(k, next);
                   return Promise.resolve({ ...next });

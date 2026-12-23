@@ -266,3 +266,142 @@ test("youtubeSearchService: Innertube parser & fallbacks prevent Header overflow
   assert.equal(byUrlRes.videoId, "gzxk4KepBOc");
   assert.equal(byUrlRes.durationSeconds, 229);
 });
+
+test("videoNormalizeService: probes H.264/HEVC/AV1/VP9/10-bit/Opus accurately and transcodes unsafe videos", async () => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const ffmpegStatic = (await import("ffmpeg-static")).default;
+  const { runExternalProcess } = await import("../src/utils/processRunner");
+  const { parseFfprobeJson, parseFfmpegStderrProbe } =
+    await import("../src/services/media/videoNormalize.service");
+  const { prepareMobileVideo } = await import("../src/services/media/downloaders/downloader.utils");
+
+  // Safe H.264 yuv420p + AAC
+  const safe = parseFfprobeJson(
+    JSON.stringify({
+      format: { format_name: "mov,mp4,m4a,3gp,3g2,mj2", duration: "12.5" },
+      streams: [
+        {
+          codec_type: "video",
+          codec_name: "h264",
+          profile: "Main",
+          codec_tag_string: "avc1",
+          pix_fmt: "yuv420p",
+          width: 720,
+          height: 1280,
+        },
+        { codec_type: "audio", codec_name: "aac" },
+      ],
+    }),
+  );
+  assert.equal(safe?.isWhatsAppSafeVideo, true);
+  assert.equal(safe?.isWhatsAppSafeAudio, true);
+
+  // HEVC / ByteVC1 must NOT be treated as safe
+  const hevc = parseFfprobeJson(
+    JSON.stringify({
+      format: { format_name: "mp4" },
+      streams: [
+        {
+          codec_type: "video",
+          codec_name: "hevc",
+          profile: "Main",
+          codec_tag_string: "hvc1",
+          pix_fmt: "yuv420p",
+          width: 720,
+          height: 1280,
+        },
+        { codec_type: "audio", codec_name: "aac" },
+      ],
+    }),
+  );
+  assert.equal(hevc?.isWhatsAppSafeVideo, false);
+
+  // 10-bit H.264 must be transcoded
+  const h26410bit = parseFfprobeJson(
+    JSON.stringify({
+      streams: [
+        {
+          codec_type: "video",
+          codec_name: "h264",
+          profile: "High 10",
+          codec_tag_string: "avc1",
+          pix_fmt: "yuv420p10le",
+          width: 720,
+          height: 1280,
+        },
+      ],
+    }),
+  );
+  assert.equal(h26410bit?.isWhatsAppSafeVideo, false);
+
+  // H.264 + Opus audio -> safe video, unsafe audio (fast audio transcode)
+  const h264Opus = parseFfprobeJson(
+    JSON.stringify({
+      streams: [
+        {
+          codec_type: "video",
+          codec_name: "h264",
+          profile: "High",
+          codec_tag_string: "avc1",
+          pix_fmt: "yuv420p",
+          width: 640,
+          height: 360,
+        },
+        { codec_type: "audio", codec_name: "opus" },
+      ],
+    }),
+  );
+  assert.equal(h264Opus?.isWhatsAppSafeVideo, true);
+  assert.equal(h264Opus?.isWhatsAppSafeAudio, false);
+
+  // Stderr fallback parser
+  const parsedStderr = parseFfmpegStderrProbe(
+    "Input #0, mov,mp4,m4a, from 'x.mp4':\n  Duration: 00:00:10.00\n  Stream #0:0: Video: h264 (Main) (avc1 / 0x31637661), yuv420p(tv), 640x360\n  Stream #0:1: Audio: aac (LC)",
+  );
+  assert.equal(parsedStderr?.isWhatsAppSafeVideo, true);
+  assert.equal(parsedStderr?.isWhatsAppSafeAudio, true);
+  assert.equal(parsedStderr?.durationSec, 10);
+
+  // End-to-end FFmpeg test: mpeg4 input MUST be transcoded to h264 yuv420p + aac, never -c copy
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "minji-vidtest-"));
+  try {
+    const ffmpegBin = ffmpegStatic ?? "ffmpeg";
+    const badPath = path.join(tempDir, "bad-mpeg4.mp4");
+    const remuxPath = path.join(tempDir, "remuxed.mp4");
+    const normPath = path.join(tempDir, "normalized.mp4");
+    await runExternalProcess(
+      ffmpegBin,
+      [
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=blue:s=321x241:d=0.5",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=0.5",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "aac",
+        badPath,
+      ],
+      { timeoutMs: 15_000 },
+    );
+
+    const outPath = await prepareMobileVideo(badPath, remuxPath, normPath);
+    assert.equal(outPath, normPath);
+    const outProbe = await videoNormalizeService.probeVideoCompatibility(outPath);
+    assert.equal(outProbe?.videoCodec, "h264");
+    assert.equal(outProbe?.pixFmt, "yuv420p");
+    assert.equal(outProbe?.isWhatsAppSafeVideo, true);
+    assert.equal(outProbe?.isWhatsAppSafeAudio, true);
+    assert.equal((outProbe?.width ?? 1) % 2, 0);
+    assert.equal((outProbe?.height ?? 1) % 2, 0);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});

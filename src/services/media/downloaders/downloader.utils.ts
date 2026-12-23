@@ -135,20 +135,64 @@ export async function prepareMobileVideo(
   remuxedOutputPath: string,
   normalizedOutputPath: string,
 ): Promise<string> {
-  if (path.extname(rawVideoPath).toLowerCase() === ".mp4") {
-    const isH264 = await videoNormalizeService.isH264Video(rawVideoPath);
-    if (isH264) {
-      return rawVideoPath;
+  const probe = await videoNormalizeService.probeVideoCompatibility(rawVideoPath);
+  if (probe && !probe.hasVideo) {
+    throw new AppUserError("File video yang diunduh rusak atau tidak memiliki aliran video valid.");
+  }
+
+  const meta = {
+    rawExt: path.extname(rawVideoPath).toLowerCase(),
+    videoCodec: probe?.videoCodec ?? "unknown",
+    videoProfile: probe?.videoProfile ?? "unknown",
+    pixFmt: probe?.pixFmt ?? "unknown",
+    audioCodec: probe?.hasAudio ? (probe.audioCodec ?? "unknown") : "none",
+    width: probe?.width,
+    height: probe?.height,
+  };
+
+  if (probe?.isWhatsAppSafeVideo && probe.isWhatsAppSafeAudio) {
+    try {
+      await videoNormalizeService.remuxForWhatsApp(rawVideoPath, remuxedOutputPath);
+      logger.info({ ...meta, action: "faststart-remux" }, "Video siap untuk WhatsApp");
+      return remuxedOutputPath;
+    } catch (error: unknown) {
+      if (meta.rawExt === ".mp4") {
+        logger.warn({ err: error, ...meta }, "Faststart remux gagal, memakai MP4 asli H.264");
+        return rawVideoPath;
+      }
+      logger.warn({ err: error, ...meta }, "Faststart remux gagal, lanjut transcode penuh");
+    }
+  } else if (probe?.isWhatsAppSafeVideo && !probe.isWhatsAppSafeAudio) {
+    try {
+      await videoNormalizeService.transcodeAudioToAacForWhatsApp(rawVideoPath, remuxedOutputPath);
+      logger.info({ ...meta, action: "audio-aac-transcode" }, "Audio video dinormalisasi ke AAC");
+      return remuxedOutputPath;
+    } catch (error: unknown) {
+      logger.warn({ err: error, ...meta }, "Transcode audio AAC gagal, lanjut transcode penuh");
     }
   }
 
+  logger.info({ ...meta, action: "full-h264-transcode" }, "Menormalisasi video ke H.264 + AAC");
+  await videoNormalizeService.normalizeForWhatsApp(rawVideoPath, normalizedOutputPath);
+  return normalizedOutputPath;
+}
+
+export async function prepareMobileVideoBuffer(
+  videoBuffer: Buffer,
+  tempPrefix = "wa-video",
+): Promise<Buffer> {
+  const tempDir = await createTempDir(tempPrefix);
+  const rawPath = path.join(tempDir, "raw.mp4");
+  const remuxedPath = path.join(tempDir, "remuxed.mp4");
+  const normalizedPath = path.join(tempDir, "normalized.mp4");
+
   try {
-    await videoNormalizeService.remuxForWhatsApp(rawVideoPath, remuxedOutputPath);
-    return remuxedOutputPath;
-  } catch (error: unknown) {
-    logger.warn({ err: error }, "Remux video gagal, memakai normalisasi penuh");
-    await videoNormalizeService.normalizeForWhatsApp(rawVideoPath, normalizedOutputPath);
-    return normalizedOutputPath;
+    await writeFile(rawPath, videoBuffer);
+    const finalPath = await prepareMobileVideo(rawPath, remuxedPath, normalizedPath);
+    await assertFileSizeAllowed(finalPath);
+    return await readFile(finalPath);
+  } finally {
+    await removeTempDir(tempDir);
   }
 }
 

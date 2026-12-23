@@ -17,6 +17,7 @@ import {
   type ExtractedAudio,
   type TikTokDownloadResult,
 } from "./downloader.types";
+import { prepareMobileVideoBuffer } from "./downloader.utils";
 import { formatDownloaderCaption } from "./downloaderMetadata.helper";
 
 interface TikWmResponse {
@@ -198,7 +199,7 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
 
   const videoUrl = resolveTikWmMediaUrl(rawVideoUrl);
   const maxBytes = env.MAX_DOWNLOAD_FILE_MB * BYTES_PER_MB;
-  const { buffer } = await fetchBufferWithLimit(videoUrl, {
+  const { buffer: rawVideoBuffer } = await fetchBufferWithLimit(videoUrl, {
     maxBytes,
     timeoutMs: env.DOWNLOADER_TIMEOUT_MS,
     allowedDomains: TIKTOK_MEDIA_ALLOWED_DOMAINS,
@@ -207,6 +208,7 @@ export async function downloadTikTokDirect(url: string): Promise<TikTokDownloadR
       Referer: "https://www.tiktok.com/",
     },
   });
+  const buffer = await prepareMobileVideoBuffer(rawVideoBuffer, "tt-direct");
 
   return {
     type: "video",

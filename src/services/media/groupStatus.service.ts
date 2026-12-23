@@ -3,11 +3,14 @@ import { randomBytes } from "node:crypto";
 import {
   generateWAMessageContent,
   generateWAMessageFromContent,
+  proto,
   type AnyMessageContent,
   type WAMessageContent,
   type WASocket,
 } from "@whiskeysockets/baileys";
 
+import { cacheMessageForRetry } from "../../bot/messageRetryStore";
+import { logger } from "../../config/logger";
 import { AppUserError } from "../../errors/appUserError";
 import { formatRemainingDuration } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
@@ -46,45 +49,67 @@ export interface GroupStatusDeps {
   buildFromContent: typeof generateWAMessageFromContent;
 }
 
-function attachGroupStatusContextInfo(innerContent: WAMessageContent): WAMessageContent {
+function attachGroupStatusContextInfo(
+  innerContent: WAMessageContent,
+  authorJid: string,
+): { content: WAMessageContent; mediaType: "image" | "video" | "ptt" | "audio" | null } {
   const next: WAMessageContent = { ...innerContent };
+  const statusAttributions: proto.IStatusAttribution[] = [
+    {
+      type: proto.StatusAttribution.Type.GROUP_STATUS,
+      groupStatus: { authorJid },
+    },
+  ];
+  let mediaType: "image" | "video" | "ptt" | "audio" | null = null;
 
   if (next.extendedTextMessage) {
     next.extendedTextMessage = {
       ...next.extendedTextMessage,
+      textArgb: next.extendedTextMessage.textArgb ?? 0xffffffff,
       contextInfo: {
         ...next.extendedTextMessage.contextInfo,
         isGroupStatus: true,
+        statusAttributions,
       },
     };
   } else if (next.imageMessage) {
+    mediaType = "image";
     next.imageMessage = {
       ...next.imageMessage,
       contextInfo: {
         ...next.imageMessage.contextInfo,
         isGroupStatus: true,
+        statusAttributions,
       },
     };
   } else if (next.videoMessage) {
+    mediaType = "video";
     next.videoMessage = {
       ...next.videoMessage,
       contextInfo: {
         ...next.videoMessage.contextInfo,
         isGroupStatus: true,
+        statusAttributions,
       },
     };
   } else if (next.audioMessage) {
+    mediaType = next.audioMessage.ptt ? "ptt" : "audio";
     next.audioMessage = {
       ...next.audioMessage,
       contextInfo: {
         ...next.audioMessage.contextInfo,
         isGroupStatus: true,
+        statusAttributions,
       },
     };
   } else if (typeof next.conversation === "string") {
     next.extendedTextMessage = {
       text: next.conversation,
-      contextInfo: { isGroupStatus: true },
+      textArgb: 0xffffffff,
+      contextInfo: {
+        isGroupStatus: true,
+        statusAttributions,
+      },
     };
     delete next.conversation;
   }
@@ -94,7 +119,7 @@ function attachGroupStatusContextInfo(innerContent: WAMessageContent): WAMessage
     messageSecret: next.messageContextInfo?.messageSecret ?? randomBytes(32),
   };
 
-  return next;
+  return { content: next, mediaType };
 }
 
 export class GroupStatusService {
@@ -133,9 +158,12 @@ export class GroupStatusService {
       backgroundColor: bgColor,
       font: 1,
     });
-    const innerContent = attachGroupStatusContextInfo(rawInnerContent);
-
     const botUserJid = normalizeUserJid(input.socket.user?.id ?? input.senderUserJid);
+    const { content: innerContent, mediaType } = attachGroupStatusContextInfo(
+      rawInnerContent,
+      botUserJid,
+    );
+
     const wrapped = this.deps.buildFromContent(
       input.groupJid,
       {
@@ -155,15 +183,30 @@ export class GroupStatusService {
       throw new AppUserError("Gagal menyusun konten status grup.");
     }
 
+    cacheMessageForRetry(wrapped.key.id, wrapped.message);
+
     await input.socket.relayMessage(input.groupJid, wrapped.message, {
       messageId: wrapped.key.id ?? undefined,
+      ...(mediaType ? { additionalAttributes: { mediatype: mediaType } } : {}),
       additionalNodes: [
         {
           tag: "meta",
-          attrs: { is_group_status: "true" },
+          attrs: {
+            is_group_status: "true",
+            origin: "group_status",
+          },
         },
       ],
     });
+
+    logger.info(
+      {
+        groupJid: input.groupJid,
+        messageId: wrapped.key.id,
+        mediaType: mediaType ?? "text",
+      },
+      "Status Grup (.sw) dikirim ke server WhatsApp",
+    );
 
     this.lastPostByGroup.set(input.groupJid, nowMs);
     return wrapped.key.id ?? "ok";

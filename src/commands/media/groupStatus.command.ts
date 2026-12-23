@@ -39,7 +39,9 @@ async function handleGroupStatus(context: CommandContext): Promise<void> {
       bypassCooldown: context.role === "SUPER_OWNER",
     });
 
-    await context.reply("Status Grup WhatsApp berhasil diposting!");
+    await context.reply(
+      "Status Grup WhatsApp sudah dikirim ke server. Cek pada ikon/ring status grup (membutuhkan WhatsApp versi terbaru).",
+    );
   } catch (error: unknown) {
     logger.error(
       { err: error, commandName: context.commandName, chatJid: context.chatJid },

@@ -2,6 +2,7 @@ import type { AnyMessageContent } from "@whiskeysockets/baileys";
 
 import { logger } from "../../../config/logger";
 import { identityResolverService } from "../../../services/identity/identityResolver.service";
+import { prepareMobileVideoBuffer } from "../../../services/media/downloaders/downloader.utils";
 import type { CommandContext } from "../../../types/command";
 import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { extractContactCandidateJids } from "../../../utils/jid";
@@ -9,7 +10,9 @@ import { resolveMediaTarget } from "../../../utils/mediaTarget";
 
 const MAX_STATUS_MEDIA_BYTES = 15 * 1024 * 1024;
 
-export async function buildStatusPayload(context: CommandContext): Promise<AnyMessageContent | null> {
+export async function buildStatusPayload(
+  context: CommandContext,
+): Promise<AnyMessageContent | null> {
   const captionText = context.argsText.trim();
   const target = resolveMediaTarget(context, ["image", "video", "audio"]);
 
@@ -35,8 +38,10 @@ export async function buildStatusPayload(context: CommandContext): Promise<AnyMe
     }
 
     if (target.type === "video") {
+      const normalizedVideo = await prepareMobileVideoBuffer(buffer, "sw-video");
       return {
-        video: buffer,
+        video: normalizedVideo,
+        mimetype: "video/mp4",
         caption: captionText || undefined,
       };
     }
@@ -83,9 +88,7 @@ export async function resolveBotStatusRecipients(context: CommandContext): Promi
     );
     if (metadata?.participants) {
       statusJidList = [
-        ...new Set(
-          metadata.participants.flatMap((p) => extractContactCandidateJids(p)),
-        ),
+        ...new Set(metadata.participants.flatMap((p) => extractContactCandidateJids(p))),
       ];
     }
   }
