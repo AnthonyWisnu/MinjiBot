@@ -69,7 +69,7 @@ export async function answerFamily100(
     );
     rt.quizSessions.delete(context.chatJid);
     const bonusLines = bonusResult.capped
-      ? ["• Bonus jawaban terakhir tidak diterima (cap sudah penuh)."]
+      ? ["• Bonus jawaban terakhir tidak diterima (kuota hadiah harian sudah penuh)."]
       : [
           `• Bonus jawaban terakhir: +${String(bonusResult.points)} Poin, +${String(bonusResult.xp)} XP, +${formatRupiah(bonusResult.money)}`,
         ];
@@ -79,7 +79,7 @@ export async function answerFamily100(
         `Benar! ${actorM.tag}`,
         `Jawaban nomor ${String(answerNumber)}: *${matchedSlot.text}*`,
         result.capped
-          ? "Reward tidak diterima (cap sudah penuh)."
+          ? "• Kuota hadiah harian sudah penuh."
           : `• Poin bertambah: +${String(result.points)}, XP: +${String(result.xp)}, Uang: +${formatRupiah(result.money)}`,
         ...bonusLines,
         "",
@@ -97,7 +97,7 @@ export async function answerFamily100(
       `Benar! ${actorM.tag}`,
       `Jawaban nomor ${String(answerNumber)}: *${matchedSlot.text}*`,
       result.capped
-        ? "Reward tidak diterima (cap sudah penuh)."
+        ? "• Kuota hadiah harian sudah penuh."
         : `• Poin bertambah: +${String(result.points)}, XP: +${String(result.xp)}, Uang: +${formatRupiah(result.money)}`,
       "",
       board.text,

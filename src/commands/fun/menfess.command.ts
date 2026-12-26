@@ -3,6 +3,7 @@ import { identityResolverService } from "../../services/identity/identityResolve
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatRemainingDuration } from "../../utils/currency";
 import { extractContactCandidateJids, type ParticipantOrContactLike } from "../../utils/jid";
+import { uiBoldField, uiBullet, uiHeader, uiSection, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 function parseMenfessArgs(args: readonly string[]): {
@@ -37,14 +38,14 @@ async function handleMenfess(context: CommandContext): Promise<void> {
     const code = context.tenantGroup?.tenantCode ?? "<KODE_GRUP>";
     await context.reply(
       [
-        "*[ MENFESS ANONIM GRUP ]*",
-        "Demi menjaga kerahasiaan pengirim, kirim menfess lewat *Private Chat (DM)* ke bot ya!",
+        uiHeader("MENFESS ANONIM GRUP"),
+        "Demi menjaga kerahasiaan pengirim, kirim menfess lewat *Chat Pribadi (DM)* ke bot ya!",
         "",
-        "*Format di DM Bot:*",
-        `• *.menfess ${code} <pesan>*`,
-        `• *.menfess ${code} @628xxx <pesan>* (opsional tag target)`,
+        uiSection("Format di DM Bot"),
+        uiBullet(`*.menfess ${code} <pesan>*`),
+        uiBullet(`*.menfess ${code} @628xxx <pesan>* (opsional tag)`),
         "",
-        `Kode Grup ini: *${code}*`,
+        uiBoldField("Kode Grup", code),
         `_Identitas pengirim 100% dirahasiakan. Cooldown ${formatRemainingDuration(MENFESS_COOLDOWN_MS)} & anti-link aktif._`,
       ].join("\n"),
     );
@@ -55,13 +56,12 @@ async function handleMenfess(context: CommandContext): Promise<void> {
     const parsed = parseMenfessArgs(context.args);
     if (!parsed?.messageBody) {
       await context.reply(
-        [
-          "*[ CARA KIRIM MENFESS ]*",
-          "Format: *.menfess <kodeGrup> <pesan>*",
-          "Tag target: *.menfess <kodeGrup> @628xxx <pesan>*",
-          "",
-          "_Cek kode grup dengan mengetik .menfess di dalam grup tujuan._",
-        ].join("\n"),
+        uiUsage(
+          "KIRIM MENFESS ANONIM",
+          ".menfess <kodeGrup> [@628xxx] <pesan>",
+          [".menfess GRP01 Semangat kuliahnya ya!"],
+          "Cek kode grup dengan mengetik *.menfess* di dalam grup tujuan.",
+        ),
       );
       return;
     }

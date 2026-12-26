@@ -200,7 +200,7 @@ export const INSURANCE_CATALOG: readonly InsuranceSpec[] = [
     name: "Pengacara Elit 24 Jam",
     price: 8_000_000n,
     durationMs: 24 * 60 * 60 * 1000,
-    benefit: "Bebas penjara gratis via .bebaspenjara & diskon denda OTT KPK 30%",
+    benefit: "Bebas penjara gratis via *.bebaspenjara* & diskon denda OTT KPK 35%",
   },
 ] as const;
 

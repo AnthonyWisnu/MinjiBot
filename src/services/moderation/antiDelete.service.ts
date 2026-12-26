@@ -6,6 +6,7 @@ import {
 } from "@prisma/client";
 import type { proto, WAMessage, WASocket } from "@whiskeysockets/baileys";
 
+import { AppUserError } from "../../errors/appUserError";
 import { roleGuard } from "../../guards/roleGuard";
 import { prisma } from "../../repositories/prismaClient";
 import { TenantAuditRepository } from "../../repositories/tenantAudit.repository";
@@ -21,6 +22,7 @@ import {
   normalizeJid,
   normalizeUserJid,
 } from "../../utils/jid";
+import { uiField, uiHeader } from "../../utils/mobileUi";
 import { tenantFeatureService } from "../tenant/tenantFeature.service";
 import { AntiDeleteMessageStore, MAX_TOTAL_MEDIA_BYTES } from "./antiDeleteCache.helper";
 
@@ -127,7 +129,11 @@ export class AntiDeleteService {
       minute: "2-digit",
     });
 
-    const header = `*[ DETEKSI PESAN DITARIK ]*\nPengirim: @${senderPhone}\nWaktu: ${timeStr} WIB`;
+    const header = [
+      uiHeader("DETEKSI PESAN DITARIK"),
+      uiField("Pengirim", `@${senderPhone}`),
+      uiField("Waktu", `${timeStr} WIB`),
+    ].join("\n");
 
     if (cached.mediaBuffer && cached.mediaType === "image") {
       await socket.sendMessage(groupJid, {
@@ -152,7 +158,7 @@ export class AntiDeleteService {
     const normalized = value.trim().toLowerCase();
     if (normalized === "on") return true;
     if (normalized === "off") return false;
-    throw new Error("Status antidelete harus on atau off.");
+    throw new AppUserError("Status anti-delete harus *on* atau *off*. Contoh: *.antidelete on*");
   }
 
   isProtectedSender(
@@ -205,7 +211,7 @@ export class AntiDeleteService {
 
   private async resolveManagedTenant(context: CommandContext): Promise<TenantGroup> {
     if (context.role !== "SUPER_OWNER" && context.role !== "TENANT_OWNER" && context.role !== "TENANT_ADMIN") {
-      throw new Error("Command ini hanya dapat digunakan oleh pengelola tenant.");
+      throw new AppUserError("Perintah ini hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.");
     }
     return tenantFeatureService.resolveManagedTenant({
       actorJid: context.senderUserJid,

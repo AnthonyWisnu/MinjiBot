@@ -3,6 +3,7 @@ import {
   type LocalFunCategory,
 } from "../../services/fun/localFunBank.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiHeader } from "../../utils/mobileUi";
 
 function createLocalFunCommand(
   name: LocalFunCategory,
@@ -13,7 +14,7 @@ function createLocalFunCommand(
     aliases,
     execute: async (context: CommandContext) => {
       const picked = localFunBankService.pickRandom(name);
-      await context.reply([`*[ ${picked.title} ]*`, "", picked.text].join("\n"));
+      await context.reply([uiHeader(picked.title), picked.text].join("\n"));
     },
   };
 }

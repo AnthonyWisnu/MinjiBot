@@ -1,5 +1,6 @@
 import { kerangAjaibService, type FunCheckType } from "../../../services/fun/kerangAjaib.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { ensureActiveGroup, resolveOptionalTarget } from "./funContext";
 
 async function handleCheck(context: CommandContext, type: FunCheckType): Promise<void> {
@@ -25,7 +26,9 @@ async function handleKhodam(context: CommandContext): Promise<void> {
 async function handleApakah(context: CommandContext): Promise<void> {
   const question = context.argsText.trim();
   if (!question) {
-    await context.reply("Gunakan: .apakah <pertanyaan>\nContoh: .apakah aku bakal jadi sultan?");
+    await context.reply(
+      uiUsage("APAKAH", ".apakah <pertanyaan>", [".apakah aku bakal jadi sultan?"]),
+    );
     return;
   }
   await context.reply(kerangAjaibService.answerApakah(question));
@@ -34,7 +37,9 @@ async function handleApakah(context: CommandContext): Promise<void> {
 async function handleKapan(context: CommandContext): Promise<void> {
   const question = context.argsText.trim();
   if (!question) {
-    await context.reply("Gunakan: .kapankah <pertanyaan>\nContoh: .kapankah aku ketemu jodoh?");
+    await context.reply(
+      uiUsage("KAPANKAH", ".kapankah <pertanyaan>", [".kapankah aku ketemu jodoh?"]),
+    );
     return;
   }
   await context.reply(kerangAjaibService.answerKapan(question));
@@ -43,7 +48,7 @@ async function handleKapan(context: CommandContext): Promise<void> {
 async function handleRate(context: CommandContext): Promise<void> {
   const subject = context.argsText.trim();
   if (!subject) {
-    await context.reply("Gunakan: .rate <sesuatu>\nContoh: .rate kegantenganku hari ini");
+    await context.reply(uiUsage("RATE", ".rate <sesuatu>", [".rate kegantenganku hari ini"]));
     return;
   }
   const res = kerangAjaibService.rateThing(subject);

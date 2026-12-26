@@ -40,21 +40,24 @@ void test("clampAndWrapText: handles long unbroken tokens and enforces maximum b
   assert.equal(clampText("Testing String", 7, "…"), "Testin…");
 });
 
-void test("formatUserSafeError: permits natural Indonesian words while blocking technical leaks", () => {
+void test("formatUserSafeError: strict default-deny permits AppUserError while blocking technical & plain errors", () => {
   const fallback = "Terjadi kesalahan internal. Silakan coba lagi.";
 
-  // Words with 'ig' or 'api' substrings MUST NOT be falsely blocked!
+  // Words with 'ig' or 'api' substrings MUST NOT be falsely blocked in message validator
   const indonesianMsg1 = "Limit ini tidak dapat digunakan tetapi bisa dibeli lagi.";
   assert.equal(isUserSafeErrorMessage(indonesianMsg1), true);
-  assert.equal(formatUserSafeError(new Error(indonesianMsg1), fallback), indonesianMsg1);
+  assert.equal(formatUserSafeError(new AppUserError(indonesianMsg1), fallback), indonesianMsg1);
 
   const indonesianMsg2 = "Sesi kuis ditutup karena tidak ada lagi jawaban.";
   assert.equal(isUserSafeErrorMessage(indonesianMsg2), true);
-  assert.equal(formatUserSafeError(new Error(indonesianMsg2), fallback), indonesianMsg2);
+  assert.equal(formatUserSafeError(new AppUserError(indonesianMsg2), fallback), indonesianMsg2);
 
-  // AppUserError domain instances are always preserved
-  const appError = new AppUserError("Format command salah. Gunakan .tt <link>");
-  assert.equal(formatUserSafeError(appError, fallback), "Format command salah. Gunakan .tt <link>");
+  // Plain Error without AppUserError is denied by default so internal errors never leak
+  assert.equal(formatUserSafeError(new Error(indonesianMsg1), fallback), fallback);
+
+  // AppUserError domain instances are preserved
+  const appError = new AppUserError("Format belum tepat. Gunakan *.tt <tautan>*");
+  assert.equal(formatUserSafeError(appError, fallback), "Format belum tepat. Gunakan *.tt <tautan>*");
 
   // Technical errors, paths, DB codes, stack traces MUST be sanitized to fallback
   assert.equal(
@@ -73,9 +76,7 @@ void test("formatUserSafeError: permits natural Indonesian words while blocking 
   );
   assert.equal(
     formatUserSafeError(
-      new Error(
-        "TypeError: Cannot read properties of undefined (reading 'split')\n    at Object.run",
-      ),
+      new TypeError("Cannot read properties of undefined (reading 'split')"),
       fallback,
     ),
     fallback,

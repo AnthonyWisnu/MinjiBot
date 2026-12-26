@@ -17,7 +17,7 @@ void test("AntiDelete: parseAntiDeleteToggle parses 'on' and 'off' correctly", (
   assert.equal(service.parseAntiDeleteToggle("off"), false);
   assert.equal(service.parseAntiDeleteToggle("OFF"), false);
   assert.throws(() => service.parseAntiDeleteToggle("invalid"), {
-    message: "Status antidelete harus on atau off.",
+    message: "Status anti-delete harus *on* atau *off*. Contoh: *.antidelete on*",
   });
 });
 

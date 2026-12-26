@@ -12,13 +12,13 @@ export function formatTreasuryOverviewMessage(treasury: bigint): string {
   return [
     uiHeader("KAS NEGARA GRUP"),
     uiField("Saldo", `*${formatCompactRupiah(treasury)}*`),
-    uiField("Exact", formatRupiah(treasury)),
+    uiField("Nominal Penuh", formatRupiah(treasury)),
     "",
     uiSection("Perintah Cepat"),
-    uiBullet(".pajak @user · Tarik pajak sultan"),
-    uiBullet(".bansos · Klaim bantuan sosial (00:00 WIB)"),
-    uiBullet(".korupsi · Tilap kas (awas KPK!)"),
-    uiBullet(".sedekah <uang> · Bagi ke warga non-Top-10"),
+    uiBullet("*.pajak @anggota* · Tarik pajak sultan"),
+    uiBullet("*.bansos* · Klaim bantuan sosial (00:00 WIB)"),
+    uiBullet("*.korupsi* · Tilap kas (awas KPK)"),
+    uiBullet("*.sedekah <uang>* · Bagi ke warga non-Top-10"),
   ].join("\n");
 }
 
@@ -58,7 +58,7 @@ export function formatIndividualTaxSuccessMessage(
 export function formatBansosMessage(senderJid: string, res: BansosResult): string {
   const notes: string[] = [];
   if (res.povertyBonus) {
-    notes.push(`Tambahan subsidi warga Net Worth tipis (+${formatRupiah(BANSOS_POVERTY_BONUS)}).`);
+    notes.push(`Tambahan subsidi warga kekayaan tipis (+${formatRupiah(BANSOS_POVERTY_BONUS)}).`);
   }
 
   return [

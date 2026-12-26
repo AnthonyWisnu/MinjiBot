@@ -1,6 +1,7 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { SESSION_TTL_MS, MAX_ACTIVE_TABLES } from "./casino.constants";
 import type { BlackjackSession } from "./casino.types";
 import { computeBlackjackTotal, formatCard, formatHand } from "./casinoRules";
@@ -67,13 +68,13 @@ export abstract class Blackjack extends CasinoSettlement {
           finished: true,
           session,
           text: [
-            isPush ? "*BLACKJACK NATURAL: SERI*" : "*BLACKJACK NATURAL 21*",
-            `Kartumu: ${formatHand(session.playerHand)} (21)`,
-            `Bandar: ${formatHand(session.dealerHand)} (${String(dTotal)})`,
+            uiHeader(isPush ? "BLACKJACK NATURAL: SERI" : "BLACKJACK NATURAL 21"),
+            uiField("Kartumu", `${formatHand(session.playerHand)} (21)`),
+            uiField("Bandar", `${formatHand(session.dealerHand)} (${String(dTotal)})`),
             isPush
-              ? `Hasil: Seri 21, taruhan dikembalikan utuh (+${String(xpCredited)} XP)`
-              : `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`,
-            `Dompet: ${formatRupiah(newBalance)}`,
+              ? uiField("Hasil", `Seri 21, taruhan dikembalikan utuh (+${String(xpCredited)} XP)`)
+              : uiBoldField("Menang", `+${formatRupiah(netDelta)} (+${String(xpCredited)} XP)`),
+            uiField("Dompet", formatRupiah(newBalance)),
           ].join("\n"),
         };
       }
@@ -95,10 +96,10 @@ export abstract class Blackjack extends CasinoSettlement {
         finished: false,
         session,
         text: [
-          "*BLACKJACK 21*",
-          `Taruhan: ${formatRupiah(bet)} (dikunci)`,
-          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-          `Bandar: ${dealerUp ? formatCard(dealerUp) : "[?]"} [??]`,
+          uiHeader("BLACKJACK 21"),
+          uiBoldField("Taruhan", formatRupiah(bet)),
+          uiField("Kartumu", `${formatHand(session.playerHand)} (*${String(pTotal)}*)`),
+          uiField("Bandar", `${dealerUp ? formatCard(dealerUp) : "[?]"} [??]`),
           "",
           "Reply pesan ini: *hit* (tambah kartu), *stand* (berhenti), atau *double* (gandakan taruhan).",
         ].join("\n"),
@@ -157,10 +158,10 @@ export abstract class Blackjack extends CasinoSettlement {
         return {
           finished: true,
           text: [
-            "*BLACKJACK: BUST*",
-            `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}* > 21)`,
-            `Kalah: *-${formatRupiah(session.bet)}*`,
-            `Dompet: ${formatRupiah(newBalance)}`,
+            uiHeader("BLACKJACK: BUST"),
+            uiField("Kartumu", `${formatHand(session.playerHand)} (*${String(pTotal)}* > 21)`),
+            uiBoldField("Kalah", `-${formatRupiah(session.bet)}`),
+            uiField("Dompet", formatRupiah(newBalance)),
           ].join("\n"),
         };
       }
@@ -171,9 +172,9 @@ export abstract class Blackjack extends CasinoSettlement {
         return {
           finished: false,
           text: [
-            "*BLACKJACK 21*",
-            `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-            `Bandar: ${dealerUp ? formatCard(dealerUp) : "[?]"} [??]`,
+            uiHeader("BLACKJACK 21"),
+            uiField("Kartumu", `${formatHand(session.playerHand)} (*${String(pTotal)}*)`),
+            uiField("Bandar", `${dealerUp ? formatCard(dealerUp) : "[?]"} [??]`),
             "",
             "Reply *hit* atau *stand*.",
           ].join("\n"),
@@ -209,25 +210,25 @@ export abstract class Blackjack extends CasinoSettlement {
 
       const headline =
         outcome === "win"
-          ? "*BLACKJACK: MENANG*"
+          ? uiHeader("BLACKJACK: MENANG")
           : outcome === "lose"
-            ? "*BLACKJACK: KALAH*"
-            : "*BLACKJACK: SERI (PUSH)*";
+            ? uiHeader("BLACKJACK: KALAH")
+            : uiHeader("BLACKJACK: SERI");
       const resultLine =
         outcome === "win"
-          ? `Menang: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
+          ? uiBoldField("Menang", `+${formatRupiah(netDelta)} (+${String(xpCredited)} XP)`)
           : outcome === "lose"
-            ? `Kalah: *-${formatRupiah(session.bet)}*`
-            : "Hasil: Taruhan dikembalikan utuh.";
+            ? uiBoldField("Kalah", `-${formatRupiah(session.bet)}`)
+            : uiField("Hasil", "Taruhan dikembalikan utuh.");
 
       return {
         finished: true,
         text: [
           headline,
-          `Kartumu: ${formatHand(session.playerHand)} (*${String(pTotal)}*)`,
-          `Bandar: ${formatHand(session.dealerHand)} (*${String(dTotal)}*)`,
+          uiField("Kartumu", `${formatHand(session.playerHand)} (*${String(pTotal)}*)`),
+          uiField("Bandar", `${formatHand(session.dealerHand)} (*${String(dTotal)}*)`),
           resultLine,
-          `Dompet: ${formatRupiah(newBalance)}`,
+          uiField("Dompet", formatRupiah(newBalance)),
         ].join("\n"),
       };
     });

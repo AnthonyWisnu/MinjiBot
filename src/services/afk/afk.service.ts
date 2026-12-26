@@ -12,6 +12,7 @@ import {
   normalizeUserJid,
 } from "../../utils/jid";
 import { extractTextFromMessageContent } from "../../utils/messageText";
+import { uiBoldField, uiField, uiHeader, uiSection } from "../../utils/mobileUi";
 
 const DEFAULT_AFK_REASON = "Tidak ada alasan.";
 const AFK_REPLY_COOLDOWN_MS = 60_000;
@@ -98,14 +99,12 @@ export class AfkService {
         groupJid,
         {
           text: [
-            "*PEMBERITAHUAN AFK*",
+            uiHeader("INFO AFK"),
+            `${userMention} sedang AFK.`,
+            uiField("Alasan", status.reason),
+            uiBoldField("Sejak", `${durationText} lalu`),
             "",
-            `${userMention} yang kamu panggil sedang AFK.`,
-            "",
-            `*Alasan*: ${status.reason}`,
-            `*Sejak*: ${durationText} lalu`,
-            "",
-            `Pesanmu akan disampaikan saat ${userMention} kembali aktif.`,
+            `Panggilanmu akan disampaikan saat ${userMention} kembali aktif.`,
           ].join("\n"),
           mentions: [status.userJid],
         },
@@ -157,16 +156,13 @@ export class AfkService {
       const durationText = formatDuration(this.now().getTime() - status.startedAt.getTime());
 
       const returnText = [
-        `*STATUS UPDATE*: ${userMention} telah kembali aktif`,
+        uiHeader("KEMBALI AKTIF"),
+        `${userMention} sudah aktif kembali. Mode AFK dinonaktifkan.`,
         "",
-        "Status AFK kamu telah dinonaktifkan secara otomatis.",
-        "",
-        "*Ringkasan Sesi*",
-        `Waktu Rehat: ${durationText}`,
-        `Alasan: ${status.reason}`,
-        `Panggilan: ${callsSummary}`,
-        "",
-        "Selamat melanjutkan aktivitas di grup.",
+        uiSection("Ringkasan Sesi"),
+        uiBoldField("Durasi AFK", durationText),
+        uiField("Alasan", status.reason),
+        uiField("Panggilan", callsSummary),
       ].join("\n");
 
       const mentions = [...new Set([candidateJid, ...callersList])];

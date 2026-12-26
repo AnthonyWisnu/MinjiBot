@@ -272,7 +272,7 @@ export abstract class GroupBusiness extends InteractionContext {
               rpgState: serializeRpgState(nextParticipantState),
             },
           });
-          if (winRes.count === 0) throw new AppUserError("Saldo modal partner berubah.");
+          if (winRes.count === 0) throw new AppUserError("Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.");
           const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: p.id } });
           await this.txRepo.create(
             {
@@ -302,7 +302,7 @@ export abstract class GroupBusiness extends InteractionContext {
               rpgState: serializeRpgState(nextParticipantState),
             },
           });
-          if (debitRes.count === 0) throw new AppUserError("Saldo partner berubah saat memproses bisnis.");
+          if (debitRes.count === 0) throw new AppUserError("Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.");
           const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: p.id } });
           await this.txRepo.create(
             {

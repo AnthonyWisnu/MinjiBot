@@ -144,7 +144,7 @@ export class MenuGroupPages extends MenuPrivatePages {
           ".addtenantadmin <nomor>",
           ".removetenantadmin <nomor>",
           ".listtenantadmin",
-          ".pajaktop <persen> [Non-Global]",
+          ".pajaktop <persen> [Grup Khusus]",
         ],
       },
       this.buildModerationSection(true),

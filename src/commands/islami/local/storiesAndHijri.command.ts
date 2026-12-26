@@ -1,5 +1,6 @@
 import { islamiLocalService } from "../../../services/islami/islamiLocal.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleHadits(context: CommandContext): Promise<void> {
@@ -7,13 +8,13 @@ async function handleHadits(context: CommandContext): Promise<void> {
     const item = islamiLocalService.getHadits(context.argsText);
     await context.reply(
       [
-        `*[ HADITS PILIHAN #${String(item.number)} ]*`,
-        `Tema: *${item.topic}*`,
-        `Perawi: ${item.narrator}`,
+        uiHeader(`HADITS PILIHAN #${String(item.number)}`),
+        uiBoldField("Tema", item.topic),
+        uiField("Perawi", item.narrator),
         "",
         `"${item.text}"`,
         "",
-        "_Ketik .hadits atau .hadits <1-15> untuk membaca hadits lainnya._",
+        "_Ketik *.hadits* atau *.hadits <1-15>* untuk membaca hadits lainnya._",
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -28,11 +29,10 @@ async function handleKisahNabi(context: CommandContext): Promise<void> {
       const lines = res.list.map((k, idx) => `${String(idx + 1)}. *${k.id}* - ${k.name}`);
       await context.reply(
         [
-          "*[ KISAH TELADAN NABI ]*",
-          "",
+          uiHeader("KISAH TELADAN NABI"),
           ...lines,
           "",
-          "Baca kisah: .kisahnabi <nama> (contoh: .kisahnabi yusuf)",
+          "Baca kisah: *.kisahnabi <nama>* (contoh: *.kisahnabi yusuf*)",
         ].join("\n"),
       );
       return;
@@ -42,12 +42,12 @@ async function handleKisahNabi(context: CommandContext): Promise<void> {
     if (!item) return;
     await context.reply(
       [
-        `*[ ${item.name.toUpperCase()} ]*`,
+        uiHeader(item.name.toUpperCase()),
         `_${item.title}_`,
         "",
         item.summary,
         "",
-        `*Hikmah:* ${item.lesson}`,
+        uiField("Hikmah", item.lesson),
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -63,7 +63,10 @@ async function handleKalenderHijriah(context: CommandContext): Promise<void> {
       const match = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(rawDate);
       if (!match) {
         await context.reply(
-          "Format tanggal salah.\nGunakan: .kalenderhijriah atau .kalenderhijriah dd-mm-yyyy\nContoh: .kalenderhijriah 17-08-1945",
+          uiUsage("KALENDER HIJRIAH", ".kalenderhijriah [dd-mm-yyyy]", [
+            ".kalenderhijriah",
+            ".kalenderhijriah 17-08-1945",
+          ]),
         );
         return;
       }
@@ -83,12 +86,12 @@ async function handleKalenderHijriah(context: CommandContext): Promise<void> {
 
     const info = islamiLocalService.getHijriDate(targetDate);
     const lines = [
-      "*[ KALENDER HIJRIAH ]*",
-      `Masehi: ${info.gregorianLabel}`,
-      `Hijriah: *${info.hijriLabel}*`,
+      uiHeader("KALENDER HIJRIAH"),
+      uiField("Masehi", info.gregorianLabel),
+      uiBoldField("Hijriah", info.hijriLabel),
     ];
     if (info.specialNote) {
-      lines.push(`Catatan: *${info.specialNote}*`);
+      lines.push(uiBoldField("Catatan", info.specialNote));
     }
     await context.reply(lines.join("\n"));
   } catch (error: unknown) {

@@ -1,6 +1,7 @@
 import type { AnyMessageContent } from "@whiskeysockets/baileys";
 
 import { logger } from "../../../config/logger";
+import { AppUserError } from "../../../errors/appUserError";
 import { identityResolverService } from "../../../services/identity/identityResolver.service";
 import { audioEffectService } from "../../../services/media/audioEffect.service";
 import { prepareMobileVideoBuffer } from "../../../services/media/downloaders/downloader.utils";
@@ -19,7 +20,7 @@ export async function buildStatusPayload(
 
   if (target) {
     if (target.fileLength && target.fileLength > MAX_STATUS_MEDIA_BYTES) {
-      throw new Error("Ukuran media status maksimal 15 MB.");
+      throw new AppUserError("Ukuran media status maksimal 15 MB.");
     }
 
     const buffer = await downloadBoundedMediaBuffer(target.message, MAX_STATUS_MEDIA_BYTES, {
@@ -28,7 +29,7 @@ export async function buildStatusPayload(
       errorMessage: "Ukuran media status maksimal 15 MB.",
     });
     if (buffer.byteLength > MAX_STATUS_MEDIA_BYTES) {
-      throw new Error("Ukuran media status maksimal 15 MB.");
+      throw new AppUserError("Ukuran media status maksimal 15 MB.");
     }
 
     if (target.type === "image") {

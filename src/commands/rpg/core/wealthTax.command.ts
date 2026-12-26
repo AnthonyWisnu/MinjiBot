@@ -80,7 +80,7 @@ async function resolveAuthorizedTopTaxTenant(
     targetTenant =
       context.tenantGroup ?? (await rpgEconomyService.resolveTenantGroup(context.chatJid));
     if (!targetTenant) {
-      await context.reply("Grup ini belum terdaftar sebagai tenant aktif.");
+      await context.reply("Grup ini belum aktif.");
       return null;
     }
   }
@@ -93,14 +93,14 @@ async function resolveAuthorizedTopTaxTenant(
 
   if (!isSuperOwner && !isTargetTenantOwner) {
     await context.reply(
-      "Perintah pajak kekayaan Top 10 hanya dapat digunakan oleh Super Owner atau Owner Grup non-global.",
+      "Perintah pajak kekayaan Top 10 hanya dapat digunakan oleh Pemilik Bot atau Pemilik Grup khusus.",
     );
     return null;
   }
 
   if (!isSuperOwner && !targetTenant.excludedFromGlobal) {
     await context.reply(
-      "Perintah .pajaktop dikunci pada grup Top Global demi keadilan lintas grup (pajak kekayaan otomatis sudah berjalan di atas Rp 200 Jt). Hanya Super Owner atau grup non-global yang dapat menjalankannya.",
+      "Perintah *.pajaktop* dikunci pada grup papan peringkat global demi keadilan lintas grup. Hanya Pemilik Bot atau grup khusus yang dapat menjalankannya.",
     );
     return null;
   }

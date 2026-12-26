@@ -4,6 +4,7 @@ import {
   parseEmojiMixPair,
 } from "../../../services/media/lightMaker.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureLightMakerAllowed } from "./lightMakerHelper";
 
@@ -12,7 +13,12 @@ async function handleEmojiMix(context: CommandContext): Promise<void> {
   try {
     const pair = parseEmojiMixPair(context.argsText);
     if (!pair) {
-      await context.reply("Format salah.\nGunakan: *.emojimix 😂+🔥* atau *.emojimix 😍 👻*");
+      await context.reply(
+        uiUsage("EMOJI MIX", ".emojimix <emoji1>+<emoji2>", [
+          ".emojimix <emoji1>+<emoji2>",
+          ".emojimix <emoji1> <emoji2>",
+        ]),
+      );
       return;
     }
 
@@ -32,7 +38,7 @@ async function handleTahta(context: CommandContext): Promise<void> {
   try {
     const text = context.argsText.trim();
     if (!text) {
-      await context.reply("Format salah.\nGunakan: *.tahta <teks>*\nContoh: *.tahta MINJI*");
+      await context.reply(uiUsage("HARTA TAHTA", ".tahta <teks>", [".tahta MINJI"]));
       return;
     }
 
@@ -58,7 +64,12 @@ async function handleCarbon(context: CommandContext): Promise<void> {
     const rawCode = argCode.length > 0 ? argCode : (context.quoted?.text?.trim() ?? "");
     if (!rawCode) {
       await context.reply(
-        "Format salah.\nGunakan: *.carbon <kode>* atau reply pesan berisi kode dengan *.carbon*.",
+        uiUsage(
+          "CARBON KODE",
+          ".carbon <kode>",
+          [".carbon console.log('Halo')"],
+          "Bisa juga membalas pesan berisi kode dengan *.carbon*.",
+        ),
       );
       return;
     }
@@ -80,7 +91,7 @@ async function handleStyle(context: CommandContext): Promise<void> {
     const text = argText.length > 0 ? argText : (context.quoted?.text?.trim() ?? "");
     const variants = generateStyledFonts(text);
     const lines = [
-      "*[ GAYA FONT UNICODE ]*",
+      uiHeader("GAYA FONT"),
       ...variants.map((v, idx) => `${String(idx + 1)}. *${v.label}:*\n${v.text}`),
     ];
     await context.reply(lines.join("\n"));

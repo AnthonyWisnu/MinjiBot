@@ -20,7 +20,7 @@ export async function handleGaji(context: CommandContext): Promise<void> {
         uiField("Bonus Limit", `+${String(res.limit)}`),
         uiField("XP", `+${String(res.xp)}`),
         ...(res.autoWealthTaxPaid > 0n
-          ? [uiField("AutoTax", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
+          ? [uiField("Pajak Kekayaan", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
           : []),
         "",
         uiField("Dompet", formatRupiah(res.currentMoney)),

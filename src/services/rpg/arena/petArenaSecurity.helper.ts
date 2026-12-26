@@ -102,12 +102,12 @@ export function assertPetArenaFairPlay(input: PetArenaFairPlayInput): { samePair
   if (lossA + input.bet > capA) {
     const rem = capA > lossA ? capA - lossA : 0n;
     throw new AppUserError(
-      `Batas risiko harian *.sabungpet* akunmu (${formatRupiah(capA)}/hari WIB) tercapai! Sisa kuota hari ini: ${formatRupiah(rem)}.`,
+      `Batas taruhan harian *.sabungpet* kamu (${formatRupiah(capA)}/hari WIB) sudah tercapai. Sisa kuota hari ini: ${formatRupiah(rem)}.`,
     );
   }
   if (lossB + input.bet > capB) {
     throw new AppUserError(
-      `Lawan sudah mencapai batas risiko harian *.sabungpet* (${formatRupiah(capB)}/hari WIB). Cari penantang lain!`,
+      `Lawan sudah mencapai batas taruhan harian *.sabungpet* (${formatRupiah(capB)}/hari WIB). Cari penantang lain!`,
     );
   }
 

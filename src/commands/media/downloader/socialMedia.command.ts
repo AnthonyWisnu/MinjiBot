@@ -2,6 +2,7 @@ import { HeavyFeatureType } from "@prisma/client";
 
 import { downloaderService } from "../../../services/media/downloader.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import {
   notifyProcessingOrQueued,
   sendExtractedAudioIfPresent,
@@ -15,7 +16,7 @@ async function handleTwitterDownloader(context: CommandContext): Promise<void> {
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "twitter",
-    "Format command salah.\nGunakan: .x <link tweet / x.com> atau .twt <link>",
+    uiUsage("UNDUH X / TWITTER", ".x <link X / Twitter>", [".x https://x.com/..."]),
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
@@ -68,7 +69,7 @@ async function handleFacebookDownloader(context: CommandContext): Promise<void> 
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "facebook",
-    "Format command salah.\nGunakan: .facebook <link Facebook / fb.watch>",
+    uiUsage("UNDUH FACEBOOK", ".facebook <link Facebook>", [".fb https://fb.watch/..."]),
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
@@ -97,7 +98,7 @@ async function handleThreadsDownloader(context: CommandContext): Promise<void> {
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "threads",
-    "Format command salah.\nGunakan: .threads <link Threads>",
+    uiUsage("UNDUH THREADS", ".threads <link Threads>", [".threads https://www.threads.net/..."]),
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();

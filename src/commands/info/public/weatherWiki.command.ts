@@ -9,12 +9,13 @@ import {
 import { publicInfoService, type GempaInfo } from "../../../services/info/publicInfo.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
+import { uiBullet, uiHeader, uiSection, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { replyTomorrowForecast } from "./bmkgExtras.command";
 
 function formatGempaList(mode: "m5" | "dirasakan", list: GempaInfo[]): string {
   const title =
-    mode === "m5" ? "*[ 5 GEMPA TERKINI M >= 5.0 ]*" : "*[ 5 GEMPA DIRASAKAN TERBARU ]*";
+    mode === "m5" ? uiHeader("5 GEMPA TERKINI M >= 5.0") : uiHeader("5 GEMPA DIRASAKAN TERBARU");
 
   const rows = list.slice(0, 5).map((g, idx) => {
     const mapsUrl = buildGoogleMapsUrl(g.koordinat);
@@ -24,12 +25,13 @@ function formatGempaList(mode: "m5" | "dirasakan", list: GempaInfo[]): string {
       : urgency.highMagnitude
         ? " [M>=6.0]"
         : "";
-    const detailLine = mode === "dirasakan" ? `Dirasakan: ${g.dirasakan}` : `Potensi: ${g.potensi}`;
+    const detailLine = mode === "dirasakan" ? `   Dirasakan: ${g.dirasakan}` : `   Potensi: ${g.potensi}`;
     return [
       `${String(idx + 1)}. *M ${g.magnitude} SR*${badge} - ${g.wilayah}`,
-      `Waktu: ${g.tanggal}, ${g.jam} | Dalam: ${g.kedalaman}`,
+      `   Waktu: ${g.tanggal}, ${g.jam}`,
+      `   Kedalaman: ${g.kedalaman}`,
       detailLine,
-      ...(mapsUrl ? [`Peta: ${mapsUrl}`] : []),
+      ...(mapsUrl ? [`   Peta: ${mapsUrl}`] : []),
     ].join("\n");
   });
 
@@ -62,7 +64,7 @@ async function handleInfoGempa(context: CommandContext): Promise<void> {
     const info = await publicInfoService.getInfoGempa();
     const caption = formatBmkgGempaMessage(
       info,
-      "_Sumber: BMKG Indonesia | Cek list: .gempa m5 / .gempa dirasakan / .gempa realtime_",
+      "_Sumber: BMKG Indonesia_\n_Daftar: *.gempa m5* · *.gempa dirasakan* · *.gempa realtime*_",
     );
 
     if (info.shakemapBuffer) {
@@ -84,8 +86,9 @@ async function handleInfoCuaca(context: CommandContext): Promise<void> {
     if (!(await ensureMediaCommandAllowed(context))) return;
     const raw = context.argsText.trim();
     if (!raw) {
+      context.markFailed?.("rejected");
       await context.reply(
-        "Format salah.\nGunakan: *.infocuaca <kota>* atau *.cuaca <kota> besok*\nContoh: *.cuaca Surabaya besok*",
+        uiUsage("INFO CUACA", ".cuaca <kota> [besok]", [".cuaca Surabaya", ".cuaca Bandung besok"]),
       );
       return;
     }
@@ -101,35 +104,38 @@ async function handleInfoCuaca(context: CommandContext): Promise<void> {
     const sourceLabel =
       c.source === "BMKG"
         ? `BMKG Indonesia${c.observationTime ? ` (slot ${c.observationTime})` : ""}`
-        : "Open-Meteo (fallback)";
+        : null;
     const feelsText = c.source === "BMKG" ? "" : ` (Terasa ${c.feelsLikeC.toFixed(1)}°C)`;
 
     await context.reply(
       [
-        "*[ INFO CUACA ]*",
+        uiHeader("INFO CUACA"),
         `Lokasi: *${c.cityName}* (${c.country})`,
         `Kondisi: *${c.condition}*`,
         `Suhu: *${c.temperatureC.toFixed(1)}°C*${feelsText}`,
-        `Kelembapan: ${String(Math.round(c.humidityPct))}% | Angin: ${c.windKmh.toFixed(1)} km/j`,
+        `Kelembapan: ${String(Math.round(c.humidityPct))}%`,
+        `Angin: ${c.windKmh.toFixed(1)} km/j`,
         `Zona Waktu: ${c.timezone}`,
         ...(tomorrow
           ? [
               "",
-              "*Prakiraan Besok*",
-              `- ${tomorrow.dominantCondition} (${String(tomorrow.minTempC)}-${String(tomorrow.maxTempC)}°C, RH ~${String(tomorrow.avgHumidityPct)}%)`,
-              `- Kartu & per jam: .cuacabesok ${raw}`,
+              uiSection("Prakiraan Besok"),
+              uiBullet(
+                `${tomorrow.dominantCondition} (${String(tomorrow.minTempC)}-${String(tomorrow.maxTempC)}°C, Lembap ~${String(tomorrow.avgHumidityPct)}%)`,
+              ),
+              uiBullet(`Detail per jam: *.cuacabesok ${raw}*`),
             ]
           : []),
         "",
-        "*Tautan Resmi BMKG*",
-        `- Prakiraan: ${BMKG_OFFICIAL_LINKS.forecast}`,
-        `- Peta Peringatan: ${BMKG_OFFICIAL_LINKS.nowcast}`,
-        "",
-        `_Sumber: ${sourceLabel}_`,
+        uiSection("Tautan Resmi BMKG"),
+        uiBullet(`Prakiraan: ${BMKG_OFFICIAL_LINKS.forecast}`),
+        uiBullet(`Peta Peringatan: ${BMKG_OFFICIAL_LINKS.nowcast}`),
+        ...(sourceLabel ? ["", `_Sumber: ${sourceLabel}_`] : []),
       ].join("\n"),
     );
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal mengambil info cuaca."));
+    context.markFailed?.("error");
+    await context.reply(formatUserSafeError(error, "Gagal mengambil info cuaca saat ini."));
   }
 }
 
@@ -138,16 +144,15 @@ async function handleWikipedia(context: CommandContext): Promise<void> {
     if (!(await ensureMediaCommandAllowed(context))) return;
     const query = context.argsText.trim();
     if (!query) {
-      await context.reply(
-        "Format salah.\nGunakan: *.wikipedia <topik>*\nContoh: *.wikipedia Indonesia*",
-      );
+      context.markFailed?.("rejected");
+      await context.reply(uiUsage("WIKIPEDIA", ".wikipedia <topik>", [".wikipedia Indonesia"]));
       return;
     }
 
     const wiki = await publicInfoService.getWikipediaSummary(query);
     await context.reply(
       [
-        `*-- [ WIKIPEDIA (${wiki.lang.toUpperCase()}) ] --*`,
+        uiHeader(`WIKIPEDIA (${wiki.lang.toUpperCase()})`),
         `*${wiki.title}*`,
         "",
         wiki.extract,
@@ -156,7 +161,8 @@ async function handleWikipedia(context: CommandContext): Promise<void> {
       ].join("\n"),
     );
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal mencari artikel Wikipedia."));
+    context.markFailed?.("error");
+    await context.reply(formatUserSafeError(error, "Gagal mencari artikel Wikipedia saat ini."));
   }
 }
 

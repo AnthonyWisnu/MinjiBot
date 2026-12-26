@@ -118,12 +118,15 @@ async function surrenderTicTacToeSession(
     rt.rewardService.awardTicTacToeLoss(context.chatJid, loserJid, tictactoe.roundId, tictactoe.correlationId),
     rt.rewardService.awardTicTacToeWin(context.chatJid, winnerJid, tictactoe.roundId, tictactoe.correlationId),
   ]);
-  const winMoney = winReward.status === "fulfilled" ? winReward.value.money : TICTACTOE_REWARD.WIN_MONEY;
+  const rewardLine =
+    winReward.status === "fulfilled" && winReward.value.capped
+      ? "Kuota hadiah game harian pemenang sudah penuh."
+      : `Hadiah: +${String(winReward.status === "fulfilled" ? winReward.value.points : TICTACTOE_REWARD.WIN_POINTS)} Poin · +${String(winReward.status === "fulfilled" ? winReward.value.xp : TICTACTOE_REWARD.WIN_XP)} XP · +${formatRupiah(winReward.status === "fulfilled" ? winReward.value.money : TICTACTOE_REWARD.WIN_MONEY)}`;
   return {
     text: [
       "Menyerah. Game selesai.",
       `Pemenang: ${winnerMention.tag}`,
-      `Poin menang: ${String(TICTACTOE_REWARD.WIN_POINTS)} | XP: ${String(TICTACTOE_REWARD.WIN_XP)} | Uang: +${formatRupiah(winMoney)}`,
+      rewardLine,
     ].join("\n"),
     mentions: [winnerMention.jid],
   };

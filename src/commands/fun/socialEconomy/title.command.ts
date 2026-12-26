@@ -5,6 +5,7 @@ import {
 } from "../../../services/fun/socialEconomy.service";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureGroup, resolveSender, tagOf } from "./socialEconomyContext";
 
@@ -15,13 +16,13 @@ export async function handleBeliGelar(context: CommandContext): Promise<void> {
     if (!title) {
       await context.reply(
         [
-          "*TOKO GELAR SULTAN*",
-          `*Harga*: ${formatCompactRupiah(CUSTOM_TITLE_PRICE)}`,
-          "Tampil langsung di `.profile`.",
+          uiHeader("TOKO GELAR SULTAN"),
+          uiBoldField("Harga", formatCompactRupiah(CUSTOM_TITLE_PRICE)),
+          "Tampil langsung di kartu *.profile* kamu.",
           "",
-          "*Perintah Cepat:*",
-          "• `.beligelar <nama gelar>`",
-          "• `.gelar` (lihat inspirasi & gelar aktif)",
+          uiSection("Perintah Cepat"),
+          uiBullet("*.beligelar <nama gelar>*"),
+          uiBullet("*.gelar* (lihat inspirasi & gelar aktif)"),
         ].join("\n"),
       );
       return;
@@ -31,10 +32,10 @@ export async function handleBeliGelar(context: CommandContext): Promise<void> {
     const res = await socialEconomyService.buyCustomTitle(context.chatJid, sender, title);
     await context.reply(
       [
-        "*GELAR BARU AKTIF*",
-        `Pemilik : ${tagOf(sender)}`,
-        `Gelar: *${res.title}*`,
-        `Sisa Dompet: ${formatRupiah(res.remainingMoney)}`,
+        uiHeader("GELAR BARU AKTIF"),
+        uiField("Pemilik", tagOf(sender)),
+        uiBoldField("Gelar", res.title),
+        uiField("Sisa Dompet", formatRupiah(res.remainingMoney)),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -50,18 +51,13 @@ export async function handleGelar(context: CommandContext): Promise<void> {
     const current = await socialEconomyService.getCurrentTitle(context.chatJid, sender);
     await context.reply(
       [
-        "*GELAR SULTAN*",
-        `*Gelar*: ${current ?? "Belum punya"}`,
-        `*Harga*: ${formatCompactRupiah(CUSTOM_TITLE_PRICE)}`,
+        uiHeader("GELAR SULTAN"),
+        uiBoldField("Gelar", current ?? "Belum punya"),
+        uiField("Harga", formatCompactRupiah(CUSTOM_TITLE_PRICE)),
         "",
-        "*Inspirasi Gelar:*",
-        ...PRESET_TITLES.map((t, i) => {
-          const branch = i === PRESET_TITLES.length - 1 ? "-" : "-";
-          return `  ${branch} ${String(i + 1)}. ${t}`;
-        }),
-        "",
-        "*Perintah Cepat:*",
-        "• `.beligelar <nama>` | `.hapusgelar`",
+        uiSection("Inspirasi Gelar"),
+        ...PRESET_TITLES.map((t, i) => `${String(i + 1)}. ${t}`),
+        uiQuickNav([".beligelar <nama>", ".hapusgelar"]),
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -74,7 +70,7 @@ export async function handleHapusGelar(context: CommandContext): Promise<void> {
   try {
     const sender = await resolveSender(context);
     await socialEconomyService.clearCustomTitle(context.chatJid, sender);
-    await context.reply("Gelar custom di profilmu berhasil dihapus.");
+    await context.reply("Gelar kustom di profilmu berhasil dihapus.");
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal menghapus gelar."));
   }

@@ -6,6 +6,7 @@ import {
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { absBigInt, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
 import { getBotCanonicalJids, normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiBullet, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 function tagOf(jid: string): string {
@@ -34,10 +35,10 @@ async function handleBusiness(context: CommandContext): Promise<void> {
   if (rawTargets.length === 0) {
     await context.reply(
       [
-        "*PATUNGAN BISNIS GRUP*",
-        `Modal per orang: ${formatRupiah(BUSINESS_CAPITAL_PER_PERSON)}`,
+        uiHeader("PATUNGAN BISNIS GRUP"),
+        uiBoldField("Modal per Orang", formatRupiah(BUSINESS_CAPITAL_PER_PERSON)),
         "Tag 1 sampai 3 teman grup untuk mengirim undangan patungan.",
-        "Contoh: .berbisnis @teman1 @teman2",
+        uiField("Contoh", "*.berbisnis @teman1 @teman2*"),
       ].join("\n"),
     );
     return;
@@ -69,12 +70,12 @@ async function handleBusiness(context: CommandContext): Promise<void> {
     const tags = invite.invitedPartners.map(tagOf).join(", ");
     await context.reply(
       [
-        "*UNDANGAN PATUNGAN BISNIS*",
-        `*Pengundang*: ${tagOf(invite.initiatorJid)}`,
-        `*Mitra*: ${tags}`,
-        `*Modal*: ${formatRupiah(invite.capitalPerPerson)} per orang`,
+        uiHeader("UNDANGAN PATUNGAN BISNIS"),
+        uiField("Pengundang", tagOf(invite.initiatorJid)),
+        uiField("Mitra", tags),
+        uiBoldField("Modal", `${formatRupiah(invite.capitalPerPerson)} per orang`),
         "",
-        `Semua mitra di atas wajib ketik *.terimabisnis* (atau *.tolakbisnis*) dalam *${formatRemainingDuration(invite.expiresInMs)}*!`,
+        `Semua mitra di atas wajib ketik *.terimabisnis* (atau *.tolakbisnis*) dalam *${formatRemainingDuration(invite.expiresInMs)}*.`,
       ].join("\n"),
       { mentions: [invite.initiatorJid, ...invite.invitedPartners] },
     );
@@ -105,14 +106,14 @@ async function handleAcceptBusiness(context: CommandContext): Promise<void> {
     const teamTags = res.participants.map(tagOf).join(", ");
     await context.reply(
       [
-        res.profitable ? "*BISNIS UNTUNG BESAR*" : "*BISNIS KENA KOREKSI*",
-        `*Usaha*: ${res.ventureName}`,
-        `*Mitra*: ${teamTags}`,
+        uiHeader(res.profitable ? "BISNIS UNTUNG BESAR" : "BISNIS KENA KOREKSI"),
+        uiBoldField("Usaha", res.ventureName),
+        uiField("Mitra", teamTags),
         "",
         res.profitable
-          ? `- Profit per Orang: +${formatRupiah(res.netDeltaPerPerson)}`
-          : `- Rugi per Orang: -${formatRupiah(absBigInt(res.netDeltaPerPerson))}`,
-        `- XP per Orang: +${String(res.xpGained)} XP`,
+          ? uiBullet(uiBoldField("Profit per Orang", `+${formatRupiah(res.netDeltaPerPerson)}`))
+          : uiBullet(uiBoldField("Rugi per Orang", `-${formatRupiah(absBigInt(res.netDeltaPerPerson))}`)),
+        uiBullet(uiField("XP per Orang", `+${String(res.xpGained)} XP`)),
       ].join("\n"),
       { mentions: res.participants },
     );

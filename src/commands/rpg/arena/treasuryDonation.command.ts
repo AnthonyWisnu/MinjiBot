@@ -8,6 +8,7 @@ import {
   formatRupiah,
   parsePositiveBigIntMoneyInput,
 } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiSection, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf } from "./arenaContext";
 
@@ -17,7 +18,12 @@ async function handleSedekah(context: CommandContext): Promise<void> {
   if (!amount) {
     context.markFailed?.("rejected");
     await context.reply(
-      `Format: .sedekah <uang>\nContoh: .sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})\nDibagikan acak hingga 10 warga di luar Top 10 Net Worth dan naikkan peringkatmu di *.topdermawan*.`,
+      uiUsage(
+        "SEDEKAH GRUP",
+        ".sedekah <uang>",
+        [`.sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})`],
+        "Dibagikan acak hingga 10 warga di luar Top 10 Kekayaan dan menaikkan peringkat di *.topdermawan*.",
+      ),
     );
     return;
   }
@@ -25,25 +31,25 @@ async function handleSedekah(context: CommandContext): Promise<void> {
   try {
     const sender = await resolveSender(context);
     const res = await arenaGiveawayShopService.donateToTreasury(context.chatJid, sender, amount);
-    const recipientLines = res.recipients.map(
-      (r) => `- ${tagOf(r.userJid)}: *+${formatRupiah(r.amount)}*`,
+    const recipientLines = res.recipients.map((r) =>
+      uiBullet(`${tagOf(r.userJid)}: *+${formatRupiah(r.amount)}*`),
     );
     const mentions = Array.from(new Set([sender, ...res.recipients.map((r) => r.userJid)]));
     await context.reply(
       [
-        "*[ SEDEKAH ACAK NON-TOP-10 ]*",
-        `Dermawan: ${tagOf(sender)}`,
-        `Disumbangkan: *${formatRupiah(res.amountDonated)}*`,
-        `Berkah XP: *+${String(res.xpGained)} XP*`,
-        `Total Amalmu: *${formatCompactRupiah(res.totalDonatedAllTime)}* (Cek *.topdermawan*)`,
-        `Sisa Dompet: *${formatRupiah(res.currentMoney)}*`,
+        uiHeader("SEDEKAH ACAK NON-TOP-10"),
+        uiField("Dermawan", tagOf(sender)),
+        uiBoldField("Disumbangkan", formatRupiah(res.amountDonated)),
+        uiBoldField("Berkah XP", `+${String(res.xpGained)} XP`),
+        uiField("Total Amalmu", `*${formatCompactRupiah(res.totalDonatedAllTime)}* (Cek *.topdermawan*)`),
+        uiBoldField("Sisa Dompet", formatRupiah(res.currentMoney)),
         "",
-        `Penerima Beruntung (${String(res.recipients.length)} warga):`,
+        uiSection(`Penerima Beruntung (${String(res.recipients.length)} warga)`),
         ...recipientLines,
         ...(res.recipients.length < 2 && res.amountDonated >= 10_000_000n
           ? [
               "",
-              "_Catatan: Saat ini baru tersedia 1 warga non-Top-10 Net Worth yang tercatat di grup ini._",
+              "_Catatan: Saat ini baru tersedia 1 warga non-Top-10 Kekayaan yang tercatat di grup ini._",
             ]
           : []),
       ].join("\n"),

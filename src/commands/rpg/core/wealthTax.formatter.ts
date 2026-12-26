@@ -40,7 +40,7 @@ export function formatTopTaxBroadcastCaption(
 
   const groupName = targetTenant.name ?? targetTenant.tenantCode;
   return [
-    uiHeader("PAJAK SULTAN TOP 10 NET WORTH"),
+    uiHeader("PAJAK SULTAN TOP 10 KEKAYAAN"),
     uiField("Grup", groupName),
     uiField("Tarif", `*${String(res.percent)}%* (Dompet + Bank + Deposito, tembus asuransi)`),
     "",

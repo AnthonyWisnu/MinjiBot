@@ -1,6 +1,7 @@
 import { casinoPackService } from "../../services/game/casinoPack.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { sendEventBannerOrReply } from "../../utils/eventBannerSender";
+import { uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import {
   ensureCasinoGroup,
@@ -14,7 +15,7 @@ async function handleDice(context: CommandContext): Promise<void> {
     const sender = await resolveCasinoSender(context);
     const bet = await resolveCasinoBetArg(context.chatJid, sender, context.args[0]);
     if (bet === null) {
-      await context.reply("Format salah. Contoh: *.dadu 2000000* atau *.dadu all*");
+      await context.reply(uiUsage("ADU DADU", ".dadu <taruhan|all>", [".dadu 25rb", ".dadu all"]));
       return;
     }
     await context.reply(await casinoPackService.playDice(context.chatJid, sender, bet));
@@ -34,7 +35,9 @@ async function handleCoinflip(context: CommandContext): Promise<void> {
           ? "angka"
           : null;
     if (!pick) {
-      await context.reply("Format salah.\nGunakan: *.koin <gambar|angka> [taruhan]*\nContoh: *.koin gambar 2000000*");
+      await context.reply(
+        uiUsage("LEMPAR KOIN", ".koin <gambar|angka> [taruhan]", [".koin gambar 25rb", ".koin angka 50rb"]),
+      );
       return;
     }
     const sender = await resolveCasinoSender(context);
@@ -54,7 +57,7 @@ async function handleTebakDadu(context: CommandContext): Promise<void> {
   try {
     const guess = Number.parseInt(context.args[0] ?? "", 10);
     if (!Number.isInteger(guess)) {
-      await context.reply("Format salah.\nGunakan: .tebakdadu <1-6> [taruhan]\nContoh: .tebakdadu 6 25rb");
+      await context.reply(uiUsage("TEBAK DADU", ".tebakdadu <1-6> [taruhan]", [".tebakdadu 6 25rb"]));
       return;
     }
     const sender = await resolveCasinoSender(context);
@@ -75,7 +78,10 @@ async function handleRoulette(context: CommandContext): Promise<void> {
     const choice = context.args[0]?.trim() ?? "";
     if (!choice) {
       await context.reply(
-        "Format salah.\nGunakan: .roulette <merah|hitam|hijau|genap|ganjil|0-36> [taruhan]\nContoh: .roulette merah 50rb",
+        uiUsage("ROULETTE", ".roulette <merah|hitam|hijau|genap|ganjil|0-36> [taruhan]", [
+          ".roulette merah 50rb",
+          ".roulette 7 25rb",
+        ]),
       );
       return;
     }

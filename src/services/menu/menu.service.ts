@@ -44,7 +44,7 @@ export class MenuService extends MenuCategories {
 
     return [
       `Halo @${rawNumber}`,
-      "*[ MINJIBOT V3 ]*",
+      "*[ MINJIBOT ]*",
       `• Hari: ${dayName}, ${dateFormatted}`,
       `• Waktu: ${timeFormatted} WIB`,
     ].join("\n");
@@ -123,35 +123,50 @@ export class MenuService extends MenuCategories {
     }
   }
 
+  private formatRoleLabel(role: CommandContext["role"]): string {
+    switch (role) {
+      case "SUPER_OWNER":
+        return "Pemilik Bot";
+      case "TENANT_OWNER":
+        return "Pemilik Grup";
+      case "TENANT_ADMIN":
+        return "Admin Grup";
+      default:
+        return "Anggota";
+    }
+  }
+
   private async buildCompactOverview(context: CommandContext): Promise<string> {
     const groupName = this.formatGroupName(context.tenantGroup);
-    const roleTag = context.role.replace("_", " ");
+    const roleTag = this.formatRoleLabel(context.role);
     const eventHint = await this.resolveActiveEventHint(context);
     const adminHint =
       context.role === "SUPER_OWNER"
-        ? "\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n• Kontrol Owner: .panel · .setglobalgroup <on|off> · .season reset · .ownermenu"
+        ? "\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n*Kontrol Pemilik Bot:*\n• .panel · .setglobalgroup · .season reset · .ownermenu"
         : context.role === "TENANT_OWNER" || context.role === "TENANT_ADMIN"
-          ? "\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n• Kontrol Admin: .panel · .welcome · .antilink · .antispam · .warn"
+          ? "\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n*Kontrol Admin:*\n• .panel · .welcome · .antilink · .antispam · .warn"
           : "";
 
     return [
-      `• Grup: ${groupName} · Role: ${roleTag}${eventHint}`,
+      `• Grup: *${groupName}*`,
+      `• Status: *${roleTag}*${eventHint}`,
       "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
-      "*Mulai Cepat V3:*",
-      "1. .season (cek periode Season 30 hari)",
-      "2. .topglobal (klasemen Sultan/Level/XP/Geng)",
-      "3. .profile (kartu profil visual & Net Worth)",
-      "4. .daily (klaim modal harian)",
-      "5. .carifitur <kata> (cari ratusan fitur)",
+      "*Mulai Cepat:*",
+      "1. *.season* (cek periode Season 30 hari)",
+      "2. *.topglobal* (klasemen lintas grup)",
+      "3. *.profile* (kartu profil & kekayaan)",
+      "4. *.daily* (klaim modal harian)",
+      "5. *.carifitur <kata>* (cari ratusan fitur)",
       "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
       "*Sub-Menu Kategori:*",
       "• .menu ai · .menu rpg · .menu bisnis",
       "• .menu game · .menu kasino · .menu sosial",
       "• .menu fun · .menu anime · .menu media",
-      "• .menu util · .menu islami · .menu info · .menu grup",
+      "• .menu util · .menu islami · .menu info",
+      "• .menu grup",
       adminHint,
       "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
-      "Ketik *.menu all* untuk melihat seluruh daftar command lengkap.",
+      "Ketik *.menu all* untuk melihat seluruh daftar fitur lengkap.",
     ]
       .filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""))
       .join("\n");

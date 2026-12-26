@@ -64,7 +64,7 @@ export class SuperOwnerTenantService {
 
       const currentTenant = await tenantGroupRepository.findByGroupJid(pendingTenant.groupJid);
       if (currentTenant?.status !== TenantStatus.PENDING) {
-        throw new Error("Tenant pending tidak ditemukan atau sudah diproses.");
+        throw new AppUserError("Grup menunggu aktivasi tidak ditemukan atau sudah diproses.");
       }
 
       const activatedTenant = await tenantGroupRepository.activate({
@@ -105,7 +105,7 @@ export class SuperOwnerTenantService {
     const tenantGroup = await this.findTenantByCodeOrThrow(tenantCode);
     if (tenantGroup.status === TenantStatus.PENDING || !tenantGroup.ownerJid) {
       throw new AppUserError(
-        "Tenant belum diaktifkan. Gunakan .tenant activate <kode> <@owner> <durasi> terlebih dahulu.",
+        "Grup belum diaktifkan. Gunakan *.activatetenant <kode> <@owner> <durasi>* terlebih dahulu.",
       );
     }
 
@@ -132,7 +132,7 @@ export class SuperOwnerTenantService {
     const tenantGroup = await this.findTenantByCodeOrThrow(tenantCode);
     if (tenantGroup.status === TenantStatus.PENDING || !tenantGroup.ownerJid) {
       throw new AppUserError(
-        "Tenant belum diaktifkan. Gunakan .tenant activate <kode> <@owner> <durasi> terlebih dahulu.",
+        "Grup belum diaktifkan. Gunakan *.activatetenant <kode> <@owner> <durasi>* terlebih dahulu.",
       );
     }
 
@@ -234,7 +234,7 @@ export class SuperOwnerTenantService {
       const tenantGroup = pendingGroups[index - 1];
 
       if (!tenantGroup) {
-        throw new Error("Nomor tenant pending tidak ditemukan.");
+        throw new AppUserError("Nomor grup pending tidak ditemukan.");
       }
 
       return tenantGroup;
@@ -242,7 +242,7 @@ export class SuperOwnerTenantService {
 
     const tenantGroup = await this.tenantGroupRepository.findByTenantCode(selector.toUpperCase());
     if (tenantGroup?.status !== TenantStatus.PENDING) {
-      throw new Error("Kode tenant pending tidak ditemukan.");
+      throw new AppUserError("Kode grup pending tidak ditemukan.");
     }
 
     return tenantGroup;
@@ -252,7 +252,7 @@ export class SuperOwnerTenantService {
     const tenantGroup = await this.tenantGroupRepository.findByTenantCode(tenantCode.toUpperCase());
 
     if (!tenantGroup) {
-      throw new Error("Tenant tidak ditemukan.");
+      throw new AppUserError("Grup dengan kode tersebut tidak ditemukan.");
     }
 
     return tenantGroup;

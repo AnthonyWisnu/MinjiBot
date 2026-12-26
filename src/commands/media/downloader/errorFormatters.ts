@@ -86,7 +86,7 @@ export function formatTwitterError(error: unknown): string {
     return `Media X (Twitter) terlalu besar untuk dikirim (maks. ${String(env.MAX_DOWNLOAD_FILE_MB)} MB).`;
   }
   if (message.includes("hanya menerima link resmi")) {
-    return "Format command salah.\nGunakan: .x <link tweet / x.com> atau .twt <link>";
+    return "Link belum sesuai. Gunakan *.x <link X / Twitter>* atau *.twt <link>*.";
   }
   return "Media X (Twitter) gagal diambil. Pastikan tweet bersifat publik dan berisi media.";
 }

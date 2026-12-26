@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { env } from "../../config/env";
 import { logger } from "../../config/logger";
+import { AppUserError } from "../../errors/appUserError";
 import { runExternalProcess } from "../../utils/processRunner";
 import { createTempDir, removeTempDir } from "../../utils/tempFile";
 
@@ -83,7 +84,7 @@ export class AudioEffectService {
         });
       } catch (err: unknown) {
         logger.warn({ err }, "FFmpeg audio effect error");
-        throw new Error("Gagal memproses efek audio. Format media tidak didukung.");
+        throw new AppUserError("Gagal memproses efek audio. Pastikan file audio valid dan coba lagi.");
       }
 
       const buffer = await readFile(outputPath);

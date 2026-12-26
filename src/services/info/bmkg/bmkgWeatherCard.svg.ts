@@ -139,7 +139,6 @@ function renderCityCard(
   const cityText = escapeXml(clampText(s.locationName, 17, "..."));
   const condText = escapeXml(clampText(s.dominantCondition, 19, "..."));
   const provText = escapeXml(clampText(s.province, 20, "..."));
-  const srcChip = s.source === "BMKG" ? "BMKG" : "O-M";
   const rainWindow = extractRainWindow(s.slots);
   const periods = extractFourDayPeriods(s.slots);
 
@@ -171,7 +170,7 @@ function renderCityCard(
     `<text x="${String(x + w - 53)}" y="${String(y + 31)}" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="bold" fill="${theme.badgeFg}">${theme.label}</text>`,
     `<text x="${String(x + w - 18)}" y="${String(y + 62)}" text-anchor="end" font-family="${FONT}" font-size="25" font-weight="bold" fill="#FFFFFF">${String(s.minTempC)}°-${String(s.maxTempC)}°C</text>`,
     rainLine,
-    `<text x="${String(x + w - 18)}" y="${String(y + 84)}" text-anchor="end" font-family="${FONT}" font-size="12" fill="#94A3B8">RH ${String(s.avgHumidityPct)}% | ${String(s.maxWindKmh)} km/j | ${srcChip}</text>`,
+    `<text x="${String(x + w - 18)}" y="${String(y + 84)}" text-anchor="end" font-family="${FONT}" font-size="12" fill="#94A3B8">Lembap ${String(s.avgHumidityPct)}% | ${String(s.maxWindKmh)} km/j</text>`,
     ...(periodSlots.length > 0
       ? periodSlots
       : [
@@ -205,8 +204,8 @@ export function buildNightlyWeatherCardSvg(
   const overflowCount = Math.max(0, summaries.length - featured.length);
   const nowcastNote =
     bonus?.activeNowcastCount && bonus.activeNowcastCount > 0
-      ? `Nowcast aktif: ${String(bonus.activeNowcastCount)}`
-      : "Nowcast: aman";
+      ? `Peringatan aktif: ${String(bonus.activeNowcastCount)}`
+      : "Status peringatan: aman";
 
   const cardsSvg = featured
     .map((s, idx) => {
@@ -301,7 +300,7 @@ export function buildSingleCityWeatherCardSvg(summary: DailyWeatherSummary): {
     })
     .join("\n");
 
-  const srcBadge = summary.source === "BMKG" ? "SUMBER: BMKG" : "FALLBACK: OPEN-METEO";
+  const srcBadge = summary.source === "BMKG" ? "SUMBER: BMKG" : "PRAKIRAAN CUACA";
   const svg = [
     `<svg width="${String(width)}" height="${String(height)}" xmlns="http://www.w3.org/2000/svg">`,
     `<defs>`,

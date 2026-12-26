@@ -17,7 +17,7 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./careerContext";
 
 export function formatStartupOverviewMessage(sender: string, info: StartupOverview): string {
@@ -67,7 +67,7 @@ export function formatStartupCreatedMessage(
   return [
     uiHeader("STARTUP RESMI BERDIRI"),
     uiField("Founder", tagOf(sender)),
-    uiBoldField("Perusahaan", `${res.name} (Lv.1 | 1 Karyawan)`),
+    uiBoldField("Perusahaan", `${res.name} (Lv.1 · 1 Karyawan)`),
     uiField("Modal", `-${formatRupiah(res.costPaid)}`),
     uiField("Dompet", formatRupiah(res.currentMoney)),
     "",
@@ -116,7 +116,7 @@ export function formatStartupDividendCaption(
     res.debtSeized > 0n
       ? [
           "",
-          "*RAZIA DEBT COLLECTOR PINJOL*",
+          uiSection("Razia Debt Collector Pinjol"),
           `Disita: -${formatRupiah(res.debtSeized)} (Sisa utang: ${formatRupiah(res.remainingDebt)})`,
         ]
       : [];
@@ -127,7 +127,7 @@ export function formatStartupDividendCaption(
   return [
     uiHeader("PENCAIRAN DIVIDEN"),
     uiField("Founder", tagOf(sender)),
-    uiBoldField("Perusahaan", `${res.startupName} (Lv.${String(res.level)} | ${String(res.employees)} karyawan)`),
+    uiBoldField("Perusahaan", `${res.startupName} (Lv.${String(res.level)} · ${String(res.employees)} karyawan)`),
     ...(cycles > 1 ? [uiField("Siklus Tabungan", `${String(cycles)} siklus`)] : []),
     uiField("Dividen Kotor", formatRupiah(res.dividendGross)),
     ...(corporateTax > 0n
@@ -141,12 +141,12 @@ export function formatStartupDividendCaption(
 }
 
 export function formatTopStartupMessage(rows: readonly TopStartupEntry[]): string {
-  const lines = rows.map((r, idx) =>
-    `${String(idx + 1)}. *${r.startupName}* (Lv.${String(r.level)}) | ${tagOf(r.userJid)} | *${formatCompactRupiah(r.valuation)}*`,
+  const lines = rows.map(
+    (r, idx) =>
+      `${String(idx + 1)}. *${r.startupName}* (Lv.${String(r.level)})\n   ${tagOf(r.userJid)} · Valuasi *${formatCompactRupiah(r.valuation)}*`,
   );
   return [
     uiHeader("TOP STARTUP GRUP", `${String(rows.length)} besar`),
-    "",
     ...(lines.length > 0 ? lines : [uiBullet("Belum ada perusahaan terdaftar.")]),
   ].join("\n");
 }

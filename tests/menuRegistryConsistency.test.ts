@@ -172,6 +172,6 @@ test("menuRegistryConsistency - all commands declared in menuService must exist 
   for (const compactIdx of [3, 4, 5, 6]) {
     const text = menusToTest[compactIdx] ?? "";
     assert.ok(text.length > 0 && text.length < 2000, `Default .menu idx=${String(compactIdx)} wajib < 2000 chars, dapat ${String(text.length)}`);
-    assert.match(text, /MINJIBOT V3/);
+    assert.match(text, /MINJIBOT/);
   }
 });

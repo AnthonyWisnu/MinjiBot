@@ -21,12 +21,12 @@ async function handleDeleteMyData(context: CommandContext): Promise<void> {
 
 async function handlePurgeTenant(context: CommandContext): Promise<void> {
   if (context.role !== "SUPER_OWNER") {
-    throw new AppUserError("Command ini hanya dapat digunakan oleh Super Owner.");
+    throw new AppUserError("Perintah ini hanya dapat digunakan oleh Pemilik Bot.");
   }
 
   const tenantCode = context.args[0];
   if (!tenantCode) {
-    throw new AppUserError("Format command salah. Gunakan: .purgetenant <kode_tenant>");
+    throw new AppUserError("Masukkan kode grup. Contoh: *.purgetenant KODEGRUP*");
   }
 
   const replyMessage = await dataPrivacyService.purgeTenant(tenantCode, context.senderUserJid);

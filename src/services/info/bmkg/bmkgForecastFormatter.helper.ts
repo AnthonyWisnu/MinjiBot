@@ -1,3 +1,4 @@
+import { uiBullet, uiHeader, uiSection } from "../../../utils/mobileUi";
 import type { DailyWeatherSummary, ForecastTimeSlot } from "./bmkgForecast.helper";
 
 export const BMKG_OFFICIAL_LINKS = {
@@ -102,8 +103,8 @@ export function summarizeForecastSources(summaries: readonly DailyWeatherSummary
   if (summaries.length === 0) return "BMKG";
   const bmkgCount = summaries.filter((s) => s.source === "BMKG").length;
   if (bmkgCount === summaries.length) return "BMKG Indonesia";
-  if (bmkgCount === 0) return "Open-Meteo (fallback)";
-  return `BMKG (${String(bmkgCount)}/${String(summaries.length)}) + Open-Meteo fallback`;
+  if (bmkgCount === 0) return "Prakiraan Cuaca Harian";
+  return "BMKG Indonesia";
 }
 
 export function buildWeatherAdvice(summaries: readonly DailyWeatherSummary[]): string {
@@ -128,10 +129,11 @@ export function buildWeatherAdvice(summaries: readonly DailyWeatherSummary[]): s
 }
 
 function formatCompactCityLine(s: DailyWeatherSummary): string {
-  const srcTag = s.source === "Open-Meteo" ? " [O-M]" : "";
   const rainWin = extractRainWindow(s.slots);
-  const rainPart = rainWin ? ` | Rawan ${rainWin}` : "";
-  return `- *${s.locationName}*${srcTag}: ${s.dominantCondition} (${String(s.minTempC)}-${String(s.maxTempC)}°C, ${String(s.avgHumidityPct)}%${rainPart})`;
+  const rainPart = rainWin ? `\n  Rawan hujan: ${rainWin}` : "";
+  return uiBullet(
+    `*${s.locationName}*: ${s.dominantCondition} (${String(s.minTempC)}-${String(s.maxTempC)}°C, ${String(s.avgHumidityPct)}%)${rainPart}`,
+  );
 }
 
 export function formatDailyForecastDetail(summary: DailyWeatherSummary): string {
@@ -140,24 +142,27 @@ export function formatDailyForecastDetail(summary: DailyWeatherSummary): string 
     .slice(0, 8)
     .map(
       (s) =>
-        `- ${s.timeLabel} | ${s.condition} | ${String(Math.round(s.tempC))}°C | ${String(Math.round(s.humidityPct))}% | ${String(Math.round(s.windKmh))} km/j`,
+        uiBullet(
+          `*${s.timeLabel}* · ${s.condition}\n  ${String(Math.round(s.tempC))}°C · Lembap ${String(Math.round(s.humidityPct))}% · Angin ${String(Math.round(s.windKmh))} km/j`,
+        ),
     );
 
   return [
-    "*[ PRAKIRAAN CUACA BESOK ]*",
+    uiHeader("PRAKIRAAN CUACA BESOK"),
     `Lokasi: *${summary.locationName}* (${summary.province})`,
     `Tanggal: ${summary.targetDateLabel}`,
-    `Sumber: ${summary.source === "BMKG" ? "BMKG Indonesia" : "Open-Meteo (fallback)"}`,
-    `Dominan: *${summary.dominantCondition}*`,
-    `Suhu: ${String(summary.minTempC)}°C - ${String(summary.maxTempC)}°C`,
-    `Kelembapan: ~${String(summary.avgHumidityPct)}% | Angin maks: ${String(summary.maxWindKmh)} km/j`,
-    ...(rainWindow ? [`Jam Rawan Hujan: ${rainWindow}`] : []),
-    ...(slotLines.length > 0 ? ["", "*Per Jam*", ...slotLines] : []),
+    ...(summary.source === "BMKG" ? ["Sumber: BMKG Indonesia"] : []),
+    `Kondisi: *${summary.dominantCondition}*`,
+    `Suhu: *${String(summary.minTempC)}°C - ${String(summary.maxTempC)}°C*`,
+    `Kelembapan: ~${String(summary.avgHumidityPct)}%`,
+    `Angin Maks: ${String(summary.maxWindKmh)} km/j`,
+    ...(rainWindow ? [`Jam Rawan Hujan: *${rainWindow}*`] : []),
+    ...(slotLines.length > 0 ? ["", uiSection("Prakiraan Per Jam"), ...slotLines] : []),
     "",
-    "*Tautan Resmi BMKG*",
-    `- Prakiraan: ${BMKG_OFFICIAL_LINKS.forecast}`,
-    `- Peta Peringatan: ${BMKG_OFFICIAL_LINKS.nowcast}`,
-    `- Satelit: ${BMKG_OFFICIAL_LINKS.satellite}`,
+    uiSection("Tautan Resmi BMKG"),
+    uiBullet(`Prakiraan: ${BMKG_OFFICIAL_LINKS.forecast}`),
+    uiBullet(`Peta Peringatan: ${BMKG_OFFICIAL_LINKS.nowcast}`),
+    uiBullet(`Satelit: ${BMKG_OFFICIAL_LINKS.satellite}`),
   ].join("\n");
 }
 
@@ -167,7 +172,7 @@ function buildBonusStatusLines(bonus?: NightlyDigestBonus): string[] {
   if (bonus.activeNowcastCount && bonus.activeNowcastCount > 0) {
     const provs = (bonus.activeNowcastProvinces ?? []).slice(0, 4);
     const provNote = provs.length > 0 ? ` (${provs.join(", ")})` : "";
-    lines.push(`- Nowcast aktif: ${String(bonus.activeNowcastCount)} peringatan${provNote}`);
+    lines.push(uiBullet(`Peringatan cuaca aktif: ${String(bonus.activeNowcastCount)}${provNote}`));
   }
   if (bonus.unhealthyPm25 && bonus.unhealthyPm25.length > 0) {
     const shown = bonus.unhealthyPm25
@@ -176,7 +181,7 @@ function buildBonusStatusLines(bonus?: NightlyDigestBonus): string[] {
       .join(", ");
     const more =
       bonus.unhealthyPm25.length > 3 ? ` (+${String(bonus.unhealthyPm25.length - 3)} lagi)` : "";
-    lines.push(`- PM2.5 Tidak Sehat: ${shown} ug/m3${more}`);
+    lines.push(uiBullet(`Udara tidak sehat (PM2.5): ${shown} µg/m³${more}`));
   }
   return lines;
 }
@@ -187,7 +192,7 @@ export function formatNightlyForecastDigest(
   bonus?: NightlyDigestBonus,
 ): string {
   if (summaries.length === 0) {
-    return "*[ RINGKASAN CUACA BESOK ]*\nData prakiraan belum tersedia.";
+    return `${uiHeader("RINGKASAN CUACA BESOK")}\nData prakiraan belum tersedia saat ini.`;
   }
 
   const rainy = summaries.filter(hasRainPotential);
@@ -200,42 +205,42 @@ export function formatNightlyForecastDigest(
   const maxCalmShown = summaries.length > 10 ? 4 : 8;
   const rainLines = rainy.slice(0, maxRainShown).map(formatCompactCityLine);
   if (rainy.length > maxRainShown) {
-    rainLines.push(`- ...dan ${String(rainy.length - maxRainShown)} kota rawan hujan lainnya`);
+    rainLines.push(uiBullet(`...dan ${String(rainy.length - maxRainShown)} kota rawan hujan lainnya`));
   }
   const calmLines = calm.slice(0, maxCalmShown).map(formatCompactCityLine);
   if (calm.length > maxCalmShown) {
-    calmLines.push(`- ...dan ${String(calm.length - maxCalmShown)} kota lainnya`);
+    calmLines.push(uiBullet(`...dan ${String(calm.length - maxCalmShown)} kota lainnya`));
   }
 
   const bonusLines = buildBonusStatusLines(bonus);
   const lines = [
-    "*[ RINGKASAN CUACA BESOK ]*",
+    uiHeader("RINGKASAN CUACA BESOK"),
     `Tanggal: ${targetDateLabel}`,
     `Sumber: ${summarizeForecastSources(summaries)}`,
     "",
-    "*Ringkasan*",
-    `- Potensi hujan: ${String(rainy.length)} dari ${String(summaries.length)} kota`,
-    `- Terpanas: ${hottest.locationName} (${String(hottest.maxTempC)}°C)`,
-    `- Terdingin: ${coldest.locationName} (${String(coldest.minTempC)}°C)`,
+    uiSection("Ringkasan"),
+    uiBullet(`Potensi hujan: *${String(rainy.length)} dari ${String(summaries.length)} kota*`),
+    uiBullet(`Terpanas: *${hottest.locationName}* (${String(hottest.maxTempC)}°C)`),
+    uiBullet(`Terdingin: *${coldest.locationName}* (${String(coldest.minTempC)}°C)`),
     ...(windiest.maxWindKmh >= 18
-      ? [`- Angin maks: ${windiest.locationName} (${String(windiest.maxWindKmh)} km/j)`]
+      ? [uiBullet(`Angin maks: ${windiest.locationName} (${String(windiest.maxWindKmh)} km/j)`)]
       : []),
-    `- Saran: ${buildWeatherAdvice(summaries)}`,
+    uiBullet(`Saran: ${buildWeatherAdvice(summaries)}`),
     ...(rainLines.length > 0
-      ? ["", `*Waspada Hujan (${String(rainy.length)})*`, ...rainLines]
+      ? ["", uiSection(`Waspada Hujan (${String(rainy.length)})`), ...rainLines]
       : []),
     ...(calmLines.length > 0
-      ? ["", `*Cerah / Berawan (${String(calm.length)})*`, ...calmLines]
+      ? ["", uiSection(`Cerah / Berawan (${String(calm.length)})`), ...calmLines]
       : []),
-    ...(bonusLines.length > 0 ? ["", "*Status Aktif Malam Ini*", ...bonusLines] : []),
+    ...(bonusLines.length > 0 ? ["", uiSection("Status Aktif Malam Ini"), ...bonusLines] : []),
     "",
-    "*Tautan Resmi BMKG*",
-    `- Prakiraan: ${BMKG_OFFICIAL_LINKS.forecast}`,
-    `- Peta Peringatan: ${BMKG_OFFICIAL_LINKS.nowcast}`,
-    `- Satelit: ${BMKG_OFFICIAL_LINKS.satellite}`,
-    `- PM2.5: ${BMKG_OFFICIAL_LINKS.pm25}`,
+    uiSection("Tautan Resmi BMKG"),
+    uiBullet(`Prakiraan: ${BMKG_OFFICIAL_LINKS.forecast}`),
+    uiBullet(`Peta Peringatan: ${BMKG_OFFICIAL_LINKS.nowcast}`),
+    uiBullet(`Satelit: ${BMKG_OFFICIAL_LINKS.satellite}`),
+    uiBullet(`Kualitas Udara: ${BMKG_OFFICIAL_LINKS.pm25}`),
     "",
-    "_Detail: .cuacabesok <kota> | Satelit: .satelit hujan | .bmkg off_",
+    "_Detail kota: *.cuacabesok <kota>* · Satelit: *.satelit hujan* · *.bmkg off*_",
   ];
 
   return lines.join("\n");

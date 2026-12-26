@@ -156,8 +156,8 @@ void test("AntiRaidService: triggers emergency lockdown when participants surge 
   // Must send emergency alert mentioning admins and owner
   assert.equal(sentMessages.length, 1);
   const alertText = sentMessages[0]?.content.text as string;
-  assert.match(alertText, /EMERGENCY ANTI-RAID LOCKDOWN/);
-  assert.match(alertText, /4 member baru/);
+  assert.match(alertText, /DARURAT ANTI-RAID/);
+  assert.match(alertText, /4 anggota baru/);
 
   const mentions = sentMessages[0]?.content.mentions as string[];
   assert.ok(mentions.includes("628111@s.whatsapp.net")); // admin
@@ -204,11 +204,11 @@ void test("AntiRaidService: setGroupMode unlocks and locks group chat", async ()
   } as unknown as CommandContext;
 
   const openMsg = await service.setGroupMode(mockContext, "open");
-  assert.match(openMsg, /Grup telah dibuka/);
+  assert.match(openMsg, /GRUP DIBUKA/);
   assert.ok(operations.includes("setting:not_announcement"));
 
   const closeMsg = await service.setGroupMode(mockContext, "close");
-  assert.match(closeMsg, /Grup telah ditutup/);
+  assert.match(closeMsg, /GRUP DITUTUP/);
   assert.ok(operations.includes("setting:announcement"));
 });
 

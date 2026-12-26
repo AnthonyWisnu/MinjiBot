@@ -12,6 +12,7 @@ import {
   normalizeUserJid,
   type ParticipantOrContactLike,
 } from "../../utils/jid";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiSection } from "../../utils/mobileUi";
 import { identityResolverService } from "../identity/identityResolver.service";
 import { tenantFeatureService } from "../tenant/tenantFeature.service";
 
@@ -166,16 +167,14 @@ export class AntiRaidService {
 
     // 4. Send alert message
     const message = [
-      "*[ EMERGENCY ANTI-RAID LOCKDOWN ]*",
+      uiHeader("DARURAT ANTI-RAID"),
+      `Terdeteksi serbuan *${String(joinCount)} anggota baru* dalam *${String(windowSec)} detik*.`,
+      "Pertahanan darurat diaktifkan untuk melindungi grup.",
       "",
-      `*Terdeteksi serbuan ${String(joinCount)} member baru dalam ${String(windowSec)} detik!*`,
-      "Sistem pertahanan darurat MinjiBot telah diaktifkan untuk melindungi grup:",
+      uiField("Status Grup", "Ditutup sementara (khusus admin)"),
+      uiField("Tautan Undangan", "Dicabut dan diperbarui otomatis"),
       "",
-      "*Status Grup*: Ditutup sementara (Hanya Admin yang dapat mengirim pesan).",
-      "*Tautan Undangan*: Telah dicabut & di-reset secara otomatis.",
-      "",
-      "Kepada para pengelola grup:",
-      "Silakan periksa member yang baru saja bergabung. Ketik *.grup buka* jika situasi sudah aman.",
+      "Admin grup, silakan periksa anggota baru lalu ketik *.grup buka* jika situasi sudah aman.",
     ].join("\n");
 
     try {
@@ -198,7 +197,10 @@ export class AntiRaidService {
     });
     tenantFeatureService.invalidateCache(context.chatJid);
 
-    return `Anti-Raid Protection berhasil ${enabled ? "*diaktifkan (ON)*" : "*dinonaktifkan (OFF)*"}.`;
+    return [
+      uiHeader("ANTI-RAID DIPERBARUI"),
+      uiBoldField("Status", enabled ? "Aktif" : "Nonaktif"),
+    ].join("\n");
   }
 
   async configureSettings(
@@ -223,7 +225,11 @@ export class AntiRaidService {
       antiRaidWindowSec: windowSec,
     });
 
-    return `Setelan Anti-Raid berhasil diperbarui:\n- Batas Serbuan: *${String(threshold)} member*\n- Rentang Waktu: *${String(windowSec)} detik*`;
+    return [
+      uiHeader("ANTI-RAID DIPERBARUI"),
+      uiBullet(uiBoldField("Batas Serbuan", `${String(threshold)} anggota`)),
+      uiBullet(uiBoldField("Rentang Waktu", `${String(windowSec)} detik`)),
+    ].join("\n");
   }
 
   async getStatus(context: CommandContext): Promise<string> {
@@ -234,16 +240,15 @@ export class AntiRaidService {
     const isEnabled = feature ? feature.antiRaidEnabled : true;
 
     return [
-      "*[ STATUS ANTI-RAID PROTECTION ]*",
+      uiHeader("STATUS ANTI-RAID"),
+      uiBoldField("Status", isEnabled ? "Aktif" : "Nonaktif"),
+      uiBoldField("Batas Serbuan", `${String(settings.antiRaidThreshold)} anggota`),
+      uiBoldField("Rentang Waktu", `${String(settings.antiRaidWindowSec)} detik`),
       "",
-      `Status: *${isEnabled ? "Aktif (ON)" : "Nonaktif (OFF)"}*`,
-      `Batas Serbuan: *${String(settings.antiRaidThreshold)} member*`,
-      `Rentang Waktu: *${String(settings.antiRaidWindowSec)} detik*`,
-      "",
-      "Aksi Darurat Otomatis jika terpicu:",
-      "1. Grup otomatis dikunci (hanya admin yang dapat chat).",
-      "2. Link undangan grup dicabut & di-reset.",
-      "3. Mengirim peringatan darurat dan me-mention seluruh admin.",
+      uiSection("Aksi Otomatis Saat Terpicu"),
+      "1. Grup dikunci sementara (khusus admin).",
+      "2. Tautan undangan grup dicabut dan direset.",
+      "3. Peringatan darurat dikirim ke semua admin.",
     ].join("\n");
   }
 
@@ -263,13 +268,19 @@ export class AntiRaidService {
     await context.socket.groupSettingUpdate(context.chatJid, setting);
 
     return mode === "open"
-      ? "*Grup telah dibuka.* Seluruh anggota sekarang dapat mengirim pesan."
-      : "*Grup telah ditutup.* Hanya admin yang dapat mengirim pesan.";
+      ? [
+          uiHeader("GRUP DIBUKA"),
+          "Seluruh anggota sekarang dapat mengirim pesan di grup.",
+        ].join("\n")
+      : [
+          uiHeader("GRUP DITUTUP"),
+          "Hanya admin grup yang dapat mengirim pesan untuk sementara.",
+        ].join("\n");
   }
 
   private assertGroup(context: CommandContext): void {
     if (!context.isGroup) {
-      throw new AppUserError("Command ini hanya dapat digunakan di dalam grup.");
+      throw new AppUserError("Perintah ini hanya dapat digunakan di dalam grup.");
     }
   }
 
@@ -279,7 +290,7 @@ export class AntiRaidService {
       context.role !== "TENANT_OWNER" &&
       context.role !== "TENANT_ADMIN"
     ) {
-      throw new AppUserError("Hanya Owner atau Admin yang dapat mengatur setelan ini.");
+      throw new AppUserError("Hanya pemilik grup atau admin grup yang dapat mengatur setelan ini.");
     }
   }
 

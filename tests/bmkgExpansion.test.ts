@@ -337,8 +337,8 @@ void test("Nightly tomorrow weather digest fires once at 20:00 WIB window using 
   assert.ok(Buffer.isBuffer(nightlyContent?.image));
   assert.equal(nightlyContent?.mimetype, "image/png");
   const nightlyCaption = String(nightlyContent?.caption ?? "");
-  assert.match(nightlyCaption, /Nowcast aktif: 1 peringatan \(Jawa Timur\)/);
-  assert.match(nightlyCaption, /PM2\.5 Tidak Sehat: Sorong 68 ug\/m3/);
+  assert.match(nightlyCaption, /Peringatan cuaca aktif: 1 \(Jawa Timur\)/);
+  assert.match(nightlyCaption, /Udara tidak sehat \(PM2\.5\): Sorong 68 µg\/m³/);
   assert.match(nightlyCaption, /https:\/\/www\.bmkg\.go\.id\/cuaca\/prakiraan-cuaca/);
   assert.match(nightlyCaption, /https:\/\/nowcasting\.bmkg\.go\.id\//);
   assert.match(nightlyCaption, /https:\/\/www\.bmkg\.go\.id\/cuaca\/satelit/);
@@ -436,9 +436,9 @@ void test("BMKG-first current weather, rich forecast formatter helpers, and Shar
       slots: [{ timeLabel: "06:00", condition: "Cerah", tempC: 26, humidityPct: 70, windKmh: 10 }],
     },
   ]);
-  assert.match(digest, /\*Waspada Hujan \(1\)\*/);
-  assert.match(digest, /\*Cerah \/ Berawan \(1\)\*/);
-  assert.match(digest, /Rawan 12:00-15:00/);
+  assert.match(digest, /\*Waspada Hujan \(1\):\*/);
+  assert.match(digest, /\*Cerah \/ Berawan \(1\):\*/);
+  assert.match(digest, /Rawan hujan: 12:00-15:00/);
   assert.doesNotMatch(digest, /[—–]/);
 
   const multiPng = await bmkgWeatherCardService.renderNightlyWeatherCard(

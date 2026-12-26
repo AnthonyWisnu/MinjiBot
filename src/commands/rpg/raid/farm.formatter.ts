@@ -18,7 +18,7 @@ export function formatFarmOverviewMessage(ov: FarmOverviewResult): string {
           const status = p.ready
             ? "*SIAP PANEN*"
             : `${formatRemainingDuration(p.remainingMs)}${p.watered ? " [Disiram]" : ""}`;
-          return uiBullet(`${String(idx + 1)}. *${p.label}*: ${status}`);
+          return `${String(idx + 1)}. *${p.label}*: ${status}`;
         })
       : [uiBullet("_Semua petak kosong. Tanam lewat .tanam <bibit>._")];
 
@@ -34,7 +34,7 @@ export function formatFarmOverviewMessage(ov: FarmOverviewResult): string {
       : [];
 
   const seedLines = FARM_CROP_CATALOG.map((c, idx) =>
-    uiBullet(`${String(idx + 1)}. *${c.label}* (${c.id}): *${formatCompactRupiah(c.seedPrice)}* · ${String(c.growMinutes)}m · Min Lv.${String(c.minLevel)}`),
+    `${String(idx + 1)}. *${c.label}* (${c.id}): *${formatCompactRupiah(c.seedPrice)}* · ${String(c.growMinutes)}m · Min Lv.${String(c.minLevel)}`,
   );
 
   return [
@@ -95,7 +95,7 @@ export function formatCommodityMarketMessage(
   const lines = quotes.map((q, idx) => {
     const sign = q.changePercent > 0 ? "+" : "";
     const tag = q.changePercent > 0 ? "[NAIK]" : q.changePercent < 0 ? "[TURUN]" : "[STABIL]";
-    return `${String(idx + 1)}. *${q.crop.label}* (${q.crop.id}): *${formatCompactRupiah(q.price)}* ${tag} (${q.trend} ${sign}${String(q.changePercent)}%)`;
+    return `${String(idx + 1)}. *${q.crop.label}* (${q.crop.id}): *${formatCompactRupiah(q.price)}* ${tag} (${sign}${String(q.changePercent)}%)`;
   });
 
   return [

@@ -5,7 +5,7 @@ import type {
   WorldBossInspectResult,
 } from "../../../services/rpg/raidFarmBuffBounty.service";
 import { formatCompactRupiah, formatRemainingDuration, formatRupiah } from "../../../utils/currency";
-import { uiBar, uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBar, uiBoldField, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./raidContext";
 
 export interface WorldBossStatusSnapshot {
@@ -26,8 +26,9 @@ export function formatWorldBossInspectMessage(
       ? [
           "",
           uiSection("Top Damage Sementara"),
-          ...topSlice.map((r, idx) =>
-            uiBullet(`${String(idx + 1)}. ${tagOf(r.userJid)}: *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`),
+          ...topSlice.map(
+            (r, idx) =>
+              `${String(idx + 1)}. ${tagOf(r.userJid)}: *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`,
           ),
         ]
       : ["", "_Belum ada serangan. Jadilah yang pertama memukul boss._"];
@@ -118,8 +119,9 @@ export function formatWorldBossStatusMessage(
           ? [
               "",
               uiSection("Top 3 Damage"),
-              ...top3.map((r, i) =>
-                uiBullet(`${String(i + 1)}. ${tagOf(r.userJid)}: *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`),
+              ...top3.map(
+                (r, i) =>
+                  `${String(i + 1)}. ${tagOf(r.userJid)}: *${r.damage.toLocaleString("id-ID")}* (${String(r.sharePercent)}%)`,
               ),
             ]
           : []),

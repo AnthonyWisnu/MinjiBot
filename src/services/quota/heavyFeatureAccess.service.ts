@@ -44,7 +44,7 @@ export class HeavyFeatureAccessService {
   private resolveGroupAccess(context: CommandContext): HeavyFeatureAccessResult {
     const tenantGroup = context.tenantGroup;
     if (!tenantGroup) {
-      return { allowed: false, message: "Grup ini bukan tenant aktif." };
+      return { allowed: false, message: "Grup ini belum aktif." };
     }
 
     if (context.role === "SUPER_OWNER") {

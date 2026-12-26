@@ -1,5 +1,6 @@
 import { werewolfService } from "../../../services/game/werewolf.service";
 import type { CommandContext } from "../../../types/command";
+import { uiBullet, uiHeader } from "../../../utils/mobileUi";
 import { formatNightResolutionMessage } from "./werewolf.formatter";
 import { collectPlayerJids, parseSlotNumber } from "./werewolf.helpers";
 
@@ -20,11 +21,11 @@ export async function handlePrivateWerewolf(context: CommandContext): Promise<vo
   if (!action) {
     await context.reply(
       [
-        "*[ AKSI MALAM WEREWOLF ]*",
-        "Kirim perintah sesuai peranmu saat fase MALAM:",
-        "• *.ww bunuh <nomor>*    (Werewolf)",
-        "• *.ww terawang <nomor>* (Seer)",
-        "• *.ww lindungi <nomor>* (Guardian)",
+        uiHeader("AKSI MALAM WEREWOLF"),
+        "Kirim perintah sesuai peranmu saat fase Malam:",
+        uiBullet("*.ww bunuh <nomor>* · Werewolf"),
+        uiBullet("*.ww terawang <nomor>* · Seer"),
+        uiBullet("*.ww lindungi <nomor>* · Guardian"),
       ].join("\n"),
     );
     return;

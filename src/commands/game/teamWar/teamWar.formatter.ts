@@ -19,7 +19,7 @@ export function formatWarBoard(session: TeamWarSession): string {
     if (members.length === 0) return [uiBullet("(Belum ada anggota)")];
     return members.map((f) => {
       const state = f.hp > 0 ? `HP ${String(f.hp)}/100` : "TUMBANG";
-      return uiBullet(`${tagOf(f.userJid)} [${state}] (Swd Lv.${String(f.swordLevel)} | Arm Lv.${String(f.armorLevel)})`);
+      return uiBullet(`${tagOf(f.userJid)} [${state}] (Pedang Lv.${String(f.swordLevel)} · Armor Lv.${String(f.armorLevel)})`);
     });
   };
 
@@ -33,13 +33,13 @@ export function buildWarGuide(): string {
     uiField("Bonus", `Pot lawan + Bonus Kemenangan ${formatRupiah(WAR_VICTORY_BONUS_PER_WINNER)}/pemain`),
     "",
     uiSection("Perintah"),
-    uiBullet(`.war buat [taruhan] | Buat lobby (default ${formatRupiah(WAR_DEFAULT_BET)})`),
-    uiBullet(".war join a | Gabung Tim A"),
-    uiBullet(".war join b | Gabung Tim B"),
-    uiBullet(".war mulai | Mulai perang (Host)"),
-    uiBullet(".attack @lawan | Serang anggota tim lawan"),
-    uiBullet(".war status | Cek HP & tim saat ini"),
-    uiBullet(".war batal | Batalkan sesi (Host/Admin)"),
+    uiBullet(`*.war buat [taruhan]* · Buat lobi (default ${formatRupiah(WAR_DEFAULT_BET)})`),
+    uiBullet("*.war join a* · Gabung Tim A"),
+    uiBullet("*.war join b* · Gabung Tim B"),
+    uiBullet("*.war mulai* · Mulai perang (Host)"),
+    uiBullet("*.attack @lawan* · Serang anggota tim lawan"),
+    uiBullet("*.war status* · Cek HP & tim saat ini"),
+    uiBullet("*.war batal* · Batalkan sesi (Host/Admin)"),
   ].join("\n");
 }
 

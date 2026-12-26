@@ -2,6 +2,7 @@ import { HeavyFeatureType } from "@prisma/client";
 
 import { downloaderService } from "../../../services/media/downloader.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { parseAllowedDownloaderUrl } from "../../../utils/urlValidator";
 import {
   notifyProcessingOrQueued,
@@ -16,7 +17,10 @@ async function handlePinterestDownloader(context: CommandContext): Promise<void>
   const rawInput = context.argsText.trim();
   if (!rawInput) {
     await context.reply(
-      "Format command salah.\nGunakan: .pin <kata kunci> atau .pin <link Pinterest / pin.it>",
+      uiUsage("PINTEREST", ".pin <kata kunci atau link Pinterest>", [
+        ".pin pemandangan gunung",
+        ".pin https://pin.it/...",
+      ]),
     );
     return;
   }
@@ -29,7 +33,10 @@ async function handlePinterestDownloader(context: CommandContext): Promise<void>
     const parsedUrl = parseAllowedDownloaderUrl(candidateUrl, "pinterest");
     if (!parsedUrl) {
       await context.reply(
-        "Format command salah.\nGunakan: .pin <kata kunci> atau .pin <link Pinterest / pin.it>",
+        uiUsage("PINTEREST", ".pin <kata kunci atau link Pinterest>", [
+          ".pin pemandangan gunung",
+          ".pin https://pin.it/...",
+        ]),
       );
       return;
     }
@@ -69,7 +76,7 @@ async function handleGitCloneDownloader(context: CommandContext): Promise<void> 
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "github",
-    "Format command salah.\nGunakan: .gitclone <link repository GitHub>",
+    uiUsage("UNDUH REPOSITORY GITHUB", ".gitclone <link GitHub>", [".gitclone https://github.com/user/repo"]),
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();

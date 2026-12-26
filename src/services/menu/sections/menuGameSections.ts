@@ -88,7 +88,7 @@ export class MenuGameSections extends MenuCoreSections {
         ".presiden",
         ".bagianggaran [uang]",
         ".danarakyat [uang]",
-        ".flashevent / .cuacagrup [picu] (Super Owner)",
+        ".flashevent / .cuacagrup [picu] (Pemilik Bot)",
         ".kudeta [Lv 30]",
         ".gengupgrade",
         ".gengbuff",

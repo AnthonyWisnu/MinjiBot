@@ -244,11 +244,11 @@ void test("Tahap 7.2: global weather & eventxp lock manual triggers to Super Own
   const xpCmd = groupEconomyControlCommands.find((c) => c.name === "eventxp")!;
   const adminReplies: string[] = [];
   await flashCmd.execute(buildCommandContext({ role: "TENANT_OWNER", senderUserJid: USER_A, args: ["hujan"], reply: async (txt) => { adminReplies.push(txt); } }));
-  assert.match(adminReplies[0] ?? "", /Super Owner/i);
+  assert.match(adminReplies[0] ?? "", /Pemilik Bot/i);
 
   const xpAdminReplies: string[] = [];
   await xpCmd.execute(buildCommandContext({ role: "TENANT_ADMIN", senderUserJid: USER_A, args: ["2x"], reply: async (txt) => { xpAdminReplies.push(txt); } }));
-  assert.match(xpAdminReplies[0] ?? "", /Super Owner/i);
+  assert.match(xpAdminReplies[0] ?? "", /Pemilik Bot/i);
 
   let seasonEventState: unknown = null;
   const fakeDb = {

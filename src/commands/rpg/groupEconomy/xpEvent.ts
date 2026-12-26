@@ -8,7 +8,7 @@ import {
 import type { CommandContext } from "../../../types/command";
 import { formatRemainingDuration } from "../../../utils/currency";
 import { getIdentityCandidateJids } from "../../../utils/jid";
-import { uiBullet, uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
+import { uiBullet, uiField, uiHeader, uiSection, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender } from "./groupEconomyContext";
 
@@ -50,7 +50,7 @@ export async function handleEventXp(context: CommandContext): Promise<void> {
 
     if (!isSuperOwnerContext(context)) {
       await context.reply(
-        "Event XP kini berjalan otomatis serentak di seluruh grup (Happy Hour 19:00-21:00 WIB & Akhir Pekan) demi keadilan Top Global. Pengaturan manual hanya untuk Super Owner.",
+        "Event XP berjalan otomatis serentak di seluruh grup (Happy Hour 19:00-21:00 WIB & Akhir Pekan) demi keadilan papan peringkat global. Pengaturan manual hanya untuk Pemilik Bot.",
       );
       return;
     }
@@ -78,7 +78,11 @@ export async function handleEventXp(context: CommandContext): Promise<void> {
 
     if (durationMs === null || multiplier === null) {
       await context.reply(
-        "Format salah.\nContoh:\n- .eventxp 1j (2x XP global, 1 jam)\n- .eventxp 45m 2x\n- .eventxp off",
+        uiUsage("EVENT XP", ".eventxp <durasi|off> [pengali]", [
+          ".eventxp 1j (2x XP global, 1 jam)",
+          ".eventxp 45m 2x",
+          ".eventxp off",
+        ]),
       );
       return;
     }

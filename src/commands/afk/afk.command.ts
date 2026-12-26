@@ -1,5 +1,6 @@
 import { afkService } from "../../services/afk/afk.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiBoldField, uiField, uiHeader } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const afkCommands: CommandDefinition[] = [
@@ -13,7 +14,7 @@ async function handleAfk(context: CommandContext): Promise<void> {
   try {
     if (!context.isGroup) {
       context.markFailed?.("rejected");
-      await context.reply("Command AFK hanya dapat digunakan di grup.");
+      await context.reply("Perintah ini hanya dapat digunakan di dalam grup.");
       return;
     }
 
@@ -25,11 +26,11 @@ async function handleAfk(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*[ AFK DIAKTIFKAN ]*",
-        "Status: *Aktif*",
-        `Alasan: ${status.reason}`,
+        uiHeader("AFK DIAKTIFKAN"),
+        uiBoldField("Status", "Aktif"),
+        uiField("Alasan", status.reason),
         "",
-        "Sistem akan mencatat pesan jika ada yang mencarimu. Ketik pesan apapun di grup untuk mematikan mode AFK.",
+        "Panggilan dari anggota lain akan dicatat. Kirim pesan apa pun di grup untuk mematikan mode AFK.",
       ].join("\n"),
       { mentions: [] },
     );

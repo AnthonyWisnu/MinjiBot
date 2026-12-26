@@ -197,9 +197,13 @@ export class GiftService {
 
       if (debitResult.count === 0) {
         if (asset === MemberTransactionAsset.POINT) {
-          throw new InsufficientPointsError("Poin tidak cukup untuk transfer.");
+          throw new InsufficientPointsError(
+            `Poin tidak cukup untuk transfer. Butuh *${amount.toLocaleString("id-ID")} Poin*, saldomu saat ini *${senderProfile.pointsBalance.toLocaleString("id-ID")} Poin*.`,
+          );
         }
-        throw new InsufficientLimitError("Limit tidak cukup untuk transfer.");
+        throw new InsufficientLimitError(
+          `Limit tidak cukup untuk transfer. Butuh *${amount.toLocaleString("id-ID")} Limit*, saldomu saat ini *${senderProfile.limitBalance.toLocaleString("id-ID")} Limit*.`,
+        );
       }
 
       // Credit recipient.

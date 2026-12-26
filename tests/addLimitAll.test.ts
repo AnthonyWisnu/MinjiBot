@@ -122,7 +122,7 @@ void test("handleAddLimitAll: private chat requires code and amount", async () =
   await handleAddLimitAll(context);
 
   assert.equal(replies.length, 1);
-  assert.match(replies[0]!, /Format command salah/);
+  assert.match(replies[0]!, /CARA PAKAI TAMBAH LIMIT MASSAL/);
   assert.match(replies[0]!, /\.addlimitall <kode grup> <jumlah>/);
 });
 
@@ -181,7 +181,7 @@ void test("handleAddLimitAll: rejects if caller lacks permission", async () => {
   });
 
   assert.equal(replies.length, 1);
-  assert.match(replies[0]!, /Perintah ini hanya bisa digunakan oleh Super Owner/);
+  assert.match(replies[0]!, /Perintah ini hanya bisa digunakan oleh Pemilik Bot/);
 });
 
 void test("handleAddLimitAll: allows Super Owner in private chat", async () => {
@@ -233,7 +233,7 @@ void test("handleAddLimitAll: rejects Tenant Owner in private chat (Super Owner 
   });
 
   assert.equal(replies.length, 1);
-  assert.match(replies[0]!, /Perintah ini hanya bisa digunakan oleh Super Owner/);
+  assert.match(replies[0]!, /Perintah ini hanya bisa digunakan oleh Pemilik Bot/);
 });
 
 void test("handleAddLimitAll: works in group chat with single amount argument for Super Owner", async () => {

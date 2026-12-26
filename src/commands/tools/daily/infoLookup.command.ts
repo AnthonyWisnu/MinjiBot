@@ -1,6 +1,7 @@
 import { dailyUtilityService } from "../../../services/tools/dailyUtility.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
+import { uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 function parseKursAmount(raw: string): number {
@@ -23,8 +24,9 @@ async function handleKurs(context: CommandContext): Promise<void> {
   const from = context.args[1];
   const to = context.args[2];
   if (!rawAmount || !from || !to) {
+    context.markFailed?.("rejected");
     await context.reply(
-      "Format: .kurs <jumlah> <dari> <ke>\nContoh: .kurs 100 USD IDR atau .kurs 1000 JPY IDR",
+      uiUsage("KONVERSI KURS", ".kurs <jumlah> <dari> <ke>", [".kurs 100 USD IDR", ".kurs 1000 JPY IDR"]),
     );
     return;
   }
@@ -33,15 +35,16 @@ async function handleKurs(context: CommandContext): Promise<void> {
     const res = await dailyUtilityService.convertCurrency(amount, from, to);
     await context.reply(
       [
-        "*[ KONVERSI KURS ]*",
+        uiHeader("KONVERSI KURS"),
         `${res.amount.toLocaleString("id-ID", { maximumFractionDigits: 4 })} *${res.from}* =`,
         `*${res.converted.toLocaleString("id-ID", { maximumFractionDigits: 2 })} ${res.to}*`,
         "",
         `Kurs: 1 ${res.from} = ${res.rate.toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${res.to}`,
-        `Sumber: ${res.source} (${res.date})`,
+        `Pembaruan: ${res.date}`,
       ].join("\n"),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mengambil kurs mata uang."));
   }
 }
@@ -55,15 +58,15 @@ async function handleBerita(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        `*[ BERITA ${feed.category.toUpperCase()} ]*`,
-        `_Sumber: ${feed.source}_`,
+        uiHeader(`BERITA ${feed.category.toUpperCase()}`),
         "",
         ...lines,
         "",
-        "Kategori: nasional, ekonomi, teknologi, olahraga, hiburan, internasional, antara",
+        "Kategori: nasional · ekonomi · teknologi · olahraga · hiburan · internasional",
       ].join("\n"),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mengambil berita terkini."));
   }
 }
@@ -72,7 +75,8 @@ async function handleKamusEn(context: CommandContext): Promise<void> {
   if (!(await ensureMediaCommandAllowed(context))) return;
   const word = context.args[0]?.trim();
   if (!word) {
-    await context.reply("Format: .kamusen <kata_inggris>\nContoh: .kamusen resilience");
+    context.markFailed?.("rejected");
+    await context.reply(uiUsage("KAMUS INGGRIS", ".kamusen <kata>", [".kamusen resilience"]));
     return;
   }
   try {
@@ -86,13 +90,14 @@ async function handleKamusEn(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*[ KAMUS EN: ${res.word.toUpperCase()} ]*`,
+        uiHeader(`KAMUS EN: ${res.word.toUpperCase()}`),
         `Fonetik: ${res.phonetic}`,
         "",
         ...blocks,
       ].join("\n"),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mencari arti kata Bahasa Inggris."));
   }
 }

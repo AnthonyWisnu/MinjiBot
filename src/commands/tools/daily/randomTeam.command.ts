@@ -2,19 +2,24 @@ import { randomInt } from "node:crypto";
 
 import { dailyUtilityService } from "../../../services/tools/dailyUtility.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 
 async function handleRandom(context: CommandContext): Promise<void> {
   const a = context.args[0] ? Number.parseInt(context.args[0], 10) : 1;
   const b = context.args[1] ? Number.parseInt(context.args[1], 10) : 100;
   if (!Number.isInteger(a) || !Number.isInteger(b) || Math.abs(b - a) > 1_000_000_000) {
-    await context.reply("Format: .random [min] [max]\nContoh: .random 1 100");
+    await context.reply(uiUsage("ANGKA ACAK", ".random [min] [max]", [".random 1 100"]));
     return;
   }
   const min = Math.min(a, b);
   const max = Math.max(a, b);
   const picked = min === max ? min : randomInt(min, max + 1);
   await context.reply(
-    `*[ ANGKA ACAK ]*\nRentang: ${String(min)} - ${String(max)}\nHasil: *${String(picked)}*`,
+    [
+      uiHeader("ANGKA ACAK"),
+      uiField("Rentang", `${String(min)} - ${String(max)}`),
+      uiBoldField("Hasil", String(picked)),
+    ].join("\n"),
   );
 }
 
@@ -24,11 +29,22 @@ async function handlePilih(context: CommandContext): Promise<void> {
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   if (options.length < 2) {
-    await context.reply("Format: .pilih opsi1 | opsi2 | opsi3\nContoh: .pilih Bakso | Mie Ayam | Sate");
+    await context.reply(
+      uiUsage("PILIH ACAK", ".pilih <opsi1> | <opsi2> | ...", [
+        ".pilih Bakso | Mie Ayam | Sate",
+      ]),
+    );
     return;
   }
   const picked = options[randomInt(0, options.length)] ?? options[0] ?? "";
-  await context.reply(`*[ PILIHAN MINJI ]*\nDari ${String(options.length)} opsi, pilih:\n\n*${picked}*`);
+  await context.reply(
+    [
+      uiHeader("PILIHAN MINJI"),
+      `Dari *${String(options.length)} opsi*, terpilih:`,
+      "",
+      `*${picked}*`,
+    ].join("\n"),
+  );
 }
 
 async function handleAcakUrutan(context: CommandContext): Promise<void> {
@@ -38,13 +54,18 @@ async function handleAcakUrutan(context: CommandContext): Promise<void> {
     .filter((s) => s.length > 0);
   if (items.length < 2 || items.length > 50) {
     await context.reply(
-      "Format: .acakurutan item1 | item2 | item3 (2-50 item)\nContoh: .acakurutan Andi, Budi, Cici, Doni",
+      uiUsage(
+        "ACAK URUTAN",
+        ".acakurutan <item1>, <item2>, ...",
+        [".acakurutan Andi, Budi, Cici, Doni"],
+        "Minimal 2 dan maksimal 50 item.",
+      ),
     );
     return;
   }
   const shuffled = dailyUtilityService.shuffleItems(items);
   const lines = shuffled.map((item, idx) => `${String(idx + 1)}. ${item}`);
-  await context.reply(["*[ URUTAN ACAK ]*", "", ...lines].join("\n"));
+  await context.reply([uiHeader("URUTAN ACAK"), ...lines].join("\n"));
 }
 
 async function handleTim(context: CommandContext): Promise<void> {
@@ -57,7 +78,9 @@ async function handleTim(context: CommandContext): Promise<void> {
 
   if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > 10 || members.length < teamCount) {
     await context.reply(
-      "Format: .tim <jumlah_tim> <nama1, nama2, ...>\nContoh: .tim 2 Andi, Budi, Cici, Doni, Eka, Fajar",
+      uiUsage("BAGI TIM ACAK", ".tim <jumlah_tim> <nama1, nama2, ...>", [
+        ".tim 2 Andi, Budi, Cici, Doni, Eka, Fajar",
+      ]),
     );
     return;
   }
@@ -69,9 +92,10 @@ async function handleTim(context: CommandContext): Promise<void> {
   });
 
   const blocks = teams.map(
-    (team, idx) => `*Tim ${String(idx + 1)} (${String(team.length)} org):*\n${team.map((m) => `- ${m}`).join("\n")}`,
+    (team, idx) =>
+      `*Tim ${String(idx + 1)} (${String(team.length)} org):*\n${team.map((m) => uiBullet(m)).join("\n")}`,
   );
-  await context.reply(["*[ PEMBAGIAN TIM ACAK ]*", "", ...blocks].join("\n\n"));
+  await context.reply([uiHeader("PEMBAGIAN TIM ACAK"), blocks.join("\n\n")].join("\n"));
 }
 
 export const randomTeamCommands: CommandDefinition[] = [

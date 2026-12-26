@@ -1,6 +1,7 @@
 import { lightMakerService } from "../../../services/media/lightMaker.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { resolveMediaTarget } from "../../../utils/mediaTarget";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   BYTES_PER_MB,
@@ -14,7 +15,9 @@ async function handleWatermark(context: CommandContext): Promise<void> {
     const target = resolveMediaTarget(context, ["sticker"]);
     if (!target) {
       await context.reply(
-        "Reply stiker yang ingin diubah watermark-nya.\nContoh: *.wm Pack Keren | Minji*",
+        uiUsage("WATERMARK STIKER", "Balas stiker dengan .wm <pack> | <pembuat>", [
+          ".wm Pack Keren | Minji",
+        ]),
       );
       return;
     }
@@ -41,11 +44,13 @@ async function handleCekReso(context: CommandContext): Promise<void> {
   try {
     const target = resolveMediaTarget(context, ["image", "sticker", "video"]);
     if (!target) {
-      await context.reply("Kirim atau reply foto, stiker, atau video dengan perintah *.cekreso*.");
+      await context.reply(
+        uiUsage("CEK RESOLUSI MEDIA", "Kirim atau balas foto, stiker, atau video dengan .cekreso"),
+      );
       return;
     }
     if (target.type !== "image" && target.type !== "sticker" && target.type !== "video") {
-      await context.reply("Tipe media tidak didukung untuk .cekreso.");
+      await context.reply("Tipe media belum didukung untuk *.cekreso*.");
       return;
     }
 
@@ -59,17 +64,17 @@ async function handleCekReso(context: CommandContext): Promise<void> {
       info.width && info.height ? `${String(info.width)} x ${String(info.height)} px` : "Tidak terbaca";
 
     const lines = [
-      "*[ INFO RESOLUSI MEDIA ]*",
-      `Tipe: ${info.mediaType.toUpperCase()}`,
-      `Format: ${info.format}`,
-      `Dimensi: ${dimLabel}`,
-      `Ukuran: ${sizeLabel}`,
+      uiHeader("INFO RESOLUSI MEDIA"),
+      uiBoldField("Tipe", info.mediaType.toUpperCase()),
+      uiField("Format", info.format),
+      uiBoldField("Dimensi", dimLabel),
+      uiField("Ukuran", sizeLabel),
     ];
     if (info.durationSec !== null) {
-      lines.push(`Durasi: ${info.durationSec.toFixed(1)} detik`);
+      lines.push(uiField("Durasi", `${info.durationSec.toFixed(1)} detik`));
     }
     if (info.mediaType === "sticker") {
-      lines.push(`Animasi: ${info.isAnimated ? "Ya" : "Tidak"}`);
+      lines.push(uiField("Animasi", info.isAnimated ? "Ya" : "Tidak"));
     }
 
     await context.reply(lines.join("\n"));
@@ -84,7 +89,9 @@ async function handleResize(context: CommandContext): Promise<void> {
     const target = resolveMediaTarget(context, ["image"]);
     if (!target) {
       await context.reply(
-        "Kirim atau reply gambar dengan perintah *.resize <lebar> <tinggi>*.\nContoh: *.resize 512 512*",
+        uiUsage("UBAH UKURAN GAMBAR", "Kirim atau balas gambar dengan .resize <lebar> <tinggi>", [
+          ".resize 512 512",
+        ]),
       );
       return;
     }
@@ -92,7 +99,14 @@ async function handleResize(context: CommandContext): Promise<void> {
     const width = Number.parseInt(context.args[0] ?? "", 10);
     const height = Number.parseInt(context.args[1] ?? "", 10);
     if (!Number.isInteger(width) || !Number.isInteger(height)) {
-      await context.reply("Format salah. Contoh: *.resize 800 600* (rentang 16 - 2048 px).");
+      await context.reply(
+        uiUsage(
+          "UBAH UKURAN GAMBAR",
+          ".resize <lebar> <tinggi>",
+          [".resize 800 600"],
+          "Rentang ukuran: 16 sampai 2048 px.",
+        ),
+      );
       return;
     }
 
@@ -118,7 +132,9 @@ async function handleGetFoto(context: CommandContext): Promise<void> {
     const target = resolveMediaTarget(context, ["video"]);
     if (!target) {
       await context.reply(
-        "Kirim atau reply video dengan perintah *.getfoto [detik]*.\nContoh: *.getfoto 3*",
+        uiUsage("AMBIL FOTO VIDEO", "Kirim atau balas video dengan .getfoto [detik]", [
+          ".getfoto 3",
+        ]),
       );
       return;
     }

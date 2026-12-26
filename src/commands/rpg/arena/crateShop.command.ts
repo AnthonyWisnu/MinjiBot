@@ -4,6 +4,7 @@ import {
   type PointShopCrateKey,
 } from "../../../services/rpg/arenaGiveawayShop.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf } from "./arenaContext";
 
@@ -13,11 +14,12 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
   if (!rawArg) {
     context.markFailed?.("rejected");
     await context.reply(
-      [
-        "Format: .belikotak <common|uncommon|mythic> [jumlah]",
-        `Harga: common (${String(POINT_SHOP_CRATE_PRICES.common)} Poin) | uncommon (${String(POINT_SHOP_CRATE_PRICES.uncommon)} Poin) | mythic (${String(POINT_SHOP_CRATE_PRICES.mythic)} Poin)`,
-        "Contoh: .belikotak common 2 atau .belikotak 220",
-      ].join("\n"),
+      uiUsage(
+        "BELI PETI POIN",
+        ".belikotak <common|uncommon|mythic> [jumlah]",
+        [".belikotak common 2", ".belikotak 220"],
+        `Harga: Common ${String(POINT_SHOP_CRATE_PRICES.common)} Poin · Uncommon ${String(POINT_SHOP_CRATE_PRICES.uncommon)} Poin · Mythic ${String(POINT_SHOP_CRATE_PRICES.mythic)} Poin.`,
+      ),
     );
     return;
   }
@@ -41,7 +43,7 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
     } else {
       context.markFailed?.("rejected");
       await context.reply(
-        `Minimal ${String(POINT_SHOP_CRATE_PRICES.common)} Poin untuk membeli Common Crate. Lihat *.tokopoin*.`,
+        `Minimal ${String(POINT_SHOP_CRATE_PRICES.common)} Poin untuk membeli peti Common. Lihat *.tokopoin*.`,
       );
       return;
     }
@@ -49,7 +51,7 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
 
   if (!crate) {
     context.markFailed?.("rejected");
-    await context.reply("Pilih peti: *common*, *uncommon*, atau *mythic*. Contoh: .belikotak uncommon 1");
+    await context.reply("Pilih peti: *common*, *uncommon*, atau *mythic*. Contoh: *.belikotak uncommon 1*");
     return;
   }
 
@@ -63,12 +65,12 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*[ BELI PETI DENGAN POIN ]*",
-        `Pembeli: ${tagOf(sender)}`,
-        `Item: *${String(res.quantity)}x ${res.crate.toUpperCase()} CRATE*`,
-        `Biaya: *-${res.pointsSpent.toLocaleString("id-ID")} Poin*`,
-        `Sisa Poin: *${res.currentPoints.toLocaleString("id-ID")} Poin*`,
-        `Stok Peti: *${String(res.ownedCrates)}x* (Buka: *.open ${res.crate}*)`,
+        uiHeader("BELI PETI DENGAN POIN"),
+        uiField("Pembeli", tagOf(sender)),
+        uiBoldField("Item", `${String(res.quantity)}x ${res.crate.toUpperCase()} CRATE`),
+        uiBoldField("Biaya", `-${res.pointsSpent.toLocaleString("id-ID")} Poin`),
+        uiBoldField("Sisa Poin", `${res.currentPoints.toLocaleString("id-ID")} Poin`),
+        uiField("Stok Peti", `*${String(res.ownedCrates)}x* (Buka: *.open ${res.crate}*)`),
       ].join("\n"),
       { mentions: [sender] },
     );

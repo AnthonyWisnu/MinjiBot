@@ -109,5 +109,5 @@ export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: numb
 }
 
 export function describeWmoCode(code: number): string {
-  return WMO_WEATHER_ID[code] ?? `Kode Cuaca (${String(code)})`;
+  return WMO_WEATHER_ID[code] ?? "Berawan";
 }

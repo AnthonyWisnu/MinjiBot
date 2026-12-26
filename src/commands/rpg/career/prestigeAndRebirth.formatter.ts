@@ -31,7 +31,7 @@ export function formatPrestigeOverviewMessage(sender: string, info: PrestigeOver
           "",
           uiQuickNav([".rebirth"]),
         ]
-      : ["*PRESTIGE TERTINGGI TERCAPAI*"]),
+      : [uiSection("Prestige Tertinggi Tercapai")]),
   ].join("\n");
 }
 
@@ -40,7 +40,7 @@ export function formatRebirthCaption(sender: string, res: RebirthResult): string
     uiHeader("REBIRTH PRESTIGE SUKSES"),
     `${tagOf(sender)} menembus *PRESTIGE BINTANG ${String(res.newPrestige)}*.`,
     uiBoldField("Boost Musiman", `+${String(res.newBoostPercent)}% XP (+Legacy Star permanen)`),
-    uiField("Hadiah Langsung", `+${String(res.limitBonus)} Limit | +${String(res.pointsBonus)} Poin`),
+    uiField("Hadiah Langsung", `+${String(res.limitBonus)} Limit · +${String(res.pointsBonus)} Poin`),
     uiField("Biaya Rebirth", `-${formatRupiah(res.costPaid)}`),
     uiField("Dompet", formatRupiah(res.currentMoney)),
   ].join("\n");

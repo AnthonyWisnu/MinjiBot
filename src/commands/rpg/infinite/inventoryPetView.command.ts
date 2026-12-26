@@ -2,6 +2,7 @@ import { normalizePetType } from "../../../services/rpg/rpgCatalog";
 import { rpgInfiniteService } from "../../../services/rpg/rpgInfinite.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { formatInventoryMessage, formatKandangMessage, formatPetShopCatalogMessage } from "./inventoryPetView.formatter";
 import { ensureActiveRpgGroup, resolveRpgSender, tagOf } from "./rpgInfiniteContext";
@@ -48,12 +49,13 @@ async function handlePetShop(context: CommandContext): Promise<void> {
     const res = await rpgInfiniteService.adoptPet(context.chatJid, sender, pet);
     await context.reply(
       [
-        "*[ ADOPSI PET BERHASIL ]*",
-        `Pemilik: ${tagOf(sender)}`,
-        `Pet Baru: *${res.petLabel}* (Lv.1 | Kenyang 100%)`,
-        `Biaya: -${formatRupiah(res.pricePaid)} | Bonus XP: +${String(res.xpGained)} XP`,
-        `Dompet: ${formatRupiah(res.currentMoney)}`,
-        `Tips: Rawat lewat .feed ${res.pet}, aktifkan dengan .pilihpet ${res.pet}.`,
+        uiHeader("ADOPSI PET BERHASIL"),
+        uiField("Pemilik", tagOf(sender)),
+        uiField("Pet Baru", `*${res.petLabel}* (Lv.1 · Kenyang 100%)`),
+        uiField("Biaya", `-${formatRupiah(res.pricePaid)}`),
+        uiField("Bonus XP", `+${String(res.xpGained)} XP`),
+        uiBoldField("Dompet", formatRupiah(res.currentMoney)),
+        `Tips: Rawat lewat *.feed ${res.pet}*, aktifkan dengan *.pilihpet ${res.pet}*.`,
       ].join("\n"),
       { mentions: [sender] },
     );

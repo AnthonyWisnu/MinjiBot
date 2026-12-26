@@ -1,5 +1,6 @@
 import { islamiLocalService } from "../../../services/islami/islamiLocal.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleDoaHarian(context: CommandContext): Promise<void> {
@@ -9,11 +10,10 @@ async function handleDoaHarian(context: CommandContext): Promise<void> {
       const lines = res.list.map((d, idx) => `${String(idx + 1)}. *${d.id}* - ${d.title}`);
       await context.reply(
         [
-          "*[ DAFTAR DOA HARIAN ]*",
-          "",
+          uiHeader("DAFTAR DOA HARIAN"),
           ...lines,
           "",
-          "Baca doa: .doaharian <kode> (contoh: .doaharian tidur)",
+          "Baca doa: *.doaharian <kode>* (contoh: *.doaharian tidur*)",
         ].join("\n"),
       );
       return;
@@ -23,15 +23,14 @@ async function handleDoaHarian(context: CommandContext): Promise<void> {
     if (!item) return;
     await context.reply(
       [
-        `*[ ${item.title.toUpperCase()} ]*`,
-        "",
+        uiHeader(item.title.toUpperCase()),
         item.arabic,
         "",
         `_${item.latin}_`,
         "",
         `Artinya: "${item.meaning}"`,
         "",
-        "_Ketik .doaharian list untuk melihat semua doa._",
+        "_Ketik *.doaharian list* untuk melihat semua doa._",
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -48,11 +47,10 @@ async function handleNiatShalat(context: CommandContext): Promise<void> {
       );
       await context.reply(
         [
-          "*[ NIAT SHALAT ]*",
-          "",
+          uiHeader("NIAT SHALAT"),
           ...lines,
           "",
-          "Baca lengkap: .niatshalat <waktu> (contoh: .niatshalat subuh)",
+          "Baca lengkap: *.niatshalat <waktu>* (contoh: *.niatshalat subuh*)",
         ].join("\n"),
       );
       return;
@@ -62,8 +60,8 @@ async function handleNiatShalat(context: CommandContext): Promise<void> {
     if (!item) return;
     await context.reply(
       [
-        `*[ ${item.title.toUpperCase()} ]*`,
-        `Jumlah: ${item.rakaat}`,
+        uiHeader(item.title.toUpperCase()),
+        uiField("Jumlah", item.rakaat),
         "",
         item.arabic,
         "",
@@ -89,7 +87,7 @@ async function handleDzikir(context: CommandContext): Promise<void> {
   );
 
   await context.reply(
-    ["*[ PANDUAN DZIKIR ]*", "", ...blocks.flatMap((b) => [b, ""])].join("\n").trim(),
+    [uiHeader("PANDUAN DZIKIR"), ...blocks.flatMap((b) => [b, ""])].join("\n").trim(),
   );
 }
 

@@ -1,5 +1,6 @@
 import { socialDramaService } from "../../../services/fun/socialDrama.service";
 import type { CommandContext } from "../../../types/command";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureDramaGroup, getActiveGroupHumanJids, tagOf } from "./socialDramaContext";
 
@@ -8,7 +9,9 @@ export async function handleSiapa(context: CommandContext): Promise<void> {
   try {
     const prompt = context.argsText.trim();
     if (!prompt) {
-      await context.reply("Gunakan: *.siapa <pertanyaan>*\nContoh: *.siapa yang paling sering ghosting?*");
+      await context.reply(
+        uiUsage("RADAR SIAPA", ".siapa <pertanyaan>", [".siapa yang paling sering ghosting?"]),
+      );
       return;
     }
     const members = await getActiveGroupHumanJids(context);
@@ -20,9 +23,9 @@ export async function handleSiapa(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*[ RADAR GRUP ]*",
-        `Pertanyaan: Siapa ${prompt}`,
-        `Terpilih: ${tagOf(picked)}`,
+        uiHeader("RADAR GRUP"),
+        uiField("Pertanyaan", `Siapa ${prompt}`),
+        uiField("Terpilih", tagOf(picked)),
       ].join("\n"),
       { mentions: [picked] },
     );
@@ -36,7 +39,9 @@ export async function handlePaling(context: CommandContext): Promise<void> {
   try {
     const trait = context.argsText.trim();
     if (!trait) {
-      await context.reply("Gunakan: *.paling <sifat>*\nContoh: *.paling gabut di grup ini*");
+      await context.reply(
+        uiUsage("TOP PALING", ".paling <sifat>", [".paling gabut di grup ini"]),
+      );
       return;
     }
     const members = await getActiveGroupHumanJids(context);
@@ -48,8 +53,8 @@ export async function handlePaling(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*[ TOP PALING ${trait.toUpperCase().slice(0, 14)} ]*`,
-        `Kategori: Paling *${trait}*`,
+        uiHeader(`TOP PALING ${trait.slice(0, 14)}`),
+        uiBoldField("Kategori", `Paling ${trait}`),
         "",
         ...lines,
       ].join("\n"),
@@ -67,7 +72,7 @@ export async function handlePick(context: CommandContext): Promise<void> {
     const label = context.args.slice(1).join(" ").trim() || "Peserta Terpilih";
     if (!Number.isInteger(count) || count < 1 || count > 10) {
       await context.reply(
-        "Format salah.\nGunakan: *.pick <1-10> <label>*\nContoh: *.pick 3 yang traktir kopi hari ini*",
+        uiUsage("UNDIAN ACAK", ".pick <1-10> <label>", [".pick 3 yang traktir kopi hari ini"]),
       );
       return;
     }
@@ -77,12 +82,7 @@ export async function handlePick(context: CommandContext): Promise<void> {
     const lines = picked.map((jid, i) => `${String(i + 1)}. ${tagOf(jid)}`);
 
     await context.reply(
-      [
-        "*[ UNDIAN ACAK GRUP ]*",
-        `Label: *${label}*`,
-        "",
-        ...lines,
-      ].join("\n"),
+      [uiHeader("UNDIAN ACAK GRUP"), uiBoldField("Label", label), "", ...lines].join("\n"),
       { mentions: picked },
     );
   } catch (error: unknown) {
@@ -104,10 +104,10 @@ export async function handleJodohGrup(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*[ PASANGAN ACAK GRUP ]*",
-        `Pasangan: ${tagOf(a)} x ${tagOf(b)}`,
-        `Kecocokan: ${compat.bar}`,
-        `Komentar: ${compat.verdict}`,
+        uiHeader("PASANGAN ACAK GRUP"),
+        uiField("Pasangan", `${tagOf(a)} x ${tagOf(b)}`),
+        uiField("Kecocokan", compat.bar),
+        uiField("Komentar", compat.verdict),
       ].join("\n"),
       { mentions: [a, b] },
     );

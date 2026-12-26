@@ -1,4 +1,5 @@
 import { logger } from "../../config/logger";
+import { AppUserError } from "../../errors/appUserError";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import { avatarService } from "../../services/media/avatar.service";
 import {
@@ -16,8 +17,9 @@ const MAX_INPUT_BYTES = 15 * 1024 * 1024;
 
 async function ensureAllowed(context: CommandContext): Promise<boolean> {
   if (!(await isMediaCommandAllowed(context))) {
+    context.markFailed?.("rejected");
     await context.reply(
-      "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+      "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
     );
     return false;
   }
@@ -30,7 +32,7 @@ async function resolvePhotoOrAvatar(
   const mediaTarget = resolveMediaTarget(context, ["image", "sticker"]);
   if (mediaTarget) {
     if (mediaTarget.fileLength && mediaTarget.fileLength > MAX_INPUT_BYTES) {
-      throw new Error("Ukuran gambar terlalu besar (maksimal 15 MB).");
+      throw new AppUserError("Ukuran gambar terlalu besar (maksimal 15 MB).");
     }
     const buffer = await downloadBoundedMediaBuffer(mediaTarget.message, MAX_INPUT_BYTES, {
       logger: logger.child({ module: "photo-meme-download" }),
@@ -38,7 +40,7 @@ async function resolvePhotoOrAvatar(
       errorMessage: "Ukuran gambar terlalu besar (maksimal 15 MB).",
     });
     if (buffer.byteLength > MAX_INPUT_BYTES) {
-      throw new Error("Ukuran gambar terlalu besar (maksimal 15 MB).");
+      throw new AppUserError("Ukuran gambar terlalu besar (maksimal 15 MB).");
     }
     return { buffer, label: context.argsText.trim() || "MEMBER GRUP", mentions: [] };
   }

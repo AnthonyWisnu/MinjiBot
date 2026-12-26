@@ -1,6 +1,7 @@
 import type { GlobalRedeemCode, TenantGroup } from "@prisma/client";
 
 import { logger } from "../../config/logger";
+import { formatUserSafeError } from "../../utils/userSafeError";
 import { buildGlobalRedeemAnnouncementText, parseRewardCratesMap, parseRewardItemsMap } from "./globalRedeem.catalog";
 import type {
   BroadcastSocketLike,
@@ -83,7 +84,7 @@ export async function dispatchGlobalRedeemBroadcast(input: {
       sentCount += 1;
       totalMentioned += mentions?.length ?? 0;
     } catch (err: unknown) {
-      const reason = err instanceof Error ? err.message : "Gagal mengirim pesan";
+      const reason = formatUserSafeError(err, "Gagal mengirim pesan ke grup tujuan.");
       failures.push({
         groupJid: group.groupJid,
         tenantCode: group.tenantCode,

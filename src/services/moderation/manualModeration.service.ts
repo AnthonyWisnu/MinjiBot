@@ -30,7 +30,7 @@ export class ManualModerationService {
 
     await context.socket.groupParticipantsUpdate(context.chatJid, [targetJid], "remove");
 
-    return "User berhasil dikeluarkan dari grup.";
+    return "Anggota berhasil dikeluarkan dari grup.";
   }
 
   async add(context: CommandContext): Promise<string> {
@@ -38,7 +38,7 @@ export class ManualModerationService {
 
     const phoneText = context.args[0];
     if (!phoneText) {
-      throw new Error("Nomor wajib diisi.");
+      throw new AppUserError("Nomor wajib diisi. Contoh: *.add 6281234567890*");
     }
 
     const targetJid = normalizePhoneToJid(phoneText);
@@ -60,12 +60,12 @@ export class ManualModerationService {
     this.assertGuardAllowed(guardResult.message);
 
     if (moderationContext.target.isGroupAdmin) {
-      return "User tersebut sudah menjadi admin.";
+      return "Anggota tersebut sudah menjadi admin grup.";
     }
 
     await context.socket.groupParticipantsUpdate(context.chatJid, [targetJid], "promote");
 
-    return "User berhasil dipromosikan menjadi admin.";
+    return "Anggota berhasil diangkat menjadi admin grup.";
   }
 
   async demote(context: CommandContext): Promise<string> {
@@ -77,12 +77,12 @@ export class ManualModerationService {
     this.assertGuardAllowed(guardResult.message);
 
     if (!moderationContext.target.isGroupAdmin) {
-      return "User tersebut bukan admin.";
+      return "Anggota tersebut bukan admin grup.";
     }
 
     await context.socket.groupParticipantsUpdate(context.chatJid, [targetJid], "demote");
 
-    return "User berhasil diturunkan dari admin.";
+    return "Anggota berhasil diturunkan dari admin grup.";
   }
 
   async deleteQuotedMessage(context: CommandContext): Promise<string> {
@@ -105,7 +105,7 @@ export class ManualModerationService {
     }
 
     if (!context.quoted?.id) {
-      throw new AppUserError("Reply pesan yang ingin dihapus dengan command .del.");
+      throw new AppUserError("Balas pesan yang ingin dihapus lalu ketik *.del*.");
     }
 
     const botJids = getBotCanonicalJids(context.socket);
@@ -135,7 +135,7 @@ export class ManualModerationService {
   ): Promise<string> {
     const targetJid = extractTargetJidFromMessage(context);
     if (!targetJid) {
-      throw new Error(`Reply atau mention user target.\nContoh: .${commandName} @user`);
+      throw new AppUserError(`Balas pesan atau tag anggota yang dituju.\nContoh: *.${commandName} @anggota*`);
     }
 
     return this.resolveGroupParticipantJid(context, targetJid);
@@ -170,7 +170,7 @@ export class ManualModerationService {
     });
 
     if (!participant) {
-      throw new Error("User target tidak ditemukan di grup.");
+      throw new AppUserError("Anggota tersebut tidak ditemukan di grup ini.");
     }
 
     return normalizeUserJid(participant.id);
@@ -178,13 +178,13 @@ export class ManualModerationService {
 
   private assertGroup(context: CommandContext): void {
     if (!context.isGroup) {
-      throw new Error("Command ini hanya dapat digunakan di grup.");
+      throw new AppUserError("Perintah ini hanya dapat digunakan di dalam grup.");
     }
   }
 
   private assertGuardAllowed(message: string | undefined): void {
     if (message) {
-      throw new Error(message);
+      throw new AppUserError(message);
     }
   }
 }

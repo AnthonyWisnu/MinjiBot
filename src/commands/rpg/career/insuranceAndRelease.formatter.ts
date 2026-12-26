@@ -103,7 +103,8 @@ function formatReleaseMessage(
     opts.header,
     `${tagOf(sender)} ${opts.action}`,
     note,
-    `Dompet: ${formatRupiah(res.currentMoney)} | ATM: ${formatRupiah(res.currentBank)}`,
+    uiBoldField("Dompet", formatRupiah(res.currentMoney)),
+    uiField("ATM", formatRupiah(res.currentBank)),
   ].join("\n");
 }
 

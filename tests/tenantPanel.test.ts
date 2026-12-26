@@ -141,15 +141,15 @@ void test("TenantPanelService: renders comprehensive SaaS panel in active tenant
 
   const result = await service.renderPanel(context);
 
-  assert.match(result.message, /MINJIBOT TENANT PANEL/);
+  assert.match(result.message, /PANEL PENGATURAN GRUP/);
   assert.match(result.message, /Komunitas Sultan/);
   assert.match(result.message, /VIP001/);
-  assert.match(result.message, /AKTIF/);
+  assert.match(result.message, /Aktif/);
   assert.match(result.message, /15 hari lagi/);
   assert.match(result.message, /Admin Grup/); // bot admin status
   assert.match(result.message, /Anti-Raid/);
   assert.match(result.message, /Peringatan/);
-  assert.match(result.message, /PANDUAN KONTROL CEPAT/);
+  assert.match(result.message, /Panduan Kontrol Cepat/);
 
   // Mentions must include tenant owner and admin
   assert.ok(result.mentions.includes("628999@s.whatsapp.net"));
@@ -165,8 +165,7 @@ void test("TenantPanelService: blocks regular member from accessing panel", asyn
       await service.renderPanel(context);
     },
     {
-      message:
-        "Panel ini hanya dapat diakses oleh Tenant Owner, Tenant Admin, atau Super Owner.",
+      message: "Panel ini hanya dapat diakses oleh Admin Grup atau Pemilik Grup.",
     },
   );
 });
@@ -180,7 +179,7 @@ void test("TenantPanelService: rejects unregistered group", async () => {
       await service.renderPanel(context);
     },
     {
-      message: "Grup ini belum terdaftar sebagai tenant MinjiBot.",
+      message: "Grup ini belum terdaftar sebagai grup aktif MinjiBot.",
     },
   );
 });

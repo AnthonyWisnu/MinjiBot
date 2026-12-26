@@ -3,6 +3,7 @@ import { TenantStatus, type TenantGroup } from "@prisma/client";
 import { memberAdminService } from "../../../services/member/memberAdmin.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { InvalidAmountError } from "../../../types/memberEconomy";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatAddLimitAllReply } from "./admin.formatter";
 import { isSuperOwner } from "./adminContext";
 
@@ -44,7 +45,7 @@ export async function handleAddLimitAll(
 ): Promise<void> {
   const adminService = deps.adminService ?? memberAdminService;
   if (!isSuperOwner(context)) {
-    await context.reply("Perintah ini hanya bisa digunakan oleh Super Owner.");
+    await context.reply("Perintah ini hanya bisa digunakan oleh Pemilik Bot.");
     return;
   }
 
@@ -52,8 +53,13 @@ export async function handleAddLimitAll(
   if (!parsedArgs) {
     await context.reply(
       context.isGroup
-        ? "Format command salah.\nGunakan: .addlimitall <jumlah> atau .addlimitall <kode grup> <jumlah>\nContoh: .addlimitall 10"
-        : "Format command salah.\nGunakan: .addlimitall <kode grup> <jumlah>\nContoh: .addlimitall ABC 10",
+        ? uiUsage("TAMBAH LIMIT MASSAL", ".addlimitall [kode grup] <jumlah>", [
+            ".addlimitall 10",
+            ".addlimitall ABC 10",
+          ])
+        : uiUsage("TAMBAH LIMIT MASSAL", ".addlimitall <kode grup> <jumlah>", [
+            ".addlimitall ABC 10",
+          ]),
     );
     return;
   }

@@ -1,3 +1,4 @@
+import { AppUserError } from "../errors/appUserError";
 import type { CommandContext } from "../types/command";
 import { normalizePhoneNumberToUserJid, normalizeUserJid } from "./jid";
 
@@ -35,7 +36,7 @@ export function normalizePhoneToJid(value: string): string {
   const normalizedDigits = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
 
   if (!isValidE164PhoneNumber(normalizedDigits)) {
-    throw new Error("Nomor tidak valid.");
+    throw new AppUserError("Nomor tidak valid. Masukkan nomor WhatsApp aktif, contoh 6281234567890.");
   }
 
   return normalizePhoneNumberToUserJid(normalizedDigits);

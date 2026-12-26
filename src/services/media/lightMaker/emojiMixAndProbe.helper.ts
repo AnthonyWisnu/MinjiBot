@@ -70,7 +70,7 @@ export async function fetchEmojiMixStickerBuffer(
     }
 
     if (!matchedUrl) {
-      throw new AppUserError("Kombinasi emoji tersebut belum tersedia di Emoji Kitchen. Coba kombinasi lain seperti *.emojimix 😂+🔥* atau *.emojimix 😍+👻*!");
+      throw new AppUserError("Kombinasi emoji tersebut belum tersedia. Coba kombinasi lain seperti *.emojimix 😂+🔥* atau *.emojimix 😍+👻*.");
     }
     emojiMixUrlCache.set(cacheKey, matchedUrl);
   }

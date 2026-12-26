@@ -3,6 +3,7 @@ import type { TenantFeatureSetting, TenantGroup, TenantGroupSetting } from "@pri
 import { welcomeService } from "../../services/welcome/welcome.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatNullableText } from "../../utils/format";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../utils/mobileUi";
 
 export const welcomeCommands: CommandDefinition[] = [
   {
@@ -34,7 +35,7 @@ export const welcomeCommands: CommandDefinition[] = [
 async function handleWelcome(context: CommandContext): Promise<void> {
   const [statusText] = context.args;
   if (!statusText) {
-    await context.reply("Format command salah.\nGunakan: .welcome on atau .welcome off");
+    await context.reply(uiUsage("WELCOME", ".welcome <on|off>", [".welcome on", ".welcome off"]));
     return;
   }
 
@@ -47,7 +48,11 @@ async function handleWelcome(context: CommandContext): Promise<void> {
 async function handleSetWelcome(context: CommandContext): Promise<void> {
   const welcomeMessage = context.argsText.trim();
   if (welcomeMessage.length === 0) {
-    await context.reply("Format command salah.\nGunakan: .setwelcome <pesan>");
+    await context.reply(
+      uiUsage("PESAN WELCOME", ".setwelcome <pesan>", [
+        ".setwelcome Selamat datang di grup, jangan lupa baca aturan ya!",
+      ]),
+    );
     return;
   }
 
@@ -59,7 +64,7 @@ async function handleSetWelcome(context: CommandContext): Promise<void> {
 async function handleGoodbye(context: CommandContext): Promise<void> {
   const [statusText] = context.args;
   if (!statusText) {
-    await context.reply("Format command salah.\nGunakan: .goodbye on atau .goodbye off");
+    await context.reply(uiUsage("GOODBYE", ".goodbye <on|off>", [".goodbye on", ".goodbye off"]));
     return;
   }
 
@@ -72,7 +77,11 @@ async function handleGoodbye(context: CommandContext): Promise<void> {
 async function handleSetGoodbye(context: CommandContext): Promise<void> {
   const goodbyeMessage = context.argsText.trim();
   if (goodbyeMessage.length === 0) {
-    await context.reply("Format command salah.\nGunakan: .setgoodbye <pesan>");
+    await context.reply(
+      uiUsage("PESAN GOODBYE", ".setgoodbye <pesan>", [
+        ".setgoodbye Sampai jumpa lagi di kesempatan berikutnya.",
+      ]),
+    );
     return;
   }
 
@@ -87,12 +96,11 @@ function formatWelcomeConfig(result: {
   groupSetting: TenantGroupSetting;
 }): string {
   return [
-    "Pengaturan welcome berhasil diperbarui.",
-    "",
-    `Grup: ${formatNullableText(result.tenantGroup.name)}`,
-    `Kode: ${result.tenantGroup.tenantCode}`,
-    `Welcome: ${result.featureSetting.welcomeEnabled ? "on" : "off"}`,
-    `Pesan: ${formatNullableText(result.groupSetting.welcomeMessage)}`,
+    uiHeader("WELCOME DIPERBARUI"),
+    uiField("Grup", formatNullableText(result.tenantGroup.name)),
+    uiField("Kode Grup", result.tenantGroup.tenantCode),
+    uiBoldField("Welcome", result.featureSetting.welcomeEnabled ? "Aktif" : "Nonaktif"),
+    uiField("Pesan", formatNullableText(result.groupSetting.welcomeMessage)),
   ].join("\n");
 }
 
@@ -102,11 +110,10 @@ function formatGoodbyeConfig(result: {
   groupSetting: TenantGroupSetting;
 }): string {
   return [
-    "Pengaturan goodbye berhasil diperbarui.",
-    "",
-    `Grup: ${formatNullableText(result.tenantGroup.name)}`,
-    `Kode: ${result.tenantGroup.tenantCode}`,
-    `Goodbye: ${result.featureSetting.goodbyeEnabled ? "on" : "off"}`,
-    `Pesan: ${formatNullableText(result.groupSetting.goodbyeMessage)}`,
+    uiHeader("GOODBYE DIPERBARUI"),
+    uiField("Grup", formatNullableText(result.tenantGroup.name)),
+    uiField("Kode Grup", result.tenantGroup.tenantCode),
+    uiBoldField("Goodbye", result.featureSetting.goodbyeEnabled ? "Aktif" : "Nonaktif"),
+    uiField("Pesan", formatNullableText(result.groupSetting.goodbyeMessage)),
   ].join("\n");
 }

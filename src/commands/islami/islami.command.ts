@@ -1,6 +1,7 @@
 import { islamiService } from "../../services/islami/islami.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { ensureMediaCommandAllowed } from "../../utils/dmAccess";
+import { uiBullet, uiHeader, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 async function handleAlQuran(context: CommandContext): Promise<void> {
@@ -8,20 +9,21 @@ async function handleAlQuran(context: CommandContext): Promise<void> {
     if (!(await ensureMediaCommandAllowed(context))) return;
     const surahArg = context.args[0]?.trim();
     if (!surahArg) {
+      context.markFailed?.("rejected");
       await context.reply(
-        [
-          "*[ AL-QURAN DIGITAL ]*",
-          "Format: *.alquran <surah> [ayat]*",
-          "Contoh:",
-          "• *.alquran 1* (Al-Fatihah ayat 1-3)",
-          "• *.alquran 2 255* (Ayat Kursi)",
-          "• *.alquran yasin 1-5* (Maks 5 ayat)",
-        ].join("\n"),
+        uiUsage(
+          "AL-QURAN",
+          ".alquran <surah> [ayat]",
+          [
+            ".alquran 1 (Al-Fatihah ayat 1-3)",
+            ".alquran 2 255 (Ayat Kursi)",
+            ".alquran yasin 1-5 (Maks 5 ayat)",
+          ],
+        ),
       );
       return;
     }
 
-    // Jika surah dua kata seperti "al kahfi 1", gabungkan nama kecuali token terakhir berupa angka/range
     let surahInput = surahArg;
     let ayatSpec = context.args[1];
     if (context.args.length >= 3) {
@@ -50,17 +52,18 @@ async function handleAlQuran(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*[ ${res.surahNameLatin.toUpperCase()} (${String(res.surahNumber)}) ]*`,
-        `${res.surahNameArabic} | ${res.meaning}`,
-        `Turun: ${res.revelation} | Total: ${String(res.totalAyat)} ayat`,
+        uiHeader(`${res.surahNameLatin.toUpperCase()} (${String(res.surahNumber)})`),
+        `${res.surahNameArabic} · ${res.meaning}`,
+        `Turun: ${res.revelation} · Total: *${String(res.totalAyat)} ayat*`,
         "",
         ...blocks.flatMap((b) => [b, ""]),
-        "_Sumber: Kemenag RI via EQuran.id_",
+        "_Sumber: Kemenag RI_",
       ]
         .join("\n")
         .trim(),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mengambil ayat Al-Quran."));
   }
 }
@@ -70,31 +73,33 @@ async function handleJadwalShalat(context: CommandContext): Promise<void> {
     if (!(await ensureMediaCommandAllowed(context))) return;
     const city = context.argsText.trim();
     if (!city) {
-      await context.reply("Format salah.\nGunakan: *.jadwalshalat <kota>*\nContoh: *.jadwalshalat bandung*");
+      context.markFailed?.("rejected");
+      await context.reply(uiUsage("JADWAL SHALAT", ".jadwalshalat <kota>", [".jadwalshalat bandung"]));
       return;
     }
 
     const jadwal = await islamiService.getJadwalShalat(city);
     await context.reply(
       [
-        "*[ JADWAL SHALAT ]*",
+        uiHeader("JADWAL SHALAT"),
         `Kota: *${jadwal.lokasi}*`,
         `Daerah: ${jadwal.daerah}`,
         `Tanggal: ${jadwal.tanggal}`,
         "",
-        `• Imsak: ${jadwal.imsak}`,
-        `• Subuh: ${jadwal.subuh}`,
-        `• Terbit: ${jadwal.terbit}`,
-        `• Dhuha: ${jadwal.dhuha}`,
-        `• Dzuhur: ${jadwal.dzuhur}`,
-        `• Ashar: ${jadwal.ashar}`,
-        `• Maghrib: ${jadwal.maghrib}`,
-        `• Isya: ${jadwal.isya}`,
+        uiBullet(`Imsak: *${jadwal.imsak}*`),
+        uiBullet(`Subuh: *${jadwal.subuh}*`),
+        uiBullet(`Terbit: *${jadwal.terbit}*`),
+        uiBullet(`Dhuha: *${jadwal.dhuha}*`),
+        uiBullet(`Dzuhur: *${jadwal.dzuhur}*`),
+        uiBullet(`Ashar: *${jadwal.ashar}*`),
+        uiBullet(`Maghrib: *${jadwal.maghrib}*`),
+        uiBullet(`Isya: *${jadwal.isya}*`),
         "",
-        "_Sumber: Kemenag RI via MyQuran_",
+        "_Sumber: Kemenag RI_",
       ].join("\n"),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mengambil jadwal shalat."));
   }
 }
@@ -108,14 +113,14 @@ async function handleAsmaulHusna(context: CommandContext): Promise<void> {
       const page = Number.parseInt(context.args[1] ?? "1", 10);
       const data = islamiService.getAsmaulHusnaPage(Number.isNaN(page) ? 1 : page);
       const lines = data.items.map(
-        (item) => `${String(item.number)}. *${item.latin}* (${item.arabic}) - ${item.meaning}`,
+        (item) => `${String(item.number)}. *${item.latin}* (${item.arabic})\n   ${item.meaning}`,
       );
       await context.reply(
         [
-          `*[ ASMAUL HUSNA (${String(data.page)}/${String(data.totalPages)}) ]*`,
+          uiHeader(`ASMAUL HUSNA (${String(data.page)}/${String(data.totalPages)})`),
           ...lines,
           "",
-          "_Ketik .asmaulhusna list 2 atau .asmaulhusna <1-99>_",
+          "_Halaman lain: *.asmaulhusna list 2* · Detail: *.asmaulhusna <1-99>*_",
         ].join("\n"),
       );
       return;
@@ -128,16 +133,17 @@ async function handleAsmaulHusna(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*[ ASMAUL HUSNA ]*",
-        `Nomor: #${String(item.number)} / 99`,
+        uiHeader("ASMAUL HUSNA"),
+        `Nomor: *#${String(item.number)} / 99*`,
         `Arab: ${item.arabic}`,
         `Latin: *${item.latin}*`,
         `Arti: ${item.meaning}`,
         "",
-        "_Ketik .asmaulhusna <1-99> atau .asmaulhusna list 1_",
+        "_Cek lain: *.asmaulhusna <1-99>* · Daftar: *.asmaulhusna list 1*_",
       ].join("\n"),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal menampilkan Asmaul Husna."));
   }
 }
@@ -147,7 +153,7 @@ async function handleAyatKursi(context: CommandContext): Promise<void> {
   const data = islamiService.getAyatKursi();
   await context.reply(
     [
-      "*[ AYAT KURSI ]*",
+      uiHeader("AYAT KURSI"),
       `${data.surah} Ayat ${String(data.ayatNumber)}`,
       "",
       data.arabic,

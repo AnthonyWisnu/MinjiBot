@@ -1,5 +1,6 @@
 import { TenantAuditAction, type TenantFeatureSetting, type TenantGroup } from "@prisma/client";
 
+import { AppUserError } from "../../errors/appUserError";
 import { prisma } from "../../repositories/prismaClient";
 import { TenantAuditRepository } from "../../repositories/tenantAudit.repository";
 import { TenantFeatureRepository } from "../../repositories/tenantFeature.repository";
@@ -76,7 +77,7 @@ export class TenantFeatureService {
     this.assertCanManageFeature(input.actorRole);
 
     if (input.actorRole === "TENANT_OWNER" && input.tenantGroup.ownerJid !== input.actorJid) {
-      throw new Error("Kamu tidak dapat mengatur tenant milik owner lain.");
+      throw new AppUserError("Kamu tidak dapat mengubah pengaturan grup milik pemilik lain.");
     }
 
     this.invalidateCache(input.tenantGroup.groupJid);
@@ -111,7 +112,7 @@ export class TenantFeatureService {
   async resolveManagedTenant(input: ResolveFeatureTenantInput): Promise<TenantGroup> {
     if (input.isGroup) {
       if (!input.tenantGroup) {
-        throw new Error("Tenant grup tidak ditemukan.");
+        throw new AppUserError("Grup ini belum terdaftar sebagai grup aktif.");
       }
 
       this.assertCanManageFeature(input.actorRole);
@@ -119,15 +120,15 @@ export class TenantFeatureService {
     }
 
     if (input.actorRole !== "TENANT_OWNER") {
-      throw new Error("Pengaturan fitur private membutuhkan selected tenant Tenant Owner.");
+      throw new AppUserError("Pengaturan dari chat pribadi hanya tersedia untuk Pemilik Grup yang sudah memilih grup aktif.");
     }
 
     const currentTenant = await tenantOwnerSessionService.getCurrentTenant(input.actorJid);
     if (!currentTenant.tenantGroup) {
-      throw new Error(
+      throw new AppUserError(
         currentTenant.expired
-          ? "Session tenant kamu sudah expired. Gunakan .mytenant lalu .usetenant <nomor/kode>."
-          : "Pilih tenant dulu dengan .mytenant lalu .usetenant <nomor/kode>.",
+          ? "Sesi pemilihan grupmu sudah berakhir. Pilih ulang lewat *.mytenant* lalu *.usetenant <nomor/kode>*."
+          : "Pilih grup dulu lewat *.mytenant* lalu *.usetenant <nomor/kode>*.",
       );
     }
 
@@ -137,7 +138,7 @@ export class TenantFeatureService {
       (currentTenant.tenantGroup.expiresAt !== null &&
         currentTenant.tenantGroup.expiresAt.getTime() <= Date.now())
     ) {
-      throw new Error("Tenant yang dipilih sudah tidak aktif atau expired.");
+      throw new AppUserError("Grup yang dipilih sudah tidak aktif atau masa layanannya habis.");
     }
 
     return currentTenant.tenantGroup;
@@ -178,7 +179,7 @@ export class TenantFeatureService {
       return normalized;
     }
 
-    throw new Error("Nama fitur tidak dikenal.");
+    throw new AppUserError("Nama fitur tidak dikenali. Cek daftar fitur yang tersedia lewat *.featuremenu*.");
   }
 
   parseFeatureEnabled(value: string): boolean {
@@ -192,7 +193,7 @@ export class TenantFeatureService {
       return false;
     }
 
-    throw new Error("Status fitur harus on atau off.");
+    throw new AppUserError("Status fitur harus *on* atau *off*. Contoh: *.feature game on*");
   }
 
   private assertCanManageFeature(role: Role): void {
@@ -200,7 +201,7 @@ export class TenantFeatureService {
       return;
     }
 
-    throw new Error("Command ini hanya dapat digunakan oleh pengelola tenant.");
+    throw new AppUserError("Pengaturan fitur hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.");
   }
 }
 

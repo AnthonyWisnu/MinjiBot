@@ -41,7 +41,7 @@ void test("profileCommands: shows tagged member profile when mentionedJids provi
   };
 
   await profileCmd.execute(mockContext as never);
-  assert.ok(repliedText.includes("PROFIL MEMBER"));
+  assert.ok(repliedText.includes("PROFIL ANGGOTA"));
   assert.ok(repliedText.includes("@628222"));
 });
 
@@ -85,7 +85,7 @@ void test("profileCommands: shows quoted member profile when quoted message prov
   };
 
   await profileCmd.execute(mockContext as never);
-  assert.ok(repliedText.includes("PROFIL MEMBER"));
+  assert.ok(repliedText.includes("PROFIL ANGGOTA"));
   assert.ok(repliedText.includes("@628333"));
 });
 

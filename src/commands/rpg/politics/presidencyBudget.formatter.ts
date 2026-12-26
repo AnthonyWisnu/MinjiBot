@@ -61,7 +61,12 @@ export function formatBudgetDistributionText(
 ): { text: string; mentions: string[] } {
   const previewTags = res.recipients.slice(0, 10).map((jid) => tagOf(jid)).join(", ");
   const extraCount = Math.max(0, res.recipients.length - 10);
-  const cleanTitle = title.replace(/^\*(?:──\s*)?\[\s*/, "").replace(/\s*\](?:\s*──)?\*$/, "").trim();
+  const cleanTitle = title
+    .replace(/^\*(?:──\s*)?\[\s*/, "")
+    .replace(/\s*\](?:\s*──)?\*$/, "")
+    .replace(/^\*+/, "")
+    .replace(/\*+$/, "")
+    .trim();
 
   return {
     text: [

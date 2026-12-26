@@ -9,6 +9,7 @@ import {
 import type { WAMessage, WASocket } from "@whiskeysockets/baileys";
 
 import { logger } from "../../config/logger";
+import { AppUserError } from "../../errors/appUserError";
 import { moderationGuard, type ModerationContextState, type ModerationGuard } from "../../guards/moderationGuard";
 import { roleGuard } from "../../guards/roleGuard";
 import { prisma } from "../../repositories/prismaClient";
@@ -163,7 +164,7 @@ export class AntiSpamService {
     const normalized = value.trim().toLowerCase();
     if (normalized === "on") return true;
     if (normalized === "off") return false;
-    throw new Error("Status antispam harus on atau off.");
+    throw new AppUserError("Status anti-spam harus *on* atau *off*. Contoh: *.antispam on*");
   }
 
   parseAntiSpamMode(value: string): AntiSpamMode {
@@ -171,12 +172,12 @@ export class AntiSpamService {
     if (normalized === "normal") return AntiSpamMode.NORMAL;
     if (normalized === "soft") return AntiSpamMode.SOFT;
     if (normalized === "strict") return AntiSpamMode.STRICT;
-    throw new Error("Mode antispam harus normal, soft, atau strict.");
+    throw new AppUserError("Mode anti-spam harus *normal*, *soft*, atau *strict*. Contoh: *.antispam mode soft*");
   }
 
   assertCanManageAntiSpam(role: Role): void {
     if (role === "SUPER_OWNER" || role === "TENANT_OWNER" || role === "TENANT_ADMIN") return;
-    throw new Error("Command antispam hanya dapat digunakan oleh pengelola tenant.");
+    throw new AppUserError("Perintah anti-spam hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.");
   }
 
   private async resolveManagedTenant(context: CommandContext): Promise<TenantGroup> {

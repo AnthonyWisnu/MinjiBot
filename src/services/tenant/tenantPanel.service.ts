@@ -1,6 +1,7 @@
 import type { WASocket } from "@whiskeysockets/baileys";
 import type { TenantGroup } from "@prisma/client";
 
+import { AppUserError } from "../../errors/appUserError";
 import { TenantAdminRepository } from "../../repositories/tenantAdmin.repository";
 import { TenantFeatureRepository } from "../../repositories/tenantFeature.repository";
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
@@ -59,54 +60,54 @@ export class TenantPanelService {
 
     // 5. Build Panel Text
     const lines = [
-      uiHeader("MINJIBOT TENANT PANEL"),
+      uiHeader("PANEL PENGATURAN GRUP"),
       `*${tenantGroup.name ?? "Tanpa Nama"}*`,
       "",
-      uiSection("INFORMASI SEWA"),
-      uiBullet(`*Tenant Code*: ${tenantGroup.tenantCode}`),
-      uiBullet(`*Status Sewa*: ${this.formatStatusBadge(tenantGroup.status)}`),
-      uiBullet(`*Masa Aktif*: ${expiryInfo}`),
-      uiBullet(`*Status Bot*: ${botAdminStatus}`),
+      uiSection("Informasi Layanan"),
+      uiBullet(`Kode Grup: *${tenantGroup.tenantCode}*`),
+      uiBullet(`Status: *${this.formatStatusBadge(tenantGroup.status)}*`),
+      uiBullet(`Masa Aktif: ${expiryInfo}`),
+      uiBullet(`Status Bot: ${botAdminStatus}`),
       "",
-      uiSection("TIM PENGELOLA"),
+      uiSection("Tim Pengelola"),
       uiBullet(
-        `*Owner*: ${tenantGroup.ownerJid ? `@${tenantGroup.ownerJid.split("@")[0] ?? ""}` : "-"}`,
+        `Pemilik: ${tenantGroup.ownerJid ? `@${tenantGroup.ownerJid.split("@")[0] ?? ""}` : "-"}`,
       ),
-      uiBullet(`*Admin*: ${this.formatAdminList(tenantAdmins.map((a) => a.userJid))}`),
+      uiBullet(`Admin: ${this.formatAdminList(tenantAdmins.map((a) => a.userJid))}`),
       "",
-      uiSection("MODERASI & KEAMANAN"),
+      uiSection("Moderasi & Keamanan"),
       uiBullet(
-        `*Anti-Link*: ${this.fmtBool(feature.antiLinkEnabled)} (Kick: ${this.fmtBool(groupSetting.antiLinkAutoKick)})`,
-      ),
-      uiBullet(
-        `*Anti-Spam*: ${this.fmtBool(feature.antiSpamEnabled)} (${groupSetting.antiSpamMode})`,
-      ),
-      uiBullet(`*Anti-Delete*: ${this.fmtBool(feature.antiDeleteEnabled)}`),
-      uiBullet(
-        `*Anti-Raid*: ${this.fmtBool(feature.antiRaidEnabled)} (${String(groupSetting.antiRaidThreshold)}/10s)`,
+        `Anti-Link: *${this.fmtBool(feature.antiLinkEnabled)}* (Kick: ${this.fmtBool(groupSetting.antiLinkAutoKick)})`,
       ),
       uiBullet(
-        `*Peringatan*: Max ${String(groupSetting.warnThreshold)}x (${groupSetting.warnAction})`,
+        `Anti-Spam: *${this.fmtBool(feature.antiSpamEnabled)}* (${this.formatAntiSpamModeLabel(groupSetting.antiSpamMode)})`,
+      ),
+      uiBullet(`Anti-Delete: *${this.fmtBool(feature.antiDeleteEnabled)}*`),
+      uiBullet(
+        `Anti-Raid: *${this.fmtBool(feature.antiRaidEnabled)}* (${String(groupSetting.antiRaidThreshold)}/${String(groupSetting.antiRaidWindowSec)}dtk)`,
+      ),
+      uiBullet(
+        `Peringatan: Maks *${String(groupSetting.warnThreshold)}x* (${this.formatWarnActionLabel(groupSetting.warnAction)})`,
       ),
       "",
-      uiSection("NOTIFIKASI"),
-      uiBullet(`*Welcome*: ${this.fmtBool(feature.welcomeEnabled)}`),
-      uiBullet(`*Goodbye*: ${this.fmtBool(feature.goodbyeEnabled)}`),
-      uiBullet(`*Auto BMKG*: ${this.fmtBool(feature.bmkgEnabled)}`),
+      uiSection("Notifikasi"),
+      uiBullet(`Welcome: *${this.fmtBool(feature.welcomeEnabled)}*`),
+      uiBullet(`Goodbye: *${this.fmtBool(feature.goodbyeEnabled)}*`),
+      uiBullet(`Info BMKG: *${this.fmtBool(feature.bmkgEnabled)}*`),
       "",
-      uiSection("UTILITAS & FITUR"),
-      uiBullet(`*Game & Kuis*: ${this.fmtBool(feature.gameEnabled)}`),
-      uiBullet(`*Downloader*: ${this.fmtBool(feature.downloaderEnabled)}`),
-      uiBullet(`*HD Photo*: ${this.fmtBool(feature.hdEnabled)}`),
-      uiBullet(`*Pengingat*: ${this.fmtBool(feature.reminderEnabled)}`),
-      uiBullet(`*Tag All*: ${this.fmtBool(feature.tagAllEnabled)}`),
+      uiSection("Utilitas & Fitur"),
+      uiBullet(`Game & Kuis: *${this.fmtBool(feature.gameEnabled)}*`),
+      uiBullet(`Downloader: *${this.fmtBool(feature.downloaderEnabled)}*`),
+      uiBullet(`Foto HD: *${this.fmtBool(feature.hdEnabled)}*`),
+      uiBullet(`Pengingat: *${this.fmtBool(feature.reminderEnabled)}*`),
+      uiBullet(`Pengumuman: *${this.fmtBool(feature.tagAllEnabled)}*`),
       "",
-      uiSection("PANDUAN KONTROL CEPAT"),
-      uiBullet(".feature <fitur> <on/off>"),
-      uiBullet(".setwelcome / .setgoodbye <teks>"),
-      uiBullet(".setwarn <1-10> | .antiraid setting"),
-      uiBullet(".bmkg <on|off|provinsi>"),
-      uiBullet(".grup <buka|tutup>"),
+      uiSection("Panduan Kontrol Cepat"),
+      uiBullet("*.feature <fitur> <on|off>*"),
+      uiBullet("*.setwelcome* · *.setgoodbye* <teks>"),
+      uiBullet("*.setwarn <1-10>* · *.antiraid setting*"),
+      uiBullet("*.bmkg <on|off|provinsi>*"),
+      uiBullet("*.grup <buka|tutup>*"),
     ];
 
     return {
@@ -121,7 +122,7 @@ export class TenantPanelService {
     if (context.isGroup) {
       const group = await this.tenantGroupRepo.findByGroupJid(context.chatJid);
       if (!group) {
-        throw new Error("Grup ini belum terdaftar sebagai tenant MinjiBot.");
+        throw new AppUserError("Grup ini belum terdaftar sebagai grup aktif MinjiBot.");
       }
       return group;
     }
@@ -137,8 +138,8 @@ export class TenantPanelService {
       return owned[0];
     }
 
-    throw new Error(
-      "Tidak ada tenant yang aktif dipilih. Gunakan .mytenant lalu .usetenant <kode>.",
+    throw new AppUserError(
+      "Belum ada grup aktif yang dipilih. Gunakan *.mytenant* lalu *.usetenant <kode>*.",
     );
   }
 
@@ -148,8 +149,8 @@ export class TenantPanelService {
       context.role !== "TENANT_OWNER" &&
       context.role !== "TENANT_ADMIN"
     ) {
-      throw new Error(
-        "Panel ini hanya dapat diakses oleh Tenant Owner, Tenant Admin, atau Super Owner.",
+      throw new AppUserError(
+        "Panel ini hanya dapat diakses oleh Admin Grup atau Pemilik Grup.",
       );
     }
   }
@@ -189,20 +190,35 @@ export class TenantPanelService {
   private formatStatusBadge(status: string): string {
     switch (status) {
       case "ACTIVE":
-        return "AKTIF";
+        return "Aktif";
       case "PENDING":
-        return "PENDING";
+        return "Menunggu Aktivasi";
       case "EXPIRED":
-        return "EXPIRED";
+        return "Masa Aktif Habis";
       case "BLOCKED":
-        return "BLOCKED";
+        return "Diblokir";
       default:
         return status;
     }
   }
 
+  private formatAntiSpamModeLabel(mode: string): string {
+    switch (mode) {
+      case "SOFT":
+        return "Hapus Pesan";
+      case "STRICT":
+        return "Hapus & Keluarkan";
+      default:
+        return "Peringatan";
+    }
+  }
+
+  private formatWarnActionLabel(action: string): string {
+    return action === "KICK" ? "Keluarkan Otomatis" : "Peringatan Saja";
+  }
+
   private formatAdminList(adminJids: string[]): string {
-    if (adminJids.length === 0) return "Belum ada tenant admin";
+    if (adminJids.length === 0) return "Belum ada admin pengelola";
     return adminJids.map((jid) => `@${jid.split("@")[0] ?? ""}`).join(", ");
   }
 

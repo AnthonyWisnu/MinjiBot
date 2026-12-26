@@ -148,15 +148,15 @@ export abstract class ShopPurchase extends Alchemy {
         if (reqBerlian > remBerlian) {
           throw new AppUserError(
             remBerlian <= 0
-              ? `Katup Anti-Apes .toko: jatah *Berlian* hari ini sudah habis (${String(MAX_DAILY_SHOP_BERLIAN_BUY)}/${String(MAX_DAILY_SHOP_BERLIAN_BUY)}/hari WIB). Dapatkan Berlian tambahan lewat *.nambang* (Pickaxe Lv.10+)!`
-              : `Jatah beli *Berlian* di .toko tersisa *${String(remBerlian)}* lagi hari ini (maks ${String(MAX_DAILY_SHOP_BERLIAN_BUY)}/hari WIB).`,
+              ? `Batas beli *Berlian* di *.toko* hari ini sudah habis (${String(MAX_DAILY_SHOP_BERLIAN_BUY)}/${String(MAX_DAILY_SHOP_BERLIAN_BUY)}/hari WIB). Dapatkan Berlian tambahan lewat *.nambang* (Pickaxe Lv.10+)!`
+              : `Jatah beli *Berlian* di *.toko* tersisa *${String(remBerlian)}* lagi hari ini (maks ${String(MAX_DAILY_SHOP_BERLIAN_BUY)}/hari WIB).`,
           );
         }
         if (reqBatutempa > remBatu) {
           throw new AppUserError(
             remBatu <= 0
-              ? `Katup Anti-Apes .toko: jatah *Batu Tempa* hari ini sudah habis (${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)}/${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)}/hari WIB). Dapatkan tambahan lewat *.racik batutempa* atau Boss!`
-              : `Jatah beli *Batu Tempa* di .toko tersisa *${String(remBatu)}* lagi hari ini (maks ${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)}/hari WIB).`,
+              ? `Batas beli *Batu Tempa* di *.toko* hari ini sudah habis (${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)}/${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)}/hari WIB). Dapatkan tambahan lewat *.racik batutempa* atau Boss!`
+              : `Jatah beli *Batu Tempa* di *.toko* tersisa *${String(remBatu)}* lagi hari ini (maks ${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)}/hari WIB).`,
           );
         }
 

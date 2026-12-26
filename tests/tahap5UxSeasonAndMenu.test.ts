@@ -16,7 +16,7 @@ import { featureSearchService } from "../src/services/menu/featureSearch.service
 import { MenuService } from "../src/services/menu/menu.service";
 import { assertAccountMinAge, assertEligibleForP2pEconomy } from "../src/services/rpg/economy/p2pSecurity.guard";
 import { serializeRpgState, createDefaultRpgState } from "../src/services/rpg/rpgState";
-import { formatUserSafeError } from "../src/utils/userSafeError";
+import { AppUserError, formatUserSafeError } from "../src/utils/userSafeError";
 import { buildCommandContext, buildMemberProfile, buildTenantGroup } from "./helpers/factories";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
@@ -104,7 +104,7 @@ void test("Tahap 5.3: userSafeError saring JID/NaN/bigint, .whoami khusus Admin,
   assert.equal(formatUserSafeError(new Error("JID user tidak tersedia"), "Fallback"), "Fallback");
   assert.equal(formatUserSafeError(new Error("Result is NaN"), "Fallback"), "Fallback");
   assert.equal(formatUserSafeError(new Error("Cannot mix BigInt and number"), "Fallback"), "Fallback");
-  assert.equal(formatUserSafeError(new Error("Error penanganannya gagal"), "Fallback"), "Error penanganannya gagal");
+  assert.equal(formatUserSafeError(new AppUserError("Error penanganannya gagal"), "Fallback"), "Error penanganannya gagal");
 
   const memberReplies: string[] = [];
   await commandRouter.handle(
@@ -161,7 +161,7 @@ void test("Tahap 5.4 & 5.5: .menu ringkas < 2000 char V3, .carifitur V3, spouseJ
     }),
   );
   assert.ok(compact.length < 2000);
-  assert.match(compact, /MINJIBOT V3/);
+  assert.match(compact, /MINJIBOT/);
 
   const searchRes = featureSearchService.search("season", commandRouter.listCommandEntries());
   assert.ok(searchRes.matches.some((m) => m.primaryCommand === "season"));
@@ -195,7 +195,7 @@ void test("Tahap 5.4 & 5.5: .menu ringkas < 2000 char V3, .carifitur V3, spouseJ
   assert.match(walletText, /@628777888999/);
   const profText = formatProfileView(view, "@628111", "Member Grup", false, 3);
   assert.match(profText, /Rank #3/);
-  assert.match(profText, /2 Bintang \(\+2% XP\) \| 1 Badge/);
+  assert.match(profText, /2 Bintang \(\+2% XP\) · 1 Lencana/);
 
   const png = await new ProfileCardService().generateCard({
     view,

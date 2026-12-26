@@ -1,5 +1,6 @@
 import { groupStatsService } from "../../services/stats/groupStats.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const groupStatsCommands: CommandDefinition[] = [
@@ -22,7 +23,7 @@ export const groupStatsCommands: CommandDefinition[] = [
 
 async function handleStats(context: CommandContext): Promise<void> {
   if (!context.isGroup) {
-    await context.reply("Command ini hanya bisa digunakan di dalam grup.");
+    await context.reply("Perintah ini hanya dapat digunakan di dalam grup.");
     return;
   }
 
@@ -36,7 +37,7 @@ async function handleStats(context: CommandContext): Promise<void> {
 
 async function handleTopActive(context: CommandContext): Promise<void> {
   if (!context.isGroup) {
-    await context.reply("Command ini hanya bisa digunakan di dalam grup.");
+    await context.reply("Perintah ini hanya dapat digunakan di dalam grup.");
     return;
   }
 
@@ -50,7 +51,7 @@ async function handleTopActive(context: CommandContext): Promise<void> {
 
 async function handleSilent(context: CommandContext): Promise<void> {
   if (!context.isGroup) {
-    await context.reply("Command ini hanya bisa digunakan di dalam grup.");
+    await context.reply("Perintah ini hanya dapat digunakan di dalam grup.");
     return;
   }
 
@@ -59,7 +60,12 @@ async function handleSilent(context: CommandContext): Promise<void> {
     const parsed = parseInt(context.args[0], 10);
     if (Number.isNaN(parsed) || parsed < 1 || parsed > 365) {
       await context.reply(
-        "Jumlah hari tidak valid. Masukkan angka antara 1 sampai 365.\nContoh: .silent 7",
+        uiUsage(
+          "ANGGOTA PASIF",
+          ".silent [hari]",
+          [".silent 7"],
+          "Masukkan angka antara 1 sampai 365 hari.",
+        ),
       );
       return;
     }
@@ -70,6 +76,6 @@ async function handleSilent(context: CommandContext): Promise<void> {
     const result = await groupStatsService.getSilentMembers(context, days);
     await context.reply(result.text, { mentions: result.mentions });
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal memindai member pasif."));
+    await context.reply(formatUserSafeError(error, "Gagal memindai anggota pasif."));
   }
 }

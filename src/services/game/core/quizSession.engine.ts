@@ -68,6 +68,9 @@ export async function startOrAnswerQuizEngine(
       if (parsedMax >= 10 && parsedMax <= 1000) {
         return startNumberGuessSession(rt, context, parsedMax);
       }
+      return {
+        text: "Rentang angka maksimal harus antara *10* sampai *1000*.\nContoh: *.tebakangka 100*",
+      };
     }
     return answerQuizEngine(rt, context, type, answerText);
   }

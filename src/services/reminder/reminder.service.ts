@@ -2,6 +2,7 @@ import { TenantAuditAction, TenantStatus, type Reminder, type TenantGroup } from
 import type { WASocket } from "@whiskeysockets/baileys";
 
 import { logger } from "../../config/logger";
+import { AppUserError } from "../../errors/appUserError";
 import { prisma } from "../../repositories/prismaClient";
 import { ReminderRepository } from "../../repositories/reminder.repository";
 import { TenantAuditRepository } from "../../repositories/tenantAudit.repository";
@@ -32,7 +33,7 @@ export class ReminderService {
     mentionAll: boolean,
   ): Promise<CreateReminderResult> {
     if (!context.isGroup || !context.tenantGroup) {
-      throw new Error("Reminder hanya dapat dibuat di grup tenant aktif.");
+      throw new AppUserError("Pengingat hanya dapat dibuat di grup aktif.");
     }
     const tenantGroup = context.tenantGroup;
 
@@ -48,12 +49,12 @@ export class ReminderService {
 
     const trimmedMessage = message.trim();
     if (trimmedMessage.length === 0) {
-      throw new Error("Pesan reminder tidak boleh kosong.");
+      throw new AppUserError("Pesan pengingat tidak boleh kosong.");
     }
 
     const remindAt = parseReminderTime(new Date(), timeText);
     if (remindAt.getTime() <= Date.now()) {
-      throw new Error("Waktu reminder harus di masa depan.");
+      throw new AppUserError("Waktu pengingat harus di masa depan.");
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -93,7 +94,7 @@ export class ReminderService {
 
   async listGroupReminders(context: CommandContext): Promise<Reminder[]> {
     if (!context.isGroup || !context.tenantGroup) {
-      throw new Error("List reminder hanya tersedia di grup tenant.");
+      throw new AppUserError("Daftar pengingat hanya tersedia di grup aktif.");
     }
 
     return this.reminderRepository.listByGroupJid(context.tenantGroup.groupJid);
@@ -104,18 +105,18 @@ export class ReminderService {
     listNumberText: string,
   ): Promise<Reminder> {
     if (!context.isGroup || !context.tenantGroup) {
-      throw new Error("Hapus reminder hanya tersedia di grup tenant.");
+      throw new AppUserError("Hapus pengingat hanya tersedia di grup aktif.");
     }
 
     const listNumber = Number(listNumberText);
     if (!Number.isInteger(listNumber) || listNumber <= 0) {
-      throw new Error("Nomor reminder tidak valid.");
+      throw new AppUserError("Nomor pengingat tidak valid. Cek daftarnya lewat *.listreminder*.");
     }
 
     const reminders = await this.reminderRepository.listByGroupJid(context.tenantGroup.groupJid);
     const reminder = reminders[listNumber - 1];
     if (!reminder) {
-      throw new Error("Reminder tidak ditemukan.");
+      throw new AppUserError("Pengingat tidak ditemukan. Cek daftar aktif lewat *.listreminder*.");
     }
 
     if (reminder.createdBy !== context.senderUserJid) {
@@ -204,7 +205,7 @@ export class ReminderService {
     if (cooldownUntil <= now) return;
 
     const remainingSec = Math.ceil((cooldownUntil - now) / 1000);
-    throw new Error(`Remind all masih cooldown. Coba lagi dalam ${String(remainingSec)} detik.`);
+    throw new AppUserError(`Pengingat ke semua anggota masih dalam jeda. Coba lagi dalam ${String(remainingSec)} detik.`);
   }
 
   private setRemindAllCooldown(groupJid: string, cooldownSec: number): void {
@@ -250,7 +251,7 @@ export class ReminderService {
       return;
     }
 
-    throw new Error("Remindall hanya dapat digunakan oleh pengelola tenant.");
+    throw new AppUserError("Pengingat ke semua anggota hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.");
   }
 
   private assertCanManageReminder(role: Role): void {
@@ -258,7 +259,7 @@ export class ReminderService {
       return;
     }
 
-    throw new Error("Kamu hanya dapat menghapus reminder yang kamu buat.");
+    throw new AppUserError("Kamu hanya dapat menghapus pengingat yang kamu buat sendiri.");
   }
 }
 

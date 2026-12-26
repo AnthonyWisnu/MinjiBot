@@ -1,7 +1,12 @@
 import { tenantOwnerTransferService } from "../../services/tenant/tenantOwnerTransfer.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
-import { formatNullableText } from "../../utils/format";
+import { uiHeader } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
+
+function mentionTag(jid: string | null): string {
+  if (!jid) return "-";
+  return `@${jid.split("@")[0] ?? jid}`;
+}
 
 export const transferOwnerCommands: CommandDefinition[] = [
   {
@@ -13,16 +18,20 @@ export const transferOwnerCommands: CommandDefinition[] = [
 async function handleTransferOwner(context: CommandContext): Promise<void> {
   try {
     const result = await tenantOwnerTransferService.transferOwner(context);
+    const mentions = [result.oldOwnerJid, result.newOwnerJid].filter(
+      (j): j is string => Boolean(j),
+    );
 
     await context.reply(
       [
-        "*[ TENANT OWNER DIPINDAHKAN ]*",
-        `Owner lama: ${formatNullableText(result.oldOwnerJid)}`,
-        `Owner baru: ${result.newOwnerJid}`,
+        uiHeader("PEMILIK GRUP DIPINDAHKAN"),
+        `Pemilik Lama: ${mentionTag(result.oldOwnerJid)}`,
+        `Pemilik Baru: ${mentionTag(result.newOwnerJid)}`,
       ].join("\n"),
+      { mentions },
     );
   } catch (error: unknown) {
     context.markFailed?.("error");
-    await context.reply(formatUserSafeError(error, "Target owner baru tidak valid."));
+    await context.reply(formatUserSafeError(error, "Pemindahan kepemilikan grup gagal diproses."));
   }
 }

@@ -2,10 +2,12 @@ import { undercoverService } from "../../../services/game/undercover.service";
 import { identityResolverService } from "../../../services/identity/identityResolver.service";
 import type { CommandContext } from "../../../types/command";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { isAdminOrOwner, resolveSender, tagOf } from "./sambungUndercover.helpers";
 import {
   buildUndercoverGuide,
+  formatUndercoverPhaseLabel,
   formatUndercoverResolution,
   formatUndercoverRoster,
 } from "./undercover.formatter";
@@ -89,8 +91,8 @@ async function handleUndercoverStatus(context: CommandContext, groupJid: string)
   }
   await context.reply(
     [
-      `*[ STATUS UNDERCOVER (RONDE ${String(session.roundNumber)}) ]*`,
-      `Fase : ${session.phase.toUpperCase()}`,
+      uiHeader(`STATUS UNDERCOVER (RONDE ${String(session.roundNumber)})`),
+      uiBoldField("Fase", formatUndercoverPhaseLabel(session.phase)),
       "",
       formatUndercoverRoster(session),
     ].join("\n"),

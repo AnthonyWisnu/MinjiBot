@@ -1,3 +1,5 @@
+import { uiBoldField, uiField, uiHeader, uiSection } from "../../utils/mobileUi";
+
 const WIB_TIMEZONE = "Asia/Jakarta";
 
 export function formatDateTimeWib(date: Date): string {
@@ -22,16 +24,15 @@ export function formatWarnThresholdMessage(params: {
 }): string {
   const footer =
     params.outcome === "kicked"
-      ? "*Member telah otomatis dikeluarkan dari grup.* Riwayat peringatan telah direset."
+      ? "*Anggota telah otomatis dikeluarkan dari grup.* Riwayat peringatan telah direset."
       : params.outcome === "kick_failed"
-        ? "Gagal mengeluarkan member secara otomatis. Mohon admin mengeluarkan secara manual."
-        : "*Bot bukan admin grup*, sehingga tidak dapat mengeluarkan member secara otomatis. Silakan admin grup menindaklanjuti.";
+        ? "Gagal mengeluarkan anggota secara otomatis. Mohon admin mengeluarkan secara manual."
+        : "*Bot bukan admin grup*, sehingga tidak dapat mengeluarkan anggota secara otomatis. Silakan admin grup menindaklanjuti.";
 
   return [
-    "*[ PERINGATAN MAKSIMAL ]*",
-    "",
-    `Member ${params.targetMention} telah mencapai batas *${String(params.activeCount)} / ${String(params.threshold)}* peringatan.`,
-    `Alasan terakhir: ${params.reason}`,
+    uiHeader("PERINGATAN MAKSIMAL"),
+    `Anggota ${params.targetMention} telah mencapai batas *${String(params.activeCount)} / ${String(params.threshold)}* peringatan.`,
+    uiField("Alasan Terakhir", params.reason),
     "",
     footer,
   ].join("\n");
@@ -44,13 +45,12 @@ export function formatWarnIssuedMessage(params: {
   threshold: number;
 }): string {
   return [
-    "*[ PERINGATAN PELANGGARAN ]*",
+    uiHeader("PERINGATAN PELANGGARAN"),
+    uiField("Anggota", params.targetMention),
+    uiField("Alasan", params.reason),
+    uiBoldField("Status", `${String(params.activeCount)} / ${String(params.threshold)} peringatan`),
     "",
-    `Member: ${params.targetMention}`,
-    `Alasan: ${params.reason}`,
-    `Status: *${String(params.activeCount)} / ${String(params.threshold)}* peringatan`,
-    "",
-    `_Hati-hati: mencapai ${String(params.threshold)} peringatan akan otomatis dikeluarkan dari grup._`,
+    `_Mencapai ${String(params.threshold)} peringatan akan otomatis dikeluarkan dari grup._`,
   ].join("\n");
 }
 
@@ -62,20 +62,19 @@ export function formatWarnsHistoryResult(params: {
 }): { message: string; mentions: string[] } {
   const mentions = [params.targetJid];
   const lines = [
-    "*[ RIWAYAT PERINGATAN ]*",
+    uiHeader("RIWAYAT PERINGATAN"),
+    uiField("Anggota", params.targetMention),
+    uiBoldField("Total", `${String(params.warnings.length)} / ${String(params.threshold)} peringatan`),
     "",
-    `Member: ${params.targetMention}`,
-    `Total: *${String(params.warnings.length)} / ${String(params.threshold)}* peringatan`,
-    "",
-    "Daftar Pelanggaran:",
+    uiSection("Daftar Pelanggaran"),
   ];
 
   params.warnings.forEach((warn, index) => {
     const issuerMention = `@${warn.issuerJid.split("@")[0] ?? ""}`;
     mentions.push(warn.issuerJid);
     lines.push(`${String(index + 1)}. ${formatDateTimeWib(warn.createdAt)}`);
-    lines.push(`   • Alasan: ${warn.reason}`);
-    lines.push(`   • Oleh: ${issuerMention}`);
+    lines.push(`   Alasan: ${warn.reason}`);
+    lines.push(`   Oleh: ${issuerMention}`);
   });
 
   return { message: lines.join("\n"), mentions: [...new Set(mentions)] };

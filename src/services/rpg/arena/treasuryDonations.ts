@@ -55,7 +55,7 @@ export abstract class TreasuryDonations extends PointShop {
     const selection = selectNonTop10NetWorthCandidates(allProfiles, [normUser], nowDate);
     if (selection.candidates.length === 0) {
       throw new AppUserError(
-        "Belum ada warga lain di luar Top 10 Net Worth yang bisa menerima sedekahmu saat ini.",
+        "Belum ada warga lain di luar Top 10 Kekayaan yang bisa menerima sedekahmu saat ini.",
       );
     }
 

@@ -1,4 +1,5 @@
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { extractOptionalVisionImage, runOpenRouterWithLimit } from "./aiRunner";
 
@@ -12,6 +13,7 @@ async function handleVisionOnly(
   try {
     const imageDataUrl = await extractOptionalVisionImage(context);
     if (!imageDataUrl) {
+      context.markFailed?.("rejected");
       await context.reply(usageMsg);
       return;
     }
@@ -23,7 +25,8 @@ async function handleVisionOnly(
       headerTitle,
     });
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal membaca gambar dengan AI."));
+    context.markFailed?.("error");
+    await context.reply(formatUserSafeError(error, "Gagal membaca gambar saat ini. Coba lagi sebentar."));
   }
 }
 
@@ -36,8 +39,8 @@ export const visionCommands: CommandDefinition[] = [
         context,
         "ocr",
         "Baca dan salin seluruh teks yang ada pada gambar ini secara rapi.",
-        "*[ OCR BACA TEKS FOTO ]*",
-        "Kirim atau reply foto/screenshot dengan perintah *.ocr* atau *.baca*.",
+        uiHeader("BACA TEKS FOTO"),
+        uiUsage("BACA TEKS", ".baca (kirim/balas foto)", [".baca"], "Kirim atau balas foto/screenshot yang berisi teks."),
       ),
   },
   {
@@ -47,8 +50,8 @@ export const visionCommands: CommandDefinition[] = [
         context,
         "vision",
         "Jelaskan secara jelas dan ringkas apa isi gambar ini.",
-        "*[ ANALISIS FOTO AI ]*",
-        "Kirim atau reply foto dengan perintah *.jelaskanfoto [pertanyaan]*.",
+        uiHeader("ANALISIS FOTO"),
+        uiUsage("JELASKAN FOTO", ".jelaskanfoto [pertanyaan]", [".jelaskanfoto apa isi grafik ini?"], "Kirim atau balas foto yang ingin dijelaskan."),
       ),
   },
 ];

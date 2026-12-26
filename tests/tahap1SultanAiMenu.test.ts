@@ -143,7 +143,7 @@ void test("Tahap 1 OpenRouter AI: enforces API key, prompt limit, cooldown, dail
         prompt: "halo",
         persona: "assistant",
       }),
-    /API Key OpenRouter belum diatur/,
+    /Fitur AI belum diaktifkan/,
   );
 
   let fetchCalls = 0;
@@ -196,7 +196,7 @@ void test("Tahap 1 OpenRouter AI: enforces API key, prompt limit, cooldown, dail
         persona: "assistant",
         now: t0,
       }),
-    /saldo kredit AI bot sedang habis/,
+    /layanan AI sedang tidak tersedia/i,
   );
   assert.equal(service.getRemainingGroupQuota("120@g.us", t0), 2);
 
@@ -270,7 +270,7 @@ void test("Tahap 1 Mobile-First Menu: headers <= 28 chars, numbered full list, s
     }),
   );
   assert.ok(compactMenu.length < 2000, `Menu default harus < 2000 karakter, dapat ${String(compactMenu.length)}`);
-  assert.match(compactMenu, /MINJIBOT V3/);
+  assert.match(compactMenu, /MINJIBOT/);
   assert.match(compactMenu, /\.menu ai · \.menu rpg · \.menu bisnis/);
 
   const fullMenu = await menu.buildMenu(

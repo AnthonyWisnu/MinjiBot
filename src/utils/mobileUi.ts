@@ -9,9 +9,11 @@ import { formatRupiah } from "./currency";
 export const UI_DIVIDER = "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄";
 
 const FAILURE_TEXT_PREFIXES: readonly RegExp[] = [
-  /^\*\[\s*(?:GAGAL|FORMAT SALAH|CARA PAKAI|DITOLAK|AKSES DITOLAK|PERINGATAN|ERROR)\b/i,
+  /^\*\[\s*(?:GAGAL|FORMAT SALAH|CARA PAKAI|DITOLAK|AKSES DITOLAK|PERINGATAN|ERROR|SALDO BELUM CUKUP|LAYANAN SEDANG SIBUK|TUNGGU SEBENTAR)\b/i,
   /^\[(?:ERROR|WARNING)\]/i,
   /^Format(?: command)? salah\b/i,
+  /^(?:Perintah|Fitur|Permainan|Game) ini hanya (?:bisa|dapat) digunakan\b/i,
+  /^Kamu tidak (?:punya|memiliki) izin\b/i,
 ];
 
 export function uiDivider(): string {
@@ -110,17 +112,60 @@ export function uiMoneyShortfall(
   label: string,
   required: bigint,
   current: bigint,
-  hint = "Tarik saldo ATM lewat *.pull <jumlah>* atau cari uang lewat *.kerja*.",
+  hint = "Tarik saldo bank lewat *.tarik <jumlah>* atau cari uang lewat *.kerja*.",
 ): string {
   const deficit = required > current ? required - current : 0n;
   const lines = [
+    uiHeader("SALDO BELUM CUKUP"),
     `${label.trim()} tidak mencukupi.`,
-    uiBoldField("Butuh", formatRupiah(required)),
+    uiBoldField("Kebutuhan", formatRupiah(required)),
     uiField("Saldo Saat Ini", formatRupiah(current)),
     uiBoldField("Kurang", formatRupiah(deficit)),
   ];
   if (hint.trim().length > 0) {
-    lines.push(`Saran: ${hint.trim()}`);
+    lines.push("", `Saran: ${hint.trim()}`);
+  }
+  return lines.join("\n");
+}
+
+export function uiCooldown(
+  actionLabel: string,
+  remainingText: string,
+  hint?: string,
+): string {
+  const lines = [
+    uiHeader("TUNGGU SEBENTAR"),
+    `${actionLabel.trim()} masih dalam masa tunggu.`,
+    uiBoldField("Sisa Waktu", remainingText.trim()),
+  ];
+  if (hint && hint.trim().length > 0) {
+    lines.push("", hint.trim());
+  }
+  return lines.join("\n");
+}
+
+export function uiBalanceBlock(
+  items: readonly { label: string; value: string }[],
+  sectionTitle = "Saldo Saat Ini",
+): string {
+  const lines = [uiSection(sectionTitle)];
+  for (const item of items) {
+    lines.push(uiBullet(uiBoldField(item.label, item.value)));
+  }
+  return lines.join("\n");
+}
+
+export function uiLimitSafeNotice(reason?: string, hint?: string): string {
+  if (!reason || reason.trim().length === 0) {
+    return "Limit kamu tidak terpotong.";
+  }
+  const lines = [
+    uiHeader("PROSES BELUM BERHASIL"),
+    reason.trim(),
+    "Limit kamu tidak terpotong.",
+  ];
+  if (hint && hint.trim().length > 0) {
+    lines.push("", hint.trim());
   }
   return lines.join("\n");
 }

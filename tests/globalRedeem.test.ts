@@ -607,6 +607,6 @@ void test("Unified .redeem & .listkode seamlessly fall back to Global Event Code
     },
     globalService: h.service,
   });
-  assert.match(listCtx.replies[0] ?? "", /Event Super Owner/i);
+  assert.match(listCtx.replies[0] ?? "", /Kode Event Resmi/i);
   assert.match(listCtx.replies[0] ?? "", /GLOBAL99/);
 });

@@ -53,7 +53,7 @@ void test("TenantAdminService addTenantAdmin rejects private chat without select
           args: ["081234567890"],
         }),
       ),
-    /Belum ada tenant aktif dipilih/,
+    /Belum ada grup aktif yang dipilih/,
   );
 });
 
@@ -99,7 +99,7 @@ void test("TenantAdminService addTenantAdmin rejects tenant admin actor", async 
           args: ["6281234567890"],
         }),
       ),
-    /tidak punya izin/,
+    /tidak memiliki izin/,
   );
 });
 
@@ -115,7 +115,7 @@ void test("TenantAdminService addTenantAdmin rejects tenant owner target", async
           args: ["6282000000000"],
         }),
       ),
-    /Tenant owner tidak dapat dijadikan tenant admin/,
+    /Pemilik grup sudah memiliki akses penuh/,
   );
 });
 
@@ -131,7 +131,7 @@ void test("TenantAdminService addTenantAdmin rejects super owner target", async 
           args: ["628000000101"],
         }),
       ),
-    /Super owner tidak dapat dijadikan tenant admin/,
+    /Pemilik bot tidak perlu ditambahkan/,
   );
 });
 

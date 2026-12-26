@@ -36,7 +36,7 @@ export async function handleDownloaderFailure(params: {
   context.markFailed?.("error");
   if (reserved && reservation !== null) {
     await refundFeatureLimit(reservation);
-    await context.reply(`${formatError(error)}\nLimit yang sudah direservasi telah dikembalikan.`);
+    await context.reply(`${formatError(error)}\nLimit kamu tidak terpotong.`);
   } else {
     await context.reply(formatError(error));
   }

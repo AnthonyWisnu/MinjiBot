@@ -1,4 +1,5 @@
 import { AppUserError } from "../../../errors/appUserError";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 
 const GENERIC_PLAY_ERROR = "Audio gagal diproses. Silakan coba lagi nanti.";
 
@@ -30,5 +31,9 @@ export function formatPlayError(error: unknown): string {
 }
 
 export function formatYoutubeResult(video: { durationText: string; title: string }): string {
-  return ["[PLAY]", `Judul: ${video.title}`, `Durasi: ${video.durationText}`].join("\n");
+  return [
+    uiHeader("PUTAR AUDIO"),
+    uiBoldField("Judul", video.title),
+    uiField("Durasi", video.durationText),
+  ].join("\n");
 }

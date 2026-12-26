@@ -77,12 +77,12 @@ export const SKILL_SPECS: Record<SkillKey, SkillSpec> = {
   str: {
     key: "str",
     label: "Strength (STR)",
-    effect: "+Power tempur diminishing hingga +100% (Lv.150) & +Dmg World Boss",
+    effect: "+Power tempur hingga +100% (Lv.150) & +Dmg World Boss",
   },
   agi: {
     key: "agi",
     label: "Agility (AGI)",
-    effect: "+0..28% Crit/Dodge Boss, PvP & Bounty (cap Crit total 60%)",
+    effect: "+0..28% Crit/Dodge Boss, PvP & Bounty (maks Crit total 60%)",
   },
   luk: {
     key: "luk",

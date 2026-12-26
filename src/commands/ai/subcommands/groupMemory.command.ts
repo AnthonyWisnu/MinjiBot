@@ -1,11 +1,12 @@
 import { chatMemoryService } from "../../../services/ai/chatMemory.service";
 import { AI_MAX_CONTEXT_CHARS } from "../../../services/ai/openRouter.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { runOpenRouterWithLimit } from "./aiRunner";
 
 async function handleRingkasChat(context: CommandContext): Promise<void> {
   if (!context.isGroup || !context.tenantGroup) {
-    await context.reply("Perintah .ringkas hanya bisa digunakan di dalam grup aktif.");
+    await context.reply("Perintah *.ringkas* hanya bisa digunakan di dalam grup aktif.");
     return;
   }
 
@@ -24,20 +25,22 @@ async function handleRingkasChat(context: CommandContext): Promise<void> {
     persona: "ringkas",
     prompt: `Ringkas ${String(messageCount)} pesan terakhir grup berikut:\n\n${transcript}`,
     maxPromptChars: AI_MAX_CONTEXT_CHARS,
-    headerTitle: `*[ RINGKASAN ${String(messageCount)} CHAT ]*`,
+    headerTitle: `RINGKASAN ${String(messageCount)} CHAT`,
   });
 }
 
 async function handleTanyaChat(context: CommandContext): Promise<void> {
   if (!context.isGroup || !context.tenantGroup) {
-    await context.reply("Perintah .tanyachat hanya bisa digunakan di dalam grup aktif.");
+    await context.reply("Perintah *.tanyachat* hanya bisa digunakan di dalam grup aktif.");
     return;
   }
 
   const question = context.argsText.trim();
   if (!question) {
     await context.reply(
-      "Format salah.\nGunakan: *.tanyachat <pertanyaan tentang obrolan tadi>*\nContoh: *.tanyachat tadi bahas makan di mana?*",
+      uiUsage("TANYA OBROLAN GRUP", ".tanyachat <pertanyaan tentang obrolan tadi>", [
+        ".tanyachat tadi bahas makan di mana?",
+      ]),
     );
     return;
   }
@@ -52,7 +55,7 @@ async function handleTanyaChat(context: CommandContext): Promise<void> {
     persona: "tanyachat",
     prompt: `Pertanyaan: ${question}\n\nTranskrip obrolan terakhir:\n${transcript}`,
     maxPromptChars: AI_MAX_CONTEXT_CHARS,
-    headerTitle: "*[ TANYA OBROLAN GRUP ]*",
+    headerTitle: "TANYA OBROLAN GRUP",
   });
 }
 

@@ -7,6 +7,7 @@ import {
 import { memberEconomyService } from "../../../services/member/memberEconomy.service";
 import { assertAccountMinAge } from "../../../services/rpg/economy/p2pSecurity.guard";
 import type { CommandContext } from "../../../types/command";
+import { uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
 import { collectPlayerJids, sendDmPayloads, tagOf } from "./werewolf.helpers";
 
 export async function handleCreateLobby(
@@ -19,11 +20,11 @@ export async function handleCreateLobby(
   werewolfService.createLobby(groupJid, sender);
   await context.reply(
     [
-      "*[ LOBBY WEREWOLF DIBUKA ]*",
-      `Host: ${tagOf(sender)}`,
-      `Pemain: 1/${String(WEREWOLF_MAX_PLAYERS)} (Min ${String(WEREWOLF_MIN_PLAYERS)} pemain)`,
+      uiHeader("LOBI WEREWOLF DIBUKA"),
+      uiField("Host", tagOf(sender)),
+      uiField("Pemain", `1/${String(WEREWOLF_MAX_PLAYERS)} (Min ${String(WEREWOLF_MIN_PLAYERS)} pemain)`),
       "",
-      "Ketik *.ww join* untuk bergabung!",
+      "Ketik *.ww join* untuk bergabung.",
       "Host ketik *.ww mulai* setelah peserta cukup.",
     ].join("\n"),
     { mentions: [sender] },
@@ -40,13 +41,13 @@ export async function handleJoinLobby(
   const session = werewolfService.joinLobby(groupJid, sender);
   await context.reply(
     [
-      "*[ LOBBY WEREWOLF ]*",
-      `${tagOf(sender)} bergabung ke desa! (${String(session.players.length)}/${String(WEREWOLF_MAX_PLAYERS)})`,
+      uiHeader("LOBI WEREWOLF"),
+      `${tagOf(sender)} bergabung ke desa (${String(session.players.length)}/${String(WEREWOLF_MAX_PLAYERS)}).`,
       "",
       formatRosterLines(session.players),
       "",
       session.players.length >= WEREWOLF_MIN_PLAYERS
-        ? "Pemain sudah cukup! Host bisa ketik *.ww mulai*."
+        ? "Pemain sudah cukup. Host bisa ketik *.ww mulai*."
         : `Butuh minimal ${String(WEREWOLF_MIN_PLAYERS - session.players.length)} pemain lagi.`,
     ].join("\n"),
     { mentions: collectPlayerJids(session) },
@@ -60,11 +61,11 @@ export async function handleLeaveLobby(
 ): Promise<void> {
   const res = werewolfService.leaveLobby(groupJid, sender);
   if (res.cancelled) {
-    await context.reply("Semua pemain keluar. Lobby Werewolf dibubarkan.");
+    await context.reply("Semua pemain keluar. Lobi Werewolf dibubarkan.");
     return;
   }
   await context.reply(
-    `${tagOf(sender)} keluar dari lobby. Sisa pemain: ${String(res.session.players.length)}.`,
+    `${tagOf(sender)} keluar dari lobi. Sisa pemain: ${String(res.session.players.length)}.`,
     { mentions: [sender] },
   );
 }
@@ -79,23 +80,21 @@ export async function handleStartGame(
 
   const warningLine =
     failedDms.length > 0
-      ? `\n_Catatan: Gagal kirim DM ke ${failedDms.map(tagOf).join(", ")}. Pastikan pernah chat bot terlebih dahulu._`
-      : "";
+      ? `_Catatan: Gagal kirim pesan pribadi ke ${failedDms.map(tagOf).join(", ")}. Pastikan pernah chat bot terlebih dahulu._`
+      : null;
 
   await context.reply(
     [
-      "*[ WEREWOLF DIMULAI! ]*",
-      "Peran rahasia sudah dikirim ke DM masing-masing pemain!",
+      uiHeader("WEREWOLF DIMULAI"),
+      "Peran rahasia sudah dikirim ke chat pribadi masing-masing pemain.",
       "",
-      "*[ MALAM KE-1 TIBA ]*",
-      "Werewolf, Seer, dan Guardian silakan lakukan aksi lewat DM bot sekarang.",
+      uiSection("Malam Ke-1 Tiba"),
+      "Werewolf, Seer, dan Guardian silakan lakukan aksi lewat chat pribadi bot.",
       "",
-      "*Daftar Pemain:*",
+      uiSection("Daftar Pemain"),
       formatRosterLines(started.session.players),
-      warningLine,
-    ]
-      .filter(Boolean)
-      .join("\n"),
+      ...(warningLine ? ["", warningLine] : []),
+    ].join("\n"),
     { mentions: collectPlayerJids(started.session) },
   );
 }

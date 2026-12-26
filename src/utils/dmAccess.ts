@@ -51,8 +51,9 @@ export async function ensureMediaCommandAllowed(context: CommandContext): Promis
   if (await isMediaCommandAllowed(context)) {
     return true;
   }
+  context.markFailed?.("rejected");
   await context.reply(
-    "Fitur ini hanya tersedia di grup tenant aktif atau private chat anggota grup tenant aktif.",
+    "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
   );
   return false;
 }

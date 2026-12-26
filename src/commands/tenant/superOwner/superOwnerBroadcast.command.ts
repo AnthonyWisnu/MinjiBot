@@ -1,4 +1,5 @@
 import { logger } from "../../../config/logger";
+import { AppUserError } from "../../../errors/appUserError";
 import {
   superOwnerBroadcastService,
   type BroadcastMediaPayload,
@@ -18,7 +19,7 @@ async function extractBroadcastMedia(
   if (!target) return null;
 
   if (target.fileLength && target.fileLength > MAX_BROADCAST_MEDIA_BYTES) {
-    throw new Error("Ukuran media broadcast maksimal 25 MB.");
+    throw new AppUserError("Ukuran media broadcast maksimal 25 MB.");
   }
 
   const buffer = await downloadBoundedMediaBuffer(target.message, MAX_BROADCAST_MEDIA_BYTES, {

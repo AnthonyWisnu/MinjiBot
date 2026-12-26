@@ -1,10 +1,11 @@
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBullet, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { resolveTextOrQuoted } from "./dailyContext";
 
 async function handleHitungKata(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .hitungkata <teks> (atau reply pesan)");
+    await context.reply(uiUsage("STATISTIK TEKS", ".hitungkata <teks> (atau balas pesan)", [".hitungkata Halo semua warga grup"]));
     return;
   }
   const words = text.split(/\s+/).filter((w) => w.length > 0).length;
@@ -14,12 +15,12 @@ async function handleHitungKata(context: CommandContext): Promise<void> {
   const readSec = Math.max(1, Math.ceil((words / 200) * 60));
   await context.reply(
     [
-      "*[ STATISTIK TEKS ]*",
-      `- Kata: ${String(words)}`,
-      `- Karakter: ${String(chars)}`,
-      `- Tanpa Spasi: ${String(charsNoSpace)}`,
-      `- Jumlah Baris: ${String(lines)}`,
-      `- Est. Waktu Baca: ~${String(readSec)} detik`,
+      uiHeader("STATISTIK TEKS"),
+      uiBullet(`Kata: *${String(words)}*`),
+      uiBullet(`Karakter: *${String(chars)}*`),
+      uiBullet(`Tanpa Spasi: ${String(charsNoSpace)}`),
+      uiBullet(`Jumlah Baris: ${String(lines)}`),
+      uiBullet(`Est. Waktu Baca: ~${String(readSec)} detik`),
     ].join("\n"),
   );
 }
@@ -27,7 +28,7 @@ async function handleHitungKata(context: CommandContext): Promise<void> {
 async function handleBalik(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .balik <teks> (atau reply pesan)");
+    await context.reply(uiUsage("BALIK TEKS", ".balik <teks> (atau balas pesan)", [".balik Halo"]));
     return;
   }
   await context.reply(Array.from(text).reverse().join(""));
@@ -36,7 +37,7 @@ async function handleBalik(context: CommandContext): Promise<void> {
 async function handleKapital(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .kapital <teks> (atau reply pesan)");
+    await context.reply(uiUsage("HURUF KAPITAL", ".kapital <teks> (atau balas pesan)", [".kapital halo semua"]));
     return;
   }
   await context.reply(text.toUpperCase());
@@ -45,7 +46,7 @@ async function handleKapital(context: CommandContext): Promise<void> {
 async function handleKecil(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .kecil <teks> (atau reply pesan)");
+    await context.reply(uiUsage("HURUF KECIL", ".kecil <teks> (atau balas pesan)", [".kecil HALO SEMUA"]));
     return;
   }
   await context.reply(text.toLowerCase());
@@ -54,7 +55,7 @@ async function handleKecil(context: CommandContext): Promise<void> {
 async function handleMock(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .mock <teks> (atau reply pesan)");
+    await context.reply(uiUsage("TEKS MOCKING", ".mock <teks> (atau balas pesan)", [".mock halo semua"]));
     return;
   }
   let toggle = true;

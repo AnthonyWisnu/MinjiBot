@@ -2,6 +2,7 @@ import { normalizeToolType } from "../../../services/rpg/rpgCatalog";
 import { rpgInfiniteService } from "../../../services/rpg/rpgInfinite.service";
 import type { ToolType } from "../../../services/rpg/rpgState";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   formatCraftResultMessage,
@@ -87,7 +88,12 @@ async function handleRepair(context: CommandContext): Promise<void> {
   if (rawArg && rawArg !== "all" && rawArg !== "semua") {
     const parsedTool = normalizeToolType(rawArg);
     if (!parsedTool) {
-      await context.reply("Format salah. Gunakan: .repair [sword|armor|pickaxe|fishingrod|all]");
+      await context.reply(
+        uiUsage("PERBAIKI ALAT", ".repair [sword|armor|pickaxe|fishingrod|all]", [
+          ".repair all",
+          ".repair sword",
+        ]),
+      );
       return;
     }
     target = parsedTool;

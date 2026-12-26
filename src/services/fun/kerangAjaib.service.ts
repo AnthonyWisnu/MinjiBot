@@ -1,3 +1,4 @@
+import { uiBoldField, uiField, uiHeader } from "../../utils/mobileUi";
 import { toWibDateKey } from "../../utils/wibDate";
 import {
   APAKAH_ANSWERS,
@@ -32,13 +33,21 @@ export class KerangAjaibService {
   answerApakah(question: string): string {
     const idx = Math.floor(Math.random() * APAKAH_ANSWERS.length);
     const answer = APAKAH_ANSWERS[idx] ?? APAKAH_ANSWERS[0];
-    return `*KERANG AJAIB*\n\nPertanyaan: ${question}\nJawaban: *${answer}*`;
+    return [
+      uiHeader("KERANG AJAIB"),
+      uiField("Pertanyaan", question),
+      uiBoldField("Jawaban", answer),
+    ].join("\n");
   }
 
   answerKapan(question: string): string {
     const idx = Math.floor(Math.random() * KAPAN_ANSWERS.length);
     const answer = KAPAN_ANSWERS[idx] ?? KAPAN_ANSWERS[0];
-    return `*RAMALAN WAKTU*\n\nPertanyaan: ${question}\nPrediksi: *${answer}*`;
+    return [
+      uiHeader("RAMALAN WAKTU"),
+      uiField("Pertanyaan", question),
+      uiBoldField("Prediksi", answer),
+    ].join("\n");
   }
 
   rateThing(subject: string, now: Date = new Date()): { score: number; text: string } {
@@ -54,7 +63,12 @@ export class KerangAjaibService {
             : "Waduh agak tipis skornya, coba lagi besok ya!";
     return {
       score,
-      text: `*RATING METER*\n\nObjek: ${subject}\nNilai: *${String(score)}%*\nKesan: ${verdict}`,
+      text: [
+        uiHeader("RATING METER"),
+        uiField("Objek", subject),
+        uiBoldField("Nilai", `${String(score)}%`),
+        uiField("Kesan", verdict),
+      ].join("\n"),
     };
   }
 
@@ -82,11 +96,10 @@ export class KerangAjaibService {
     return {
       percentage,
       text: [
-        `*${meta.title}*`,
-        "",
-        `Target: ${targetLabel}`,
-        `Skor: *${String(percentage)}%* [${bar}]`,
-        `Hasil: ${comment}`,
+        uiHeader(meta.title),
+        uiField("Anggota", targetLabel),
+        uiField("Skor", `*${String(percentage)}%* [${bar}]`),
+        uiField("Hasil", comment),
       ].join("\n"),
     };
   }
@@ -106,12 +119,11 @@ export class KerangAjaibService {
     return {
       khodam,
       text: [
-        "*CEK KHODAM HARIAN*",
-        "",
-        `Nama: ${targetLabel}`,
-        `Khodam: *${khodam.name}*`,
-        `Tier: [ ${khodam.power} ]`,
-        `Sifat: ${khodam.desc}`,
+        uiHeader("CEK KHODAM HARIAN"),
+        uiField("Nama", targetLabel),
+        uiBoldField("Khodam", khodam.name),
+        uiField("Tier", `[ ${khodam.power} ]`),
+        uiField("Sifat", khodam.desc),
       ].join("\n"),
     };
   }
@@ -119,13 +131,13 @@ export class KerangAjaibService {
   getRandomTruth(): string {
     const idx = Math.floor(Math.random() * TRUTH_LIST.length);
     const prompt = TRUTH_LIST[idx] ?? TRUTH_LIST[0];
-    return `*TRUTH*\n\nJawab dengan jujur:\n"${prompt ?? ""}"`;
+    return [uiHeader("TRUTH"), "Jawab dengan jujur:", `"${prompt ?? ""}"`].join("\n");
   }
 
   getRandomDare(): string {
     const idx = Math.floor(Math.random() * DARE_LIST.length);
     const prompt = DARE_LIST[idx] ?? DARE_LIST[0];
-    return `*DARE*\n\nTantangan untukmu:\n"${prompt ?? ""}"`;
+    return [uiHeader("DARE"), "Tantangan untukmu:", `"${prompt ?? ""}"`].join("\n");
   }
 
   toAlay(input: string): string {
@@ -170,12 +182,11 @@ export class KerangAjaibService {
     const luckNum = (hash % 99) + 1;
 
     return [
-      "*ARTI NAMA*",
-      "",
-      `Nama: *${clean}*`,
-      `Elemen: ${element}`,
-      `Angka Hoki: ${String(luckNum)}`,
-      `Karakter: Pemilik nama ini dikenal ${trait1}. Selain itu juga ${trait2}.`,
+      uiHeader("ARTI NAMA"),
+      uiBoldField("Nama", clean),
+      uiField("Elemen", element),
+      uiBoldField("Angka Hoki", String(luckNum)),
+      uiField("Karakter", `Pemilik nama ini dikenal ${trait1}. Selain itu juga ${trait2}.`),
     ].join("\n");
   }
 }

@@ -11,17 +11,15 @@ import { formatCompactRupiah, formatRemainingDuration, formatRupiah } from "../.
 import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiQuickNav } from "../../utils/mobileUi";
 
 function formatSourceLabel(source: CryptoMarketOverview["source"] | undefined): string {
-  if (source === "indodax") return "Indodax Real-Time (IDR Bid/Ask)";
-  if (source === "coingecko") return "CoinGecko Real-Time (IDR)";
-  if (source === "cache") return "Cache Harga Real-Time";
-  return "Referensi Pasar";
+  if (source === "reference") return "Harga Acuan Pasar (IDR)";
+  return "Harga Pasar Kripto (IDR)";
 }
 
 /** Memformat daftar pasar kripto real-time dan aturan trading terbaru. */
 export function formatCryptoMarketMessage(overview: CryptoMarketOverview): string {
   return [
-    uiHeader("PASAR KRIPTO REAL-TIME 24 JAM"),
-    uiField("Sumber", formatSourceLabel(overview.source)),
+    uiHeader("PASAR KRIPTO 24 JAM"),
+    uiField("Pasar", formatSourceLabel(overview.source)),
     uiField("Refresh", `${formatRemainingDuration(Math.max(1_000, overview.nextRefreshMs))} lagi`),
     uiField(
       "Aturan",

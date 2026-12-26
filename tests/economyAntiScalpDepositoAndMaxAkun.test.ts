@@ -611,8 +611,8 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
       const resultMsg = replies[1] ?? "";
       assert.ok(resultMsg.includes("Naga Legendaris"));
       assert.ok(resultMsg.includes("Kucing Oren"));
-      assert.ok(resultMsg.includes("Power Total *1630*"));
-      assert.ok(resultMsg.includes("Power Total *315*"));
+      assert.ok(resultMsg.includes("Power Total: *1630*"));
+      assert.ok(resultMsg.includes("Power Total: *315*"));
     } finally {
       arenaGiveawayShopService.createPetArenaChallenge = origCreate;
       arenaGiveawayShopService.acceptPetArenaChallenge = origAccept;

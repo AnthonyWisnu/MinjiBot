@@ -145,7 +145,7 @@ void test("GroupStatsService: getTopActive returns sorted leaderboard with medal
   const context = createFakeContext();
   const result = await service.getTopActive(context);
 
-  assert.match(result.text, /LEADERBOARD CHAT TERAKTIF/);
+  assert.match(result.text, /PERINGKAT CHAT TERAKTIF/);
   assert.match(result.text, /#1 @user1: \*100\* pesan/);
   assert.match(result.text, /#2 @user2: \*75\* pesan/);
   assert.match(result.text, /#3 @user3: \*50\* pesan/);
@@ -160,7 +160,7 @@ void test("GroupStatsService: getSilentMembers blocks regular member", async () 
 
   await assert.rejects(async () => {
     await service.getSilentMembers(context, 7);
-  }, /Owner atau Admin Tenant/);
+  }, /Admin Grup atau Pemilik Grup/);
 });
 
 void test("GroupStatsService: getSilentMembers finds inactive members and excludes bot & active members", async () => {
@@ -177,8 +177,8 @@ void test("GroupStatsService: getSilentMembers finds inactive members and exclud
   const context = createFakeContext({ role: "TENANT_ADMIN" });
   const result = await service.getSilentMembers(context, 7);
 
-  assert.match(result.text, /SIDER \/ MEMBER PASIF HUNTER/);
-  assert.match(result.text, /Terdeteksi \*2\* member pasif/);
+  assert.match(result.text, /ANGGOTA PASIF GRUP/);
+  assert.match(result.text, /Terdeteksi: \*2 anggota\*/);
   assert.match(result.text, /@user2/);
   assert.match(result.text, /@user3/);
   // bot and user1 must NOT be in mentions

@@ -2,6 +2,7 @@ import type { Reminder } from "@prisma/client";
 
 import { reminderService } from "../../services/reminder/reminder.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiBoldField, uiEmpty, uiField, uiHeader, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const reminderCommands: CommandDefinition[] = [
@@ -28,14 +29,19 @@ async function handleRemind(context: CommandContext): Promise<void> {
     const [timeText] = context.args;
     const message = getMessageAfterFirstArg(context);
     if (!timeText || message.length === 0) {
-      await context.reply("Format command salah.\nGunakan: .remind <waktu> <pesan>");
+      await context.reply(
+        uiUsage("PENGINGAT", ".remind <waktu> <pesan>", [
+          ".remind 30m Rapat mulai",
+          ".remind 20:00 Belajar bareng",
+        ]),
+      );
       return;
     }
 
     const result = await reminderService.createReminder(context, timeText, message, false);
     await context.reply(formatReminderCreated(result.reminder));
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Reminder gagal diproses."));
+    await context.reply(formatUserSafeError(error, "Pengingat gagal diproses."));
   }
 }
 
@@ -43,7 +49,11 @@ async function handleRemindAll(context: CommandContext): Promise<void> {
   const [timeText] = context.args;
   const message = getMessageAfterFirstArg(context);
   if (!timeText || message.length === 0) {
-    await context.reply("Format command salah.\nGunakan: .remindall <waktu> <pesan>");
+    await context.reply(
+      uiUsage("PENGINGAT SEMUA", ".remindall <waktu> <pesan>", [
+        ".remindall 15m Kumpul di voice",
+      ]),
+    );
     return;
   }
 
@@ -55,25 +65,31 @@ async function handleListReminder(context: CommandContext): Promise<void> {
   try {
     const reminders = await reminderService.listGroupReminders(context);
     if (reminders.length === 0) {
-      await context.reply("Tidak ada reminder aktif di grup ini.");
+      await context.reply(
+        uiEmpty("DAFTAR PENGINGAT", "Belum ada pengingat aktif di grup ini.", [
+          "*.remind 30m <pesan>*",
+        ]),
+      );
       return;
     }
 
     await context.reply(formatReminderList(reminders));
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Daftar reminder gagal dibuka."));
+    await context.reply(formatUserSafeError(error, "Daftar pengingat gagal dibuka."));
   }
 }
 
 async function handleDeleteReminder(context: CommandContext): Promise<void> {
   const [listNumberText] = context.args;
   if (!listNumberText) {
-    await context.reply("Format command salah.\nGunakan: .delreminder <nomor>");
+    await context.reply(uiUsage("HAPUS PENGINGAT", ".delreminder <nomor>", [".delreminder 1"]));
     return;
   }
 
   const deletedReminder = await reminderService.deleteReminderByListNumber(context, listNumberText);
-  await context.reply(`Reminder berhasil dihapus.\n\nPesan: ${deletedReminder.message}`);
+  await context.reply(
+    [uiHeader("PENGINGAT DIHAPUS"), uiField("Pesan", deletedReminder.message)].join("\n"),
+  );
 }
 
 function getMessageAfterFirstArg(context: CommandContext): string {
@@ -87,25 +103,26 @@ function getMessageAfterFirstArg(context: CommandContext): string {
 
 function formatReminderCreated(reminder: Reminder): string {
   return [
-    "Reminder berhasil dibuat.",
-    "",
-    `Waktu: ${formatReminderDate(reminder.remindAt)}`,
-    `Mention semua: ${reminder.mentionAll ? "ya" : "tidak"}`,
-    `Pesan: ${reminder.message}`,
+    uiHeader("PENGINGAT DIBUAT"),
+    uiBoldField("Waktu", formatReminderDate(reminder.remindAt)),
+    uiField("Tag Semua", reminder.mentionAll ? "Ya" : "Tidak"),
+    uiField("Pesan", reminder.message),
   ].join("\n");
 }
 
 function formatReminderList(reminders: Reminder[]): string {
-  const lines = ["[DAFTAR PENGINGAT]", ""];
+  const lines = [uiHeader("DAFTAR PENGINGAT")];
 
   reminders.forEach((reminder, index) => {
-    lines.push(`${String(index + 1)}. ${formatReminderDate(reminder.remindAt)}`);
-    lines.push(`   Mention semua: ${reminder.mentionAll ? "ya" : "tidak"}`);
-    lines.push(`   Pesan: ${reminder.message}`);
-    lines.push("");
+    lines.push(`${String(index + 1)}. *${formatReminderDate(reminder.remindAt)}*`);
+    lines.push(`   ${uiField("Tag Semua", reminder.mentionAll ? "Ya" : "Tidak")}`);
+    lines.push(`   ${uiField("Pesan", reminder.message)}`);
+    if (index < reminders.length - 1) {
+      lines.push("");
+    }
   });
 
-  return lines.join("\n").trim();
+  return lines.join("\n");
 }
 
 function formatReminderDate(date: Date): string {

@@ -3,7 +3,7 @@ import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service"
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
 import { isBotUserJid } from "../../../utils/jid";
-import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf, resolveMentionedTarget } from "./expansionContext";
 
@@ -13,7 +13,7 @@ export async function handleGachaKartu(context: CommandContext): Promise<void> {
   let count = 1;
   if (rawCount) {
     if (!/^\d+$/.test(rawCount)) {
-      await context.reply("Format: .gachakartu [1-10]\nContoh: .gachakartu atau .gachakartu 5");
+      await context.reply(uiUsage("GACHA KARTU", ".gachakartu [1-10]", [".gachakartu", ".gachakartu 5"]));
       return;
     }
     count = Number.parseInt(rawCount, 10);
@@ -47,14 +47,15 @@ export async function handleGachaKartu(context: CommandContext): Promise<void> {
         uiField("Power", String(only.card.power)),
         dupLine,
         uiField("Koleksi", `${String(res.uniqueOwned)} / ${String(res.totalCatalog)} unik (+${String(res.xpAwarded)} XP)`),
-        `Biaya: ${formatCompactRupiah(res.totalCost)} | Dompet: ${formatCompactRupiah(res.currentMoney)}`,
+        uiField("Biaya", formatCompactRupiah(res.totalCost)),
+        uiBoldField("Dompet", formatCompactRupiah(res.currentMoney)),
       ].join("\n");
     } else {
       const pullLines = res.pulls.map((p, idx) => {
         const tag = p.isNew
           ? "*BARU*"
           : `Dup x${String(p.ownedCopies)} (+${formatCompactRupiah(p.cashback)})`;
-        return `${String(idx + 1)}. *[${p.card.rarity}] ${p.card.name}* (#${p.card.serial}) | ${tag}`;
+        return `${String(idx + 1)}. *[${p.card.rarity}] ${p.card.name}* (#${p.card.serial}) · ${tag}`;
       });
       const netStr =
         res.netDelta >= 0n
@@ -67,9 +68,10 @@ export async function handleGachaKartu(context: CommandContext): Promise<void> {
         "",
         ...pullLines,
         "",
-        `Biaya: ${formatCompactRupiah(res.totalCost)} | Cashback: +${formatCompactRupiah(res.totalCashback)} (Net ${netStr})`,
+        uiField("Biaya", formatCompactRupiah(res.totalCost)),
+        uiField("Cashback", `+${formatCompactRupiah(res.totalCashback)} (Bersih ${netStr})`),
         uiField("Koleksi", `${String(res.uniqueOwned)} / ${String(res.totalCatalog)} unik (+${String(res.xpAwarded)} XP)`),
-        uiField("Dompet", formatCompactRupiah(res.currentMoney)),
+        uiBoldField("Dompet", formatCompactRupiah(res.currentMoney)),
       ].join("\n");
     }
 
@@ -98,7 +100,7 @@ export async function handleKoleksi(context: CommandContext): Promise<void> {
       [
         uiHeader("ALBUM & MUSEUM KARTU"),
         uiField("Kolektor", tagOf(sender)),
-        uiField("Musim Ini", `${String(col.uniqueOwned)} / ${String(col.totalCatalog)} unik (${String(col.totalCopies)} lbr | Power ${String(col.totalPower)})`),
+        uiField("Musim Ini", `${String(col.uniqueOwned)} / ${String(col.totalCatalog)} unik (${String(col.totalCopies)} lbr · Power ${String(col.totalPower)})`),
         uiField("Museum Lintas Season", `${String(col.albumUniqueOwned ?? 0)} / ${String(col.totalCatalog)} unik (${String(col.albumTotalCopies ?? 0)} lbr)`),
         "",
         uiSection("Kartu Musim Ini"),
@@ -126,7 +128,11 @@ export async function handleTrade(context: CommandContext): Promise<void> {
 
   if (!target || !rawItem || !Number.isInteger(qty) || qty <= 0) {
     await context.reply(
-      "Format: .trade @user <item/crate/nomor_kartu> [jumlah]\nContoh:\n- .trade @user berlian 2\n- .trade @user mythic 1\n- .trade @user 015 1",
+      uiUsage("BARTER ITEM", ".trade @anggota <item/peti/nomor_kartu> [jumlah]", [
+        ".trade @anggota berlian 2",
+        ".trade @anggota mythic 1",
+        ".trade @anggota 015 1",
+      ]),
     );
     return;
   }
@@ -145,7 +151,8 @@ export async function handleTrade(context: CommandContext): Promise<void> {
         uiField("Pengirim", tagOf(sender)),
         uiField("Penerima", tagOf(target)),
         uiBoldField("Barang", `${res.itemLabel} x${String(res.quantity)}`),
-        `Sisa Pengirim: ${String(res.senderRemaining)} | Total Penerima: ${String(res.recipientTotal)}`,
+        uiField("Sisa Pengirim", String(res.senderRemaining)),
+        uiField("Total Penerima", String(res.recipientTotal)),
       ].join("\n"),
       { mentions: [sender, target] },
     );

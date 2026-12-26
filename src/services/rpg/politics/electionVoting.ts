@@ -266,7 +266,7 @@ export abstract class ElectionVoting extends PoliticsState {
         const voterLevel = resolveEffectiveLevel(voterProfile);
         if (voterLevel < VOTE_MIN_LEVEL) {
           throw new AppUserError(
-            `Syarat menggunakan hak suara (.vote) minimal *Level ${String(VOTE_MIN_LEVEL)}* (levelmu saat ini Lv.${String(voterLevel)}).`,
+            `Syarat menggunakan hak suara (*.coblos*) minimal *Level ${String(VOTE_MIN_LEVEL)}* (levelmu saat ini Lv.${String(voterLevel)}).`,
           );
         }
         assertPlayerFree(parseRpgState(voterProfile.rpgState), nowMs, "memberikan suara Pemilu");

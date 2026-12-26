@@ -34,7 +34,7 @@ async function handleRace(context: CommandContext, kind: "kuda" | "siput"): Prom
         `BALAP ${kind.toUpperCase()}`,
         `.balap${kind} <1-5> <taruhan>`,
         [`.balap${kind} 3 500k`],
-        `Taruhan ${formatCompactRupiah(ARENA_MIN_BET)} - ${formatCompactRupiah(ARENA_MAX_BET)} | Menang = +3.75x profit.`,
+        `Taruhan ${formatCompactRupiah(ARENA_MIN_BET)} - ${formatCompactRupiah(ARENA_MAX_BET)} · Hadiah menang hingga ~3,7x lipat.`,
       ),
     );
     return;
@@ -94,7 +94,7 @@ async function handleTebakWarna(context: CommandContext): Promise<void> {
         "TEBAK WARNA",
         ".tebakwarna <merah|biru|hijau|emas> <taruhan>",
         [".tebakwarna emas 500k", ".tebakwarna merah 250k"],
-        "Profit: merah/biru +1.71x | hijau +3.32x | emas +10.875x (Jackpot).",
+        "Hadiah: merah/biru ~1,7x · hijau ~3,3x · emas ~10,9x (Jackpot).",
       ),
     );
     return;

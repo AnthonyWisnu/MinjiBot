@@ -117,11 +117,11 @@ void test(".profile @minji and .dompet @minji display virtual official MinjiBot 
   assert.equal(dbOwnCalled, false);
   assert.equal(replies.length, 1);
   assert.match(replies[0] ?? "", /PROFIL RESMI BOT/);
-  assert.match(replies[0] ?? "", /Celestial Sovereign \[TOP\]/);
+  assert.match(replies[0] ?? "", /Celestial Sovereign/);
   assert.match(replies[0] ?? "", /Bank Sentral Tongkrongan/);
   assert.match(replies[0] ?? "", /88\.750\.420\.500\.000/);
   assert.match(replies[0] ?? "", /1\.250\.840\.915\.000\.000/);
-  assert.match(replies[0] ?? "", /Kebal \.maling, \.pajak/);
+  assert.match(replies[0] ?? "", /Kebal \*?\.maling\*?, \*?\.pajak\*?/);
 
   // Test .dompet @minji via Phone JID mention
   await walletCmd.execute(
@@ -140,7 +140,7 @@ void test(".profile @minji and .dompet @minji display virtual official MinjiBot 
   assert.equal(replies.length, 2);
   assert.match(replies[1] ?? "", /BRANKAS RESMI BOT/);
   assert.match(replies[1] ?? "", /1\.339\.591\.335\.500\.000/);
-  assert.match(replies[1] ?? "", /Tidak bisa dimaling, dipajaki/);
+  assert.match(replies[1] ?? "", /tidak bisa dimaling, dipajaki/i);
 });
 
 void test(".nikah @minji and .suit @minji reject targeting the bot cleanly", async () => {

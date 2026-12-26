@@ -247,7 +247,7 @@ export class BmkgBroadcastService {
       if (isWaAdmin) return "TENANT_ADMIN";
     }
     throw new AppUserError(
-      "Perintah ini hanya dapat digunakan oleh Admin Grup WA atau Pengelola Tenant.",
+      "Perintah ini hanya dapat digunakan oleh Admin Grup WA atau Pengelola Grup.",
     );
   }
 

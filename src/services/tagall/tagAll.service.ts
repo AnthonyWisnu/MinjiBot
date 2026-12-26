@@ -1,6 +1,7 @@
 import type { GroupMetadata } from "@whiskeysockets/baileys";
 
 import { logger } from "../../config/logger";
+import { AppUserError } from "../../errors/appUserError";
 import { TenantGroupSettingRepository } from "../../repositories/tenantGroupSetting.repository";
 import type { CommandContext } from "../../types/command";
 import type { Role } from "../../types/role";
@@ -18,16 +19,16 @@ export class TagAllService {
 
   async sendTagAll(context: CommandContext, message: string): Promise<TagAllResult> {
     if (!context.isGroup) {
-      throw new Error("Command ini hanya bisa digunakan di grup.");
+      throw new AppUserError("Perintah ini hanya bisa digunakan di dalam grup.");
     }
 
     if (!TAG_ALL_ALLOWED_ROLES.includes(context.role)) {
-      throw new Error("Command ini hanya bisa digunakan oleh owner atau admin tenant.");
+      throw new AppUserError("Perintah ini hanya bisa digunakan oleh Admin Grup atau Pemilik Grup.");
     }
 
     const cleanMessage = message.trim();
     if (cleanMessage.length === 0) {
-      throw new Error("Format command salah.\nGunakan: .tagall <pesan>");
+      throw new AppUserError("Tulis pesan pengumuman terlebih dahulu.\nContoh: *.tagall Rapat mulai jam 8 malam*");
     }
 
     const setting = await this.tenantGroupSettingRepository.ensureForGroup(context.chatJid);
@@ -39,7 +40,7 @@ export class TagAllService {
       .filter((participantJid) => participantJid.length > 0);
 
     if (mentions.length === 0) {
-      throw new Error("Tidak ada member yang bisa ditag di grup ini.");
+      throw new AppUserError("Tidak ada anggota yang bisa disebut di grup ini.");
     }
 
     await context.socket.sendMessage(
@@ -62,16 +63,16 @@ export class TagAllService {
 
   async sendHideTag(context: CommandContext, message: string): Promise<TagAllResult> {
     if (!context.isGroup) {
-      throw new Error("Command ini hanya bisa digunakan di grup.");
+      throw new AppUserError("Perintah ini hanya bisa digunakan di dalam grup.");
     }
 
     if (!TAG_ALL_ALLOWED_ROLES.includes(context.role)) {
-      throw new Error("Command ini hanya bisa digunakan oleh owner atau admin tenant.");
+      throw new AppUserError("Perintah ini hanya bisa digunakan oleh Admin Grup atau Pemilik Grup.");
     }
 
     const cleanMessage = message.trim();
     if (cleanMessage.length === 0) {
-      throw new Error("Format command salah.\nGunakan: .hidetag <pesan pengumuman>");
+      throw new AppUserError("Tulis pesan pengumuman terlebih dahulu.\nContoh: *.hidetag Info penting untuk semua*");
     }
 
     const setting = await this.tenantGroupSettingRepository.ensureForGroup(context.chatJid);
@@ -83,7 +84,7 @@ export class TagAllService {
       .filter((participantJid) => participantJid.length > 0);
 
     if (mentions.length === 0) {
-      throw new Error("Tidak ada member yang bisa ditag di grup ini.");
+      throw new AppUserError("Tidak ada anggota yang bisa disebut di grup ini.");
     }
 
     await context.socket.sendMessage(
@@ -117,7 +118,7 @@ export class TagAllService {
     }
 
     const remainingSec = Math.ceil((cooldownUntil - now) / 1000);
-    throw new Error(`Tag all masih cooldown. Coba lagi dalam ${String(remainingSec)} detik.`);
+    throw new AppUserError(`Fitur pengumuman semua anggota masih dalam jeda. Coba lagi dalam ${String(remainingSec)} detik.`);
   }
 
   private setCooldown(groupJid: string, cooldownSec: number): void {
@@ -150,7 +151,7 @@ export class TagAllService {
         "Gagal mengambil metadata grup untuk tag all",
       );
 
-      throw new Error("Gagal mengambil daftar member grup.");
+      throw new AppUserError("Gagal membaca daftar anggota grup saat ini. Coba lagi sebentar.");
     }
   }
 }

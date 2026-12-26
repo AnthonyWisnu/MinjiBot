@@ -111,7 +111,7 @@ export abstract class RpgCasino extends Bansos {
         data: updateData,
       });
       if (debitCheck.count === 0) {
-        throw new AppUserError("Saldo dompet berubah saat memproses taruhan casino.");
+        throw new AppUserError("Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.");
       }
 
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({

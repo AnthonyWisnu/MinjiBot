@@ -106,7 +106,7 @@ export abstract class StockTrade extends Deposito {
       const nextLots = prevLots + lots;
       if (nextLots > MAX_STOCK_LOTS_PER_TICKER) {
         throw new AppUserError(
-          `Kepemilikan maksimal *${quote.ticker}* dibatasi ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")} lot per emiten anti-monopoli (saat ini punya: ${prevLots.toLocaleString("id-ID")} lot).`,
+          `Kepemilikan maksimal *${quote.ticker}* dibatasi ${MAX_STOCK_LOTS_PER_TICKER.toLocaleString("id-ID")} lot per emiten (saat ini kamu punya: ${prevLots.toLocaleString("id-ID")} lot).`,
         );
       }
 
@@ -119,7 +119,7 @@ export abstract class StockTrade extends Deposito {
       }
       if (currentStockValue + grossCost > MAX_STOCK_PORTFOLIO_VALUE) {
         throw new AppUserError(
-          `Total posisi portofolio saham dibatasi maksimal ${formatRupiah(MAX_STOCK_PORTFOLIO_VALUE)} anti-monopoli (portofoliomu saat ini: ${formatRupiah(currentStockValue)}).`,
+          `Total nilai portofolio saham dibatasi maksimal ${formatRupiah(MAX_STOCK_PORTFOLIO_VALUE)} (portofoliomu saat ini: ${formatRupiah(currentStockValue)}).`,
         );
       }
 

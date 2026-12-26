@@ -20,7 +20,7 @@ export function formatGroupRedeemCreatedReply(created: {
   return [
     uiHeader("KODE REDEEM DIBUAT"),
     uiBoldField("Kode", created.code),
-    uiField("Hadiah", `+${String(created.rewardLimit)} Limit | +${formatRupiah(created.rewardMoney)}`),
+    uiField("Hadiah", `+${String(created.rewardLimit)} Limit · +${formatRupiah(created.rewardMoney)}`),
     uiField("Kuota", `${String(created.maxClaims)} member`),
     "",
     `Klaim dengan: .redeem ${created.code}`,
@@ -32,7 +32,7 @@ export function formatGroupRedeemSuccessReply(senderTag: string, res: RedeemResu
     uiHeader("REDEEM BERHASIL"),
     uiField("Penerima", senderTag),
     uiField("Kode", `*${res.code}* (${String(res.claimsUsed)}/${String(res.maxClaims)})`),
-    uiBoldField("Hadiah", `+${String(res.rewardLimit)} Limit | +${formatRupiah(res.rewardMoney)}`),
+    uiBoldField("Hadiah", `+${String(res.rewardLimit)} Limit · +${formatRupiah(res.rewardMoney)}`),
     "",
     uiField("Dompet", formatRupiah(res.currentMoney)),
     uiField("Limit", String(res.currentLimit)),
@@ -50,7 +50,7 @@ export function formatCombinedRedeemListReply(
   const lines: string[] = [uiHeader("DAFTAR KODE REDEEM AKTIF")];
 
   if (globalList.length > 0) {
-    lines.push(uiSection("Event Super Owner"));
+    lines.push(uiSection("Kode Event Resmi"));
     for (const item of globalList) {
       const remaining = Math.max(0, item.maxClaims - item.claimedCount);
       const claimedSet = new Set(parseClaimedJids(item.claimedByJids).map(normalizeUserJid).filter(Boolean));
@@ -70,12 +70,14 @@ export function formatCombinedRedeemListReply(
         crates: parseRewardCratesMap(item.rewardCrates),
         items: parseRewardItemsMap(item.rewardItems),
       };
-      const rewardLines = formatRewardLines(rewards, item.isMystery).map((l) => `  ${l.slice(2)}`);
+      const rewardLines = formatRewardLines(rewards, item.isMystery).map((l) =>
+        l.replace(/^•\s*/, "").trim(),
+      );
       lines.push(
         uiBullet(`*${item.code}* ${badge} (${String(remaining)}/${String(item.maxClaims)} kuota)`),
-        `  Sisa: ${expText} | Syarat: ${minLv}`,
-        ...rewardLines.map((rl) => `  + ${rl}`),
-        `  Klaim: .redeem ${item.code}`,
+        `  Sisa: ${expText} · Syarat: ${minLv}`,
+        ...rewardLines.map((rl) => `  ${rl}`),
+        `  Klaim: *.redeem ${item.code}*`,
       );
     }
   }
@@ -86,7 +88,7 @@ export function formatCombinedRedeemListReply(
       const status =
         item.claimsUsed >= item.maxClaims ? "HABIS" : `Sisa ${String(item.maxClaims - item.claimsUsed)}`;
       lines.push(
-        uiBullet(`*${item.code}* (${status}) | +${String(item.rewardLimit)} Limit, +${formatCompactRupiah(item.rewardMoney)}`),
+        uiBullet(`*${item.code}* (${status}) · +${String(item.rewardLimit)} Limit, +${formatCompactRupiah(item.rewardMoney)}`),
       );
     }
   }

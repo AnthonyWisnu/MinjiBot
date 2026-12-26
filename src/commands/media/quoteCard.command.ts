@@ -3,6 +3,7 @@ import { quoteCardService } from "../../services/media/quoteCard.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { isMediaCommandAllowed } from "../../utils/dmAccess";
 import { normalizeUserJid } from "../../utils/jid";
+import { uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const quoteCardCommands: CommandDefinition[] = [
@@ -22,7 +23,7 @@ async function handleQuote(context: CommandContext): Promise<void> {
   if (!(await isMediaCommandAllowed(context))) {
     context.markFailed?.("rejected");
     await context.reply(
-      "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+      "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
     );
     return;
   }
@@ -49,7 +50,11 @@ async function handleQuote(context: CommandContext): Promise<void> {
   } else {
     context.markFailed?.("rejected");
     await context.reply(
-      "Format command salah.\nBalas (reply) chat yang ingin dikutip, atau ketik: .quote <teks>\nTambahkan -s untuk mengirim sebagai stiker (contoh: .quote -s).",
+      uiUsage(
+        "KARTU KUTIPAN",
+        ".quote <teks> atau reply pesan dengan .quote",
+        [".quote Tetap semangat hari ini!", ".quote -s (kirim sebagai stiker)"],
+      ),
     );
     return;
   }
@@ -102,7 +107,7 @@ async function handleTweet(context: CommandContext): Promise<void> {
   if (!(await isMediaCommandAllowed(context))) {
     context.markFailed?.("rejected");
     await context.reply(
-      "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+      "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
     );
     return;
   }
@@ -136,7 +141,9 @@ async function handleTweet(context: CommandContext): Promise<void> {
   if (text.length === 0) {
     context.markFailed?.("rejected");
     await context.reply(
-      "Format command salah.\nGunakan: .tweet <teks>\nAtau reply pesan dengan: .tweet",
+      uiUsage("POSTINGAN X", ".tweet <teks> atau reply pesan dengan .tweet", [
+        ".tweet Halo semua!",
+      ]),
     );
     return;
   }

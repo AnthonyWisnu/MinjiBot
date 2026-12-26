@@ -3,6 +3,7 @@ import { identityResolverService } from "../../services/identity/identityResolve
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatRupiah } from "../../utils/currency";
 import { isBotUserJid } from "../../utils/jid";
+import { uiBoldField, uiBullet, uiHeader } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import {
   parseSuitChoice,
@@ -63,11 +64,11 @@ export async function handleSuit(context: CommandContext): Promise<void> {
       const ch = await casinoPackService.createSuitPvp(context.chatJid, sender, opponent, bet);
       await context.reply(
         [
-          "*TANTANGAN SUIT PVP*",
+          uiHeader("TANTANGAN SUIT PVP"),
           `${tagOf(ch.challengerJid)} menantang ${tagOf(ch.opponentJid)}.`,
-          `*Taruhan*: ${formatRupiah(ch.bet)}`,
+          uiBoldField("Taruhan", formatRupiah(ch.bet)),
           "",
-          "Kedua pemain silakan kirim DM rahasia ke bot: *.suit batu* / *.suit gunting* / *.suit kertas*.",
+          "Kedua pemain silakan kirim DM rahasia ke bot: *.suit batu*, *.suit gunting*, atau *.suit kertas*.",
         ].join("\n"),
         { mentions: [ch.challengerJid, ch.opponentJid] },
       );
@@ -78,9 +79,11 @@ export async function handleSuit(context: CommandContext): Promise<void> {
     if (!choice) {
       await context.reply(
         [
-          "*CARA MAIN SUIT*",
-          "- Lawan Bot: *.suit <batu|gunting|kertas> [taruhan]*",
-          "- Lawan Teman: *.suit @lawan [taruhan]* (pilih rahasia via DM bot)",
+          uiHeader("CARA MAIN SUIT"),
+          uiBullet("Lawan Bot: *.suit <batu|gunting|kertas> [taruhan]*"),
+          uiBullet("Lawan Teman: *.suit @lawan [taruhan]* (pilih rahasia lewat DM bot)"),
+          "",
+          "Contoh: *.suit batu 25rb* atau *.suit @lawan 50rb*",
         ].join("\n"),
       );
       return;
@@ -88,7 +91,7 @@ export async function handleSuit(context: CommandContext): Promise<void> {
 
     const bet = await resolveCasinoBetArg(context.chatJid, sender, context.args[1]);
     if (bet === null) {
-      await context.reply("Nominal taruhan tidak valid. Contoh: *.suit batu 2000000*");
+      await context.reply("Nominal taruhan tidak valid. Contoh: *.suit batu 25rb*");
       return;
     }
 

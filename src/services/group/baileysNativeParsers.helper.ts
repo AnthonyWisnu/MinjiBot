@@ -422,7 +422,7 @@ export function buildOwnerVCard(): VCardPayload {
   const phonePart = phoneOwnerJid.split("@")[0]?.split(":")[0] ?? "";
   if (!/^\d{8,15}$/.test(phonePart)) {
     throw new AppUserError(
-      "Nomor kontak Super Owner belum dikonfigurasi dengan format nomor telepon.",
+      "Kontak Pemilik Bot belum tersedia saat ini.",
     );
   }
   return buildVCard("Owner MinjiBot", phonePart);

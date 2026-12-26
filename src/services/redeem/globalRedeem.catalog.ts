@@ -360,16 +360,16 @@ export function buildGlobalRedeemAnnouncementText(input: {
       : "Segera berakhir"
     : "*Tanpa batas waktu*";
   const scopeNote =
-    input.scope === "GROUP" && input.targetTenantCode
-      ? `Khusus Grup *${input.targetTenantCode}*`
+    input.scope === "GROUP"
+      ? "Khusus Grup Ini"
       : input.scope === "NON_GLOBAL"
-        ? "Khusus Grup Non-Global"
+        ? "Khusus Grup Tertentu"
         : "Semua Grup Aktif";
 
   const rewardLines = formatRewardLines(input.rewards, input.isMystery);
   return [
-    "*[ EVENT KODE REDEEM SUPER OWNER ]*",
-    "",
+    "*[ EVENT KODE REDEEM ]*",
+    "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
     `Kode: *${input.code}*`,
     `Berlaku: ${scopeNote}`,
     `Kuota Tersisa: *${String(remainingClaims)}/${String(input.maxClaims)} klaim* (1x per akun)`,
@@ -380,6 +380,6 @@ export function buildGlobalRedeemAnnouncementText(input: {
     ...rewardLines,
     "",
     "Segera klaim di grup dengan ketik:",
-    `.redeem ${input.code}`,
+    `*.redeem ${input.code}*`,
   ].join("\n");
 }

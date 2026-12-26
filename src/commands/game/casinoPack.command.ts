@@ -1,5 +1,6 @@
 import { casinoPackService } from "../../services/game/casinoPack.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import {
   ensureCasinoGroup,
@@ -30,7 +31,7 @@ async function handleBlackjack(context: CommandContext): Promise<void> {
 
     const bet = await resolveCasinoBetArg(context.chatJid, sender, context.args[0]);
     if (bet === null) {
-      await context.reply("Format salah.\nGunakan: .blackjack <taruhan|all>\nContoh: .bj 50rb");
+      await context.reply(uiUsage("BLACKJACK", ".blackjack <taruhan|all>", [".bj 50rb", ".bj all"]));
       return;
     }
 
@@ -69,7 +70,7 @@ async function handleHiLow(context: CommandContext): Promise<void> {
 
     const bet = await resolveCasinoBetArg(context.chatJid, sender, context.args[0]);
     if (bet === null) {
-      await context.reply("Format salah.\nGunakan: *.hilow <taruhan|all>*");
+      await context.reply(uiUsage("HI-LOW", ".hilow <taruhan|all>", [".hilow 50rb", ".hilow all"]));
       return;
     }
 

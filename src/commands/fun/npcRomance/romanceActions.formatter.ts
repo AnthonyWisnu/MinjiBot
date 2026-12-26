@@ -5,6 +5,7 @@ import {
 } from "../../../services/fun/npcRomance.service";
 import type { NpcPartnerRelation } from "../../../services/rpg/rpgState";
 import { formatCompactRupiah } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader } from "../../../utils/mobileUi";
 import { tagOf } from "./npcRomanceContext";
 
 export function formatProposeAccepted(
@@ -20,19 +21,19 @@ export function formatProposeAccepted(
   },
 ): string {
   return [
-    "*RESMI JADIAN (NPC)*",
-    `*Pemain*: ${tagOf(sender)}`,
-    `*Pasangan*: ${res.characterName}`,
-    `*Asal*: ${res.sourceTitle}`,
-    "*Status*: Pacar Resmi (Cinta Lv.1)",
-    `*Slot*: ${String(res.partnerCount)} / ${String(res.maxSlots)}`,
+    uiHeader("RESMI JADIAN (NPC)"),
+    uiField("Pemain", tagOf(sender)),
+    uiBoldField("Pasangan", res.characterName),
+    uiField("Asal", res.sourceTitle),
+    uiField("Status", "Pacar Resmi (Cinta Lv.1)"),
+    uiField("Slot", `${String(res.partnerCount)} / ${String(res.maxSlots)}`),
     "",
-    `- Biaya Kencan: -${formatCompactRupiah(res.costPaid)}`,
-    `- Bonus XP: +${String(res.xpGained)} XP`,
-    `- Sisa Dompet: ${formatCompactRupiah(res.currentMoney)}`,
+    uiBullet(uiField("Biaya Kencan", `-${formatCompactRupiah(res.costPaid)}`)),
+    uiBullet(uiField("Bonus XP", `+${String(res.xpGained)} XP`)),
+    uiBullet(uiBoldField("Sisa Dompet", formatCompactRupiah(res.currentMoney))),
     "",
-    `*${res.characterName}* kini eksklusif milikmu di grup ini!`,
-    `_Ajak .kencan hingga Cinta Lv.${String(NPC_MARRY_MIN_AFFECTION_LEVEL)} lalu lamar nikah lewat .nikahnpc!_`,
+    `*${res.characterName}* kini eksklusif milikmu di grup ini.`,
+    `_Ajak *.kencan* hingga Cinta Lv.${String(NPC_MARRY_MIN_AFFECTION_LEVEL)} lalu lamar nikah lewat *.nikahnpc*._`,
   ].join("\n");
 }
 
@@ -47,16 +48,16 @@ export function formatProposeRejected(
   },
 ): string {
   return [
-    "*DITOLAK TSUNDERE*",
-    `*Pemain*: ${tagOf(sender)}`,
-    `*Target*: ${res.characterName} (${String(res.score)}%)`,
+    uiHeader("DITOLAK TSUNDERE"),
+    uiField("Pemain", tagOf(sender)),
+    uiBoldField("Karakter", `${res.characterName} (${String(res.score)}%)`),
     "",
-    `*"B-bukan berarti aku tidak suka, tapi aku belum siap..."*`,
-    `- Biaya Bunga: -${formatCompactRupiah(res.costPaid)}`,
-    `- Hiburan XP: +${String(res.xpGained)} XP`,
-    `- Sisa Dompet: ${formatCompactRupiah(res.currentMoney)}`,
+    `_"B-bukan berarti aku tidak suka, tapi aku belum siap..."_`,
+    uiBullet(uiField("Biaya Bunga", `-${formatCompactRupiah(res.costPaid)}`)),
+    uiBullet(uiField("Hiburan XP", `+${String(res.xpGained)} XP`)),
+    uiBullet(uiBoldField("Sisa Dompet", formatCompactRupiah(res.currentMoney))),
     "",
-    "_Tips: Skor 95%+ dijamin 100% langsung diterima! Coba roll lagi nanti._",
+    "_Tips: Skor 95% ke atas langsung diterima. Coba lagi nanti._",
   ].join("\n");
 }
 
@@ -75,25 +76,30 @@ export function formatDateMessage(
 ): string {
   const lvText =
     res.newAffectionLevel > res.oldAffectionLevel
-      ? `Lv.${String(res.oldAffectionLevel)} -> *Lv.${String(res.newAffectionLevel)}* (NAIK!)`
+      ? `Lv.${String(res.oldAffectionLevel)} -> *Lv.${String(res.newAffectionLevel)}* (Naik)`
       : `Lv.${String(res.newAffectionLevel)}`;
-  const marryHint = res.readyToMarry
-    ? `\n*SIAP NIKAH!* Ketik \`.nikahnpc ${res.partner.name}\` (${formatCompactRupiah(NPC_MARRY_COST)}) untuk meresmikan jadi Istri/Suami Sah!`
-    : "";
-
-  return [
-    "*KENCAN ROMANTIS NPC*",
-    `*Pemain*: ${tagOf(sender)}`,
-    `*Pasangan*: ${res.partner.name}`,
-    `*Status*: ${formatNpcRelationLabel(res.partner.relation)}`,
-    `*Cinta*: ${lvText}`,
+  const lines = [
+    uiHeader("KENCAN ROMANTIS NPC"),
+    uiField("Pemain", tagOf(sender)),
+    uiBoldField("Pasangan", res.partner.name),
+    uiField("Status", formatNpcRelationLabel(res.partner.relation)),
+    uiField("Cinta", lvText),
     "",
     `Kalian ${res.story}.`,
     "",
-    `- Biaya: -${formatCompactRupiah(res.costPaid)}`,
-    `- Bonus: +${String(res.xpGained)} XP`,
-    `- Dompet: ${formatCompactRupiah(res.currentMoney)}${marryHint}`,
-  ].join("\n");
+    uiBullet(uiField("Biaya", `-${formatCompactRupiah(res.costPaid)}`)),
+    uiBullet(uiField("Bonus XP", `+${String(res.xpGained)} XP`)),
+    uiBullet(uiBoldField("Dompet", formatCompactRupiah(res.currentMoney))),
+  ];
+
+  if (res.readyToMarry) {
+    lines.push(
+      "",
+      `Siap menikah! Ketik *.nikahnpc ${res.partner.name}* (${formatCompactRupiah(NPC_MARRY_COST)}) untuk meresmikan jadi pasangan sah.`,
+    );
+  }
+
+  return lines.join("\n");
 }
 
 export function formatMarryNpcMessage(
@@ -107,16 +113,16 @@ export function formatMarryNpcMessage(
 ): string {
   const relLabel = formatNpcRelationLabel(res.partner.relation);
   return [
-    "*SAH MENIKAH (NPC)*",
-    `*Mempelai*: ${tagOf(sender)}`,
-    `*Pasangan*: ${res.partner.name}`,
-    `*Asal*: ${res.partner.sourceTitle}`,
-    `*Status*: ${relLabel}`,
+    uiHeader("SAH MENIKAH (NPC)"),
+    uiField("Mempelai", tagOf(sender)),
+    uiBoldField("Pasangan", res.partner.name),
+    uiField("Asal", res.partner.sourceTitle),
+    uiBoldField("Status", relLabel),
     "",
-    `• Mahar Cincin : -${formatCompactRupiah(res.costPaid)}`,
-    `- Bonus XP: +${String(res.xpGained)} XP`,
-    `- Sisa Dompet: ${formatCompactRupiah(res.currentMoney)}`,
+    uiBullet(uiField("Mahar Cincin", `-${formatCompactRupiah(res.costPaid)}`)),
+    uiBullet(uiField("Bonus XP", `+${String(res.xpGained)} XP`)),
+    uiBullet(uiBoldField("Sisa Dompet", formatCompactRupiah(res.currentMoney))),
     "",
-    `Selamat menempuh hidup baru! Status *${relLabel}* kini tampil di *.profile* & *.waifuku*!`,
+    `Selamat menempuh hidup baru! Status *${relLabel}* kini tampil di *.profile* dan *.waifuku*.`,
   ].join("\n");
 }

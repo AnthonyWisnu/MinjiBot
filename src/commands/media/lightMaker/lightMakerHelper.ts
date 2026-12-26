@@ -1,4 +1,5 @@
 import { logger } from "../../../config/logger";
+import { AppUserError } from "../../../errors/appUserError";
 import type { CommandContext } from "../../../types/command";
 import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { isMediaCommandAllowed } from "../../../utils/dmAccess";
@@ -9,8 +10,9 @@ const MAX_MAKER_INPUT_MB = 25;
 
 export async function ensureLightMakerAllowed(context: CommandContext): Promise<boolean> {
   if (!(await isMediaCommandAllowed(context))) {
+    context.markFailed?.("rejected");
     await context.reply(
-      "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+      "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
     );
     return false;
   }
@@ -23,7 +25,7 @@ export async function downloadLightMakerBuffer(
   moduleName: string,
 ): Promise<Buffer> {
   if (target.fileLength && target.fileLength > MAX_MAKER_INPUT_MB * BYTES_PER_MB) {
-    throw new Error(`Ukuran media terlalu besar (maksimal ${String(MAX_MAKER_INPUT_MB)} MB).`);
+    throw new AppUserError(`Ukuran media terlalu besar (maksimal ${String(MAX_MAKER_INPUT_MB)} MB).`);
   }
   const buffer = await downloadBoundedMediaBuffer(
     target.message,
@@ -35,7 +37,7 @@ export async function downloadLightMakerBuffer(
     },
   );
   if (buffer.byteLength > MAX_MAKER_INPUT_MB * BYTES_PER_MB) {
-    throw new Error(`Ukuran media terlalu besar (maksimal ${String(MAX_MAKER_INPUT_MB)} MB).`);
+    throw new AppUserError(`Ukuran media terlalu besar (maksimal ${String(MAX_MAKER_INPUT_MB)} MB).`);
   }
   return buffer;
 }

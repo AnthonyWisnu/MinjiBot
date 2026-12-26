@@ -1,3 +1,4 @@
+import { COUPLE_BONUS_MONEY, COUPLE_BONUS_XP } from "../../../services/fun/couple.service";
 import { formatRupiah } from "../../../utils/currency";
 import { uiBullet, uiHeader } from "../../../utils/mobileUi";
 import { tag } from "./funContext";
@@ -8,7 +9,7 @@ export function formatProposalReply(proposerJid: string, targetJid: string): str
     "",
     `${tag(proposerJid)} baru saja menyatakan perasaannya ke ${tag(targetJid)}.`,
     "",
-    `${tag(targetJid)}, ketik .terima untuk jadian (+Rp 15.000 & +50 XP) atau .tolak untuk menolak.`,
+    `${tag(targetJid)}, ketik *.terima* untuk jadian (+${formatRupiah(COUPLE_BONUS_MONEY)} & +${String(COUPLE_BONUS_XP)} XP) atau *.tolak* untuk menolak.`,
     "_Berlaku selama 10 menit._",
   ].join("\n");
 }

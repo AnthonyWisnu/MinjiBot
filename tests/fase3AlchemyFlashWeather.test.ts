@@ -256,7 +256,7 @@ void test("Fase 3 Flash Event / Cuaca Global: jadwal otomatis 12:00 & 20:00 WIB,
         role: "TENANT_OWNER",
       });
       await commandRouter.handle(ctxDenied);
-      assert.match(ctxDenied.replies[0] ?? "", /Super Owner/i);
+      assert.match(ctxDenied.replies[0] ?? "", /Pemilik Bot/i);
     } finally {
       rpgInfiniteService.listAlchemyRecipes = origListAlchemy;
       flashWeatherService.getStatus = origGetStatus;

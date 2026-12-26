@@ -81,9 +81,11 @@ export function answerHint(type: QuizType): string {
 export function formatBoard(board: TicTacToeCell[]): string {
   const cells = board.map((cell, index) => cell ?? String(index + 1));
   return [
+    "```",
     `${getBoardCell(cells, 0)} | ${getBoardCell(cells, 1)} | ${getBoardCell(cells, 2)}`,
     `${getBoardCell(cells, 3)} | ${getBoardCell(cells, 4)} | ${getBoardCell(cells, 5)}`,
     `${getBoardCell(cells, 6)} | ${getBoardCell(cells, 7)} | ${getBoardCell(cells, 8)}`,
+    "```",
   ].join("\n");
 }
 

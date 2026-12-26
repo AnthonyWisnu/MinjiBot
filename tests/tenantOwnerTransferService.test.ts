@@ -71,7 +71,7 @@ void test("TenantOwnerTransferService rejects tenant admin", async () => {
           mentionedJids: ["6285@s.whatsapp.net"],
         }),
       ),
-    /tidak punya izin/,
+    /tidak memiliki izin/,
   );
 });
 
@@ -87,7 +87,7 @@ void test("TenantOwnerTransferService rejects regular group admin", async () => 
           mentionedJids: ["6285@s.whatsapp.net"],
         }),
       ),
-    /tidak punya izin/,
+    /tidak memiliki izin/,
   );
 });
 
@@ -103,7 +103,7 @@ void test("TenantOwnerTransferService rejects regular member", async () => {
           mentionedJids: ["6285@s.whatsapp.net"],
         }),
       ),
-    /tidak punya izin/,
+    /tidak memiliki izin/,
   );
 });
 
@@ -118,7 +118,7 @@ void test("TenantOwnerTransferService rejects empty target", async () => {
           senderJid: "628000000101@s.whatsapp.net",
         }),
       ),
-    /Target owner baru tidak valid/,
+    /dijadikan pemilik grup baru/,
   );
 });
 
@@ -134,7 +134,7 @@ void test("TenantOwnerTransferService rejects target outside group", async () =>
           mentionedJids: ["6289@s.whatsapp.net"],
         }),
       ),
-    /Target owner baru tidak valid/,
+    /Anggota yang dipilih tidak ditemukan di grup ini/,
   );
 });
 
@@ -150,7 +150,7 @@ void test("TenantOwnerTransferService rejects bot target", async () => {
           mentionedJids: ["999@s.whatsapp.net"],
         }),
       ),
-    /Bot tidak dapat dijadikan tenant owner/,
+    /Bot tidak dapat dijadikan pemilik grup/,
   );
 });
 
@@ -166,7 +166,7 @@ void test("TenantOwnerTransferService rejects current owner target", async () =>
           mentionedJids: ["6282@s.whatsapp.net"],
         }),
       ),
-    /sudah menjadi tenant owner/,
+    /sudah menjadi pemilik grup saat ini/,
   );
 });
 

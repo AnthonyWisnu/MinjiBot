@@ -7,6 +7,7 @@ import {
 import type { WAMessage, WASocket } from "@whiskeysockets/baileys";
 
 import { logger } from "../../config/logger";
+import { AppUserError } from "../../errors/appUserError";
 import {
   moderationGuard,
   type ModerationContextState,
@@ -179,7 +180,7 @@ export class AntiLinkService {
       return false;
     }
 
-    throw new Error("Status antilink harus on atau off.");
+    throw new AppUserError("Status anti-link harus *on* atau *off*. Contoh: *.antilink on*");
   }
 
   assertCanManageAntiLink(role: Role): void {
@@ -187,7 +188,7 @@ export class AntiLinkService {
       return;
     }
 
-    throw new Error("Command antilink hanya dapat digunakan oleh pengelola tenant.");
+    throw new AppUserError("Perintah anti-link hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.");
   }
 
   private async resolveManagedTenant(context: CommandContext): Promise<TenantGroup> {

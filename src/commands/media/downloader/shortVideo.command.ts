@@ -2,6 +2,7 @@ import { HeavyFeatureType } from "@prisma/client";
 
 import { downloaderService } from "../../../services/media/downloader.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import {
   notifyProcessingOrQueued,
   sendExtractedAudioIfPresent,
@@ -15,7 +16,7 @@ async function handleTikTokDownloader(context: CommandContext): Promise<void> {
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "tiktok",
-    "Format command salah.\nGunakan: .tt <link TikTok> atau .tiktok <link TikTok>",
+    uiUsage("UNDUH TIKTOK", ".tt <link TikTok>", [".tt https://vt.tiktok.com/..."]),
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
@@ -69,7 +70,7 @@ async function handleInstagramDownloader(context: CommandContext): Promise<void>
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "instagram",
-    "Format command salah.\nGunakan: .ig <link Instagram> atau .instagram <link Instagram>",
+    uiUsage("UNDUH INSTAGRAM", ".ig <link Instagram>", [".ig https://www.instagram.com/reel/..."]),
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();
@@ -109,7 +110,7 @@ async function handleYoutubeVideoDownloader(context: CommandContext): Promise<vo
   const parsedUrl = await resolveDownloaderUrlOrReply(
     context,
     "youtube",
-    "Format command salah.\nGunakan: .yt <link YouTube> atau .ytmp4 <link YouTube>",
+    uiUsage("UNDUH YOUTUBE", ".yt <link YouTube>", [".yt https://youtu.be/...", ".ytmp4 https://youtu.be/..."]),
   );
   if (!parsedUrl) return;
   const url = parsedUrl.toString();

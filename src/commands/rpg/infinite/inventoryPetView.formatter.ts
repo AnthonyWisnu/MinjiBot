@@ -56,10 +56,10 @@ export function formatKandangMessage(sender: string, pen: PetPenSnapshot): strin
               ? `Evo berikut: *${p.nextEvoName}* (Lv.${String(p.nextEvoMinLevel)})`
               : `Evolusi Maksimal (Stage ${String(MAX_PET_STAGE)})`;
           return [
-            `• *${String(idx + 1)}. ${p.label}* (${p.id})${activeTag} · Lv.${String(p.level)}/${String(MAX_PET_LEVEL)}`,
-            `  • Power ${String(p.power)} · ${stageTag} · EXP ${expText} · Kenyang ${String(p.hunger)}%${hungerWarn}`,
-            `  • Perk: ${p.perkTitle} (${p.perkSummary})`,
-            `  • ${evoLine}`,
+            `${String(idx + 1)}. *${p.label}* (${p.id})${activeTag} · Lv.${String(p.level)}/${String(MAX_PET_LEVEL)}`,
+            `   Power ${String(p.power)} · ${stageTag} · EXP ${expText} · Kenyang ${String(p.hunger)}%${hungerWarn}`,
+            `   Perk: ${p.perkTitle} (${p.perkSummary})`,
+            `   ${evoLine}`,
           ].join("\n");
         })
       : [uiBullet("Belum punya pet. Adopsi di .petshop atau .telurpet.")];
@@ -87,7 +87,7 @@ export function formatKandangMessage(sender: string, pen: PetPenSnapshot): strin
 
 export function formatPetShopCatalogMessage(): string {
   const shopLines = PET_SHOP_CATALOG.map(
-    (p, idx) => `• *${String(idx + 1)}. ${p.label}* (${p.id}) · *${formatCompactRupiah(p.price)}* (Min Lv.${String(p.minLevel)})\n  ${p.desc}`,
+    (p, idx) => `${String(idx + 1)}. *${p.label}* (${p.id}) · *${formatCompactRupiah(p.price)}* (Min Lv.${String(p.minLevel)})\n   ${p.desc}`,
   );
   const eggLines = PET_EGG_CATALOG.map(
     (e) => uiBullet(`*${e.label}* (${e.id}): *${formatCompactRupiah(e.price)}* · Min Lv.${String(e.minLevel)} (100% menetas)`),

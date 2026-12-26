@@ -136,9 +136,9 @@ void test("Tahap 4.1: Gear Lv.50, 60 Berlian/alat, Batu Tempa milestone, Set Lv.
   const hShop = createFase4Harness([{ userJid: USER_A, moneyBalance: 50_000_000n }]);
   const rpgShop = new RpgInfiniteService(hShop.profileRepo, hShop.txRepo, hShop.random, hShop.db);
   await rpgShop.shopBuy(GROUP_JID, USER_A, "berlian", MAX_DAILY_SHOP_BERLIAN_BUY, t0);
-  await assert.rejects(() => rpgShop.shopBuy(GROUP_JID, USER_A, "berlian", 1, t0), /Katup Anti-Apes/i);
+  await assert.rejects(() => rpgShop.shopBuy(GROUP_JID, USER_A, "berlian", 1, t0), /Batas beli \*Berlian\*/i);
   await rpgShop.shopBuy(GROUP_JID, USER_A, "batutempa", MAX_DAILY_SHOP_BATUTEMPA_BUY, t0);
-  await assert.rejects(() => rpgShop.shopBuy(GROUP_JID, USER_A, "batutempa", 1, t0), /Katup Anti-Apes/i);
+  await assert.rejects(() => rpgShop.shopBuy(GROUP_JID, USER_A, "batutempa", 1, t0), /Batas beli \*Batu Tempa\*/i);
 
   const nextDay = new Date("2026-12-02T04:00:00Z");
   const nextBerlian = await rpgShop.shopBuy(GROUP_JID, USER_A, "berlian", 2, nextDay);

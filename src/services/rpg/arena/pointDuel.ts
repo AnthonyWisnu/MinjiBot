@@ -164,7 +164,7 @@ export abstract class PointDuel extends ArenaRaces {
         },
       });
       if (debitLoser.count === 0) {
-        throw new AppUserError("Saldo poin lawan berubah saat memproses duel.");
+        throw new AppUserError("Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.");
       }
 
       const available =

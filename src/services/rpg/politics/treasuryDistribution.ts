@@ -164,7 +164,7 @@ export abstract class TreasuryDistribution extends Presidency {
 
       if (pool.length === 0) {
         throw new AppUserError(
-          "Belum ada warga di luar Top 10 Net Worth yang bisa menerima Dana Rakyat.",
+          "Belum ada warga di luar Top 10 Kekayaan yang bisa menerima Dana Rakyat.",
         );
       }
 

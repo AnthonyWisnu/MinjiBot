@@ -3,6 +3,7 @@ import type { TenantGroup } from "@prisma/client";
 import { superOwnerTenantService } from "../../../services/tenant/superOwnerTenant.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatDateId, formatNullableText } from "../../../utils/format";
+import { uiUsage } from "../../../utils/mobileUi";
 import { ensureSuperOwner, formatTenantCommandError } from "./superOwnerTenantContext";
 
 async function updateBlockedTenantFromCommand(
@@ -13,8 +14,8 @@ async function updateBlockedTenantFromCommand(
   if (!tenantCode) {
     await context.reply(
       blocked
-        ? "Format command salah.\nGunakan: .blocktenant <kode>"
-        : "Format command salah.\nGunakan: .unblocktenant <kode>",
+        ? uiUsage("BLOKIR GRUP", ".blocktenant <kode>", [".blocktenant ABC123"])
+        : uiUsage("BUKA BLOKIR GRUP", ".unblocktenant <kode>", [".unblocktenant ABC123"]),
     );
     return null;
   }
@@ -30,7 +31,9 @@ async function handleExtendTenant(context: CommandContext): Promise<void> {
 
     const [tenantCode, durationText] = context.args;
     if (!tenantCode || !durationText) {
-      await context.reply("Format command salah.\nGunakan: .extendtenant <kode> <durasi>");
+      await context.reply(
+        uiUsage("PERPANJANG SEWA", ".extendtenant <kode> <durasi>", [".extendtenant ABC123 30d"]),
+      );
       return;
     }
 
@@ -53,7 +56,11 @@ async function handleSetTenantExpire(context: CommandContext): Promise<void> {
 
   const [tenantCode, dateText] = context.args;
   if (!tenantCode || !dateText) {
-    await context.reply("Format command salah.\nGunakan: .settenantexpire <kode> <YYYY-MM-DD>");
+    await context.reply(
+      uiUsage("ATUR EXPIRE GRUP", ".settenantexpire <kode> <YYYY-MM-DD>", [
+        ".settenantexpire ABC123 2027-01-31",
+      ]),
+    );
     return;
   }
 
@@ -89,7 +96,7 @@ async function handleRemoveTenant(context: CommandContext): Promise<void> {
 
   const [tenantCode] = context.args;
   if (!tenantCode) {
-    await context.reply("Format command salah.\nGunakan: .removetenant <kode>");
+    await context.reply(uiUsage("HAPUS GRUP", ".removetenant <kode>", [".removetenant ABC123"]));
     return;
   }
 

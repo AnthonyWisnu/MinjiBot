@@ -3,6 +3,7 @@ import {
   parseDateDmy,
 } from "../../../services/tools/dailyUtility.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleCountdown(context: CommandContext): Promise<void> {
@@ -10,7 +11,9 @@ async function handleCountdown(context: CommandContext): Promise<void> {
   const target = rawDate ? parseDateDmy(rawDate) : null;
   if (!target) {
     await context.reply(
-      "Format: .countdown <dd-mm-yyyy> [nama acara]\nContoh: .countdown 01-01-2027 Tahun Baru",
+      uiUsage("COUNTDOWN ACARA", ".countdown <dd-mm-yyyy> [nama acara]", [
+        ".countdown 01-01-2027 Tahun Baru",
+      ]),
     );
     return;
   }
@@ -20,19 +23,24 @@ async function handleCountdown(context: CommandContext): Promise<void> {
   const absHours = Math.floor((Math.abs(diffMs) % 86_400_000) / 3_600_000);
   const statusLine =
     diffMs >= 0
-      ? `Sisa Waktu: *${String(absDays)} hari ${String(absHours)} jam lagi*`
-      : `Sudah Berlalu: *${String(absDays)} hari ${String(absHours)} jam lalu*`;
+      ? uiBoldField("Sisa Waktu", `${String(absDays)} hari ${String(absHours)} jam lagi`)
+      : uiBoldField("Sudah Berlalu", `${String(absDays)} hari ${String(absHours)} jam lalu`);
 
   await context.reply(
-    ["*[ COUNTDOWN ACARA ]*", `Acara: *${eventName}*`, `Tanggal: ${rawDate ?? ""}`, statusLine].join("\n"),
+    [
+      uiHeader("COUNTDOWN ACARA"),
+      uiBoldField("Acara", eventName),
+      uiField("Tanggal", rawDate ?? ""),
+      statusLine,
+    ].join("\n"),
   );
 }
 
 async function handleJamDunia(context: CommandContext): Promise<void> {
   try {
     const clocks = dailyUtilityService.getWorldClocks(context.argsText);
-    const lines = clocks.map((c) => `- *${c.label}*: ${c.timeText}`);
-    await context.reply(["*[ JAM DUNIA LIVE ]*", "", ...lines].join("\n"));
+    const lines = clocks.map((c) => uiBullet(uiBoldField(c.label, c.timeText)));
+    await context.reply([uiHeader("JAM DUNIA"), ...lines].join("\n"));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memuat jam dunia."));
   }
@@ -44,7 +52,11 @@ async function handleKonversi(context: CommandContext): Promise<void> {
   const to = context.args[2];
   if (!Number.isFinite(val) || !from || !to) {
     await context.reply(
-      "Format: .konversi <nilai> <unit_asal> <unit_tujuan>\nContoh: .konversi 100 c f | .konversi 5 km m | .konversi 2 gb mb",
+      uiUsage("KONVERSI SATUAN", ".konversi <nilai> <asal> <tujuan>", [
+        ".konversi 100 c f",
+        ".konversi 5 km m",
+        ".konversi 2 gb mb",
+      ]),
     );
     return;
   }
@@ -55,7 +67,7 @@ async function handleKonversi(context: CommandContext): Promise<void> {
       : res.result.toLocaleString("id-ID", { maximumFractionDigits: 4 });
     await context.reply(
       [
-        `*[ KONVERSI ${res.group.toUpperCase()} ]*`,
+        uiHeader(`KONVERSI ${res.group}`),
         `${String(val)} ${from.toLowerCase()} = *${formatted} ${to.toLowerCase()}*`,
       ].join("\n"),
     );

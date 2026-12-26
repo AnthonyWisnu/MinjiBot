@@ -1,6 +1,7 @@
 import { TenantStatus, type TenantGroup } from "@prisma/client";
 
 import { env } from "../../config/env";
+import { AppUserError } from "../../errors/appUserError";
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
 import { TenantSessionRepository } from "../../repositories/tenantSession.repository";
 import { addDays } from "../../utils/time";
@@ -88,7 +89,7 @@ export class TenantOwnerSessionService {
       const tenantGroup = ownedTenants[index - 1];
 
       if (!tenantGroup) {
-        throw new Error("Nomor tenant tidak ditemukan atau sudah tidak aktif.");
+        throw new AppUserError("Nomor grup tidak ditemukan atau sudah tidak aktif. Cek daftarnya lewat *.mytenant*.");
       }
 
       return tenantGroup;
@@ -98,7 +99,7 @@ export class TenantOwnerSessionService {
     const tenantGroup = ownedTenants.find((tenant) => tenant.tenantCode === normalizedCode);
 
     if (!tenantGroup) {
-      throw new Error("Kode tenant tidak ditemukan, bukan milik kamu, atau sudah tidak aktif.");
+      throw new AppUserError("Kode grup tidak ditemukan, bukan milikmu, atau sudah tidak aktif.");
     }
 
     return tenantGroup;

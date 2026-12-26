@@ -177,7 +177,7 @@ export class IslamiService {
     };
     const firstCity = searchJson.data?.[0];
     if (!searchJson.status || !firstCity) {
-      throw new AppUserError(`Kota *${city}* tidak ditemukan di database Kemenag/MyQuran.`);
+      throw new AppUserError(`Kota *${city}* tidak ditemukan dalam daftar wilayah Kemenag RI.`);
     }
 
     const schedResp = await this.fetchFn(

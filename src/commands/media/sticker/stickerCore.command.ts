@@ -32,7 +32,7 @@ export async function handleSticker(context: CommandContext): Promise<void> {
   try {
     const target = await acquireAllowedStickerTarget(
       context,
-      "Kirim/reply gambar, GIF/video pendek, atau stiker dengan command .s. Untuk stiker bersuara, gunakan .sa.",
+      "Kirim atau balas gambar, GIF/video pendek, atau stiker dengan *.s*. Untuk stiker bersuara, gunakan *.sa*.",
     );
     if (!target) {
       return;

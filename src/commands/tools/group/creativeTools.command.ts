@@ -5,17 +5,18 @@ import {
 } from "../../../services/media/localTools.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { isMediaCommandAllowed } from "../../../utils/dmAccess";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function handleQrCode(context: CommandContext): Promise<void> {
   if (!(await isMediaCommandAllowed(context))) {
-    await context.reply("Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.");
+    await context.reply("Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.");
     return;
   }
 
   const text = context.argsText.trim();
   if (!text) {
-    await context.reply("Format salah.\nGunakan: .qr <teks atau link>\nContoh: .qr https://example.com");
+    await context.reply(uiUsage("BUAT QR CODE", ".qr <teks atau link>", [".qr https://example.com"]));
     return;
   }
 
@@ -37,7 +38,7 @@ async function handleQrCode(context: CommandContext): Promise<void> {
 async function handleCalculator(context: CommandContext): Promise<void> {
   const expr = context.argsText.trim();
   if (!expr) {
-    await context.reply("Gunakan: .calc <ekspresi>\nContoh: .calc (25 + 15) * 3 / 2");
+    await context.reply(uiUsage("KALKULATOR", ".calc <ekspresi>", [".calc (25 + 15) * 3 / 2"]));
     return;
   }
 
@@ -45,10 +46,9 @@ async function handleCalculator(context: CommandContext): Promise<void> {
     const result = evaluateSafeMathExpression(expr);
     await context.reply(
       [
-        "*[ KALKULATOR ]*",
-        "",
-        `• Soal: ${expr}`,
-        `• Hasil: *${result.toLocaleString("id-ID", { maximumFractionDigits: 8 })}*`,
+        uiHeader("KALKULATOR"),
+        uiField("Soal", expr),
+        uiBoldField("Hasil", result.toLocaleString("id-ID", { maximumFractionDigits: 8 })),
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -58,13 +58,13 @@ async function handleCalculator(context: CommandContext): Promise<void> {
 
 async function handleTtpSticker(context: CommandContext): Promise<void> {
   if (!(await isMediaCommandAllowed(context))) {
-    await context.reply("Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.");
+    await context.reply("Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.");
     return;
   }
 
   const text = context.argsText.trim();
   if (!text) {
-    await context.reply("Format salah.\nGunakan: .ttp <teks>\nContoh: .ttp Gas Mabar!");
+    await context.reply(uiUsage("STIKER TEKS", ".ttp <teks>", [".ttp Gas Mabar!"]));
     return;
   }
 

@@ -9,6 +9,7 @@ import {
 } from "../../../services/fun/npcRomance.service";
 import { MAX_NPC_PARTNER_SLOTS } from "../../../services/rpg/rpgState";
 import { formatCompactRupiah, formatRemainingDuration } from "../../../utils/currency";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./npcRomanceContext";
 
 type OverviewResult = Awaited<ReturnType<typeof npcRomanceService.getOverview>>;
@@ -16,25 +17,27 @@ type ExtraSlotResult = Awaited<ReturnType<typeof npcRomanceService.buyExtraSlot>
 type BreakupResult = Awaited<ReturnType<typeof npcRomanceService.breakupNpcPartner>>;
 
 export function formatWaifukuEmpty(sender: string, ov: OverviewResult): string {
-  const lockNote = ov.lockedByMemberJid
-    ? `\n_Catatan: Kamu sedang berpasangan dengan ${tagOf(ov.lockedByMemberJid)} (sistem saling mengunci aktif)._`
-    : "";
+  const lines = [
+    uiHeader("DAFTAR PASANGAN NPC"),
+    uiField("Pemilik", tagOf(sender)),
+    uiBoldField("Slot", `0 / ${String(ov.maxSlots)}`),
+    "",
+    "Kamu belum punya pasangan karakter anime atau game.",
+    "",
+    uiSection("Cara Mulai"),
+    "1. *.cocoknpc <nama>* untuk cek kecocokan",
+    `2. Skor >= ${String(NPC_COMPAT_THRESHOLD)}% -> ketik *.tembaknpc* (${formatCompactRupiah(NPC_PROPOSE_COST)})`,
+    `3. Ajak *.kencan* (${formatCompactRupiah(NPC_DATE_COST)}) lalu *.nikahnpc* (${formatCompactRupiah(NPC_MARRY_COST)})`,
+  ];
 
-  return [
-    "*DAFTAR PASANGAN NPC*",
-    `*Pemilik*: ${tagOf(sender)}`,
-    `*Slot*: 0 / ${String(ov.maxSlots)}`,
-    "",
-    "Kamu belum punya pacar/istri/suami karakter anime atau game.",
-    "",
-    "*Cara Mulai:*",
-    "1. `.cocoknpc <nama>` (roll kecocokan)",
-    `2. Tembus *>=${String(NPC_COMPAT_THRESHOLD)}%* -> ketik \`.tembaknpc\` (${formatCompactRupiah(NPC_PROPOSE_COST)})`,
-    `3. Ajak \`.kencan\` (${formatCompactRupiah(NPC_DATE_COST)}) -> \`.nikahnpc\` (${formatCompactRupiah(NPC_MARRY_COST)})`,
-    lockNote,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  if (ov.lockedByMemberJid) {
+    lines.push(
+      "",
+      `_Catatan: Kamu sedang berpasangan dengan ${tagOf(ov.lockedByMemberJid)} sehingga pasangan NPC terkunci._`,
+    );
+  }
+
+  return lines.join("\n");
 }
 
 export function formatWaifukuList(sender: string, ov: OverviewResult): string {
@@ -45,61 +48,62 @@ export function formatWaifukuList(sender: string, ov: OverviewResult): string {
     const sinceText =
       p.startedAt > 0 ? formatRemainingDuration(Math.max(1000, nowMs - p.startedAt)) : "baru saja";
     return [
-      `*${String(idx + 1)}. ${p.name}*${isPrimary}`,
-      `  - Asal: ${p.sourceTitle}`,
-      `  - Status: *${rel}* | Cinta Lv.${String(p.affectionLevel)}`,
-      `  - Bersama: ${sinceText}`,
+      `${String(idx + 1)}. *${p.name}*${isPrimary}`,
+      `   Asal: ${p.sourceTitle}`,
+      `   Status: *${rel}* · Cinta Lv.${String(p.affectionLevel)}`,
+      `   Bersama: ${sinceText}`,
     ].join("\n");
   });
 
   const slotLine = ov.nextSlotCost
-    ? `- \`.waifuslot\`: Tambah slot ke-${String(ov.maxSlots + 1)} (${formatCompactRupiah(ov.nextSlotCost)})`
-    : `- Slot Harem sudah maksimal (${String(MAX_NPC_PARTNER_SLOTS)}/${String(MAX_NPC_PARTNER_SLOTS)})`;
+    ? uiBullet(`*.waifuslot*: Tambah slot ke-${String(ov.maxSlots + 1)} (${formatCompactRupiah(ov.nextSlotCost)})`)
+    : uiBullet(`Slot harem sudah maksimal (${String(MAX_NPC_PARTNER_SLOTS)}/${String(MAX_NPC_PARTNER_SLOTS)})`);
 
   return [
-    "*DAFTAR PASANGAN NPC*",
-    `*Pemilik*: ${tagOf(sender)}`,
-    `*Slot*: ${String(ov.partners.length)} / ${String(ov.maxSlots)}`,
+    uiHeader("DAFTAR PASANGAN NPC"),
+    uiField("Pemilik", tagOf(sender)),
+    uiBoldField("Slot", `${String(ov.partners.length)} / ${String(ov.maxSlots)}`),
     "",
     ...listLines,
     "",
-    "*Perintah Cepat*",
-    "- `.kencan [no/nama]`: Kencan & naikkan Lv Cinta",
-    "- `.nikahnpc [no/nama]`: Lamar jadi Istri/Suami Sah",
-    "- `.waifuku utama <no/nama>`: Tampilkan di .profile",
-    "- `.putusnpc <no/nama>`: Putus/Cerai",
+    uiSection("Perintah Cepat"),
+    uiBullet("*.kencan [no/nama]*: Kencan & naikkan Lv Cinta"),
+    uiBullet("*.nikahnpc [no/nama]*: Lamar jadi pasangan sah"),
+    uiBullet("*.waifuku utama <no/nama>*: Tampilkan di *.profile*"),
+    uiBullet("*.putusnpc <no/nama>*: Putus atau cerai"),
     slotLine,
   ].join("\n");
 }
 
 export function formatWaifuSlotPrices(): string {
-  const lines = Object.entries(NPC_SLOT_UPGRADE_COSTS).map(
-    ([slot, cost]) => `- Slot ke-${slot}: *${formatCompactRupiah(cost)}*`,
+  const lines = Object.entries(NPC_SLOT_UPGRADE_COSTS).map(([slot, cost]) =>
+    uiBullet(`Slot ke-${slot}: *${formatCompactRupiah(cost)}*`),
   );
   return [
-    "*HARGA SLOT HAREM NPC*",
+    uiHeader("HARGA SLOT HAREM NPC"),
     ...lines,
+    "",
     "Ketik *.waifuslot* untuk membeli slot berikutnya.",
   ].join("\n");
 }
 
 export function formatWaifuSlotBought(sender: string, res: ExtraSlotResult): string {
   return [
-    "*SLOT HAREM BERTAMBAH*",
-    `*Pemilik*: ${tagOf(sender)}`,
-    `*Slot*: ${String(res.oldSlots)} -> ${String(res.newSlots)} / ${String(MAX_NPC_PARTNER_SLOTS)}`,
-    `*Biaya*: -${formatCompactRupiah(res.costPaid)}`,
-    `*Dompet*: ${formatCompactRupiah(res.currentMoney)}`,
+    uiHeader("SLOT HAREM BERTAMBAH"),
+    uiField("Pemilik", tagOf(sender)),
+    uiBoldField("Slot", `${String(res.oldSlots)} -> ${String(res.newSlots)} / ${String(MAX_NPC_PARTNER_SLOTS)}`),
+    uiField("Biaya", `-${formatCompactRupiah(res.costPaid)}`),
+    uiBoldField("Dompet", formatCompactRupiah(res.currentMoney)),
   ].join("\n");
 }
 
 export function formatPutusNpc(sender: string, res: BreakupResult): string {
   return [
-    "*HUBUNGAN NPC BERAKHIR*",
-    `*Pemilik*: ${tagOf(sender)}`,
-    `*Mantan*: ${res.removed.name} (${res.removed.sourceTitle})`,
-    `*Sisa Slot*: ${String(res.remainingCount)} pasangan aktif`,
+    uiHeader("HUBUNGAN NPC BERAKHIR"),
+    uiField("Pemilik", tagOf(sender)),
+    uiField("Mantan", `${res.removed.name} (${res.removed.sourceTitle})`),
+    uiBoldField("Sisa Pasangan", `${String(res.remainingCount)} aktif`),
     "",
-    `_*${res.removed.name}* kini kembali bebas dan bisa dikejar member lain di grup ini._`,
+    `_*${res.removed.name}* kini kembali bebas dan bisa dikejar anggota lain di grup ini._`,
   ].join("\n");
 }

@@ -1,5 +1,6 @@
 import type { GroupMetadata } from "@whiskeysockets/baileys";
 
+import { AppUserError } from "../../errors/appUserError";
 import { moderationGuard, type ModerationGuard } from "../../guards/moderationGuard";
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
 import { TenantGroupSettingRepository } from "../../repositories/tenantGroupSetting.repository";
@@ -7,6 +8,7 @@ import { WarnRepository } from "../../repositories/warn.repository";
 import type { CommandContext } from "../../types/command";
 import { extractContactCandidateJids, getIdentityCandidateJids, normalizeUserJid } from "../../utils/jid";
 import { extractTargetJidFromMessage } from "../../utils/moderationTarget";
+import { uiBoldField, uiField, uiHeader } from "../../utils/mobileUi";
 import {
   formatWarnIssuedMessage,
   formatWarnThresholdMessage,
@@ -44,15 +46,15 @@ export class WarnService {
     this.assertCanModerate(moderationContext.sender);
 
     if (moderationContext.target.userJid === moderationContext.sender.userJid) {
-      throw new Error("Kamu tidak dapat memberikan peringatan kepada diri sendiri.");
+      throw new AppUserError("Kamu tidak dapat memberikan peringatan kepada diri sendiri.");
     }
     if (this.guard.isProtectedUser(moderationContext.target)) {
-      throw new Error("Tidak dapat memberikan peringatan kepada bot, owner, atau super owner.");
+      throw new AppUserError("Tidak dapat memberikan peringatan kepada bot atau pemilik grup.");
     }
 
     const lockKey = `${context.chatJid}:${targetJid}`;
     if (this.inFlightWarnKeys.has(lockKey)) {
-      throw new Error("Peringatan untuk member ini sedang diproses.");
+      throw new AppUserError("Peringatan untuk anggota ini sedang diproses. Tunggu sebentar.");
     }
     this.inFlightWarnKeys.add(lockKey);
 
@@ -117,11 +119,10 @@ export class WarnService {
     const settings = await this.groupSettingRepo.ensureForGroup(context.chatJid);
     return {
       message: [
-        "*[ PERINGATAN DIBATALKAN ]*",
-        "",
+        uiHeader("PERINGATAN DIBATALKAN"),
         `1 poin peringatan untuk ${targetMention} berhasil dihapus.`,
-        `Peringatan yang dihapus: "${removed.reason}"`,
-        `Status saat ini: *${String(activeCount)} / ${String(settings.warnThreshold)}* peringatan`,
+        uiField("Peringatan Dihapus", `"${removed.reason}"`),
+        uiBoldField("Status Saat Ini", `${String(activeCount)} / ${String(settings.warnThreshold)} peringatan`),
       ].join("\n"),
       mentions: [targetJid],
     };
@@ -163,8 +164,7 @@ export class WarnService {
     }
     return {
       message: [
-        "*[ RESET PERINGATAN ]*",
-        "",
+        uiHeader("RESET PERINGATAN"),
         `Seluruh poin peringatan (*${String(deletedCount)} poin*) untuk ${targetMention} berhasil direset menjadi 0.`,
       ].join("\n"),
       mentions: [targetJid],
@@ -176,7 +176,7 @@ export class WarnService {
     const rawNum = context.args[0];
     const threshold = Number(rawNum);
     if (!rawNum || Number.isNaN(threshold) || threshold < 1 || threshold > 10) {
-      throw new Error("Batas peringatan harus berupa angka antara 1 sampai 10. Contoh: .setwarn 3");
+      throw new AppUserError("Batas peringatan harus berupa angka 1 sampai 10. Contoh: *.setwarn 3*");
     }
 
     const tenantGroup = (await this.tenantGroupRepo.findByGroupJid(context.chatJid)) ?? undefined;
@@ -188,7 +188,7 @@ export class WarnService {
       tenantGroup,
     });
     if (!moderationContext.sender.isSuperOwner && !moderationContext.sender.isTenantOwner && !moderationContext.sender.isTenantAdmin) {
-      throw new Error("Hanya Tenant Owner atau Tenant Admin yang dapat mengubah batas peringatan.");
+      throw new AppUserError("Hanya Pemilik Grup atau Admin Grup yang dapat mengubah batas peringatan.");
     }
 
     await this.groupSettingRepo.ensureForGroup(context.chatJid);
@@ -197,7 +197,7 @@ export class WarnService {
   }
 
   private assertGroup(context: CommandContext): void {
-    if (!context.isGroup) throw new Error("Command ini hanya dapat digunakan di dalam grup.");
+    if (!context.isGroup) throw new AppUserError("Perintah ini hanya dapat digunakan di dalam grup.");
   }
 
   private assertCanModerate(sender: {
@@ -207,13 +207,13 @@ export class WarnService {
     isGroupAdmin: boolean;
   }): void {
     if (!sender.isSuperOwner && !sender.isTenantOwner && !sender.isTenantAdmin && !sender.isGroupAdmin) {
-      throw new Error("Kamu tidak memiliki izin untuk menggunakan command moderasi ini.");
+      throw new AppUserError("Kamu tidak memiliki izin untuk menggunakan perintah moderasi ini.");
     }
   }
 
   private async resolveTargetJid(context: CommandContext): Promise<string> {
     const targetJid = extractTargetJidFromMessage(context, { allowPhoneArgument: true });
-    if (!targetJid) throw new Error("Tag (@user) atau reply pesan target.");
+    if (!targetJid) throw new AppUserError("Tag (@anggota) atau balas pesan anggota yang dituju.");
     this.assertUserInGroup(await context.socket.groupMetadata(context.chatJid), targetJid);
     return targetJid;
   }
@@ -239,7 +239,7 @@ export class WarnService {
     }
 
     if (!targetJid) {
-      throw new Error("Tag (@user) atau reply pesan target untuk diberi peringatan.\nContoh: .warn @user spam stiker");
+      throw new AppUserError("Tag (@anggota) atau balas pesan yang ingin diberi peringatan.\nContoh: *.warn @anggota spam stiker*");
     }
     this.assertUserInGroup(await context.socket.groupMetadata(context.chatJid), targetJid);
     return { targetJid, reason };
@@ -250,7 +250,7 @@ export class WarnService {
     const exists = metadata.participants.some((participant) =>
       extractContactCandidateJids(participant).some((candidate) => candidateJids.includes(candidate)),
     );
-    if (!exists) throw new Error("Target tidak ada di grup ini.");
+    if (!exists) throw new AppUserError("Anggota tersebut tidak ditemukan di grup ini.");
   }
 }
 

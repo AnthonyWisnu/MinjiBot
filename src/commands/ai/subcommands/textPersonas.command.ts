@@ -4,6 +4,7 @@ import {
   type AiPersona,
 } from "../../../services/ai/openRouter.service";
 import type { CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { resolveAiPrompt, runOpenRouterWithLimit } from "./aiRunner";
 
 function createTextPersonaCommand(
@@ -37,53 +38,63 @@ export const textPersonaCommands: CommandDefinition[] = [
   createTextPersonaCommand(
     "pantunai",
     "pantunai",
-    "*[ PANTUN AI ]*",
-    "Format: *.pantunai <topik>*\nContoh: *.pantunai gajian telat*",
+    "PANTUN AI",
+    uiUsage("PANTUN AI", ".pantunai <topik>", [".pantunai gajian telat"]),
   ),
   createTextPersonaCommand(
     "cerpen",
     "cerpen",
-    "*[ CERPEN AI ]*",
-    "Format: *.cerpen <tema>*\nContoh: *.cerpen kucing jadi presiden*",
+    "CERPEN AI",
+    uiUsage("CERPEN AI", ".cerpen <tema>", [".cerpen kucing jadi presiden"]),
   ),
   createTextPersonaCommand(
     "curhat",
     "curhat",
-    "*[ RUANG CURHAT ]*",
-    "Format: *.curhat <ceritamu>*\nContoh: *.curhat capek banget kerja hari ini*",
+    "RUANG CURHAT",
+    uiUsage("RUANG CURHAT", ".curhat <ceritamu>", [".curhat capek banget kerja hari ini"]),
   ),
   createTextPersonaCommand(
     "debat",
     "debat",
-    "*[ LAWAN DEBAT AI ]*",
-    "Format: *.debat <topik/pernyataan>*\nContoh: *.debat bubur diaduk lebih enak*",
+    "LAWAN DEBAT AI",
+    uiUsage("LAWAN DEBAT AI", ".debat <topik>", [".debat bubur diaduk lebih enak"]),
   ),
   createTextPersonaCommand(
     "koding",
     "koding",
-    "*[ ASISTEN KODING ]*",
-    "Format: *.koding <pertanyaan>*\nContoh: *.koding bedanya let dan const di JS*",
+    "ASISTEN KODING",
+    uiUsage("ASISTEN KODING", ".koding <pertanyaan>", [".koding bedanya let dan const di JS"]),
   ),
   createTextPersonaCommand(
     "perbaiki",
     "perbaiki",
-    "*[ PERBAIKAN TEKS ]*",
-    "Format: *.perbaiki <teks>* (atau reply pesan yang ingin dirapikan).",
+    "PERBAIKAN TEKS",
+    uiUsage(
+      "PERBAIKAN TEKS",
+      ".perbaiki <teks>",
+      [".perbaiki besok kita meeting jam 9 pagi ya"],
+      "Bisa juga membalas pesan yang ingin dirapikan.",
+    ),
     undefined,
     1_400,
   ),
   createTextPersonaCommand(
     "summarize",
     "summarize",
-    "*[ RINGKASAN TEKS ]*",
-    "Format: *.summarize <teks panjang>* (atau reply pesan panjang).",
+    "RINGKASAN TEKS",
+    uiUsage(
+      "RINGKASAN TEKS",
+      ".summarize <teks panjang>",
+      [".summarize <tempel teks panjang di sini>"],
+      "Bisa juga membalas pesan panjang dengan *.summarize*.",
+    ),
     undefined,
     AI_MAX_CONTEXT_CHARS,
   ),
   createTextPersonaCommand(
     "ide",
     "ide",
-    "*[ BRAINSTORM IDE ]*",
-    "Format: *.ide <topik>*\nContoh: *.ide bisnis modal kecil untuk mahasiswa*",
+    "BRAINSTORM IDE",
+    uiUsage("BRAINSTORM IDE", ".ide <topik>", [".ide bisnis modal kecil untuk mahasiswa"]),
   ),
 ];

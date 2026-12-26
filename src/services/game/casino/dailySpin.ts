@@ -5,6 +5,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { resolveEffectiveLevel } from "../../member/level.service";
@@ -145,10 +146,11 @@ export abstract class DailySpin extends RussianRoulette {
         txRepo: this.txRepo, now: new Date(nowMs),
       });
       return [
-        "*RODA KEBERUNTUNGAN*",
-        `*Hadiah*: ${label}`,
-        `*Bonus*: +${String(spinXp)} XP`,
-        `*Dompet*: ${formatRupiah(settledProfile.moneyBalance)} | Limit: ${String(updated.limitBalance)}`,
+        uiHeader("RODA KEBERUNTUNGAN"),
+        uiBoldField("Hadiah", label),
+        uiField("Bonus", `+${String(spinXp)} XP`),
+        uiBoldField("Dompet", formatRupiah(settledProfile.moneyBalance)),
+        uiField("Limit", `${String(updated.limitBalance)} Limit`),
       ].join("\n");
     });
   }

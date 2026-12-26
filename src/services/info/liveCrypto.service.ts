@@ -124,11 +124,11 @@ export class LiveCryptoService {
 
       if (response.status === 429) {
         throw new AppUserError(
-          "Server harga kripto sedang ramai. Tunggu sekitar 30 detik lalu coba lagi ya.",
+          "Layanan harga kripto sedang ramai. Tunggu sekitar 30 detik lalu coba lagi ya.",
         );
       }
       if (!response.ok) {
-        throw new AppUserError("Gagal mengambil harga kripto live dari CoinGecko saat ini.");
+        throw new AppUserError("Gagal mengambil harga kripto terkini saat ini.");
       }
 
       const data = (await response.json()) as Record<string, CoinGeckoPriceEntry | undefined>;
@@ -149,7 +149,7 @@ export class LiveCryptoService {
 
       if (results.length === 0) {
         throw new AppUserError(
-          `Koin "${rawQuery ?? ""}" tidak ditemukan di CoinGecko. Coba: btc, eth, sol, bnb, xrp, doge, ton, pepe, ada, sui.`,
+          `Koin "${rawQuery ?? ""}" tidak ditemukan. Coba: btc, eth, sol, bnb, xrp, doge, ton, pepe, ada, sui.`,
         );
       }
 
@@ -159,7 +159,7 @@ export class LiveCryptoService {
       if (error instanceof AppUserError) {
         throw error;
       }
-      throw new AppUserError("Koneksi ke layanan harga kripto live sedang lambat. Coba lagi ya.");
+      throw new AppUserError("Layanan harga kripto sedang lambat. Coba lagi beberapa saat ya.");
     } finally {
       clearTimeout(timer);
     }

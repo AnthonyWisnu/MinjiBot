@@ -74,7 +74,7 @@ export async function renderSultanBlackCardImage(input: SultanBlackCardInput): P
         `  <text x="124" y="83" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#A1A1AA">${escapeXml(stars)}  |  ${escapeXml(wealthRankText)}</text>`,
         `  <circle cx="604" cy="96" r="${String(avatarDiameter / 2 + 4)}" fill="none" stroke="url(#gold)" stroke-width="3.5"/>`,
         `  <circle cx="604" cy="96" r="${String(avatarDiameter / 2)}" fill="${panelFill}"/>`,
-        `  <text x="44" y="148" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="bold" fill="#A1A1AA" letter-spacing="2">TOTAL KEKAYAAN BERSIH (NET WORTH)</text>`,
+        `  <text x="44" y="148" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="bold" fill="#A1A1AA" letter-spacing="2">TOTAL KEKAYAAN BERSIH</text>`,
         `  <text x="44" y="204" font-family="DejaVu Sans, Arial, sans-serif" font-size="44" font-weight="bold" fill="${trim1}">${escapeXml(formatCompactRupiah(input.netWorth))}</text>`,
         `  <rect x="44" y="226" width="612" height="74" rx="14" fill="${panelFill}" fill-opacity="0.7" stroke="${panelStroke}" stroke-width="1"/>`,
         `  <text x="64" y="252" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#A1A1AA">DOMPET</text>`,

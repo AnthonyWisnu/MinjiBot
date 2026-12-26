@@ -72,7 +72,7 @@ void test("ManualModerationService promote succeeds for regular user when allowe
     createMentionContext(socket, "promote", "6283@s.whatsapp.net"),
   );
 
-  assert.equal(result, "User berhasil dipromosikan menjadi admin.");
+  assert.equal(result, "Anggota berhasil diangkat menjadi admin grup.");
   assert.deepEqual(socket.actions, [{ action: "promote", participant: "6283@s.whatsapp.net" }]);
 });
 
@@ -89,7 +89,7 @@ void test("ManualModerationService promote succeeds for tenant owner when target
     createMentionContext(socket, "promote", "6282@s.whatsapp.net"),
   );
 
-  assert.equal(result, "User berhasil dipromosikan menjadi admin.");
+  assert.equal(result, "Anggota berhasil diangkat menjadi admin grup.");
   assert.deepEqual(socket.actions, [{ action: "promote", participant: "6282@s.whatsapp.net" }]);
 });
 
@@ -106,7 +106,7 @@ void test("ManualModerationService promote succeeds for super owner when target 
     createMentionContext(socket, "promote", "628000000101@s.whatsapp.net"),
   );
 
-  assert.equal(result, "User berhasil dipromosikan menjadi admin.");
+  assert.equal(result, "Anggota berhasil diangkat menjadi admin grup.");
   assert.deepEqual(socket.actions, [
     { action: "promote", participant: "628000000101@s.whatsapp.net" },
   ]);
@@ -199,6 +199,6 @@ void test("ManualModerationService demote succeeds for regular admin when allowe
     createMentionContext(socket, "demote", "6283@s.whatsapp.net"),
   );
 
-  assert.equal(result, "User berhasil diturunkan dari admin.");
+  assert.equal(result, "Anggota berhasil diturunkan dari admin grup.");
   assert.deepEqual(socket.actions, [{ action: "demote", participant: "6283@s.whatsapp.net" }]);
 });

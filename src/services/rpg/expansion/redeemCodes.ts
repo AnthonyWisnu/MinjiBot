@@ -86,14 +86,14 @@ export abstract class RedeemCodes extends ItemTrade {
       if (!tenant) throw new AppUserError("Data grup tidak tersedia untuk pembuatan kode.");
       if (options.nonGlobalEvent && !tenant.excludedFromGlobal) {
         throw new AppUserError(
-          "Kode event non-global hanya tersedia di grup yang dikecualikan dari Top Global.",
+          "Kode event khusus hanya tersedia di grup non-kompetisi.",
         );
       }
 
       if (options.funding === "treasury") {
         if (!options.isSuperOwner && !tenant.excludedFromGlobal) {
           throw new AppUserError(
-            "Pembuatan kode redeem memakai Kas Negara hanya untuk Super Owner atau grup non-global. Gunakan sumber dompet pribadi (.buatkode ... dompet).",
+            "Pembuatan kode redeem memakai Kas Negara hanya untuk Pemilik Bot atau grup non-kompetisi. Gunakan sumber dompet pribadi (*.buatkode ... dompet*).",
           );
         }
         const todayKey = toWibDateKey(now);
@@ -207,7 +207,7 @@ export abstract class RedeemCodes extends ItemTrade {
       if (record.nonGlobalEvent) {
         const tenant = await tx.tenantGroup?.findUnique({ where: { groupJid } });
         if (!tenant?.excludedFromGlobal)
-          throw new AppUserError("Kode event ini hanya berlaku di grup non-global.");
+          throw new AppUserError("Kode event ini hanya berlaku di grup khusus.");
       }
       const normUser = normalizeUserJid(userJid);
       if (normUser === normalizeUserJid(record.createdBy)) {

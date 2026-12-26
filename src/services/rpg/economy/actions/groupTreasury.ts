@@ -73,7 +73,7 @@ export abstract class GroupTreasuryService extends RpgEconomyContext {
 
     if (targets.length === 0) {
       throw new AppUserError(
-        "Belum ada member di Top 10 Net Worth grup ini yang memiliki saldo Dompet/ATM/Deposito untuk dipajaki.",
+        "Belum ada warga di Top 10 Kekayaan grup ini yang memiliki saldo Dompet/ATM/Deposito untuk dipajaki.",
       );
     }
 

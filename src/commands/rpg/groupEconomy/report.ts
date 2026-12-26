@@ -13,7 +13,7 @@ export async function handleEkonomiGrup(context: CommandContext): Promise<void> 
   const allowed = await canManageGroupEconomyControl(context);
   if (!allowed) {
     await context.reply(
-      "Dashboard .ekonomigrup hanya bisa diakses oleh Admin Grup, Tenant Admin, atau Owner.",
+      "Ringkasan *.ekonomigrup* hanya dapat diakses oleh Admin Grup atau Pemilik Grup.",
     );
     return;
   }
@@ -40,14 +40,14 @@ export async function handleEkonomiGrup(context: CommandContext): Promise<void> 
         uiField("Member", `${String(rep.totalMembers)} total (${String(rep.activeMembers7d)} aktif 7 hari)`),
         uiBoldField("Kas Negara", formatCompactRupiah(rep.treasuryBalance)),
         "",
-        uiSection("Peredaran Uang (M2 Grup)"),
+        uiSection("Peredaran Uang Grup"),
         uiBullet(`Total Beredar: *${formatCompactRupiah(rep.totalMoneySupply)}*`),
         uiBullet(`Dompet Warga: ${formatCompactRupiah(rep.totalWallet)}`),
         uiBullet(`Bank / ATM: ${formatCompactRupiah(rep.totalBank)}`),
         uiBullet(`Deposito: ${formatCompactRupiah(rep.totalDeposito)}`),
         uiBullet(`Kas Geng: ${formatCompactRupiah(rep.totalClanTreasury)}`),
         uiBullet(`Total Utang: ${formatCompactRupiah(rep.totalLoanDebt)}`),
-        uiBullet(`Poin / Limit: ${rep.totalPoints.toLocaleString("id-ID")} Poin | ${rep.totalLimits.toLocaleString("id-ID")} Limit`),
+        uiBullet(`Poin: ${rep.totalPoints.toLocaleString("id-ID")} · Limit: ${rep.totalLimits.toLocaleString("id-ID")}`),
         "",
         uiSection("Distribusi & Kesenjangan"),
         uiBullet(`Rata-rata: ${formatCompactRupiah(rep.averageWealth)} / member`),
@@ -57,8 +57,8 @@ export async function handleEkonomiGrup(context: CommandContext): Promise<void> 
         "",
         uiSection(`Arus Uang 24 Jam (${String(rep.txCount24h)} transaksi)`),
         uiBullet(`Uang Masuk: +${formatCompactRupiah(rep.inflow24h)}`),
-        uiBullet(`Money Sink: -${formatCompactRupiah(rep.outflow24h)}`),
-        uiBullet(`Net Flow 24j: *${netSign}${formatCompactRupiah(absBigInt(rep.netFlow24h))}*`),
+        uiBullet(`Uang Keluar: -${formatCompactRupiah(rep.outflow24h)}`),
+        uiBullet(`Selisih Bersih 24j: *${netSign}${formatCompactRupiah(absBigInt(rep.netFlow24h))}*`),
         uiBullet(`Event XP: ${xpLine}`),
         "",
         uiSection("Rekomendasi"),

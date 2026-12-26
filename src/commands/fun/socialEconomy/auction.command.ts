@@ -1,6 +1,7 @@
 import { socialEconomyService } from "../../../services/fun/socialEconomy.service";
 import type { CommandContext } from "../../../types/command";
 import { parsePositiveBigIntMoneyInput } from "../../../utils/currency";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   formatAuctionHelp,
@@ -46,7 +47,10 @@ export async function handleLelang(context: CommandContext): Promise<void> {
       const parsed = parseOpenArgs(context.args);
       if (!parsed) {
         await context.reply(
-          "Format salah.\nContoh: .lelang buka Gelar VIP | 50rb atau .lelang buka Naga 50rb",
+          uiUsage("BUKA LELANG", ".lelang buka <nama barang> | <harga awal>", [
+            ".lelang buka Gelar VIP | 50rb",
+            ".lelang buka Naga 50rb",
+          ]),
         );
         return;
       }
@@ -119,7 +123,7 @@ export async function handleBid(context: CommandContext): Promise<void> {
   try {
     const amount = parsePositiveBigIntMoneyInput(context.args[0] ?? "");
     if (amount === null) {
-      await context.reply("Masukkan nominal tawaran yang valid. Contoh: .bid 100rb");
+      await context.reply(uiUsage("TAWAR LELANG", ".bid <nominal>", [".bid 100rb"]));
       return;
     }
 

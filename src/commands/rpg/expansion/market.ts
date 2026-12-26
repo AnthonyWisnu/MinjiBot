@@ -28,6 +28,12 @@ import { ensureActiveGroup, resolveSender, tagOf, formatPct } from "./expansionC
 
 const DIVIDEND_PCT_LABEL = (STOCK_DIVIDEND_RATE_BPS / 100).toFixed(1).replace(".", ",");
 
+function formatMarketRegime(regime: string | undefined): string {
+  if (regime === "bull") return "Naik (Bullish)";
+  if (regime === "bear") return "Turun (Bearish)";
+  return "Stabil";
+}
+
 export async function handleSaham(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const overview = rpgExpansionService.getStockMarketOverview();
@@ -56,7 +62,7 @@ export async function handleSaham(context: CommandContext): Promise<void> {
     [
       uiHeader("BURSA SAHAM LOKAL"),
       ...statusHeaderLines,
-      uiField("Tren Pasar", overview.quotes[0]?.regime ?? "sideways"),
+      uiField("Tren Pasar", formatMarketRegime(overview.quotes[0]?.regime)),
       uiField("Biaya Beli/Jual", "1% flat (0,5% bursa + 0,5% pajak Kas Negara)"),
       uiField("Aturan Jual", "Bebas jual kapan saja saat jam bursa · Jeda 20 detik"),
       uiField(
@@ -179,7 +185,7 @@ export async function handleDividenSaham(context: CommandContext): Promise<void>
           ? [uiField("Belum 24 jam", res.ineligibleTickers.join(", "))]
           : []),
         ...(res.autoWealthTaxPaid > 0n
-          ? [uiField("AutoTax", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
+          ? [uiField("Pajak Kekayaan", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
           : []),
         uiField("Dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),

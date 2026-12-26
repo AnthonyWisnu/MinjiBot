@@ -5,6 +5,7 @@ import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatRupiah } from "../../../utils/currency";
 import { isMediaCommandAllowed } from "../../../utils/dmAccess";
 import { extractContactCandidateJids, isPhoneUserJid, normalizeUserJid } from "../../../utils/jid";
+import { uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -24,17 +25,18 @@ async function handleGroupInfo(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*INFO GRUP*",
+        uiHeader("INFO GRUP"),
+        `Nama Grup: *${metadata?.subject ?? context.tenantGroup?.name ?? "-"}*`,
+        `Kode Grup: *${context.tenantGroup?.tenantCode ?? "-"}*`,
+        `Total Anggota: *${String(totalMembers)} orang*`,
+        `Jumlah Admin: *${String(totalAdmins)} orang*`,
+        `Kas Negara: *${formatRupiah(treasury)}*`,
         "",
-        `Nama Grup: ${metadata?.subject ?? context.tenantGroup?.name ?? "-"}`,
-        `Kode Tenant: ${context.tenantGroup?.tenantCode ?? "-"}`,
-        `Total Member: ${String(totalMembers)} orang`,
-        `Jumlah Admin: ${String(totalAdmins)} orang`,
-        `Kas Negara: ${formatRupiah(treasury)}`,
         `Deskripsi:\n${desc}`,
       ].join("\n"),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mengambil informasi grup."));
   }
 }
@@ -50,7 +52,7 @@ async function handleListAdmin(context: CommandContext): Promise<void> {
     }
 
     const adminJids: string[] = [];
-    const lines = ["*DAFTAR ADMIN GRUP*", ""];
+    const lines = [uiHeader("DAFTAR ADMIN GRUP"), ""];
     admins.forEach((p, idx) => {
       const candidates = extractContactCandidateJids(p);
       const preferred = candidates.find((c) => isPhoneUserJid(c)) ?? candidates[0] ?? p.id;
@@ -61,6 +63,7 @@ async function handleListAdmin(context: CommandContext): Promise<void> {
 
     await context.reply(lines.join("\n"), { mentions: adminJids });
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mengambil daftar admin grup."));
   }
 }
@@ -75,31 +78,36 @@ async function handleGroupLink(context: CommandContext): Promise<void> {
   try {
     const allowed = await isAdminOrOwner(context);
     if (!allowed) {
-      await context.reply("Perintah .link hanya dapat digunakan oleh Admin Grup atau Owner.");
+      context.markFailed?.("rejected");
+      await context.reply("Perintah *.link* hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.");
       return;
     }
 
     const botAdmin = await identityResolverService.isBotGroupAdmin(context.socket, context.chatJid);
     if (!botAdmin) {
-      await context.reply("Bot harus menjadi admin grup terlebih dahulu untuk mengambil link grup.");
+      context.markFailed?.("rejected");
+      await context.reply("Jadikan bot sebagai admin grup terlebih dahulu untuk mengambil tautan grup.");
       return;
     }
 
     const code = await context.socket.groupInviteCode(context.chatJid);
     if (!code) {
-      await context.reply("Gagal mengambil kode undangan grup.");
+      context.markFailed?.("error");
+      await context.reply("Gagal mengambil tautan undangan grup saat ini.");
       return;
     }
 
-    await context.reply(`*Link Undangan Grup:*\nhttps://chat.whatsapp.com/${code}`);
+    await context.reply(`${uiHeader("TAUTAN UNDANGAN GRUP")}\nhttps://chat.whatsapp.com/${code}`);
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal mengambil link undangan grup."));
+    context.markFailed?.("error");
+    await context.reply(formatUserSafeError(error, "Gagal mengambil tautan undangan grup."));
   }
 }
 
 async function handleGetProfilePicture(context: CommandContext): Promise<void> {
   if (!(await isMediaCommandAllowed(context))) {
-    await context.reply("Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.");
+    context.markFailed?.("rejected");
+    await context.reply("Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.");
     return;
   }
 

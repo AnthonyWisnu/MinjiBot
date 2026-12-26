@@ -47,19 +47,19 @@ export async function resolveProfileMemberRole(
   mentions: string[],
 ): Promise<string> {
   if (roleGuard.isSuperOwner(targetUserJid) || mentions.some((j) => roleGuard.isSuperOwner(j))) {
-    return "Super Owner (Master)";
+    return "Pemilik Bot";
   }
   const ownerJid = context.tenantGroup?.ownerJid;
   if (ownerJid && (normalizeUserJid(ownerJid) === targetUserJid || mentions.includes(normalizeUserJid(ownerJid)))) {
-    return "Owner Tenant";
+    return "Pemilik Grup";
   }
   try {
-    if (await tenantAdminService.isTenantAdmin(context.chatJid, targetUserJid)) return "Tenant Admin";
+    if (await tenantAdminService.isTenantAdmin(context.chatJid, targetUserJid)) return "Admin Grup";
   } catch { /* ignore */ }
   if (context.isGroup) {
     try {
       if (await identityResolverService.isGroupAdmin(context.socket, context.chatJid, targetUserJid)) return "Admin Grup";
     } catch { /* ignore */ }
   }
-  return "Member Grup";
+  return "Anggota Grup";
 }

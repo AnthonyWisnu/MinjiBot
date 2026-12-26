@@ -5,6 +5,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, minBigInt } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { reserveCasinoXp } from "./casinoXp.policy";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
@@ -61,10 +62,11 @@ export abstract class RussianRoulette extends Suit {
             data: { rpgState: serializeRpgState(stateWithCd) },
           });
           return [
-            "*RUSSIAN ROULETTE: DOR (BPJS VIP)*",
-            "Peluru tepat di kamar #1! Beruntung *BPJS Sultan VIP* aktif sehingga penanganan medis darurat gratis dan kamu tidak masuk UGD.",
-            `Biaya UGD: Rp 0 (ditanggung BPJS)`,
-            `Dompet: ${formatRupiah(prof.moneyBalance)} | Bank: ${formatRupiah(prof.bankBalance)}`,
+            uiHeader("RUSSIAN ROULETTE: DOR (BPJS VIP)"),
+            "Peluru tepat di kamar #1. Beruntung *BPJS Sultan VIP* aktif sehingga penanganan medis gratis dan kamu tidak masuk UGD.",
+            uiField("Biaya UGD", "Rp 0 (ditanggung BPJS)"),
+            uiBoldField("Dompet", formatRupiah(prof.moneyBalance)),
+            uiField("Bank", formatRupiah(prof.bankBalance)),
           ].join("\n");
         }
 
@@ -119,10 +121,14 @@ export abstract class RussianRoulette extends Suit {
         }
 
         return [
-          "*RUSSIAN ROULETTE: DOR*",
-          `Peluru tepat di kamar #1! Kamu langsung dilarikan ke *UGD selama ${formatRemainingDuration(RUSSIAN_UGD_MS)}*.`,
-          `Biaya UGD (Kas Negara): -${formatRupiah(totalPenalty)}${bankDebit > 0n ? ` (Dompet ${formatRupiah(walletDebit)} + Bank ${formatRupiah(bankDebit)})` : ""}`,
-          `Dompet: ${formatRupiah(updated.moneyBalance)} | Bank: ${formatRupiah(updated.bankBalance)}`,
+          uiHeader("RUSSIAN ROULETTE: DOR"),
+          `Peluru tepat di kamar #1. Kamu dilarikan ke *UGD selama ${formatRemainingDuration(RUSSIAN_UGD_MS)}*.`,
+          uiBoldField(
+            "Biaya UGD (Kas Negara)",
+            `-${formatRupiah(totalPenalty)}${bankDebit > 0n ? ` (Dompet ${formatRupiah(walletDebit)} + Bank ${formatRupiah(bankDebit)})` : ""}`,
+          ),
+          uiBoldField("Dompet", formatRupiah(updated.moneyBalance)),
+          uiField("Bank", formatRupiah(updated.bankBalance)),
         ].join("\n");
       }
 
@@ -159,10 +165,10 @@ export abstract class RussianRoulette extends Suit {
         txRepo: this.txRepo, now: new Date(nowMs),
       });
       return [
-        "*RUSSIAN ROULETTE: SELAMAT*",
-        `Kamar #${String(chamber)} kosong! Nyalimu berbuah manis.`,
-        `Hadiah: *+${formatRupiah(credit)}* (+${String(surviveXp)} XP)`,
-        `Dompet: ${formatRupiah(settledProfile.moneyBalance)}`,
+        uiHeader("RUSSIAN ROULETTE: SELAMAT"),
+        `Kamar #${String(chamber)} kosong. Nyalimu berbuah manis.`,
+        uiBoldField("Hadiah", `+${formatRupiah(credit)} (+${String(surviveXp)} XP)`),
+        uiBoldField("Dompet", formatRupiah(settledProfile.moneyBalance)),
       ].join("\n");
     });
   }

@@ -1,5 +1,6 @@
 import { HeavyFeatureType } from "@prisma/client";
 
+import { AppUserError } from "../../../errors/appUserError";
 import { logger } from "../../../config/logger";
 import { TenantGroupRepository } from "../../../repositories/tenantGroup.repository";
 import {
@@ -13,6 +14,7 @@ import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload"
 import { getIdentityCandidateJids } from "../../../utils/jid";
 import { resolveMediaTarget } from "../../../utils/mediaTarget";
 import { extractTextFromMessageContent } from "../../../utils/messageText";
+import { uiHeader, uiLimitSafeNotice } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   resolveFeatureAccess,
@@ -89,6 +91,7 @@ export async function runOpenRouterWithLimit(
   },
 ): Promise<void> {
   const bypassCooldown = context.role === "SUPER_OWNER";
+  const refundState = { refunded: false };
 
   try {
     if (!options.prompt.trim()) {
@@ -119,17 +122,22 @@ export async function runOpenRouterWithLimit(
       bypassCooldown,
     });
 
-    const result = await runReservedFeatureTask(context, access, () =>
-      openRouterService.ask({
-        groupJid: scope.quotaScopeJid,
-        userJid: scope.actingUserJid,
-        prompt: options.prompt,
-        persona: options.persona,
-        imageDataUrl: options.imageDataUrl,
-        maxPromptChars: options.maxPromptChars,
-        bypassCooldown,
-      }),
-    );
+    const result = await runReservedFeatureTask(context, access, async () => {
+      try {
+        return await openRouterService.ask({
+          groupJid: scope.quotaScopeJid,
+          userJid: scope.actingUserJid,
+          prompt: options.prompt,
+          persona: options.persona,
+          imageDataUrl: options.imageDataUrl,
+          maxPromptChars: options.maxPromptChars,
+          bypassCooldown,
+        });
+      } catch (err) {
+        if (!access.skip) refundState.refunded = true;
+        throw err;
+      }
+    });
 
     if (!result) return;
 
@@ -138,11 +146,13 @@ export async function runOpenRouterWithLimit(
       return;
     }
 
-    const header = options.headerTitle ?? "*[ MINJI AI ]*";
+    const rawTitle = (options.headerTitle ?? "MINJI AI")
+      .replace(/^\*\[\s*/, "")
+      .replace(/\s*\]\*$/, "")
+      .trim();
     await context.reply(
       [
-        header,
-        "",
+        uiHeader(rawTitle),
         result.answer,
         "",
         `_Kuota AI hari ini: ${String(result.remainingGroupQuota)}/${String(result.dailyQuotaLimit)}_`,
@@ -151,9 +161,11 @@ export async function runOpenRouterWithLimit(
     );
   } catch (error: unknown) {
     context.markFailed?.("error");
-    await context.reply(
-      formatUserSafeError(error, "AI sedang tidak bisa merespons saat ini. Silakan coba lagi."),
+    const errText = formatUserSafeError(
+      error,
+      "AI sedang tidak bisa merespons saat ini. Silakan coba lagi.",
     );
+    await context.reply(refundState.refunded ? `${errText}\n${uiLimitSafeNotice()}` : errText);
   }
 }
 
@@ -164,7 +176,7 @@ export async function extractOptionalVisionImage(
   if (!target) return undefined;
 
   if (target.fileLength && target.fileLength > MAX_VISION_IMAGE_BYTES) {
-    throw new Error("Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).");
+    throw new AppUserError("Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).");
   }
 
   const rawBuffer = await downloadBoundedMediaBuffer(target.message, MAX_VISION_IMAGE_BYTES, {
@@ -173,7 +185,7 @@ export async function extractOptionalVisionImage(
     errorMessage: "Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).",
   });
   if (rawBuffer.byteLength > MAX_VISION_IMAGE_BYTES) {
-    throw new Error("Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).");
+    throw new AppUserError("Ukuran foto terlalu besar untuk dibaca AI (maksimal 10 MB).");
   }
 
   return prepareVisionImageDataUrl(rawBuffer);

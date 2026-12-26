@@ -52,7 +52,7 @@ export class BaileysNativeService {
       },
     );
     if (!resp.ok) {
-      throw new AppUserError("Layanan peta Nominatim sedang sibuk. Coba lagi sebentar ya.");
+      throw new AppUserError("Layanan pencarian lokasi sedang sibuk. Coba lagi sebentar ya.");
     }
 
     const rows = (await resp.json()) as {

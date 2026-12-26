@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import type { WASocket } from "@whiskeysockets/baileys";
 
 import type { CommandContext } from "../src/types/command";
+import { AppUserError } from "../src/errors/appUserError";
 
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/minjibot_test";
@@ -34,7 +35,7 @@ void test("Lyrics command returns error without query and last played", async ()
 
   await command.execute(createLyricsContext({ replies }));
 
-  assert.match(replies[0] ?? "", /Judul lagu wajib diisi/);
+  assert.match(replies[0] ?? "", /CARA PAKAI LIRIK LAGU/);
 });
 
 void test("Lyrics command calls lyrics service with query", async () => {
@@ -56,8 +57,8 @@ void test("Lyrics command calls lyrics service with query", async () => {
   );
 
   assert.deepEqual(queries, ["rumah ke rumah hindia"]);
-  assert.match(replies[0] ?? "", /\[LIRIK\]/);
-  assert.match(replies[0] ?? "", /Judul: Rumah ke Rumah/);
+  assert.match(replies[0] ?? "", /\*\[ LIRIK LAGU \]\*/);
+  assert.match(replies[0] ?? "", /Judul: \*Rumah ke Rumah\*/);
 });
 
 void test("LyricsService chooses first result with plainLyrics", async () => {
@@ -144,7 +145,7 @@ void test("Lyrics command handles network error safely", async () => {
     lyricsService: {
       searchLyrics: () =>
         Promise.reject(
-          new Error("Layanan lirik sedang tidak tersedia. Silakan coba lagi nanti."),
+          new AppUserError("Layanan lirik sedang sibuk. Silakan coba lagi beberapa saat lagi."),
         ),
     } as never,
     lastPlayedService: new LastPlayedService(),
@@ -158,7 +159,7 @@ void test("Lyrics command handles network error safely", async () => {
     }),
   );
 
-  assert.match(replies[0] ?? "", /Layanan lirik sedang tidak tersedia/);
+  assert.match(replies[0] ?? "", /Layanan lirik sedang sibuk/);
 });
 
 interface SentMessage {

@@ -1,6 +1,7 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { SESSION_TTL_MS, MAX_ACTIVE_TABLES } from "./casino.constants";
 import type { HiLowSession } from "./casino.types";
 import { computeHiLowProfitPercent, formatCard, getHiLowCardRankValue } from "./casinoRules";
@@ -72,13 +73,15 @@ export abstract class HiLow extends Blackjack {
       return {
         session,
         text: [
-          "*TEBAK KARTU HI-LOW*",
-          `Taruhan: ${formatRupiah(bet)} (dikunci)`,
-          `Kartu Pertama: *${formatCard(firstCard)}* (Peringkat ${String(firstRankVal)} | 2 < ... < 10 < J < Q < K < A)`,
-          `Payout Menang: Tinggi *${highLabel}* | Rendah *${lowLabel}* _(seri = bandar menang)_`,
+          uiHeader("TEBAK KARTU HI-LOW"),
+          uiBoldField("Taruhan", formatRupiah(bet)),
+          uiBoldField("Kartu Pertama", formatCard(firstCard)),
+          uiField("Urutan", "2 < ... < 10 < J < Q < K < A"),
+          uiField("Hadiah Menang", `Tinggi *${highLabel}* · Rendah *${lowLabel}*`),
+          "_Nilai kartu sama = bandar menang._",
           "",
           "Kartu berikutnya lebih *tinggi* atau *rendah*?",
-          "_Reply *tinggi* / *rendah* dalam 5 menit (atau *.hilow batal* = kembali 50%)._",
+          "_Reply *tinggi* atau *rendah* dalam 5 menit (atau *.hilow batal* = kembali 50%)._",
         ].join("\n"),
       };
     });
@@ -127,13 +130,16 @@ export abstract class HiLow extends Blackjack {
       });
 
       return [
-        isWin ? "*HI-LOW: MENANG*" : "*HI-LOW: KALAH*",
-        `Kartu 1: ${formatCard(session.firstCard)} -> Kartu 2: *${formatCard(nextCard)}*`,
-        `Tebakan: ${guess.toUpperCase()} (${isSameRank ? "Nilai sama = Bandar Menang" : `Profit +${String(odds.profitPercent)}%`})`,
+        uiHeader(isWin ? "HI-LOW: MENANG" : "HI-LOW: KALAH"),
+        uiField("Kartu", `${formatCard(session.firstCard)} -> *${formatCard(nextCard)}*`),
+        uiField(
+          "Tebakanmu",
+          `${guess.toUpperCase()} (${isSameRank ? "Nilai sama = Bandar menang" : `Untung +${String(odds.profitPercent)}%`})`,
+        ),
         isWin
-          ? `Hadiah: *+${formatRupiah(netProfit)}* bersih (Total cair ${formatRupiah(payout)}, +${String(xpCredited)} XP)`
-          : `Kalah: *-${formatRupiah(session.bet)}* (+${String(xpCredited)} XP)`,
-        `Dompet: ${formatRupiah(newBalance)}`,
+          ? uiBoldField("Hadiah", `+${formatRupiah(netProfit)} (Total cair ${formatRupiah(payout)}, +${String(xpCredited)} XP)`)
+          : uiBoldField("Kalah", `-${formatRupiah(session.bet)} (+${String(xpCredited)} XP)`),
+        uiField("Dompet", formatRupiah(newBalance)),
       ].join("\n");
     });
   }
@@ -154,9 +160,9 @@ export abstract class HiLow extends Blackjack {
       const newBalance = await this.refundEscrowedBet(groupJid, normUser, refund, "hilow_cancel_refund");
 
       return [
-        "*HI-LOW DIBATALKAN*",
-        `Dikembalikan: +${formatRupiah(refund)} (Hangus 50%: -${formatRupiah(forfeit)})`,
-        `Dompet: ${formatRupiah(newBalance)}`,
+        uiHeader("HI-LOW DIBATALKAN"),
+        uiField("Dikembalikan", `+${formatRupiah(refund)} (Hangus 50%: -${formatRupiah(forfeit)})`),
+        uiField("Dompet", formatRupiah(newBalance)),
       ].join("\n");
     });
   }

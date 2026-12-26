@@ -22,7 +22,7 @@ export function formatShopCatalogMessage(catalog: readonly ShopItemSpec[]): stri
   return [
     uiHeader("TOKO RPG SULTAN"),
     `Kuota Peti: maks ${String(MAX_DAILY_SHOP_CRATE_BUY)}/hari WIB`,
-    `Katup Anti-Apes: maks ${String(MAX_DAILY_SHOP_BERLIAN_BUY)} Berlian & ${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)} Batu Tempa/hari`,
+    `Batas Beli Langka: maks ${String(MAX_DAILY_SHOP_BERLIAN_BUY)} Berlian & ${String(MAX_DAILY_SHOP_BATUTEMPA_BUY)} Batu Tempa/hari`,
     uiDivider(),
     uiSection("Kebutuhan & Pet"),
     ...supplies.map(fmtBuy),
@@ -43,36 +43,42 @@ export function formatShopBuyReceipt(res: ShopBuyBatchResult): string {
   if (res.items.length === 1 && res.items[0]) {
     const s = res.items[0];
     return [
-      "*[ PEMBELIAN BERHASIL ]*",
-      `Item: ${String(s.quantity)}x ${s.itemLabel}`,
-      `Total Bayar: ${formatRupiah(res.totalMoney)}`,
-      `Stok Kamu: ${String(s.remainingQty)} | Dompet: ${formatRupiah(res.currentMoney)}`,
+      uiHeader("PEMBELIAN BERHASIL"),
+      `Item: *${String(s.quantity)}x ${s.itemLabel}*`,
+      `Total Bayar: *${formatRupiah(res.totalMoney)}*`,
+      `Stok Kamu: *${String(s.remainingQty)}*`,
+      `Dompet: *${formatRupiah(res.currentMoney)}*`,
     ].join("\n");
   }
-  const lines = res.items.map(
-    (entry) => `- *${entry.itemLabel}* x${String(entry.quantity)} (${formatCompactRupiah(entry.subtotalMoney)}) | Stok: ${String(entry.remainingQty)}`,
+  const lines = res.items.map((entry) =>
+    uiBullet(
+      `*${entry.itemLabel}* x${String(entry.quantity)} (${formatCompactRupiah(entry.subtotalMoney)}) · Stok: ${String(entry.remainingQty)}`,
+    ),
   );
   return [
-    "*[ PEMBELIAN TOKO MULTI-ITEM ]*",
+    uiHeader("PEMBELIAN TOKO MULTI-ITEM"),
     ...lines,
-    `Total Bayar: -${formatRupiah(res.totalMoney)}`,
-    `Sisa Dompet: ${formatRupiah(res.currentMoney)}`,
+    uiDivider(),
+    `Total Bayar: *-${formatRupiah(res.totalMoney)}*`,
+    `Sisa Dompet: *${formatRupiah(res.currentMoney)}*`,
   ].join("\n");
 }
 
 export function formatShopSellAllReceipt(res: ShopSellAllResult, scope: ShopSellAllScope): string {
-  const lines = res.itemsSold.map(
-    (entry) => `- ${entry.itemLabel} x${String(entry.quantity)} = +${formatCompactRupiah(entry.subtotalMoney)}`,
+  const lines = res.itemsSold.map((entry) =>
+    uiBullet(`${entry.itemLabel} x${String(entry.quantity)} = *+${formatCompactRupiah(entry.subtotalMoney)}*`),
   );
   const safeNote =
     scope === "food"
-      ? "Info: Bahan crafting, potion, pakan/ramuan pet, dan peti tetap aman. Pakai .shop sellall bahan untuk jual material."
-      : "Info: Potion, pakan/ramuan pet, buff, dan peti tetap aman di tas.";
+      ? "_Bahan crafting, potion, pakan pet, dan peti tetap aman. Pakai *.shop sellall bahan* untuk jual material._"
+      : "_Potion, pakan pet, buff, dan peti tetap aman di tas._";
   return [
-    "*[ JUAL MASSAL TOKO BERHASIL ]*",
+    uiHeader("JUAL MASSAL BERHASIL"),
     ...lines,
-    `Total Item: ${String(res.totalQuantity)} unit | Hasil Jual: +${formatRupiah(res.totalMoney)}`,
-    `Dompet: ${formatRupiah(res.currentMoney)}`,
+    uiDivider(),
+    `Total Item: *${String(res.totalQuantity)} unit*`,
+    `Hasil Jual: *+${formatRupiah(res.totalMoney)}*`,
+    `Dompet: *${formatRupiah(res.currentMoney)}*`,
     safeNote,
   ].join("\n");
 }

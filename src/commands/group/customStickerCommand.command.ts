@@ -5,6 +5,7 @@ import {
 } from "../../services/group/customStickerCommand.service";
 import { identityResolverService } from "../../services/identity/identityResolver.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiHeader, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 async function canManageStickerCommands(context: CommandContext): Promise<boolean> {
@@ -31,20 +32,27 @@ export function createCustomStickerCommands(
       name: "setcmd",
       execute: async (context) => {
         if (!context.isGroup || !context.tenantGroup) {
-          await context.reply("Perintah .setcmd hanya bisa digunakan di grup aktif.");
+          context.markFailed?.("rejected");
+          await context.reply("Perintah *.setcmd* hanya bisa digunakan di grup aktif.");
           return;
         }
 
         try {
           if (!(await canManageStickerCommands(context))) {
-            await context.reply("Hanya Admin grup atau Tenant Owner yang bisa mengatur .setcmd.");
+            context.markFailed?.("rejected");
+            await context.reply("Hanya Admin Grup atau Pemilik Grup yang bisa mengatur pintasan stiker.");
             return;
           }
 
           const stickerHash = extractStickerFileSha256(context.quoted?.message);
           if (!stickerHash) {
+            context.markFailed?.("rejected");
             await context.reply(
-              "Reply stiker yang ingin dijadikan pintasan lalu ketik: *.setcmd <perintah>*\nContoh: *.setcmd .menu* atau *.setcmd .daily*",
+              uiUsage(
+                "PINTASAN STIKER",
+                ".setcmd <perintah> (balas stiker)",
+                [".setcmd .menu", ".setcmd .daily"],
+              ),
             );
             return;
           }
@@ -66,15 +74,15 @@ export function createCustomStickerCommands(
 
           await context.reply(
             [
-              "*[ STIKER COMMAND AKTIF ]*",
+              uiHeader("PINTASAN STIKER AKTIF"),
               `Perintah: *${saved.commandText}*`,
-              `ID Hash: ${saved.stickerHash.slice(0, 12)}...`,
               "",
-              "Sekarang setiap kali member mengirim stiker itu di grup ini, bot otomatis menjalankan perintah tersebut!",
+              "Setiap kali anggota mengirim stiker tersebut di grup ini, bot akan otomatis menjalankan perintah di atas.",
             ].join("\n"),
           );
         } catch (error: unknown) {
-          await context.reply(formatUserSafeError(error, "Gagal menyimpan stiker command."));
+          context.markFailed?.("error");
+          await context.reply(formatUserSafeError(error, "Gagal menyimpan pintasan stiker."));
         }
       },
     },
@@ -82,19 +90,22 @@ export function createCustomStickerCommands(
       name: "delcmd",
       execute: async (context) => {
         if (!context.isGroup || !context.tenantGroup) {
-          await context.reply("Perintah .delcmd hanya bisa digunakan di grup aktif.");
+          context.markFailed?.("rejected");
+          await context.reply("Perintah *.delcmd* hanya bisa digunakan di grup aktif.");
           return;
         }
 
         try {
           if (!(await canManageStickerCommands(context))) {
-            await context.reply("Hanya Admin grup atau Tenant Owner yang bisa menghapus .setcmd.");
+            context.markFailed?.("rejected");
+            await context.reply("Hanya Admin Grup atau Pemilik Grup yang bisa menghapus pintasan stiker.");
             return;
           }
 
           const stickerHash = extractStickerFileSha256(context.quoted?.message);
           if (!stickerHash) {
-            await context.reply("Reply stiker yang ingin dihapus pintasannya lalu ketik *.delcmd*.");
+            context.markFailed?.("rejected");
+            await context.reply("Balas stiker yang ingin dihapus pintasannya lalu ketik *.delcmd*.");
             return;
           }
 
@@ -104,13 +115,15 @@ export function createCustomStickerCommands(
           );
 
           if (!deleted) {
-            await context.reply("Stiker tersebut tidak terdaftar sebagai stiker command di grup ini.");
+            context.markFailed?.("rejected");
+            await context.reply("Stiker tersebut belum terdaftar sebagai pintasan di grup ini.");
             return;
           }
 
-          await context.reply("Pintasan stiker command berhasil dihapus.");
+          await context.reply("Pintasan stiker berhasil dihapus.");
         } catch (error: unknown) {
-          await context.reply(formatUserSafeError(error, "Gagal menghapus stiker command."));
+          context.markFailed?.("error");
+          await context.reply(formatUserSafeError(error, "Gagal menghapus pintasan stiker."));
         }
       },
     },
@@ -118,7 +131,8 @@ export function createCustomStickerCommands(
       name: "listcmd",
       execute: async (context) => {
         if (!context.isGroup || !context.tenantGroup) {
-          await context.reply("Perintah .listcmd hanya bisa digunakan di grup aktif.");
+          context.markFailed?.("rejected");
+          await context.reply("Perintah *.listcmd* hanya bisa digunakan di grup aktif.");
           return;
         }
 
@@ -126,26 +140,30 @@ export function createCustomStickerCommands(
           const rows = await customStickerCommandService.listCommands(context.chatJid);
           if (rows.length === 0) {
             await context.reply(
-              "Belum ada stiker command di grup ini.\nAdmin bisa menambahkan dengan reply stiker lalu ketik *.setcmd .menu*.",
+              [
+                uiHeader("DAFTAR PINTASAN STIKER"),
+                "Belum ada pintasan stiker di grup ini.",
+                "Admin dapat menambahkan dengan membalas stiker lalu ketik *.setcmd .menu*.",
+              ].join("\n"),
             );
             return;
           }
 
           const lines = rows.map(
-            (row, idx) =>
-              `${String(idx + 1)}. *${row.commandText}* (${row.stickerHash.slice(0, 10)}...)`,
+            (row, idx) => `${String(idx + 1)}. *${row.commandText}*`,
           );
 
           await context.reply(
             [
-              "*[ DAFTAR STIKER CMD ]*",
-              `Slot: ${String(rows.length)} / ${String(MAX_STICKER_COMMANDS_PER_GROUP)}`,
+              uiHeader("DAFTAR PINTASAN STIKER"),
+              `Terpakai: *${String(rows.length)} / ${String(MAX_STICKER_COMMANDS_PER_GROUP)} slot*`,
               "",
               ...lines,
             ].join("\n"),
           );
         } catch (error: unknown) {
-          await context.reply(formatUserSafeError(error, "Gagal membaca daftar stiker command."));
+          context.markFailed?.("error");
+          await context.reply(formatUserSafeError(error, "Gagal membaca daftar pintasan stiker."));
         }
       },
     },

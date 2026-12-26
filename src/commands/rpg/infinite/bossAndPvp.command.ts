@@ -7,6 +7,7 @@ import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
 import { sendEventBannerOrReply } from "../../../utils/eventBannerSender";
 import { getBotCanonicalJids, normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   formatBossFightResultMessage,
@@ -57,7 +58,13 @@ async function handleDungeon(context: CommandContext): Promise<void> {
       const lobby = await rpgGroupInteractionService.joinDungeonLobby(context.chatJid, sender);
       const list = lobby.players.map((p, idx) => `${String(idx + 1)}. ${tagOf(p)}`).join("\n");
       await context.reply(
-        [`*[ LOBBY DUNGEON CO-OP ]*`, `${tagOf(sender)} bergabung ke tim raid!`, `Anggota (${String(lobby.players.length)}/4):`, list, "Host ketik .dungeon mulai jika siap."].join("\n"),
+        [
+          uiHeader("LOBI DUNGEON CO-OP"),
+          `${tagOf(sender)} bergabung ke tim raid.`,
+          uiField("Anggota", `${String(lobby.players.length)}/4`),
+          list,
+          "Host ketik *.dungeon mulai* jika siap.",
+        ].join("\n"),
         { mentions: lobby.players },
       );
       return;
@@ -76,10 +83,11 @@ async function handleDungeon(context: CommandContext): Promise<void> {
     const list = lobby.players.map((p, idx) => `${String(idx + 1)}. ${tagOf(p)}`).join("\n");
     await context.reply(
       [
-        created ? "*[ LOBBY DUNGEON DIBUAT ]*" : "*[ LOBBY DUNGEON AKTIF ]*",
-        `Host: ${tagOf(lobby.hostJid)} | Anggota (${String(lobby.players.length)}/4):`,
+        uiHeader(created ? "LOBI DUNGEON DIBUAT" : "LOBI DUNGEON AKTIF"),
+        uiField("Host", tagOf(lobby.hostJid)),
+        uiField("Anggota", `${String(lobby.players.length)}/4`),
         list,
-        "Perintah: .dungeon join | .dungeon mulai | .dungeon batal",
+        uiQuickNav([".dungeon join", ".dungeon mulai", ".dungeon batal"]),
       ].join("\n"),
       { mentions: lobby.players },
     );
@@ -111,17 +119,20 @@ async function handleAttack(context: CommandContext): Promise<void> {
     }
     const res = await rpgGroupInteractionService.attackPlayer(context.chatJid, sender, target);
     if (!res.success) {
-      const fineLine =
-        res.failFinePaid && res.failFinePaid > 0n
-          ? `\nDenda Serangan Gagal (5%, Kas Negara): -${formatRupiah(res.failFinePaid)} (Dompet: ${formatRupiah(res.attackerMoney)})`
-          : "";
-      const ugdLine = res.attackerSentToUgd
-        ? `\nKamu tumbang terkena serangan balik dan masuk UGD ${String(res.ugdMinutes)} menit (.bebasugd).`
-        : "";
-      await context.reply(
-        `*[ SERANGAN DITANGKIS ]*\n${tagOf(sender)} menyerang ${tagOf(target)}, tapi armor lawan terlalu tebal.\nPower: ${String(res.attackerPower)} vs Defense ${String(res.defenderPower)}\nHP Kamu kena serangan balik -> ${String(res.attackerHpAfter)}/100${ugdLine}${fineLine}`,
-        { mentions: [sender, target] },
-      );
+      const failLines = [
+        uiHeader("SERANGAN DITANGKIS"),
+        `${tagOf(sender)} menyerang ${tagOf(target)}, tapi pertahanan lawan terlalu tebal.`,
+        uiField("Power vs Defense", `${String(res.attackerPower)} vs ${String(res.defenderPower)}`),
+        uiField("HP Kamu", `${String(res.attackerHpAfter)}/100 (serangan balik)`),
+      ];
+      if (res.attackerSentToUgd) {
+        failLines.push(`Kamu tumbang terkena serangan balik dan masuk UGD ${String(res.ugdMinutes)} menit (*.bebasugd*).`);
+      }
+      if (res.failFinePaid && res.failFinePaid > 0n) {
+        failLines.push(uiField("Denda Gagal (5%, Kas Negara)", `-${formatRupiah(res.failFinePaid)}`));
+        failLines.push(uiBoldField("Dompet", formatRupiah(res.attackerMoney)));
+      }
+      await context.reply(failLines.join("\n"), { mentions: [sender, target] });
       return;
     }
     const statusTarget = res.sentToUgd
@@ -130,10 +141,12 @@ async function handleAttack(context: CommandContext): Promise<void> {
         ? `Korban selamat dari UGD berkat *BPJS Sultan VIP* (HP distabilkan ${String(res.targetHpAfter)}/100).`
         : `Sisa HP Korban: ${String(res.targetHpAfter)}/100`;
     const caption = [
-      "*[ SERANGAN BERHASIL ]*",
-      `${tagOf(sender)} menyerang ${tagOf(target)} dan merampas dompetnya!`,
-      `Power: ${String(res.attackerPower)} vs Defense ${String(res.defenderPower)} | Damage: -${String(res.damageDealt)} HP`,
-      `Rampasan: +${formatRupiah(res.moneyLooted)} | Dompet: ${formatRupiah(res.attackerMoney)}`,
+      uiHeader("SERANGAN BERHASIL"),
+      `${tagOf(sender)} menyerang ${tagOf(target)} dan merampas dompetnya.`,
+      uiField("Power vs Defense", `${String(res.attackerPower)} vs ${String(res.defenderPower)}`),
+      uiField("Damage", `-${String(res.damageDealt)} HP`),
+      uiBoldField("Rampasan", `+${formatRupiah(res.moneyLooted)}`),
+      uiBoldField("Dompet", formatRupiah(res.attackerMoney)),
       statusTarget,
     ].join("\n");
     if (res.sentToUgd) {

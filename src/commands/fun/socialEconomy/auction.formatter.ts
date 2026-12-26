@@ -9,11 +9,11 @@ export function formatAuctionHelp(): string {
     uiBoldField("Harga Awal Min", formatCompactRupiah(AUCTION_MIN_START)),
     "",
     uiSection("Perintah Lelang"),
-    uiBullet(".lelang buka <barang> | <harga>"),
-    uiBullet(".bid <nominal> | Ajukan tawaran"),
-    uiBullet(".lelang info | Cek lelang aktif"),
-    uiBullet(".lelang tutup | Selesaikan & bayar"),
-    uiBullet(".lelang batal | Batalkan lelang"),
+    uiBullet("*.lelang buka <barang> | <harga>*"),
+    uiBullet("*.bid <nominal>* · Ajukan tawaran"),
+    uiBullet("*.lelang info* · Cek lelang aktif"),
+    uiBullet("*.lelang tutup* · Selesaikan & bayar"),
+    uiBullet("*.lelang batal* · Batalkan lelang"),
   ].join("\n");
 }
 

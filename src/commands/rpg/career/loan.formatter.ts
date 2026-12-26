@@ -27,7 +27,7 @@ export function formatLoanOverviewMessage(sender: string, info: LoanOverview): s
       uiField("Plafon", `Maks *${formatCompactRupiah(info.maxBorrowLimit)}*`),
       uiField("Bunga", `Flat ${String(PINJOL_INTEREST_PERCENT)}% (tenor 48 jam)`),
       uiField("Denda Telat", `+${String(PINJOL_LATE_FEE_DAILY_PCT)}%/hari (maks +${String(PINJOL_LATE_FEE_MAX_PCT)}%)`),
-      uiField("Kolateral", `Karir Lv.${String(PINJOL_COLLATERAL_MIN_CAREER_LEVEL)}+ atau punya Properti`),
+      uiField("Jaminan", `Karir Lv.${String(PINJOL_COLLATERAL_MIN_CAREER_LEVEL)}+ atau punya Properti`),
       "",
       uiQuickNav([`.pinjam <uang> (min ${formatCompactRupiah(PINJOL_MIN_AMOUNT)})`]),
     ].join("\n");

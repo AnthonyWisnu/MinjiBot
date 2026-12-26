@@ -1,3 +1,4 @@
+import { AppUserError } from "../../errors/appUserError";
 import { GroupMemberProfileRepository } from "../../repositories/groupMemberProfile.repository";
 import type { CommandContext } from "../../types/command";
 import {
@@ -5,6 +6,7 @@ import {
   normalizeUserJid,
   type ParticipantOrContactLike,
 } from "../../utils/jid";
+import { uiHeader, uiSection } from "../../utils/mobileUi";
 import { identityResolverService } from "../identity/identityResolver.service";
 import { activityBufferService } from "./activityBuffer.service";
 
@@ -30,7 +32,7 @@ export class GroupStatsService {
    */
   async getStats(context: CommandContext): Promise<StatsResponse> {
     if (!context.isGroup) {
-      throw new Error("Command ini hanya bisa digunakan di dalam grup.");
+      throw new AppUserError("Perintah ini hanya bisa digunakan di dalam grup aktif.");
     }
 
     await activityBufferService.flushGroup(context.chatJid);
@@ -60,16 +62,15 @@ export class GroupStatsService {
     }
 
     const text = [
-      "*STATISTIK AKTIVITAS GRUP*",
-      "",
-      `Total Member Terdata: *${stats.activeMembers.toLocaleString("id-ID")} member*`,
-      `Total Pesan Tercatat: *${stats.totalMessages.toLocaleString("id-ID")} pesan*`,
+      uiHeader("STATISTIK AKTIVITAS GRUP"),
+      `Total Anggota Terdata: *${stats.activeMembers.toLocaleString("id-ID")}*`,
+      `Total Pesan Tercatat: *${stats.totalMessages.toLocaleString("id-ID")}*`,
       `Aktivitas Terakhir: ${latestActiveText}`,
       "",
-      "*Top 5 Member Teraktif*",
+      uiSection("Top 5 Anggota Teraktif"),
       ...topLines,
       "",
-      "_Ketik .topaktif untuk melihat peringkat 10 besar._",
+      "_Ketik *.topaktif* untuk melihat peringkat 10 besar._",
     ].join("\n");
 
     return { text, mentions };
@@ -80,7 +81,7 @@ export class GroupStatsService {
    */
   async getTopActive(context: CommandContext): Promise<StatsResponse> {
     if (!context.isGroup) {
-      throw new Error("Command ini hanya bisa digunakan di dalam grup.");
+      throw new AppUserError("Perintah ini hanya bisa digunakan di dalam grup aktif.");
     }
 
     await activityBufferService.flushGroup(context.chatJid);
@@ -89,15 +90,15 @@ export class GroupStatsService {
 
     if (topMembers.length === 0) {
       return {
-        text: "*LEADERBOARD CHAT TERAKTIF*\n\n_Belum ada riwayat aktivitas chat yang tercatat di grup ini._",
+        text: `${uiHeader("PERINGKAT CHAT TERAKTIF")}\nBelum ada riwayat aktivitas chat yang tercatat di grup ini.`,
         mentions: [],
       };
     }
 
     const mentions: string[] = [];
     const lines: string[] = [
-      "*LEADERBOARD CHAT TERAKTIF*",
-      "Menampilkan 10 member dengan jumlah chat terbanyak:",
+      uiHeader("PERINGKAT CHAT TERAKTIF"),
+      "10 anggota dengan jumlah chat terbanyak:",
       "",
     ];
 
@@ -111,7 +112,7 @@ export class GroupStatsService {
     });
 
     lines.push("");
-    lines.push("_Aktivitas dihitung dari obrolan non-command di grup._");
+    lines.push("_Aktivitas dihitung dari obrolan biasa di grup._");
 
     return { text: lines.join("\n"), mentions };
   }
@@ -121,11 +122,11 @@ export class GroupStatsService {
    */
   async getSilentMembers(context: CommandContext, days = 7): Promise<StatsResponse> {
     if (!context.isGroup) {
-      throw new Error("Command ini hanya bisa digunakan di dalam grup.");
+      throw new AppUserError("Perintah ini hanya bisa digunakan di dalam grup aktif.");
     }
 
     if (!["SUPER_OWNER", "TENANT_OWNER", "TENANT_ADMIN"].includes(context.role)) {
-      throw new Error("Command ini hanya dapat digunakan oleh Owner atau Admin Tenant.");
+      throw new AppUserError("Perintah ini hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.");
     }
 
     const parsedDays = Math.max(1, Math.min(365, Math.floor(days)));
@@ -176,7 +177,7 @@ export class GroupStatsService {
 
     if (silentJids.length === 0) {
       return {
-        text: `*SIDER / MEMBER PASIF HUNTER*\n\nTidak ditemukan member pasif. Seluruh member aktif dalam *${String(parsedDays)} hari* terakhir.`,
+        text: `${uiHeader("ANGGOTA PASIF GRUP")}\nTidak ditemukan anggota pasif. Semua anggota aktif dalam *${String(parsedDays)} hari* terakhir.`,
         mentions: [],
       };
     }
@@ -187,9 +188,9 @@ export class GroupStatsService {
 
     const mentions: string[] = [];
     const lines: string[] = [
-      "*SIDER / MEMBER PASIF HUNTER*",
-      `Kriteria: Tidak aktif chat >= *${String(parsedDays)} hari* terakhir`,
-      `Terdeteksi *${String(silentJids.length)}* member pasif:`,
+      uiHeader("ANGGOTA PASIF GRUP"),
+      `Kriteria: Tidak aktif >= *${String(parsedDays)} hari*`,
+      `Terdeteksi: *${String(silentJids.length)} anggota*`,
       "",
     ];
 

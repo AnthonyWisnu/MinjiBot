@@ -4,26 +4,39 @@ import { identityResolverService } from "../../services/identity/identityResolve
 import { dailyClaimService } from "../../services/member/dailyClaim.service";
 import type { DailyClaimResult } from "../../services/member/dailyClaim.service";
 import { formatRupiah } from "../../utils/currency";
+import { uiBalanceBlock, uiBoldField, uiField, uiHeader } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import { WEALTH_TAX_DESCRIPTION } from "../formatters/wealthTax.formatter";
 
 function formatDailyResult(result: DailyClaimResult): string {
   const lines: string[] = [
-    "*[ BONUS HARIAN ]*",
-    `Uang diperoleh: +${formatRupiah(result.moneyGained)}`,
-    `Poin diperoleh: +${result.pointsGained.toLocaleString("id-ID")} Poin`,
-    `XP diperoleh: +${result.xpGained.toLocaleString("id-ID")} XP`,
+    uiHeader("BONUS HARIAN"),
+    uiBoldField("Uang Diperoleh", `+${formatRupiah(result.moneyGained)}`),
+    uiField("Poin Diperoleh", `+${result.pointsGained.toLocaleString("id-ID")} Poin`),
+    uiField("XP Diperoleh", `+${result.xpGained.toLocaleString("id-ID")} XP`),
   ];
 
   if (result.bonusLimitGained > 0) {
-    lines.push(`Bonus limit: +${String(result.bonusLimitGained)} Limit`);
+    lines.push(uiBoldField("Bonus Limit", `+${String(result.bonusLimitGained)} Limit`));
   }
 
-  lines.push(`Streak harian: ${String(result.currentStreak)} hari`);
+  lines.push(uiField("Streak Harian", `${String(result.currentStreak)} hari`));
   if (result.autoWealthTaxPaid > 0n) {
-    lines.push(`Pajak kekayaan: -${formatRupiah(result.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`);
+    lines.push(
+      uiField(
+        "Pajak Kekayaan",
+        `-${formatRupiah(result.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`,
+      ),
+    );
   }
-  lines.push(`Dompet: ${formatRupiah(result.currentMoney)} | Poin: ${result.currentPoints.toLocaleString("id-ID")} Poin | Limit: ${String(result.currentLimit)} Limit`);
+  lines.push(
+    "",
+    uiBalanceBlock([
+      { label: "Dompet", value: formatRupiah(result.currentMoney) },
+      { label: "Poin", value: `${result.currentPoints.toLocaleString("id-ID")} Poin` },
+      { label: "Limit", value: `${String(result.currentLimit)} Limit` },
+    ]),
+  );
 
   return lines.join("\n");
 }

@@ -8,17 +8,17 @@ import { uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
 import { tagOf } from "./arenaContext";
 
 export function formatPetPowerBreakdown(pet: PetArenaFighterSummary): string {
-  const stageText = pet.stage !== undefined ? ` | Stage ${String(pet.stage)}` : "";
+  const stageText = pet.stage !== undefined ? ` · Tahap ${String(pet.stage)}` : "";
   const header = `*${pet.label}* (Lv.${String(pet.level)}${stageText})`;
   if (
     pet.basePower !== undefined &&
     pet.tierBonus !== undefined &&
     pet.roll !== undefined
   ) {
-    return `${header}\n  Power Total *${String(pet.power)}* (Base ${String(pet.basePower)} + Tier ${String(pet.tierBonus)} + Roll ${String(pet.roll)})`;
+    return `${header}\n  Power Total: *${String(pet.power)}* (Kekuatan + Acak Arena)`;
   }
   if (pet.basePower !== undefined && pet.tierBonus !== undefined) {
-    return `${header}\n  Static Power *${String(pet.power)}* (Base ${String(pet.basePower)} + Tier ${String(pet.tierBonus)} + Roll Arena 10..45)`;
+    return `${header}\n  Power Dasar: *${String(pet.power)}* (+ Acak Arena)`;
   }
   return `${header} (Power ${String(pet.power)})`;
 }

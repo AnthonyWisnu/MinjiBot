@@ -1,6 +1,7 @@
 import { rpgInfiniteService, type ShopSellAllScope } from "../../../services/rpg/rpgInfinite.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveRpgGroup, resolveRpgSender } from "./rpgInfiniteContext";
 import { formatShopBuyReceipt, formatShopCatalogMessage, formatShopSellAllReceipt } from "./shop.formatter";
@@ -100,16 +101,17 @@ async function handleShop(context: CommandContext): Promise<void> {
       const res = await rpgInfiniteService.shopSell(context.chatJid, sender, itemArg, qtyOrAll);
       await context.reply(
         [
-          "*[ PENJUALAN BERHASIL ]*",
-          `Item: ${String(res.quantity)}x ${res.itemLabel}`,
-          `Hasil Jual: +${formatRupiah(res.totalMoney)} | Sisa Stok: ${String(res.remainingQty)}`,
-          `Dompet: ${formatRupiah(res.currentMoney)}`,
+          uiHeader("PENJUALAN BERHASIL"),
+          uiBoldField("Item", `${String(res.quantity)}x ${res.itemLabel}`),
+          uiBoldField("Hasil Jual", `+${formatRupiah(res.totalMoney)}`),
+          uiField("Sisa Stok", String(res.remainingQty)),
+          uiBoldField("Dompet", formatRupiah(res.currentMoney)),
         ].join("\n"),
       );
       return;
     }
 
-    await context.reply("Format toko: .shop list | .shop buy <item> [jml] | .shop sell <item> [jml|all] | .shop sellall [bahan|all]");
+    await context.reply("Format toko: *.shop list* · *.shop buy <item> [jml]* · *.shop sell <item> [jml|all]* · *.shop sellall [bahan|all]*");
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memproses transaksi toko."));
   }

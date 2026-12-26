@@ -38,7 +38,7 @@ export class MenuCoreSections {
         ".temaprofil [beli|pakai]",
         ".dompet [@user]",
         ".ekonomigrup (Admin)",
-        ".eventxp [durasi] (Super Owner)",
+        ".eventxp [durasi] (Pemilik Bot)",
         ".poin",
         ".limit",
         ".xp",

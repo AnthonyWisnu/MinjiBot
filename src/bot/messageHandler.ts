@@ -19,6 +19,7 @@ import { activityBufferService } from "../services/stats/activityBuffer.service"
 import { formatCompactRupiah } from "../utils/currency";
 import { isGroupJid, normalizeUserJid } from "../utils/jid";
 import { extractSoundStickerMetadata, extractSoundStickerPayloads } from "../utils/mediaTarget";
+import { uiHeader } from "../utils/mobileUi";
 import { rememberIncomingAudioSticker } from "../services/media/sticker/soundStickerStore";
 import { formatUserSafeError } from "../utils/userSafeError";
 import { parseCommandMessage, parseSyntheticCommandMessage } from "./messageParser";
@@ -244,9 +245,9 @@ async function handleIncomingMessage(
               `+${formatCompactRupiah(lvl.moneyGained)}`,
               `+${String(lvl.pointsGained)} Poin`,
               ...(lvl.limitGained > 0 ? [`+${String(lvl.limitGained)} Limit`] : []),
-            ].join(" | ");
+            ].join(" · ");
             await socket.sendMessage(targetGroup, {
-              text: `*[ LEVEL UP ]*\n${userTag} naik ke *Lv.${String(lvl.newLevel)}* (${rewards})`,
+              text: `${uiHeader("LEVEL UP")}\n${userTag} naik ke *Lv.${String(lvl.newLevel)}*\nHadiah: ${rewards}`,
               mentions: [targetUser],
             });
           })

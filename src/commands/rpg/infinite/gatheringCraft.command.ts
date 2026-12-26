@@ -1,6 +1,7 @@
 import { rpgInfiniteService } from "../../../services/rpg/rpgInfinite.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader, uiQuickNav, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveRpgGroup, formatItemList, resolveRpgSender, tagOf } from "./rpgInfiniteContext";
 
@@ -9,7 +10,7 @@ async function handleHeal(context: CommandContext): Promise<void> {
   const rawCount = context.args[0];
   const count = rawCount ? Number.parseInt(rawCount, 10) : undefined;
   if (rawCount && (count === undefined || !Number.isInteger(count) || count <= 0)) {
-    await context.reply("Format salah. Gunakan: .heal [jumlah potion]\nContoh: .heal atau .heal 2");
+    await context.reply(uiUsage("PULIHKAN HP", ".heal [jumlah potion]", [".heal", ".heal 2"]));
     return;
   }
   try {
@@ -17,10 +18,10 @@ async function handleHeal(context: CommandContext): Promise<void> {
     const res = await rpgInfiniteService.healPlayer(context.chatJid, sender, count);
     await context.reply(
       [
-        "*[ PULIHKAN HP ]*",
-        `Potion dipakai: ${String(res.potionsUsed)}`,
-        `HP Sekarang: ${String(res.hpBefore)} -> *${String(res.hpAfter)}/100*`,
-        `Sisa Potion: ${String(res.potionsLeft)}`,
+        uiHeader("PULIHKAN HP"),
+        uiField("Potion Dipakai", String(res.potionsUsed)),
+        uiField("HP Sekarang", `${String(res.hpBefore)} -> *${String(res.hpAfter)}/100*`),
+        uiField("Sisa Potion", String(res.potionsLeft)),
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -35,14 +36,15 @@ async function handleAdventure(context: CommandContext): Promise<void> {
     const res = await rpgInfiniteService.runAdventure(context.chatJid, sender);
     await context.reply(
       [
-        "*[ PETUALANGAN RPG ]*",
-        `${tagOf(sender)} menjelajahi *${res.zone}*!`,
-        `Uang: +${formatRupiah(res.moneyGained)} | XP: +${String(res.xpGained)} XP`,
-        `Item: ${formatItemList(res.itemsFound)}`,
-        `Peti: ${res.crateFound ? `1x ${res.crateFound} crate` : "-"}`,
-        `HP: -${String(res.hpLost)} (Sisa ${String(res.hpAfter)}/100)`,
-        ...(res.enchantNote ? [`Enchant: ${res.enchantNote}`] : []),
-        `Dompet: ${formatRupiah(res.currentMoney)}`,
+        uiHeader("PETUALANGAN RPG"),
+        `${tagOf(sender)} menjelajahi *${res.zone}*.`,
+        uiBoldField("Uang", `+${formatRupiah(res.moneyGained)}`),
+        uiField("XP", `+${String(res.xpGained)} XP`),
+        uiField("Item", formatItemList(res.itemsFound)),
+        uiField("Peti", res.crateFound ? `1x peti ${res.crateFound}` : "-"),
+        uiField("HP", `-${String(res.hpLost)} (Sisa ${String(res.hpAfter)}/100)`),
+        ...(res.enchantNote ? [uiField("Enchant", res.enchantNote)] : []),
+        uiBoldField("Dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -62,12 +64,13 @@ async function handleGather(context: CommandContext, action: "nebang" | "berkebo
       res.toolBonusPercent > 0 ? ` (Bonus ${toolName} Lv.${String(res.toolLevel ?? 0)} +${String(res.toolBonusPercent)}%)` : "";
     await context.reply(
       [
-        `*[ ${title} ]*`,
-        `Pelaku: ${tagOf(sender)}`,
-        `Uang: +${formatRupiah(res.moneyGained)}${bonusText} | XP: +${String(res.xpGained)} XP`,
-        `Hasil: ${formatItemList(res.itemsGained)}`,
-        ...(res.enchantNote ? [`Enchant: ${res.enchantNote}`] : []),
-        `Dompet: ${formatRupiah(res.currentMoney)}`,
+        uiHeader(title),
+        uiField("Pelaku", tagOf(sender)),
+        uiField("Uang", `+${formatRupiah(res.moneyGained)}${bonusText}`),
+        uiField("XP", `+${String(res.xpGained)} XP`),
+        uiField("Hasil", formatItemList(res.itemsGained)),
+        ...(res.enchantNote ? [uiField("Enchant", res.enchantNote)] : []),
+        uiBoldField("Dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -83,14 +86,13 @@ async function handleCook(context: CommandContext): Promise<void> {
     const recipes = rpgInfiniteService.listCookRecipes();
     const lines = recipes.map((r, idx) => {
       const ings = Object.entries(r.ingredients).map(([k, v]) => `${String(v)} ${k}`).join(" + ");
-      return `*${String(idx + 1)}. ${r.label}* (${r.id})\n  Bahan: ${ings} | Jual: ${formatCompactRupiah(r.sellPrice)} | Buff: ${r.buffDesc}`;
+      return `${String(idx + 1)}. *${r.label}* (${r.id})\n   Bahan: ${ings}\n   Jual: ${formatCompactRupiah(r.sellPrice)} · Buff: ${r.buffDesc}`;
     });
     await context.reply(
       [
-        "*[ DAPUR RESEP MASAK ]*",
+        uiHeader("DAPUR RESEP MASAK"),
         ...lines,
-        "",
-        "Perintah: .masak <resep> [jml] | .makan <resep> | .shop sell <resep> all",
+        uiQuickNav([".masak <resep> [jml]", ".makan <resep>", ".shop sell <resep> all"]),
       ].join("\n"),
     );
     return;
@@ -107,11 +109,11 @@ async function handleCook(context: CommandContext): Promise<void> {
     const res = await rpgInfiniteService.cookFood(context.chatJid, sender, recipeArg, qty);
     await context.reply(
       [
-        "*[ MEMASAK BERHASIL ]*",
-        `Masakan: ${String(res.quantity)}x *${res.recipeLabel}*`,
-        `XP Didapat: +${String(res.xpGained)} XP`,
-        `Total Stok: ${String(res.totalOwned)} (${formatRupiah(res.sellValueEach)}/porsi)`,
-        `Tips: Santap lewat .makan ${res.recipeId} atau jual lewat .shop sell ${res.recipeId} all.`,
+        uiHeader("MEMASAK BERHASIL"),
+        uiBoldField("Masakan", `${String(res.quantity)}x ${res.recipeLabel}`),
+        uiField("XP Didapat", `+${String(res.xpGained)} XP`),
+        uiField("Total Stok", `${String(res.totalOwned)} (${formatRupiah(res.sellValueEach)}/porsi)`),
+        `Tips: Santap lewat *.makan ${res.recipeId}* atau jual lewat *.shop sell ${res.recipeId} all*.`,
       ].join("\n"),
     );
   } catch (error: unknown) {

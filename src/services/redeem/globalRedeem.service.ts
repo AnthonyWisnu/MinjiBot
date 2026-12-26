@@ -200,23 +200,21 @@ export class GlobalRedeemService {
       await this.redeemRepo.lockByCode?.(tx, code);
       const record = await this.redeemRepo.findByCode(code, tx);
       if (!record) throw new AppUserError(`Kode redeem "${code}" tidak ditemukan.`);
-      if (!record.isActive) throw new AppUserError(`Kode redeem "${code}" sudah dinonaktifkan oleh Super Owner.`);
+      if (!record.isActive) throw new AppUserError(`Kode redeem "${code}" sudah dinonaktifkan.`);
       if (record.expiresAt && record.expiresAt.getTime() <= now.getTime()) {
         throw new AppUserError(`Kode redeem "${code}" sudah kedaluwarsa.`);
       }
       if (record.scope === "GROUP" && record.targetGroupJid !== groupJid) {
-        throw new AppUserError(
-          `Kode redeem "${code}" hanya berlaku khusus untuk grup target (${record.targetTenantCode ?? "lain"}).`,
-        );
+        throw new AppUserError(`Kode redeem "${code}" hanya berlaku untuk grup tertentu.`);
       }
       if (record.scope === "NON_GLOBAL" && !tenant?.excludedFromGlobal) {
-        throw new AppUserError(`Kode redeem "${code}" hanya berlaku di grup non-global.`);
+        throw new AppUserError(`Kode redeem "${code}" hanya berlaku di grup khusus.`);
       }
 
       const existingClaimed = parseClaimedJids(record.claimedByJids);
       const claimedSet = new Set(existingClaimed.map((j) => normalizeUserJid(j)).filter(Boolean));
       if (candidateJids.some((jid) => claimedSet.has(jid))) {
-        throw new AppUserError(`Akun ini sudah pernah mengklaim kode "${code}".`);
+        throw new AppUserError(`Kamu sudah pernah mengklaim kode "${code}".`);
       }
       if (record.claimedCount >= record.maxClaims) {
         throw new AppUserError(`Kuota klaim untuk kode "${code}" sudah habis.`);
@@ -269,7 +267,7 @@ export class GlobalRedeemService {
     const code = patch.code.trim().toUpperCase();
     const existing = await this.redeemRepo.findByCode(code);
     if (!existing) throw new AppUserError(`Kode event "${code}" tidak ditemukan.`);
-    if (!this.redeemRepo.updateById) throw new AppUserError("Penyimpanan edit kode belum tersedia.");
+    if (!this.redeemRepo.updateById) throw new AppUserError("Fitur ubah kode belum tersedia saat ini.");
     const effectiveScope = patch.scope ?? existing.scope;
     let targetGroup: TenantGroup | null = null;
     if (effectiveScope === "GROUP") {

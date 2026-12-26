@@ -26,7 +26,7 @@ export async function handlePortofolio(context: CommandContext): Promise<void> {
       [
         uiHeader("PORTOFOLIO KEKAYAAN"),
         uiField("Investor", tagOf(sender)),
-        uiBoldField("Net Worth", formatCompactRupiah(pf.netWorth)),
+        uiBoldField("Total Kekayaan", formatCompactRupiah(pf.netWorth)),
         uiDivider(),
         uiSection("Rincian Aset"),
         uiBullet(`Dompet: ${formatCompactRupiah(pf.moneyBalance)}`),
@@ -61,15 +61,16 @@ export async function handleHargaKripto(context: CommandContext): Promise<void> 
           ? `$${t.usd.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
           : `$${t.usd.toFixed(6)}`;
       return [
-        `• *${String(idx + 1)}. ${t.symbol}* (${t.name}) ${tag}`,
-        `  • IDR: *${idrText}* · USD: ${usdText} (${formatPct(t.change24h)} 24j)`,
+        `*${String(idx + 1)}. ${t.symbol}* (${t.name}) ${tag}`,
+        `  IDR: *${idrText}*`,
+        `  USD: ${usdText} (${formatPct(t.change24h)} 24j)`,
       ].join("\n");
     });
 
     await context.reply(
       [
-        uiHeader("HARGA KRIPTO LIVE"),
-        "Sumber: CoinGecko Real-Time",
+        uiHeader("HARGA KRIPTO TERKINI"),
+        "Data pasar kripto terkini (IDR & USD)",
         uiDivider(),
         lines.join("\n\n"),
         uiQuickNav([".hargakripto <btc|eth|sol|doge|ton|pepe|sui>"]),

@@ -53,11 +53,11 @@ export class AntiSpamDetector {
     );
 
     bucket.messageTimes = pushWindow(bucket.messageTimes, now, MESSAGE_FLOOD_WINDOW_MS);
-    if (bucket.messageTimes.length >= MESSAGE_FLOOD_LIMIT) return "message flood";
+    if (bucket.messageTimes.length >= MESSAGE_FLOOD_LIMIT) return "pesan dikirim terlalu cepat";
 
     if (isCommand) {
       bucket.commandTimes = pushWindow(bucket.commandTimes, now, COMMAND_FLOOD_WINDOW_MS);
-      if (bucket.commandTimes.length >= COMMAND_FLOOD_LIMIT) return "command flood";
+      if (bucket.commandTimes.length >= COMMAND_FLOOD_LIMIT) return "perintah dikirim bertubi-tubi";
     }
 
     if (text.length > 0) {
@@ -66,12 +66,12 @@ export class AntiSpamDetector {
       } else {
         bucket.repeatedText = { text, count: 1, firstAt: now };
       }
-      if (bucket.repeatedText.count >= REPEATED_TEXT_LIMIT) return "repeated text";
+      if (bucket.repeatedText.count >= REPEATED_TEXT_LIMIT) return "teks yang sama dikirim berulang";
     }
 
     if (isMedia) {
       bucket.mediaTimes = pushWindow(bucket.mediaTimes, now, MEDIA_SPAM_WINDOW_MS);
-      if (bucket.mediaTimes.length >= MEDIA_SPAM_LIMIT) return "media spam";
+      if (bucket.mediaTimes.length >= MEDIA_SPAM_LIMIT) return "spam media bertubi-tubi";
     }
 
     return null;

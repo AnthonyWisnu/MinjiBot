@@ -9,6 +9,7 @@ import {
   parseBigIntAmountOrAll,
   parsePositiveMoneyInput,
 } from "../../utils/currency";
+import { uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import { ensureActiveGroup, resolveCanonicalSender } from "./wallet/walletContext";
 import { handleTransferMoney } from "./wallet/transfer";
@@ -25,7 +26,9 @@ async function handleDeposit(context: CommandContext, forceAll = false): Promise
   if (!(await ensureActiveGroup(context))) return;
   const parsed = forceAll ? "all" : parseBigIntAmountOrAll(context.args[0]);
   if (parsed === null) {
-    await context.reply("Format salah.\nGunakan: .atm <jumlah|all> atau .atmall\nContoh: .atm 50rb atau .atm all");
+    await context.reply(
+      uiUsage("SETOR KE BANK", ".atm <jumlah|all>", [".atm 50rb", ".atm all", ".atmall"]),
+    );
     return;
   }
 
@@ -46,7 +49,9 @@ async function handleWithdraw(context: CommandContext, forceAll = false): Promis
   if (!(await ensureActiveGroup(context))) return;
   const parsed = forceAll ? "all" : parseBigIntAmountOrAll(context.args[0]);
   if (parsed === null) {
-    await context.reply("Format salah.\nGunakan: .pull <jumlah|all> atau .pullall\nContoh: .pull 25rb atau .pull all");
+    await context.reply(
+      uiUsage("TARIK DARI BANK", ".pull <jumlah|all>", [".pull 25rb", ".pull all", ".pullall"]),
+    );
     return;
   }
 
@@ -68,7 +73,12 @@ async function handleExchangeMoneyToPoints(context: CommandContext): Promise<voi
   const pointsAmount = parsePositiveMoneyInput(context.args[0]);
   if (pointsAmount === null) {
     await context.reply(
-      `Format salah.\nGunakan: .tukar <jumlah poin>\nKurs: ${formatRupiah(EXCHANGE_MONEY_PER_POINT)} = 1 Poin\nContoh: .tukar 10`,
+      uiUsage(
+        "TUKAR POIN",
+        ".tukar <jumlah poin>",
+        [".tukar 10"],
+        `Kurs: ${formatRupiah(EXCHANGE_MONEY_PER_POINT)} = 1 Poin.`,
+      ),
     );
     return;
   }

@@ -261,6 +261,7 @@ export class SambungKataService {
     ]);
 
     const tag = `@${normUser.split("@")[0] ?? normUser}`;
+    const isCapped = Boolean(settlement?.capped);
     if (isComboWin) {
       this.sessions.delete(groupJid);
       return {
@@ -268,9 +269,11 @@ export class SambungKataService {
         finished: true,
         mentions: [normUser],
         text: [
-          "*COMBO SAMBUNG KATA 10X*",
+          "*[ COMBO SAMBUNG KATA 10X ]*",
           `${tag} menutup rantai dengan kata *${cleaned}*!`,
-          `Hadiah Combo: *${formatRupiah(settlement?.money ?? moneyReward)}* + ${String(settlement?.points ?? pointsReward)} Poin + ${String(settlement?.xp ?? xpReward)} XP`,
+          isCapped
+            ? "_Kuota hadiah game harian sudah penuh (tetap bisa lanjut main!)._"
+            : `Hadiah Combo: *${formatRupiah(settlement?.money ?? moneyReward)}* · +${String(settlement?.points ?? pointsReward)} Poin · +${String(settlement?.xp ?? xpReward)} XP`,
           "",
           "Ketik *.sambungkata* untuk mulai ronde baru!",
         ].join("\n"),
@@ -283,8 +286,10 @@ export class SambungKataService {
       finished: false,
       mentions: [normUser],
       text: [
-        "*SAMBUNG KATA*",
-        `${tag}: *${cleaned}* (+${formatRupiah(settlement?.money ?? moneyReward)} & +${String(settlement?.xp ?? xpReward)} XP)`,
+        "*[ SAMBUNG KATA ]*",
+        isCapped
+          ? `${tag}: *${cleaned}* _(kuota hadiah harian sudah penuh)_`
+          : `${tag}: *${cleaned}* (+${formatRupiah(settlement?.money ?? moneyReward)} · +${String(settlement?.xp ?? xpReward)} XP)`,
         `Rantai: ${String(session.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
         `Lanjut huruf: *${nextLetter}*`,
       ].join("\n"),

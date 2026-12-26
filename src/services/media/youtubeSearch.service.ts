@@ -75,7 +75,7 @@ export class YoutubeSearchService {
   async searchVideos(query: string, limit: number): Promise<YoutubeSearchResult[]> {
     const normalizedQuery = query.trim();
     if (!normalizedQuery) {
-      throw new Error("Judul lagu tidak boleh kosong.");
+      throw new AppUserError("Judul lagu tidak boleh kosong. Contoh: *.play evaluasi hindia*");
     }
 
     const startedAt = Date.now();
@@ -83,7 +83,7 @@ export class YoutubeSearchService {
     videos = videos.slice(0, limit);
 
     if (videos.length === 0) {
-      throw new Error("Video YouTube tidak ditemukan.");
+      throw new AppUserError("Lagu atau video tidak ditemukan. Coba gunakan kata kunci yang lebih spesifik.");
     }
 
     logger.info(
@@ -133,7 +133,7 @@ export class YoutubeSearchService {
     }
 
     if (!resolved) {
-      throw new Error("Video YouTube tidak ditemukan.");
+      throw new AppUserError("Video YouTube tidak ditemukan atau tidak tersedia untuk diputar.");
     }
 
     logger.info(

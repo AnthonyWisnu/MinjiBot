@@ -81,7 +81,7 @@ export function buildProfileCardSvg(input: ProfileCardInput, theme: ProfileTheme
 
   const boxes = [
     formatBox(250, 204, "DOMPET & BANK", walletStr, `Bank: ${bankStr}`, "#FBBF24", theme),
-    formatBox(413, 204, "NET WORTH", netWorthStr, `Rank Grup: ${rankTag}`, accentColor, theme),
+    formatBox(413, 204, "TOTAL KEKAYAAN", netWorthStr, `Peringkat: ${rankTag}`, accentColor, theme),
     formatBox(576, 204, "POIN & LIMIT", `${pointsStr} P`, `Limit: ${limitStr}`, "#38BDF8", theme),
     formatBox(250, 296, "LEVEL & WIN", `Lv.${levelNum}`, `Win: ${winRateStr}`, theme.accentSecondary, theme),
     formatBox(413, 296, "PASANGAN", partnerMain, partnerSub, "#F472B6", theme),
@@ -121,7 +121,7 @@ export function buildProfileCardSvg(input: ProfileCardInput, theme: ProfileTheme
   <rect x="250" y="168" width="480" height="14" rx="7" fill="${theme.boxEnd}" stroke="${theme.boxStroke}" stroke-width="1" />
   <rect x="250" y="168" width="${String(barWidth)}" height="14" rx="7" fill="url(#xpBar)" />
   ${boxes}
-  <text x="55" y="420" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#94A3B8">MINJIBOT V3 - VERIFIED MEMBER CARD</text>
+  <text x="55" y="420" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#94A3B8">MINJIBOT - KARTU PROFIL ANGGOTA</text>
   <text x="730" y="420" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#94A3B8" text-anchor="end">Bergabung: ${safeCreatedAt}</text>
 </svg>`;
 }

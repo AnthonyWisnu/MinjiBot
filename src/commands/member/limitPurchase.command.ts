@@ -6,14 +6,16 @@ import {
   LIMIT_PRICE_POINTS,
 } from "../../services/member/limitPurchase.service";
 import type { LimitPurchaseResult } from "../../services/member/limitPurchase.service";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 function formatPurchaseResult(result: LimitPurchaseResult): string {
   return [
-    "*[ BELI LIMIT BERHASIL ]*",
-    `Limit dibeli: ${String(result.limitsBought)} Limit`,
-    `Poin digunakan: ${result.pointsSpent.toLocaleString("id-ID")} Poin`,
-    `Sisa Poin: ${result.currentPoints.toLocaleString("id-ID")} Poin | Limit: ${String(result.currentLimit)} Limit`,
+    uiHeader("BELI LIMIT BERHASIL"),
+    uiBoldField("Limit dibeli", `${String(result.limitsBought)} Limit`),
+    uiField("Poin digunakan", `${result.pointsSpent.toLocaleString("id-ID")} Poin`),
+    uiField("Sisa Poin", `${result.currentPoints.toLocaleString("id-ID")} Poin`),
+    uiField("Total Limit", `${String(result.currentLimit)} Limit`),
   ].join("\n");
 }
 
@@ -28,7 +30,12 @@ async function executeLimitPurchase(context: CommandContext): Promise<void> {
   if (!rawAmount) {
     context.markFailed?.("rejected");
     await context.reply(
-      `Gunakan: .belilimit <jumlah>\nHarga: ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} poin per limit.`,
+      uiUsage(
+        "BELI LIMIT",
+        ".belilimit <jumlah>",
+        [".belilimit 2", ".buyall"],
+        `Harga: ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} Poin per 1 Limit.`,
+      ),
     );
     return;
   }
@@ -52,14 +59,15 @@ async function executeLimitPurchase(context: CommandContext): Promise<void> {
     if (error instanceof InvalidAmountError) {
       context.markFailed?.("rejected");
       await context.reply(
-        `Jumlah tidak valid. Masukkan bilangan bulat positif.\nContoh: .belilimit 2`,
+        uiUsage("BELI LIMIT", ".belilimit <jumlah>", [".belilimit 2"], "Masukkan bilangan bulat positif."),
       );
       return;
     }
     if (error instanceof InsufficientPointsError) {
       context.markFailed?.("rejected");
       await context.reply(
-        `Poin tidak cukup. Harga ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} poin per limit.`,
+        error.message ||
+          `Poin tidak cukup. Harga ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} Poin per limit.`,
       );
       return;
     }
@@ -90,7 +98,8 @@ async function executeBuyAllLimits(context: CommandContext): Promise<void> {
     if (error instanceof InsufficientPointsError) {
       context.markFailed?.("rejected");
       await context.reply(
-        `Poin tidak cukup. Harga ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} poin per limit.`,
+        error.message ||
+          `Poin tidak cukup. Harga ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} Poin per limit.`,
       );
       return;
     }

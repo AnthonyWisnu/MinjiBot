@@ -31,7 +31,7 @@ export function formatListBountyMessage(
   const mentions = list.map((b) => b.targetJid);
   const lines = list.map(
     (b, idx) =>
-      `${String(idx + 1)}. ${tagOf(b.targetJid)}: *${formatCompactRupiah(b.amount)}* (${String(b.postersCount)} pemasang | ${formatRemainingDuration(Math.max(0, b.expiresAt - nowMs))})`,
+      `${String(idx + 1)}. ${tagOf(b.targetJid)}: *${formatCompactRupiah(b.amount)}* (${String(b.postersCount)} pemasang · ${formatRemainingDuration(Math.max(0, b.expiresAt - nowMs))})`,
   );
 
   const text = [
@@ -74,10 +74,8 @@ export function formatHuntBountyFailMessage(res: HuntBountyResult): string {
     uiField("Pemburu", `${tagOf(res.hunterJid)} (Power: ${String(res.hunterPower)})`),
     uiField("Target", `${tagOf(res.targetJid)} (Power: *${String(res.targetPower)}*)`),
     "Buronan berhasil meloloskan diri! Bounty tetap aktif di papan.",
-    uiField(
-      "Denda",
-      `-${formatRupiah(res.failPenaltyPaid)} | HP Kamu: ${String(res.hunterHpAfter)}/100`,
-    ),
+    uiField("Denda", `-${formatRupiah(res.failPenaltyPaid)}`),
+    uiField("HP Kamu", `${String(res.hunterHpAfter)}/100`),
     uiField("Bonus", `+${String(res.xpGained)} XP pengalaman`),
     uiBullet("Cek buronan lain lewat .listbounty"),
   ].join("\n");

@@ -107,10 +107,10 @@ export class QuickQuizService {
         alreadyActive: true,
         session: existing,
         text: [
-          `*${QUICK_QUIZ_LABELS[existing.kind]} MASIH AKTIF*`,
+          `*[ ${QUICK_QUIZ_LABELS[existing.kind]} MASIH AKTIF ]*`,
           existing.question.prompt,
           "",
-          "_Swipe/reply pesan ini untuk menjawab, atau ketik .nyerah / .<game> skip._",
+          `_Swipe/reply pesan ini untuk menjawab, atau ketik *.nyerah* / *.${existing.kind} skip*._`,
         ].join("\n"),
       };
     }

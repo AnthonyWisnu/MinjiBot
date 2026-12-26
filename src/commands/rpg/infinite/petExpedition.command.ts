@@ -2,21 +2,24 @@ import { normalizePetType, PET_EXPEDITION_DURATION_MS } from "../../../services/
 import { type PetExpeditionClaimResult, rpgInfiniteService } from "../../../services/rpg/rpgInfinite.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader, uiQuickNav, uiSection, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveRpgGroup, formatItemList, resolveRpgSender, tagOf } from "./rpgInfiniteContext";
 
 function formatClaimedExpedition(res: PetExpeditionClaimResult): string {
   const lvNote =
     res.petNewLevel > res.petOldLevel
-      ? `Lv.${String(res.petOldLevel)} -> *Lv.${String(res.petNewLevel)}* (NAIK LEVEL)`
+      ? `Lv.${String(res.petOldLevel)} -> *Lv.${String(res.petNewLevel)}* (Naik Level)`
       : `Lv.${String(res.petNewLevel)} (+${String(res.petExpGained)} EXP Pet)`;
   return [
-    "*[ EKSPEDISI PET SELESAI ]*",
-    `Pet: *${res.petLabel}* (${lvNote}) | Lokasi: ${res.zoneName}`,
-    `Uang: +${formatRupiah(res.moneyGained)} | XP Kamu: +${String(res.xpGained)} XP`,
-    `Bawaan: ${formatItemList(res.itemsFound)}`,
-    `Peti: ${res.crateFound ? `1x ${res.crateFound} crate` : "-"}`,
-    `Dompet: ${formatRupiah(res.currentMoney)}`,
+    uiHeader("EKSPEDISI PET SELESAI"),
+    uiField("Pet", `*${res.petLabel}* (${lvNote})`),
+    uiField("Lokasi", res.zoneName),
+    uiBoldField("Uang", `+${formatRupiah(res.moneyGained)}`),
+    uiField("XP Kamu", `+${String(res.xpGained)} XP`),
+    uiField("Bawaan", formatItemList(res.itemsFound)),
+    uiField("Peti", res.crateFound ? `1x peti ${res.crateFound}` : "-"),
+    uiBoldField("Dompet", formatRupiah(res.currentMoney)),
   ].join("\n");
 }
 
@@ -43,11 +46,11 @@ async function handleEkspedisiPet(context: CommandContext): Promise<void> {
         }
         await context.reply(
           [
-            "*[ EKSPEDISI PET AKTIF ]*",
-            `Pet: *${st.active.petLabel}* (Lv.${String(st.active.petLevel)})`,
-            `Lokasi: ${st.active.zoneName}`,
-            `Sisa waktu: *${formatRemainingDuration(st.active.remainingMs)}*`,
-            "Ambil hasil setelah selesai: .ekspedisipet klaim",
+            uiHeader("EKSPEDISI PET AKTIF"),
+            uiBoldField("Pet", `${st.active.petLabel} (Lv.${String(st.active.petLevel)})`),
+            uiField("Lokasi", st.active.zoneName),
+            uiBoldField("Sisa Waktu", formatRemainingDuration(st.active.remainingMs)),
+            "Ambil hasil setelah selesai lewat *.ekspedisipet klaim*.",
           ].join("\n"),
         );
         return;
@@ -57,18 +60,18 @@ async function handleEkspedisiPet(context: CommandContext): Promise<void> {
         st.ownedPets.length > 0
           ? st.ownedPets.map(
               (p, idx) =>
-                `${String(idx + 1)}. *${p.label}* (${p.id}) - Lv.${String(p.level)} | Kenyang ${String(p.hunger)}%`,
+                `${String(idx + 1)}. *${p.label}* (${p.id}) · Lv.${String(p.level)} · Kenyang ${String(p.hunger)}%`,
             )
-          : ["Belum punya pet. Adopsi di .petshop atau .telurpet."];
+          : ["Belum punya pet. Adopsi di *.petshop* atau *.telurpet*."];
       await context.reply(
         [
-          "*[ EKSPEDISI PET ]*",
-          `Durasi: ${formatRemainingDuration(PET_EXPEDITION_DURATION_MS)} | Loot: Pakan, Bahan, Ramuan, Peti`,
+          uiHeader("EKSPEDISI PET"),
+          uiField("Durasi", formatRemainingDuration(PET_EXPEDITION_DURATION_MS)),
+          uiField("Hadiah", "Pakan, Bahan, Ramuan, dan Peti"),
           "",
-          "*Pet Siap Berangkat:*",
+          uiSection("Pet Siap Berangkat"),
           ...petLines,
-          "",
-          "Perintah: .ekspedisipet <pet|mulai> | .ekspedisipet klaim",
+          uiQuickNav([".ekspedisipet <pet|mulai>", ".ekspedisipet klaim"]),
         ].join("\n"),
       );
       return;
@@ -76,18 +79,24 @@ async function handleEkspedisiPet(context: CommandContext): Promise<void> {
 
     const chosenPet = sub === "mulai" || sub === "start" || sub === "auto" ? undefined : normalizePetType(sub);
     if (sub !== "mulai" && sub !== "start" && sub !== "auto" && !chosenPet) {
-      await context.reply("Format: .ekspedisipet <kucing|kyubi|centaur|griffin|naga|phonix> atau .ekspedisipet klaim");
+      await context.reply(
+        uiUsage("EKSPEDISI PET", ".ekspedisipet <pet|mulai|klaim>", [
+          ".ekspedisipet naga",
+          ".ekspedisipet klaim",
+        ]),
+      );
       return;
     }
 
     const res = await rpgInfiniteService.startPetExpedition(context.chatJid, sender, chosenPet ?? undefined);
     await context.reply(
       [
-        "*[ EKSPEDISI PET DIMULAI ]*",
-        `${tagOf(sender)} mengirim *${res.petLabel}* (Lv.${String(res.petLevel)})!`,
-        `Tujuan: *${res.zoneName}* | Durasi: ${formatRemainingDuration(res.durationMs)}`,
-        `Sisa Kenyang: ${String(res.hungerAfter)}%`,
-        `Ketik .ekspedisipet klaim setelah ${formatRemainingDuration(res.durationMs)}.`,
+        uiHeader("EKSPEDISI PET DIMULAI"),
+        `${tagOf(sender)} mengirim *${res.petLabel}* (Lv.${String(res.petLevel)}).`,
+        uiBoldField("Tujuan", res.zoneName),
+        uiField("Durasi", formatRemainingDuration(res.durationMs)),
+        uiField("Sisa Kenyang", `${String(res.hungerAfter)}%`),
+        `Ketik *.ekspedisipet klaim* setelah ${formatRemainingDuration(res.durationMs)}.`,
       ].join("\n"),
       { mentions: [sender] },
     );

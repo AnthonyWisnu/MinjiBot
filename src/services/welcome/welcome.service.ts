@@ -7,6 +7,7 @@ import {
 } from "@prisma/client";
 import type { WASocket } from "@whiskeysockets/baileys";
 
+import { AppUserError } from "../../errors/appUserError";
 import { prisma } from "../../repositories/prismaClient";
 import { TenantAuditRepository } from "../../repositories/tenantAudit.repository";
 import { TenantFeatureRepository } from "../../repositories/tenantFeature.repository";
@@ -153,12 +154,12 @@ export class WelcomeService {
     const normalized = value.trim().toLowerCase();
     if (normalized === "on") return true;
     if (normalized === "off") return false;
-    throw new Error(`Status ${label} harus on atau off.`);
+    throw new AppUserError(`Status ${label} harus *on* atau *off*. Contoh: *.${label} on*`);
   }
 
   private assertCanManage(role: Role, label: string): void {
     if (role === "SUPER_OWNER" || role === "TENANT_OWNER" || role === "TENANT_ADMIN") return;
-    throw new Error(`Command ${label} hanya dapat digunakan oleh pengelola tenant.`);
+    throw new AppUserError(`Pengaturan ${label} hanya dapat digunakan oleh Admin Grup atau Pemilik Grup.`);
   }
 
   private async resolveManagedTenant(context: CommandContext): Promise<TenantGroup> {

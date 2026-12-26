@@ -55,7 +55,7 @@ export async function convertCurrencyOnline(
       to,
       converted: amount,
       rate: 1,
-      source: "Exact",
+      source: "Kurs Tetap",
       date: new Date().toISOString().slice(0, 10),
     };
   }
@@ -69,7 +69,7 @@ export async function convertCurrencyOnline(
       to,
       converted: amount * rate,
       rate,
-      source: "Open ER-API / Frankfurter (cache)",
+      source: "Kurs Global",
       date: new Date().toISOString().slice(0, 10),
     };
   }
@@ -89,7 +89,7 @@ export async function convertCurrencyOnline(
           to,
           converted: amount * rate,
           rate,
-          source: "Frankfurter ECB",
+          source: "Kurs Global",
           date: data.date ?? new Date().toISOString().slice(0, 10),
         };
       }
@@ -112,14 +112,18 @@ export async function convertCurrencyOnline(
     const rate = data.rates?.[to];
     if (typeof rate !== "number" || !Number.isFinite(rate))
       throw new AppUserError(`Kode mata uang "${to}" tidak ditemukan.`);
+    const parsedDate = data.time_last_update_utc ? Date.parse(data.time_last_update_utc) : Number.NaN;
+    const cleanDate = Number.isFinite(parsedDate)
+      ? new Date(parsedDate).toISOString().slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
     return {
       amount,
       from,
       to,
       converted: amount * rate,
       rate,
-      source: "Open ER-API",
-      date: (data.time_last_update_utc ?? new Date().toISOString()).slice(0, 16),
+      source: "Kurs Global",
+      date: cleanDate,
     };
   } catch (error: unknown) {
     if (error instanceof AppUserError) throw error;
@@ -174,7 +178,7 @@ export async function fetchNewsFeed(
     return result;
   } catch (error: unknown) {
     if (error instanceof AppUserError) throw error;
-    throw new AppUserError("Server berita sedang lambat. Coba lagi beberapa saat ya.");
+    throw new AppUserError("Layanan berita sedang sibuk. Coba lagi beberapa saat ya.");
   }
 }
 

@@ -1,6 +1,7 @@
 import { superOwnerTenantService } from "../../../services/tenant/superOwnerTenant.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiUsage } from "../../../utils/mobileUi";
 import {
   formatActivatedTenant,
   formatPendingGroups,
@@ -28,14 +29,16 @@ async function handleActivateTenant(context: CommandContext): Promise<void> {
   if (!(await ensureSuperOwner(context))) return;
 
   if (context.isGroup) {
-    await context.reply("Command aktivasi tenant hanya dapat digunakan di private chat.");
+    await context.reply("Perintah aktivasi grup hanya dapat digunakan di chat pribadi.");
     return;
   }
 
   const [selector, ownerNumber, durationText] = context.args;
   if (!selector || !ownerNumber || !durationText) {
     await context.reply(
-      "Format command salah.\nGunakan: .activatetenant <nomorList/kode> <nomorOwner> <durasi>",
+      uiUsage("AKTIVASI GRUP", ".activatetenant <nomorList/kode> <nomorOwner> <durasi>", [
+        ".activatetenant 1 6281234567890 30d",
+      ]),
     );
     return;
   }
@@ -74,7 +77,7 @@ async function handleTenantInfo(context: CommandContext): Promise<void> {
 
     const [tenantCode] = context.args;
     if (!tenantCode) {
-      await context.reply("Format command salah.\nGunakan: .tenantinfo <kode>");
+      await context.reply(uiUsage("INFO GRUP", ".tenantinfo <kode>", [".tenantinfo ABC123"]));
       return;
     }
 

@@ -93,7 +93,7 @@ export abstract class ArenaSettlement extends Lottery {
         data: updateData,
       });
       if (res.count === 0) {
-        throw new AppUserError("Saldo dompet berubah saat memproses taruhan.");
+        throw new AppUserError("Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.");
       }
 
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });

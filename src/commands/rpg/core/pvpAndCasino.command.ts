@@ -7,6 +7,7 @@ import {
   parsePositiveBigIntMoneyInput,
 } from "../../../utils/currency";
 import { sendEventBannerOrReply } from "../../../utils/eventBannerSender";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   formatCasinoCaption,
@@ -30,7 +31,7 @@ async function handleCasino(context: CommandContext): Promise<void> {
   const parsedBet = parseBigIntAmountOrAll(context.args[0]);
   if (parsedBet === null) {
     await context.reply(
-      "Format salah.\nGunakan: .casino <jumlah|all>\nContoh: .casino 500k atau .judi 2jt",
+      uiUsage("KASINO", ".casino <jumlah|all>", [".casino 50rb", ".judi 100rb"]),
     );
     return;
   }
@@ -124,7 +125,12 @@ async function handleDuel(context: CommandContext): Promise<void> {
 
   if (!targetJid || betAmount === null) {
     await context.reply(
-      "Format salah.\nGunakan: .duel @user <taruhan>\nContoh: .duel @user 1jt\nTerima duel: .terimaduel | Tolak: .tolakduel",
+      uiUsage(
+        "DUEL PVP",
+        ".duel @anggota <taruhan>",
+        [".duel @anggota 50rb"],
+        "Terima duel: *.terimaduel* · Tolak: *.tolakduel*",
+      ),
     );
     return;
   }

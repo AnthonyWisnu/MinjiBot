@@ -1,5 +1,6 @@
 import type { TenantGroup } from "@prisma/client";
 
+import { AppUserError } from "../../../errors/appUserError";
 import type { TenantListFilter } from "../../../services/tenant/superOwnerTenant.service";
 import { formatDateId, formatNullableText } from "../../../utils/format";
 
@@ -13,7 +14,7 @@ export function parseTenantListFilter(value: string | undefined): TenantListFilt
     return normalized;
   }
 
-  throw new Error("Format command salah.\nGunakan: .listtenant [all/removed]");
+  throw new AppUserError("Format belum tepat.\nGunakan: *.listtenant [all|removed]*");
 }
 
 export function getTenantListTitle(filter: TenantListFilter): string {

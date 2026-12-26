@@ -35,8 +35,8 @@ import {
 const PROPOSAL_TTL_MS = 10 * 60 * 1000;
 const MAX_PENDING_PROPOSALS = 500;
 const PROPOSAL_COOLDOWN_MS = 60_000;
-const COUPLE_BONUS_MONEY = 150_000n;
-const COUPLE_BONUS_XP = 50;
+export const COUPLE_BONUS_MONEY = 150_000n;
+export const COUPLE_BONUS_XP = 50;
 export const COUPLE_BONUS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 
 export class CoupleService {

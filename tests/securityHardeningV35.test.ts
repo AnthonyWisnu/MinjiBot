@@ -216,7 +216,7 @@ void test("3. DM Heavy Feature & public command gates check feature toggles and 
       },
     });
     await kursCmd.execute(dmCtx);
-    assert.match(replies[0] ?? "", /anggota grup tenant aktif/i);
+    assert.match(replies[0] ?? "", /anggota grup aktif/i);
   } finally {
     repoMod.groupMemberProfileRepository.findActiveByUser = origFind;
   }

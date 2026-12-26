@@ -180,7 +180,7 @@ void test("buy 0.002 BTC, reject < 100k, calculate Net Worth without BigInt cras
         0.1,
         new Date(now.getTime() + 45_000),
       ),
-    /tidak dapat diakses/i,
+    /tidak dapat diperbarui/i,
   );
 });
 

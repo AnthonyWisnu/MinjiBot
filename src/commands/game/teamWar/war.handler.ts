@@ -1,6 +1,7 @@
 import { teamWarService, WAR_DEFAULT_BET } from "../../../services/game/teamWar.service";
 import type { CommandContext } from "../../../types/command";
 import { formatRupiah, parsePositiveBigIntMoneyInput } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { buildWarGuide, formatWarBoard } from "./teamWar.formatter";
 import { isAdminOrOwner, resolveSender, tagOf } from "./teamWar.helpers";
@@ -24,13 +25,13 @@ async function handleWarCreate(
   const session = await teamWarService.createLobby(groupJid, sender, bet);
   await context.reply(
     [
-      "*[ LOBBY PERANG TIM ]*",
-      `Host: ${tagOf(sender)} (Tim A)`,
-      `Taruhan: ${formatRupiah(session.betPerPlayer)} / pemain`,
+      uiHeader("LOBI PERANG TIM"),
+      uiField("Host", `${tagOf(sender)} (Tim A)`),
+      uiBoldField("Taruhan", `${formatRupiah(session.betPerPlayer)} / pemain`),
       "",
       formatWarBoard(session),
       "",
-      "Ketik *.war join a* atau *.war join b* untuk bergabung!",
+      "Ketik *.war join a* atau *.war join b* untuk bergabung.",
       "Host ketik *.war mulai* setelah kedua tim terisi.",
     ].join("\n"),
     { mentions: session.fighters.map((f) => f.userJid) },
@@ -53,8 +54,8 @@ async function handleWarJoin(
   const session = await teamWarService.joinTeam(groupJid, sender, teamArg);
   await context.reply(
     [
-      `*[ PESERTA BARU TIM ${teamArg.toUpperCase()} ]*`,
-      `${tagOf(sender)} bergabung ke *Tim ${teamArg.toUpperCase()}*!`,
+      uiHeader(`PESERTA BARU TIM ${teamArg}`),
+      `${tagOf(sender)} bergabung ke *Tim ${teamArg.toUpperCase()}*.`,
       "",
       formatWarBoard(session),
     ].join("\n"),
@@ -70,12 +71,12 @@ async function handleWarStart(
   const session = teamWarService.startWar(groupJid, sender);
   await context.reply(
     [
-      "*[ PERANG DIMULAI! ]*",
-      `Taruhan: ${formatRupiah(session.betPerPlayer)} / pemain`,
+      uiHeader("PERANG DIMULAI"),
+      uiBoldField("Taruhan", `${formatRupiah(session.betPerPlayer)} / pemain`),
       "",
       formatWarBoard(session),
       "",
-      "Serang lawan sekarang dengan *.attack @lawan* (atau reply pesan lawan)!",
+      "Serang lawan sekarang dengan *.attack @lawan* atau balas pesan lawan.",
     ].join("\n"),
     { mentions: session.fighters.map((f) => f.userJid) },
   );
@@ -88,11 +89,12 @@ async function handleWarStatus(context: CommandContext, groupJid: string): Promi
     return;
   }
 
+  const phaseLabel = session.phase === "lobby" ? "Lobi" : "Berlangsung";
   await context.reply(
     [
-      "*[ STATUS PERANG TIM ]*",
-      `Fase: *${session.phase.toUpperCase()}*`,
-      `Taruhan: ${formatRupiah(session.betPerPlayer)}`,
+      uiHeader("STATUS PERANG TIM"),
+      uiBoldField("Fase", phaseLabel),
+      uiField("Taruhan", formatRupiah(session.betPerPlayer)),
       "",
       formatWarBoard(session),
     ].join("\n"),

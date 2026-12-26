@@ -190,23 +190,21 @@ startGame(groupJid: string, actorJid: string, nowMs = Date.now()): WerewolfStart
     const dmPayloads = session.players.map((p) => {
       const teamInfo =
         p.role === "werewolf" && wolfSlots.length > 1
-          ? `\nRekan Werewolf kamu: ${wolfSlots.join(", ")}`
-          : "";
+          ? `Rekan Werewolf kamu: ${wolfSlots.join(", ")}`
+          : null;
       return {
         userJid: p.userJid,
         text: [
           "*[ ROLE WEREWOLF KAMU ]*",
           `Peran: *${ROLE_LABELS[p.role]}*`,
           `Nomor: #${String(p.slot)}`,
-          teamInfo,
+          ...(teamInfo ? [teamInfo] : []),
           "",
           ROLE_INSTRUCTIONS[p.role],
           "",
           "*Daftar Pemain:*",
           rosterText,
-        ]
-          .filter((line) => line !== "")
-          .join("\n"),
+        ].join("\n"),
       };
     });
 

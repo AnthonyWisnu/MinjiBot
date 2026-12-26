@@ -8,6 +8,7 @@ import { formatDailyForecastDetail } from "../../../services/info/bmkg/bmkgForec
 import { bmkgWeatherCardService } from "../../../services/info/bmkg/bmkgWeatherCard.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
+import { uiBoldField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 export async function replyBmkgWeatherNow(
@@ -20,13 +21,13 @@ export async function replyBmkgWeatherNow(
   if (result.alerts.length === 0) {
     await context.reply(
       [
-        "*[ PERINGATAN CUACA EKSTREM ]*",
-        `Wilayah: *${result.filterLabel}*`,
+        uiHeader("PERINGATAN CUACA EKSTREM"),
+        uiBoldField("Wilayah", result.filterLabel),
         "",
         "Saat ini tidak ada peringatan dini cuaca ekstrem aktif untuk wilayah tersebut.",
         "",
-        "Peta Nowcast: https://nowcasting.bmkg.go.id/",
-        "_Tip: Cek nasional dengan .bmkg cuaca semua | Sumber: BMKG Nowcast_",
+        "Peta Peringatan: https://nowcasting.bmkg.go.id/",
+        "_Cek nasional: *.bmkg cuaca semua* · Sumber: BMKG Indonesia_",
       ].join("\n"),
     );
     return;
@@ -37,7 +38,7 @@ export async function replyBmkgWeatherNow(
     const caption = formatBmkgWeatherBroadcast(
       first,
       result.topCapDetail,
-      "_Sumber: BMKG Nowcast (Live)_",
+      "_Sumber: BMKG Indonesia_",
     );
     if (result.topCapDetail?.infographicBuffer) {
       await context.socket.sendMessage(
@@ -65,14 +66,14 @@ export async function replyBmkgWeatherNow(
       : "";
 
   const text = [
-    `*[ CUACA EKSTREM AKTIF (${String(result.alerts.length)}) ]*`,
-    `Filter: *${result.filterLabel}*`,
+    uiHeader(`CUACA EKSTREM AKTIF (${String(result.alerts.length)})`),
+    uiBoldField("Wilayah", result.filterLabel),
     "",
     items.join("\n\n"),
     ...(moreNote ? ["", moreNote] : []),
     "",
-    "Peta Nowcast: https://nowcasting.bmkg.go.id/",
-    "_Tip: Ketik .bmkg cuaca <provinsi> untuk peta infografis | Sumber: BMKG Nowcast_",
+    "Peta Peringatan: https://nowcasting.bmkg.go.id/",
+    "_Ketik *.bmkg cuaca <provinsi>* untuk peta infografis · Sumber: BMKG Indonesia_",
   ].join("\n");
 
   if (result.topCapDetail?.infographicBuffer) {
@@ -94,7 +95,10 @@ export async function replyTomorrowForecast(
   const city = rawCity.trim();
   if (!city) {
     await context.reply(
-      "Format salah.\nGunakan: *.cuacabesok <kota>*\nContoh: *.cuacabesok Surabaya* atau *.cuaca Jakarta besok*",
+      uiUsage("PRAKIRAAN CUACA BESOK", ".cuacabesok <kota>", [
+        ".cuacabesok Surabaya",
+        ".cuaca Jakarta besok",
+      ]),
     );
     return;
   }

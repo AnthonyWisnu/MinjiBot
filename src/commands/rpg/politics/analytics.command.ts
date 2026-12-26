@@ -21,7 +21,7 @@ async function handleBandingkan(context: CommandContext): Promise<void> {
     return;
   }
   if (isBotUserJid(context.socket, context.mentionedJids[0], targetJid)) {
-    await context.reply("Jangan bandingkan sama Minji dong, Minji kan servernya sendiri!");
+    await context.reply("Jangan bandingkan dengan Minji dong, Minji kan asisten grupnya sendiri!");
     return;
   }
 

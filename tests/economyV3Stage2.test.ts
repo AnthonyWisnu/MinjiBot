@@ -171,9 +171,9 @@ test("tarif pajak kekayaan berubah hanya setelah melampaui ambang", () => {
 });
 
 test("keterangan pajak mengikuti ambang dan tarif yang berlaku", () => {
-  assert.match(WEALTH_TAX_DESCRIPTION, /Rp 200\.000\.000/);
+  assert.match(WEALTH_TAX_DESCRIPTION, /Rp 200 Jt/);
   assert.match(WEALTH_TAX_DESCRIPTION, /0,35-1,35%/);
-  assert.match(WEALTH_TAX_DESCRIPTION, /Rp 30\.000\.000/);
+  assert.match(WEALTH_TAX_DESCRIPTION, /Rp 30 Jt/);
 });
 
 test("pajak transfer tidak dipotong ketika kas tidak dapat menerima seluruhnya", async () => {

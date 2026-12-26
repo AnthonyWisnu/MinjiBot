@@ -1,6 +1,7 @@
 import { TenantAuditAction, TenantStatus, type TenantGroup } from "@prisma/client";
 import type { WASocket } from "@whiskeysockets/baileys";
 
+import { AppUserError } from "../../errors/appUserError";
 import { prisma } from "../../repositories/prismaClient";
 import { TenantAuditRepository } from "../../repositories/tenantAudit.repository";
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
@@ -36,7 +37,7 @@ export class TenantOwnerTransferService {
 
   async transferOwner(context: CommandContext): Promise<TransferTenantOwnerResult> {
     if (!context.isGroup) {
-      throw new Error("Command ini hanya dapat digunakan di grup tenant aktif.");
+      throw new AppUserError("Perintah ini hanya dapat digunakan di dalam grup aktif.");
     }
 
     const tenantGroup = await this.resolveActiveTenantGroup(context.chatJid);
@@ -44,23 +45,23 @@ export class TenantOwnerTransferService {
 
     const targetJid = extractTargetJidFromMessage(context);
     if (!targetJid) {
-      throw new Error("Target owner baru tidak valid.");
+      throw new AppUserError("Tag atau balas pesan anggota yang ingin dijadikan pemilik grup baru.\nContoh: *.transferowner @anggota*");
     }
 
     const metadata = await context.socket.groupMetadata(context.chatJid);
     const participant = this.findParticipant(metadata.participants, [targetJid]);
     if (!participant) {
-      throw new Error("Target owner baru tidak valid.");
+      throw new AppUserError("Anggota yang dipilih tidak ditemukan di grup ini.");
     }
 
     const targetCandidateJids = this.getParticipantCandidateJids(participant);
     if (this.isBotTarget(context.socket, targetCandidateJids)) {
-      throw new Error("Bot tidak dapat dijadikan tenant owner.");
+      throw new AppUserError("Bot tidak dapat dijadikan pemilik grup.");
     }
 
     const newOwnerJid = this.getCanonicalOwnerJid(participant);
     if (tenantGroup.ownerJid && normalizeUserJid(tenantGroup.ownerJid) === newOwnerJid) {
-      throw new Error("User tersebut sudah menjadi tenant owner.");
+      throw new AppUserError("Anggota tersebut sudah menjadi pemilik grup saat ini.");
     }
 
     const oldOwnerJid = tenantGroup.ownerJid;
@@ -84,7 +85,7 @@ export class TenantOwnerTransferService {
       tenantGroup.isBlocked ||
       tenantGroup.expiresAt.getTime() <= Date.now()
     ) {
-      throw new Error("Command ini hanya dapat digunakan di grup tenant aktif.");
+      throw new AppUserError("Perintah ini hanya dapat digunakan di dalam grup aktif.");
     }
 
     return tenantGroup;
@@ -108,7 +109,7 @@ export class TenantOwnerTransferService {
       return;
     }
 
-    throw new Error("Kamu tidak punya izin untuk memindahkan tenant owner.");
+    throw new AppUserError("Kamu tidak memiliki izin untuk memindahkan kepemilikan grup.");
   }
 
   private findParticipant(
@@ -137,12 +138,12 @@ export class TenantOwnerTransferService {
   private getCanonicalOwnerJid(participant: ParticipantOrContactLike): string {
     const ownerJid = resolveParticipantWireJid(participant);
     if (!ownerJid) {
-      throw new Error("Target owner baru tidak valid.");
+      throw new AppUserError("Anggota yang dipilih tidak valid.");
     }
 
     const normalizedJid = normalizeJid(ownerJid);
     if (isGroupJid(normalizedJid) || isStatusBroadcastJid(normalizedJid)) {
-      throw new Error("Target owner baru tidak valid.");
+      throw new AppUserError("Anggota yang dipilih tidak valid.");
     }
 
     return normalizeUserJid(normalizedJid);

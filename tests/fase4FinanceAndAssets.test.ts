@@ -253,7 +253,7 @@ void test("Fase 4.2: Pinjol requires Lv.2 career or property, blocks pending wea
   const career = new CareerPrestigeService(h.profileRepo, h.txRepo, undefined, h.db as never);
 
   // Career Lv.1 alone is NOT valid collateral anymore
-  await assert.rejects(() => career.borrowLoan("120@g.us", u1, 2_000_000n, t0), /kolateral/i);
+  await assert.rejects(() => career.borrowLoan("120@g.us", u1, 2_000_000n, t0), /jaminan/i);
 
   // Pending wealth tax blocks borrowing even with Lv.2 career
   const stLv2Tax = withPendingWealthTax(

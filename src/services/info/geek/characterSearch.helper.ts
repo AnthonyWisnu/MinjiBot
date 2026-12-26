@@ -163,9 +163,9 @@ export async function searchKitsuCharacterFallback(
       nameNative: null,
       gender: null,
       favourites: 0,
-      appearances: ["Anime / Manga (Kitsu)"],
+      appearances: ["Anime / Manga"],
       description: stripHtml(attr.description, 380),
-      siteUrl: picked.id ? `https://kitsu.io/characters/${picked.id}` : "",
+      siteUrl: "",
       imageUrl,
       imageBuffer: await transport.downloadImageSafe(imageUrl),
     };

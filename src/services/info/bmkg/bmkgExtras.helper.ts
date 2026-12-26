@@ -1,4 +1,5 @@
 import { AppUserError } from "../../../errors/appUserError";
+import { uiBullet, uiHeader } from "../../../utils/mobileUi";
 import type { safeFetchExternal } from "../../../utils/urlValidator";
 import { PUBLIC_INFO_USER_AGENT } from "../public/publicInfo.types";
 import { buildGoogleMapsUrl } from "./bmkgFeed.helper";
@@ -141,7 +142,7 @@ export async function fetchInatewsTsunamiAlerts(
   });
   if (!resp.ok) {
     await resp.body?.cancel();
-    throw new AppUserError("Gagal mengambil data peringatan tsunami InaTEWS.");
+    throw new AppUserError("Gagal mengambil data peringatan tsunami BMKG saat ini.");
   }
   return parseInatewsTsunamiXml(await resp.text());
 }
@@ -149,17 +150,18 @@ export async function fetchInatewsTsunamiAlerts(
 export function formatTsunamiAlertBroadcast(alert: InatewsTsunamiAlert): string {
   const mapsUrl = buildGoogleMapsUrl(alert.coords);
   const lines = [
-    `*[ ${alert.subject.toUpperCase()} - INATEWS BMKG ]*`,
+    uiHeader(`${alert.subject.toUpperCase()} - BMKG`),
     ...(alert.headline ? [`*${alert.headline}*`] : []),
     "",
     `Status: *${alert.msgType}*`,
     `Waktu: ${alert.sent || "-"}`,
-    `Magnitudo: *${alert.magnitude} SR* | Kedalaman: ${alert.depth}`,
+    `Magnitudo: *${alert.magnitude} SR*`,
+    `Kedalaman: ${alert.depth}`,
     `Wilayah: ${alert.area}`,
     ...(mapsUrl ? ["", `Peta Lokasi: ${mapsUrl}`] : []),
-    ...(alert.instruction ? ["", `*Arahan*: ${alert.instruction}`] : []),
+    ...(alert.instruction ? ["", `Arahan: ${alert.instruction}`] : []),
     "",
-    "_Sumber: InaTEWS BMKG | .bmkg off untuk mematikan_",
+    "_Sumber: BMKG Indonesia · Ketik *.bmkg off* untuk mematikan_",
   ];
   return lines.join("\n");
 }
@@ -205,7 +207,7 @@ export function buildPm25StateKey(location: string, category: string): string {
 function formatPm25Badge(category: string): string {
   const lower = category.toLowerCase();
   if (lower.includes("berbahaya")) return "[BERBAHAYA]";
-  if (lower.includes("sangat tidak sehat")) return "[SGT TIDAK SEHAT]";
+  if (lower.includes("sangat tidak sehat")) return "[SANGAT TIDAK SEHAT]";
   if (lower.includes("tidak sehat")) return "[TIDAK SEHAT]";
   if (lower.includes("sedang")) return "[SEDANG]";
   return "[BAIK]";
@@ -218,40 +220,46 @@ export function formatPm25Report(
   const q = (filterQuery ?? "").trim().toLowerCase();
   const matched = q
     ? stations.filter((s) => s.location.toLowerCase().includes(q))
-    : stations.slice(0, 19);
+    : stations.slice(0, 12);
 
   if (matched.length === 0) {
-    return `Stasiun PM2.5 BMKG untuk *${filterQuery ?? ""}* tidak ditemukan.\nKetik *.bmkg udara* untuk lihat semua stasiun.`;
+    return [
+      uiHeader("KUALITAS UDARA"),
+      `Stasiun kualitas udara untuk *${filterQuery ?? ""}* tidak ditemukan.`,
+      "Ketik *.bmkg udara* untuk melihat daftar stasiun aktif.",
+    ].join("\n");
   }
 
   const lines = matched.map(
     (s, idx) =>
-      `${String(idx + 1)}. ${formatPm25Badge(s.category)} *${s.location}*: ${String(s.pm25)} ug/m3`,
+      `${String(idx + 1)}. *${s.location}*\n   ${formatPm25Badge(s.category)} · *${String(s.pm25)} µg/m³*`,
   );
 
   return [
-    "*[ KUALITAS UDARA PM2.5 ]*",
-    q ? `Filter: ${filterQuery ?? ""}` : `Total: ${String(matched.length)} stasiun aktif`,
+    uiHeader("KUALITAS UDARA PM2.5"),
+    q
+      ? `Filter: *${filterQuery ?? ""}*`
+      : `Menampilkan ${String(matched.length)} dari ${String(stations.length)} stasiun`,
     "",
     ...lines,
     "",
     "Pantauan Resmi: https://www.bmkg.go.id/kualitas-udara/pm25",
-    "_Sumber: BMKG Indonesia (update per jam)_",
+    "_Sumber: BMKG Indonesia (diperbarui tiap jam)_",
   ].join("\n");
 }
 
 export function formatPm25AlertBroadcast(stations: readonly BmkgPm25Station[]): string {
   const lines = stations.map(
-    (s) => `- ${formatPm25Badge(s.category)} *${s.location}*: ${String(s.pm25)} ug/m3`,
+    (s) => uiBullet(`*${s.location}*: ${formatPm25Badge(s.category)} (${String(s.pm25)} µg/m³)`),
   );
   return [
-    "*[ PERINGATAN KUALITAS UDARA PM2.5 ]*",
-    "Terdeteksi peningkatan polusi udara di stasiun berikut:",
+    uiHeader("PERINGATAN KUALITAS UDARA"),
+    "Terdeteksi peningkatan polusi udara di lokasi berikut:",
     "",
     ...lines,
     "",
     "Pantauan Resmi: https://www.bmkg.go.id/kualitas-udara/pm25",
-    "_Gunakan masker di luar ruangan. Cek lengkap: .bmkg udara | Sumber: BMKG Indonesia_",
+    "_Gunakan masker di luar ruangan · *.bmkg udara* · Sumber: BMKG Indonesia_",
   ].join("\n");
 }
 
@@ -266,22 +274,22 @@ export async function fetchBmkgSatelliteImage(
             url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H09_RP_Indonesia.png",
             title: "Citra Satelit Potensi Hujan",
             caption: [
-              "*[ SATELIT POTENSI HUJAN ]*",
+              uiHeader("SATELIT POTENSI HUJAN"),
               "Warna merah/ungu menandakan potensi hujan lebat.",
               "",
               "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
-              "_Sumber: Himawari-9 BMKG_",
+              "_Sumber: BMKG Indonesia_",
             ].join("\n"),
           },
           {
             url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H08_RP_Indonesia.png",
             title: "Citra Satelit Potensi Hujan",
             caption: [
-              "*[ SATELIT POTENSI HUJAN ]*",
+              uiHeader("SATELIT POTENSI HUJAN"),
               "Warna merah/ungu menandakan potensi hujan lebat.",
               "",
               "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
-              "_Sumber: Himawari BMKG_",
+              "_Sumber: BMKG Indonesia_",
             ].join("\n"),
           },
         ]
@@ -291,8 +299,8 @@ export async function fetchBmkgSatelliteImage(
               url: "https://inderaja.bmkg.go.id/IMAGE/HOTSPOT/Hotspot_Indonesia.png",
               title: "Peta Titik Panas (Karhutla)",
               caption: [
-                "*[ PETA TITIK PANAS / KARHUTLA ]*",
-                "Sebaran hotspot terbaru dari pantauan satelit.",
+                uiHeader("PETA TITIK PANAS"),
+                "Sebaran titik panas terbaru dari pantauan satelit.",
                 "",
                 "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
                 "_Sumber: BMKG Indonesia_",
@@ -304,22 +312,22 @@ export async function fetchBmkgSatelliteImage(
               url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H09_EH_Indonesia.png",
               title: "Citra Satelit Awan",
               caption: [
-                "*[ SATELIT SEBARAN AWAN ]*",
-                "Warna oranye/merah menandakan awan konvektif tinggi.",
+                uiHeader("SATELIT SEBARAN AWAN"),
+                "Warna oranye/merah menandakan awan hujan tebal.",
                 "",
                 "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
-                "_Sumber: Himawari-9 BMKG_",
+                "_Sumber: BMKG Indonesia_",
               ].join("\n"),
             },
             {
               url: "https://inderaja.bmkg.go.id/IMAGE/HIMA/H08_EH_Indonesia.png",
               title: "Citra Satelit Awan",
               caption: [
-                "*[ SATELIT SEBARAN AWAN ]*",
-                "Warna oranye/merah menandakan awan konvektif tinggi.",
+                uiHeader("SATELIT SEBARAN AWAN"),
+                "Warna oranye/merah menandakan awan hujan tebal.",
                 "",
                 "Laman Resmi: https://www.bmkg.go.id/cuaca/satelit",
-                "_Sumber: Himawari BMKG_",
+                "_Sumber: BMKG Indonesia_",
               ].join("\n"),
             },
           ];
@@ -361,7 +369,7 @@ export async function fetchInatewsRealtimeGempa(
   });
   if (!resp.ok) {
     await resp.body?.cancel();
-    throw new AppUserError("Gagal mengambil daftar gempa realtime InaTEWS.");
+    throw new AppUserError("Gagal mengambil daftar gempa terkini BMKG.");
   }
   const xml = await resp.text();
   const blocks = xml.match(/<gempa\b[^>]*>[\s\S]*?<\/gempa>/gi) ?? [];
@@ -377,24 +385,42 @@ export async function fetchInatewsRealtimeGempa(
   }));
 }
 
+function formatUtcTextToWib(rawUtc: string): string {
+  const normalized = rawUtc.trim().replace(" ", "T");
+  const iso = /Z$|[+-]\d{2}:?\d{2}$/i.test(normalized) ? normalized : `${normalized}Z`;
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return rawUtc.trim() || "-";
+  const fmt = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(parsed));
+  return `${fmt} WIB`;
+}
+
 export function formatRealtimeGempaList(items: readonly InatewsRealtimeGempaItem[]): string {
   if (items.length === 0) {
-    return "Data gempa realtime InaTEWS sedang kosong.";
+    return `${uiHeader("GEMPA TERKINI BMKG")}\nData gempa terkini sedang kosong.`;
   }
   const rows = items.slice(0, 8).map((g, idx) => {
     const mapsUrl = buildGoogleMapsUrl(`${g.lintang}, ${g.bujur}`);
-    const statusBadge = g.status.toLowerCase().includes("confirm") ? "[KONFIRMASI]" : "[AWAL]";
+    const statusBadge = g.status.toLowerCase().includes("confirm") ? "[TERKONFIRMASI]" : "[AWAL]";
     return [
       `${String(idx + 1)}. ${statusBadge} *M ${g.mag}* - ${g.area}`,
-      `Waktu: ${g.waktu} UTC | Dalam: ${g.dalam} km`,
-      ...(mapsUrl ? [`Peta: ${mapsUrl}`] : []),
+      `   Waktu: ${formatUtcTextToWib(g.waktu)}`,
+      `   Kedalaman: ${g.dalam} km`,
+      ...(mapsUrl ? [`   Peta: ${mapsUrl}`] : []),
     ].join("\n");
   });
   return [
-    "*[ GEMPA REALTIME INATEWS ]*",
+    uiHeader("GEMPA REALTIME BMKG"),
     "",
     rows.join("\n\n"),
     "",
-    "_Termasuk gempa kecil yang tidak dirasakan | Sumber: InaTEWS BMKG_",
+    "_Termasuk gempa kecil yang tidak dirasakan · Sumber: BMKG Indonesia_",
   ].join("\n");
 }

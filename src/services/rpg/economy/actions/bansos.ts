@@ -75,7 +75,7 @@ export abstract class Bansos extends Robbery {
             candidates.length > 0
           ) {
             throw new AppUserError(
-              `Kamu masuk jajaran Top ${String(topExcludedCount)} Sultan aktif grup ini (Net Worth >= ${formatRupiah(BANSOS_FREE_NET_WORTH_THRESHOLD)}). Bansos harian Kas Negara diprioritaskan untuk warga di luar Top ${String(topExcludedCount)}.`,
+              `Kamu masuk jajaran Top ${String(topExcludedCount)} Sultan aktif grup ini (Total Kekayaan >= ${formatRupiah(BANSOS_FREE_NET_WORTH_THRESHOLD)}). Bansos harian Kas Negara diprioritaskan untuk warga di luar Top ${String(topExcludedCount)}.`,
             );
           }
         }

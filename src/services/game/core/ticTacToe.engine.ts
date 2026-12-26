@@ -257,14 +257,18 @@ async function checkTicTacToeTimeout(
       };
     }
 
-    await Promise.allSettled([
+    const [, winRes] = await Promise.allSettled([
       rt.rewardService.recordTicTacToeTimeout(groupJid, timedOutJid, session.roundId, session.correlationId),
       rt.rewardService.awardTicTacToeWin(groupJid, winnerJid, session.roundId, session.correlationId),
     ]);
+    const rewardLine =
+      winRes.status === "fulfilled" && winRes.value.capped
+        ? "Kuota hadiah game harian pemenang sudah penuh."
+        : `Pemenang mendapat +${String(winRes.status === "fulfilled" ? winRes.value.points : TICTACTOE_REWARD.WIN_POINTS)} Poin dan +${String(winRes.status === "fulfilled" ? winRes.value.xp : TICTACTOE_REWARD.WIN_XP)} XP.`;
     return {
       text: [
         `${toM.tag} habis waktu. ${winM.tag} menang!`,
-        `Pemenang mendapat +${String(TICTACTOE_REWARD.WIN_POINTS)} poin dan +${String(TICTACTOE_REWARD.WIN_XP)} XP.`,
+        rewardLine,
       ].join("\n"),
       mentions: [toM.jid, winM.jid],
     };

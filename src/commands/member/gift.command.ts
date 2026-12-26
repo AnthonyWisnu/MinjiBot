@@ -9,14 +9,15 @@ import {
   InvalidAmountError,
 } from "../../types/memberEconomy";
 import { getBotCanonicalJids, getIdentityCandidateJids, normalizeUserJid } from "../../utils/jid";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 function formatGiftResult(result: GiftResult, recipientJid: string, asset: string): string {
   return [
-    `*[ KIRIM ${asset.toUpperCase()} BERHASIL ]*`,
-    `Penerima: @${normalizeUserJid(recipientJid).split("@")[0] ?? recipientJid}`,
-    `Jumlah: ${result.amountSent.toLocaleString("id-ID")} ${asset}`,
-    `Sisa ${asset.toLowerCase()} kamu: ${result.senderBalance.toLocaleString("id-ID")} ${asset}`,
+    uiHeader(`KIRIM ${asset.toUpperCase()} BERHASIL`),
+    uiField("Penerima", `@${normalizeUserJid(recipientJid).split("@")[0] ?? recipientJid}`),
+    uiBoldField("Jumlah", `${result.amountSent.toLocaleString("id-ID")} ${asset}`),
+    uiField(`Sisa ${asset.toLowerCase()} kamu`, `${result.senderBalance.toLocaleString("id-ID")} ${asset}`),
   ].join("\n");
 }
 
@@ -32,8 +33,8 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
     context.markFailed?.("rejected");
     await context.reply(
       assetType === "point"
-        ? "Gunakan: .giftpoint @user <jumlah>"
-        : "Gunakan: .giftlimit @user <jumlah>",
+        ? uiUsage("KIRIM POIN", ".giftpoint @anggota <jumlah>", [".giftpoint @budi 500"])
+        : uiUsage("KIRIM LIMIT", ".giftlimit @anggota <jumlah>", [".giftlimit @budi 5"]),
     );
     return;
   }
@@ -129,7 +130,7 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
     }
     if (error instanceof InsufficientPointsError || error instanceof InsufficientLimitError) {
       context.markFailed?.("rejected");
-      await context.reply("Saldo tidak cukup untuk transfer.");
+      await context.reply(error.message || "Saldo tidak cukup untuk transfer.");
       return;
     }
     if (error instanceof InvalidAmountError) {

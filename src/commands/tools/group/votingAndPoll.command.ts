@@ -1,5 +1,6 @@
 import { groupToolsService } from "../../../services/group/groupTools.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -16,13 +17,12 @@ function renderVoteSummary(topic: string, upvoters: Set<string>, downvoters: Set
   const downPct = total > 0 ? 100 - upPct : 0;
 
   return [
-    "*VOTING GRUP*",
+    uiHeader("VOTING GRUP"),
+    uiBoldField("Topik", topic),
     "",
-    `Topik: *${topic}*`,
-    "",
-    `- SETUJU (.upvote): *${String(upCount)}* (${String(upPct)}%)`,
-    `- TIDAK SETUJU (.devote): *${String(downCount)}* (${String(downPct)}%)`,
-    `- Total Suara: ${String(total)}`,
+    uiBullet(`Setuju (*.upvote*): *${String(upCount)}* (${String(upPct)}%)`),
+    uiBullet(`Tidak Setuju (*.devote*): *${String(downCount)}* (${String(downPct)}%)`),
+    uiBullet(`Total Suara: ${String(total)}`),
   ].join("\n");
 }
 
@@ -48,13 +48,12 @@ async function handleStartVote(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*VOTING DIBUKA*",
-        "",
-        `Topik: *${session.topic}*`,
-        `Oleh: ${tag(session.createdBy)}`,
+        uiHeader("VOTING DIBUKA"),
+        uiBoldField("Topik", session.topic),
+        uiField("Oleh", tag(session.createdBy)),
         "",
         "Ketik *.upvote* (Setuju) atau *.devote* (Tidak Setuju).",
-        "Cek hasil: *.cekvote* | Tutup: *.hapusvote*",
+        "Cek hasil: *.cekvote* · Tutup: *.hapusvote*",
       ].join("\n"),
       { mentions: [session.createdBy] },
     );
@@ -111,7 +110,12 @@ async function handleNativePoll(context: CommandContext): Promise<void> {
 
   if (parts.length < 3 || parts.length > 11) {
     await context.reply(
-      "Format salah.\nGunakan: .poll <pertanyaan>|<opsi 1>|<opsi 2>|[opsi 3...]\nMinimal 2 opsi, maksimal 10 opsi.\nContoh: .poll Makan siang apa?|Nasi Goreng|Bakso|Mie Ayam",
+      uiUsage(
+        "POLLING WHATSAPP",
+        ".poll <pertanyaan>|<opsi 1>|<opsi 2>|[opsi 3...]",
+        [".poll Makan siang apa?|Nasi Goreng|Bakso|Mie Ayam"],
+        "Minimal 2 opsi, maksimal 10 opsi.",
+      ),
     );
     return;
   }

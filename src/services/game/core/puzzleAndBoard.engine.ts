@@ -237,6 +237,12 @@ export async function answerBom(
       session.roundId,
       session.correlationId,
     );
+    const stepLine = stepReward.capped
+      ? "Hadiah kotak: Kuota hadiah game harian sudah penuh."
+      : `Hadiah kotak: +${String(stepReward.points)} Poin, +${String(stepReward.xp)} XP, +${formatRupiah(stepReward.money)}`;
+    const bonusLine = bonus.capped
+      ? "Bonus sapu bersih: Kuota hadiah game harian sudah penuh."
+      : `Bonus sapu bersih: +${String(bonus.points)} Poin, +${String(bonus.xp)} XP, +${formatRupiah(bonus.money)}`;
     return {
       text: [
         `SAPU BERSIH! ${actorM.tag} membuka kotak terakhir aman (*${String(outcome.cell)}*)!`,
@@ -244,8 +250,8 @@ export async function answerBom(
         "",
         formatBomBoard(bomState, true),
         "",
-        `Hadiah kotak: +${String(stepReward.points)} Poin, +${String(stepReward.xp)} XP, +${formatRupiah(stepReward.money)}`,
-        `Bonus sapu bersih: +${String(bonus.points)} Poin, +${String(bonus.xp)} XP, +${formatRupiah(bonus.money)}`,
+        stepLine,
+        bonusLine,
         "Game selesai.",
       ].join("\n"),
       mentions: [actorM.jid],
@@ -255,7 +261,9 @@ export async function answerBom(
   return {
     text: [
       `Aman! ${actorM.tag} membuka kotak *${String(outcome.cell)}*.`,
-      `+${String(stepReward.points)} Poin | +${String(stepReward.xp)} XP | +${formatRupiah(stepReward.money)}`,
+      stepReward.capped
+        ? "_Kuota hadiah game harian sudah penuh (tetap bisa lanjut main!)._"
+        : `+${String(stepReward.points)} Poin · +${String(stepReward.xp)} XP · +${formatRupiah(stepReward.money)}`,
       "",
       formatBomBoard(bomState, false),
       "",

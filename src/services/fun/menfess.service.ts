@@ -5,6 +5,7 @@ import { GroupMemberProfileRepository } from "../../repositories/groupMemberProf
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
 import { formatRemainingDuration } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { uiField, uiHeader } from "../../utils/mobileUi";
 import { MENFESS_COOLDOWN_MS } from "../rpg/cooldownCatalog";
 
 export { MENFESS_COOLDOWN_MS };
@@ -145,13 +146,13 @@ export class MenfessService {
       : "Untuk: Seluruh Warga Grup";
 
     const formattedGroupCard = [
-      "*[ MENFESS ANONIM ]*",
-      "Dari: Rahasia",
+      uiHeader("MENFESS ANONIM"),
+      uiField("Dari", "Rahasia"),
       targetHeader,
       "",
       `"${cleanedMessage}"`,
       "",
-      `_Mau kirim pesan rahasia juga? DM bot: .menfess ${tenantGroup.tenantCode} <pesan>_`,
+      `_Kirim pesan rahasia lewat chat pribadi bot: *.menfess ${tenantGroup.tenantCode} <pesan>*_`,
     ].join("\n");
 
     return {

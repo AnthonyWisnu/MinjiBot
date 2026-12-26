@@ -74,7 +74,7 @@ export class OpenRouterQuotaTracker {
     now?: Date;
   }): string {
     if (!this.isConfigured()) {
-      throw new AppUserError("Fitur AI belum diaktifkan oleh Owner bot (API Key OpenRouter belum diatur).");
+      throw new AppUserError("Fitur AI belum diaktifkan oleh Pemilik Bot saat ini.");
     }
 
     const maxChars = Math.min(AI_MAX_CONTEXT_CHARS, input.maxPromptChars ?? AI_MAX_PROMPT_CHARS);

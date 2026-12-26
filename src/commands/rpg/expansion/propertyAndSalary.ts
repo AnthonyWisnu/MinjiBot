@@ -6,7 +6,7 @@ import {
   formatRemainingDuration,
   formatRupiah,
 } from "../../../utils/currency";
-import { uiBoldField, uiDivider, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
+import { uiBoldField, uiDivider, uiField, uiHeader, uiQuickNav, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { WEALTH_TAX_DESCRIPTION } from "../../formatters/wealthTax.formatter";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
@@ -25,9 +25,9 @@ export async function handleProperti(context: CommandContext): Promise<void> {
           ? `*${String(item.owned)}/${String(item.spec.maxOwned)}*`
           : `0/${String(item.spec.maxOwned)}`;
       return [
-        `• *${String(idx + 1)}. ${item.spec.name}* (${item.spec.id})`,
-        `  • Harga: *${formatCompactRupiah(item.spec.price)}* (Min Lv.${String(item.spec.minLevel)}) · Punya: ${ownedBadge}`,
-        `  • Income: ${formatCompactRupiah(item.spec.incomePerHour)}/jam (${formatCompactRupiah(perDay)}/hari)`,
+        `${String(idx + 1)}. *${item.spec.name}* (${item.spec.id})`,
+        `   Harga: *${formatCompactRupiah(item.spec.price)}* (Min Lv.${String(item.spec.minLevel)}) · Punya: ${ownedBadge}`,
+        `   Income: ${formatCompactRupiah(item.spec.incomePerHour)}/jam (${formatCompactRupiah(perDay)}/hari)`,
       ].join("\n");
     });
 
@@ -66,7 +66,12 @@ export async function handleBeliProperti(context: CommandContext): Promise<void>
   const rawId = context.args[0];
   if (!rawId) {
     await context.reply(
-      "Format: .beliproperti <kode> [jumlah|max]\nContoh: .beliproperti warung 5\nCek daftar kode di .properti",
+      uiUsage(
+        "BELI PROPERTI",
+        ".beliproperti <kode> [jumlah|max]",
+        [".beliproperti warung 5"],
+        "Cek daftar kode lewat *.properti*.",
+      ),
     );
     return;
   }
@@ -96,7 +101,9 @@ export async function handleJualProperti(context: CommandContext): Promise<void>
   if (!(await ensureActiveGroup(context))) return;
   const rawId = context.args[0];
   if (!rawId) {
-    await context.reply("Format: .jualproperti <kode> [jumlah|max]\nContoh: .jualproperti warung 1");
+    await context.reply(
+      uiUsage("JUAL PROPERTI", ".jualproperti <kode> [jumlah|max]", [".jualproperti warung 1"]),
+    );
     return;
   }
   const qty = parsePropertyTradeQtyArg(context.args[1]);
@@ -141,7 +148,7 @@ export async function handlePanen(context: CommandContext): Promise<void> {
           : []),
         uiBoldField("Diterima bersih", `+${formatRupiah(res.harvestedMoney)}`),
         ...(res.autoWealthTaxPaid > 0n
-          ? [uiField("AutoTax", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
+          ? [uiField("Pajak Kekayaan", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
           : []),
         uiField("Saldo dompet", formatRupiah(res.currentMoney)),
       ].join("\n"),

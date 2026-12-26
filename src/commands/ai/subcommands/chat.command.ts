@@ -1,4 +1,5 @@
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   extractOptionalVisionImage,
@@ -14,8 +15,14 @@ async function handleAssistantOrVision(context: CommandContext): Promise<void> {
       (imageDataUrl ? "Jelaskan isi gambar ini dengan ringkas dan jelas." : "");
 
     if (!prompt) {
+      context.markFailed?.("rejected");
       await context.reply(
-        "Tulis pertanyaan untuk AI (atau kirim/reply foto dengan *.ai <pertanyaan>*).\nContoh: *.ai jelaskan kenapa langit berwarna biru*",
+        uiUsage(
+          "MINJI AI",
+          ".ai <pertanyaan>",
+          [".ai jelaskan kenapa langit berwarna biru"],
+          "Bisa juga kirim atau balas foto dengan *.ai <pertanyaan>*.",
+        ),
       );
       return;
     }
@@ -24,17 +31,19 @@ async function handleAssistantOrVision(context: CommandContext): Promise<void> {
       persona: imageDataUrl ? "vision" : "assistant",
       prompt,
       imageDataUrl,
-      headerTitle: imageDataUrl ? "*[ MINJI AI VISION ]*" : "*[ MINJI AI ]*",
+      headerTitle: imageDataUrl ? uiHeader("ANALISIS FOTO AI") : uiHeader("MINJI AI"),
     });
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal memproses foto untuk AI Vision."));
+    context.markFailed?.("error");
+    await context.reply(formatUserSafeError(error, "Gagal memproses foto saat ini. Coba lagi sebentar."));
   }
 }
 
 async function handleSimi(context: CommandContext): Promise<void> {
   const prompt = resolveAiPrompt(context);
   if (!prompt) {
-    await context.reply("Ketik pesan untuk ngobrol sama Simi.\nContoh: *.simi halo minji lagi apa?*");
+    context.markFailed?.("rejected");
+    await context.reply(uiUsage("SIMI", ".simi <pesan>", [".simi halo minji lagi apa?"]));
     return;
   }
   await runOpenRouterWithLimit(context, { persona: "simi", prompt });

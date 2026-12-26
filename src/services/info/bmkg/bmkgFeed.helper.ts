@@ -250,13 +250,13 @@ export function formatBmkgGempaMessage(info: GempaInfo, footer: string): string 
 }
 
 export function formatBmkgGempaBroadcast(info: GempaInfo): string {
-  return formatBmkgGempaMessage(info, "_Sumber: BMKG Indonesia | .bmkg off untuk mematikan_");
+  return formatBmkgGempaMessage(info, "_Sumber: BMKG Indonesia · Ketik *.bmkg off* untuk mematikan_");
 }
 
 export function formatBmkgWeatherBroadcast(
   alert: BmkgWeatherAlert,
   capDetail?: Pick<BmkgCapDetail, "severity" | "expiresTextWib"> | null,
-  footer = "_Sumber: BMKG Nowcast | .bmkg off untuk mematikan_",
+  footer = "_Sumber: BMKG Indonesia · Ketik *.bmkg off* untuk mematikan_",
 ): string {
   const cleanDescription = clampText(
     alert.description.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n"),

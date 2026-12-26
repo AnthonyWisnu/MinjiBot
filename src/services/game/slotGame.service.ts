@@ -108,7 +108,7 @@ export class SlotGameService {
           totalGamesPlayed: { increment: 1 },
         },
       });
-      if (update.count !== 1) return "Saldo berubah saat taruhan diproses. Coba lagi.";
+      if (update.count !== 1) return "Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.";
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });
       await tx.groupMemberTransaction.create({ data: {
         profileId: profile.id, groupJid, userJid, asset: MemberTransactionAsset.MONEY,

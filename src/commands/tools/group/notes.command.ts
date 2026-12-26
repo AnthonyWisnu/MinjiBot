@@ -1,5 +1,6 @@
 import { groupToolsService } from "../../../services/group/groupTools.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiEmpty, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -13,7 +14,9 @@ async function handleSaveNote(context: CommandContext): Promise<void> {
   const sep = raw.indexOf("|");
   if (!raw || sep < 0) {
     await context.reply(
-      "Format salah.\nGunakan: .buatcatatan <judul>|<isi catatan>\nContoh: .buatcatatan aturan|Dilarang spam dan tetap santai!",
+      uiUsage("BUAT CATATAN GRUP", ".buatcatatan <judul>|<isi catatan>", [
+        ".buatcatatan aturan|Dilarang spam dan tetap santai!",
+      ]),
     );
     return;
   }
@@ -43,14 +46,16 @@ async function handleGetNote(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const title = context.argsText.trim();
   if (!title) {
-    await context.reply("Gunakan: .lihatcatatan <judul>\nLihat semua catatan: .listcatatan");
+    await context.reply(
+      uiUsage("LIHAT CATATAN", ".lihatcatatan <judul>", [".lihatcatatan aturan", ".listcatatan"]),
+    );
     return;
   }
 
   try {
     const note = await groupToolsService.getNote(context.chatJid, title);
     await context.reply(
-      [`*[ CATATAN: ${note.title.toUpperCase()} ]*`, "", note.content].join("\n"),
+      [uiHeader(`CATATAN: ${note.title.toUpperCase()}`), note.content].join("\n"),
       { mentions: [] },
     );
   } catch (error: unknown) {
@@ -64,17 +69,20 @@ async function handleListNotes(context: CommandContext): Promise<void> {
     const notes = await groupToolsService.listNotes(context.chatJid);
     if (notes.length === 0) {
       await context.reply(
-        "Belum ada catatan di grup ini.\nBuat catatan baru dengan: .buatcatatan <judul>|<isi>",
+        uiEmpty(
+          "DAFTAR CATATAN GRUP",
+          "Belum ada catatan tersimpan di grup ini.",
+          ["*.buatcatatan <judul>|<isi>*"],
+        ),
       );
       return;
     }
 
     const lines = [
-      "*[ DAFTAR CATATAN GRUP ]*",
-      "",
+      uiHeader("DAFTAR CATATAN GRUP"),
       ...notes.map((n, idx) => `${String(idx + 1)}. ${n.title}`),
       "",
-      "_Ketik .lihatcatatan <judul> untuk membaca._",
+      "_Ketik *.lihatcatatan <judul>* untuk membaca._",
     ];
     await context.reply(lines.join("\n"));
   } catch (error: unknown) {
@@ -86,7 +94,7 @@ async function handleDeleteNote(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const title = context.argsText.trim();
   if (!title) {
-    await context.reply("Gunakan: .hapuscatatan <judul>");
+    await context.reply(uiUsage("HAPUS CATATAN", ".hapuscatatan <judul>", [".hapuscatatan aturan"]));
     return;
   }
 

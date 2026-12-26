@@ -201,13 +201,23 @@ export async function captureSeasonSnapshotsInTx(
     for (const { entry, competitor } of rankings) {
       snapshots.push({ ...entry, metadata: { sourceGroupJid: competitor.groupJid } });
       if (entry.rank > (entry.scope === "GLOBAL" ? 3 : 1)) continue;
+      const scopeLabel = entry.scope === "GLOBAL" ? "Global" : "Grup";
+      const categoryLabelMap: Record<string, string> = {
+        NET_WORTH: "Sultan",
+        LEVEL: "Level",
+        XP: "XP",
+        BOSS_DAMAGE: "Raid Boss",
+        GAMES_WON: "Juara Game",
+        CLAN: "Geng",
+      };
+      const catLabel = categoryLabelMap[entry.category] ?? entry.category;
       const badge: SeasonBadgeEntry = {
         seasonNumber: entry.seasonNumber,
         seasonName: season.seasonName,
         scope: entry.scope,
         category: entry.category,
         rank: entry.rank,
-        label: `${season.seasonName} | ${entry.scope} | ${entry.category} #${String(entry.rank)}`,
+        label: `${season.seasonName} · ${scopeLabel} ${catLabel} #${String(entry.rank)}`,
         awardedAt: now.toISOString(),
       };
       for (const id of competitor.profileIds) {

@@ -1,6 +1,7 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { SESSION_TTL_MS } from "./casino.constants";
 import type { SuitChallenge, SuitChoice } from "./casino.types";
 import { evaluateSuitWinner } from "./casinoRules";
@@ -35,16 +36,14 @@ export abstract class Suit extends TableGames {
     });
 
     return [
-      "*SUIT VS MINJI*",
-      `Kamu: *${choice.toUpperCase()}*`,
-      `Minji: *${botChoice.toUpperCase()}*`,
+      uiHeader("SUIT VS MINJI"),
+      uiField("Kamu", `*${choice.toUpperCase()}* · Minji: *${botChoice.toUpperCase()}*`),
       verdict === "a"
-        ? `Menang: *+${formatRupiah(deltaApplied)}* (+${String(xpCredited)} XP)`
+        ? uiBoldField("Menang", `+${formatRupiah(deltaApplied)} (potongan meja 10%, +${String(xpCredited)} XP)`)
         : verdict === "b"
-          ? `Kalah: *-${formatRupiah(bet)}*`
-          : `Hasil: Seri, biaya meja ${formatRupiah(-deltaApplied)}.`,
-      "Biaya meja: 5% dari taruhan.",
-      `Dompet: ${formatRupiah(newBalance)}`,
+          ? uiBoldField("Kalah", `-${formatRupiah(bet)}`)
+          : uiField("Seri", `Taruhan kembali dikurangi biaya meja 5% (-${formatRupiah(-deltaApplied)})`),
+      uiField("Dompet", formatRupiah(newBalance)),
     ].join("\n");
   }
 
@@ -62,7 +61,7 @@ export abstract class Suit extends TableGames {
       const normB = normalizeUserJid(opponentJid);
       if (normA === normB) {
         throw new AppUserError(
-          "Tidak bisa suit melawan diri sendiri! Untuk lawan bot: *.suit batu 1000000*.",
+          "Tidak bisa suit melawan diri sendiri! Untuk lawan bot: *.suit batu 25rb*.",
         );
       }
       const existing = this.suitChallenges.get(groupJid);
@@ -162,7 +161,7 @@ export abstract class Suit extends TableGames {
             groupJid: challenge.groupJid,
             mentions: [challenge.challengerJid, challenge.opponentJid],
             text: [
-              "*HASIL SUIT PVP: SERI*",
+              uiHeader("HASIL SUIT PVP: SERI"),
               `${tagA} (${choiceA.toUpperCase()}) vs ${tagB} (${choiceB.toUpperCase()})`,
               "Hasil seri. Taruhan masing-masing dikembalikan utuh.",
             ].join("\n"),
@@ -180,9 +179,9 @@ export abstract class Suit extends TableGames {
           groupJid: challenge.groupJid,
           mentions: [challenge.challengerJid, challenge.opponentJid],
           text: [
-            "*HASIL SUIT PVP*",
+            uiHeader("HASIL SUIT PVP"),
             `${tagA} (${choiceA.toUpperCase()}) vs ${tagB} (${choiceB.toUpperCase()})`,
-            `Pemenang: ${tagWinner} (+${formatRupiah(netWon)} bersih, pajak kas 5%, +${String(winnerXp)} XP)`,
+            uiBoldField("Pemenang", `${tagWinner} (+${formatRupiah(netWon)}, pajak kas 5%, +${String(winnerXp)} XP)`),
           ].join("\n"),
         },
       };

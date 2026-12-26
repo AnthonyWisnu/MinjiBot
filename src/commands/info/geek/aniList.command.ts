@@ -1,6 +1,7 @@
 import { geekNetworkService } from "../../../services/info/geekNetwork.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { sendMediaOrText } from "./geekContext";
 
@@ -8,19 +9,19 @@ async function handleAnime(context: CommandContext): Promise<void> {
   if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
-    await context.reply("Format: .anime <judul>\nContoh: .anime Frieren");
+    await context.reply(uiUsage("CARI ANIME", ".anime <judul>", [".anime Frieren"]));
     return;
   }
   try {
     const res = await geekNetworkService.searchAniListMedia(query, "ANIME");
     const caption = [
-      `*[ ANIME: ${res.titleRomaji} ]*`,
+      uiHeader(`ANIME: ${res.titleRomaji}`),
       ...(res.titleEnglish && res.titleEnglish !== res.titleRomaji
-        ? [`English: ${res.titleEnglish}`]
+        ? [uiField("Inggris", res.titleEnglish)]
         : []),
-      `Format: ${res.format} | ${res.episodesOrChapters}`,
-      `Status: ${res.status} | Skor: ${res.score}`,
-      `Genre: ${res.genres.join(", ") || "-"}`,
+      uiField("Format", `${res.format} · ${res.episodesOrChapters}`),
+      uiField("Status", `${res.status} · Skor: *${res.score}*`),
+      uiField("Genre", res.genres.join(", ") || "-"),
       "",
       res.description,
       ...(res.siteUrl ? ["", res.siteUrl] : []),
@@ -35,19 +36,19 @@ async function handleManga(context: CommandContext): Promise<void> {
   if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
-    await context.reply("Format: .manga <judul>\nContoh: .manga One Piece");
+    await context.reply(uiUsage("CARI MANGA", ".manga <judul>", [".manga One Piece"]));
     return;
   }
   try {
     const res = await geekNetworkService.searchAniListMedia(query, "MANGA");
     const caption = [
-      `*[ MANGA: ${res.titleRomaji} ]*`,
+      uiHeader(`MANGA: ${res.titleRomaji}`),
       ...(res.titleEnglish && res.titleEnglish !== res.titleRomaji
-        ? [`English: ${res.titleEnglish}`]
+        ? [uiField("Inggris", res.titleEnglish)]
         : []),
-      `Format: ${res.format} | ${res.episodesOrChapters}`,
-      `Status: ${res.status} | Skor: ${res.score}`,
-      `Genre: ${res.genres.join(", ") || "-"}`,
+      uiField("Format", `${res.format} · ${res.episodesOrChapters}`),
+      uiField("Status", `${res.status} · Skor: *${res.score}*`),
+      uiField("Genre", res.genres.join(", ") || "-"),
       "",
       res.description,
       ...(res.siteUrl ? ["", res.siteUrl] : []),
@@ -62,16 +63,16 @@ async function handleKarakter(context: CommandContext): Promise<void> {
   if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
-    await context.reply("Format: .karakter <nama>\nContoh: .karakter Gojo Satoru");
+    await context.reply(uiUsage("CARI KARAKTER", ".karakter <nama>", [".karakter Gojo Satoru"]));
     return;
   }
   try {
     const res = await geekNetworkService.searchAniListCharacter(query);
     const caption = [
-      `*[ KARAKTER ANIME ]*`,
-      `Nama: *${res.nameFull}*${res.nameNative ? ` (${res.nameNative})` : ""}`,
-      `Favorit: ${res.favourites.toLocaleString("id-ID")}`,
-      ...(res.appearances.length > 0 ? [`Seri: ${res.appearances.join(", ")}`] : []),
+      uiHeader("KARAKTER ANIME"),
+      uiBoldField("Nama", `${res.nameFull}${res.nameNative ? ` (${res.nameNative})` : ""}`),
+      uiField("Favorit", res.favourites.toLocaleString("id-ID")),
+      ...(res.appearances.length > 0 ? [uiField("Seri", res.appearances.join(", "))] : []),
       "",
       res.description,
       ...(res.siteUrl ? ["", res.siteUrl] : []),

@@ -4,6 +4,7 @@ import {
   type BmkgGroupConfigSummary,
 } from "../../../services/info/bmkg/bmkgBroadcast.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBullet, uiField, uiHeader, uiSection, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   replyBmkgWeatherNow,
@@ -17,26 +18,26 @@ function formatBmkgStatus(config: BmkgGroupConfigSummary, prefix?: string): stri
 
   const lines = [
     ...(prefix ? [prefix, ""] : []),
-    "*[ AUTO BMKG ]*",
-    `Grup: *${config.tenantName}*`,
-    `Kode: ${config.tenantCode}`,
-    `Status: ${config.enabled ? "[AKTIF]" : "[NONAKTIF]"}`,
-    `Gempa: Semua gempa BMKG + Tsunami InaTEWS`,
-    `Cuaca: ${provinceText}`,
-    `Harian: Kartu cuaca besok otomatis (20:00 WIB)`,
-    `PM2.5: Peringatan saat naik ke Tidak Sehat+`,
+    uiHeader("AUTO BMKG"),
+    uiField("Grup", `*${config.tenantName}*`),
+    uiField("Kode Grup", config.tenantCode),
+    uiField("Status", config.enabled ? "*Aktif*" : "*Nonaktif*"),
+    uiField("Gempa", "Semua gempa BMKG & peringatan tsunami"),
+    uiField("Cuaca", provinceText),
+    uiField("Harian", "Kartu cuaca besok otomatis (20:00 WIB)"),
+    uiField("PM2.5", "Peringatan saat udara Tidak Sehat+"),
     "",
-    "*Cek Manual*",
-    "- .bmkg cuaca [wilayah/pulau]",
-    "- .cuacabesok <kota>",
-    "- .pm25 [kota] | .bmkg udara [kota]",
-    "- .satelit [awan|hujan] | .hotspot",
+    uiSection("Cek Manual"),
+    uiBullet("*.bmkg cuaca [wilayah/pulau]*"),
+    uiBullet("*.cuacabesok <kota>*"),
+    uiBullet("*.pm25 [kota]* · *.bmkg udara [kota]*"),
+    uiBullet("*.satelit [awan|hujan]* · *.hotspot*"),
     "",
-    "*Kontrol Admin*",
-    "- .bmkg on / .bmkg off",
-    "- .bmkg provinsi jawa (reset 6 prov)",
-    "- .bmkg provinsi jawa, bali, sumatra, ntb, ntt",
-    "- .bmkg provinsi semua / off",
+    uiSection("Kontrol Admin"),
+    uiBullet("*.bmkg on* · *.bmkg off*"),
+    uiBullet("*.bmkg provinsi jawa* (reset 6 provinsi)"),
+    uiBullet("*.bmkg provinsi jawa, bali, sumatra*"),
+    uiBullet("*.bmkg provinsi semua* · *.bmkg provinsi off*"),
     "",
     "Portal Resmi: https://www.bmkg.go.id/",
   ];
@@ -100,13 +101,12 @@ async function handleBmkg(context: CommandContext): Promise<void> {
     }
 
     await context.reply(
-      [
-        "Format command salah.",
-        "Gunakan:",
-        "- .bmkg status | on | off | provinsi <wilayah>",
-        "- .bmkg cuaca [wilayah/pulau] | besok <kota>",
-        "- .bmkg udara [kota] | satelit [awan|hujan] | hotspot",
-      ].join("\n"),
+      uiUsage("AUTO BMKG", ".bmkg <subperintah>", [
+        ".bmkg status",
+        ".bmkg cuaca jawa",
+        ".bmkg besok Surabaya",
+        ".bmkg provinsi jawa, bali",
+      ]),
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Pengaturan Auto-BMKG gagal diproses."));

@@ -19,8 +19,9 @@ export async function searchAniListMediaQuery(
   queryText: string,
   type: "ANIME" | "MANGA",
 ): Promise<AniListMediaResult> {
+  const typeLabel = type === "ANIME" ? "Anime" : "Manga";
   const search = queryText.trim();
-  if (!search) throw new AppUserError(`Masukkan judul ${type.toLowerCase()} yang ingin dicari.`);
+  if (!search) throw new AppUserError(`Masukkan judul ${typeLabel.toLowerCase()} yang ingin dicari.`);
 
   const gql = `
     query ($search: String, $type: MediaType) {
@@ -46,8 +47,8 @@ export async function searchAniListMediaQuery(
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ query: gql, variables: { search, type } }),
     });
-    if (res.status === 404) throw new AppUserError(`${type} "${search}" tidak ditemukan di AniList.`);
-    if (!res.ok) throw new AppUserError(`Gagal mencari ${type.toLowerCase()} di AniList.`);
+    if (res.status === 404) throw new AppUserError(`${typeLabel} "${search}" tidak ditemukan.`);
+    if (!res.ok) throw new AppUserError(`Gagal mencari data ${typeLabel.toLowerCase()} saat ini.`);
 
     const json = (await res.json()) as {
       data?: {
@@ -62,7 +63,7 @@ export async function searchAniListMediaQuery(
     };
 
     const media = json.data?.Media;
-    if (!media) throw new AppUserError(`${type} "${search}" tidak ditemukan di AniList.`);
+    if (!media) throw new AppUserError(`${typeLabel} "${search}" tidak ditemukan.`);
 
     const episodesOrChapters =
       type === "ANIME"
@@ -84,7 +85,7 @@ export async function searchAniListMediaQuery(
     };
   } catch (error: unknown) {
     if (error instanceof AppUserError) throw error;
-    throw new AppUserError("Server AniList sedang sibuk. Coba lagi sebentar ya.");
+    throw new AppUserError("Layanan pencarian anime dan manga sedang sibuk. Coba lagi sebentar ya.");
   }
 }
 
@@ -175,9 +176,9 @@ export async function searchAniListCharacterQuery(
   }
 
   if (upstreamBusy) {
-    throw new AppUserError("Server AniList sedang sibuk. Coba lagi sebentar ya.");
+    throw new AppUserError("Layanan pencarian karakter sedang sibuk. Coba lagi sebentar ya.");
   }
   throw new AppUserError(
-    `Karakter "${search}" tidak ditemukan di AniList. Coba ketik nama lebih lengkap (mis. "Sung Jinwoo", "Frieren", atau cek katalog game di .kataloggame).`,
+    `Karakter "${search}" tidak ditemukan. Coba ketik nama lebih lengkap (mis. "Sung Jinwoo", "Frieren", atau cek katalog game di *.kataloggame*).`,
   );
 }

@@ -11,12 +11,15 @@ import {
 import type { CommandContext } from "../src/types/command";
 import {
   isFailureReplyText,
+  uiBalanceBlock,
+  uiCooldown,
   uiEmpty,
   uiError,
+  uiLimitSafeNotice,
   uiMoneyShortfall,
   uiUsage,
 } from "../src/utils/mobileUi";
-import { formatUserSafeError } from "../src/utils/userSafeError";
+import { AppUserError, formatUserSafeError } from "../src/utils/userSafeError";
 
 describe("Fase 1: Global 4-Status Response UX, Classifier & Safe Errors", () => {
   it("CommandRouter returns accurate ok / rejected / error outcomes", async () => {
@@ -116,15 +119,15 @@ describe("Fase 1: Global 4-Status Response UX, Classifier & Safe Errors", () => 
     assert.deepEqual(classifyCommandUx("menu"), { autoReact: false, presence: null });
   });
 
-  it("formatUserSafeError permits platform words and domain errors while blocking technical leaks", () => {
+  it("formatUserSafeError enforces strict default-deny while allowing AppUserError and domain errors", () => {
     const fallback = "Terjadi kendala internal.";
 
     assert.equal(
-      formatUserSafeError(new Error("Video YouTube tidak ditemukan."), fallback),
+      formatUserSafeError(new AppUserError("Video YouTube tidak ditemukan."), fallback),
       "Video YouTube tidak ditemukan.",
     );
     assert.equal(
-      formatUserSafeError(new Error("Link TikTok tidak valid."), fallback),
+      formatUserSafeError(new AppUserError("Link TikTok tidak valid."), fallback),
       "Link TikTok tidak valid.",
     );
     assert.equal(
@@ -135,14 +138,40 @@ describe("Fase 1: Global 4-Status Response UX, Classifier & Safe Errors", () => 
       formatUserSafeError(new InsufficientBankError("Saldo Bank kurang Rp 100.000."), fallback),
       "Saldo Bank kurang Rp 100.000.",
     );
+    // Strict default-deny: plain Error, TypeError, Baileys, and internal messages NEVER leak
+    assert.equal(
+      formatUserSafeError(new Error("YT_DLP_PATH belum dikonfigurasi."), fallback),
+      fallback,
+    );
+    assert.equal(
+      formatUserSafeError(new Error("Socket Baileys belum mendukung upload/relay media Sound Sticker."), fallback),
+      fallback,
+    );
+    assert.equal(
+      formatUserSafeError(new Error("Penyimpanan pelunasan pinjol tidak tersedia"), fallback),
+      fallback,
+    );
+    assert.equal(
+      formatUserSafeError(new TypeError("Cannot read properties of undefined (reading 'participants')"), fallback),
+      fallback,
+    );
+    assert.equal(
+      formatUserSafeError(new SyntaxError("Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON"), fallback),
+      fallback,
+    );
     assert.equal(
       formatUserSafeError(new Error("ECONNREFUSED 127.0.0.1:5432"), fallback),
+      fallback,
+    );
+    // Secondary leak shield even on AppUserError
+    assert.equal(
+      formatUserSafeError(new AppUserError("Error di 628111@s.whatsapp.net via OpenRouter"), fallback),
       fallback,
     );
   });
 
   it("mobileUi 4-state builders produce clean mobile-first output", () => {
-    const err = uiError("Saldo tidak cukup.", "Tarik dana dari ATM lewat *.pull all*.");
+    const err = uiError("Saldo tidak cukup.", "Tarik dana dari bank lewat *.tarik all*.");
     assert.match(err, /^\*\[ GAGAL \]\*/);
     assert.equal(isFailureReplyText(err), true);
 
@@ -155,7 +184,23 @@ describe("Fase 1: Global 4-Status Response UX, Classifier & Safe Errors", () => 
     assert.match(empty, /Perintah: \.lelang buka/);
 
     const shortfall = uiMoneyShortfall("Saldo dompet", 500_000n, 150_000n);
-    assert.match(shortfall, /Butuh: \*Rp 500\.000\*/);
+    assert.match(shortfall, /^\*\[ SALDO BELUM CUKUP \]\*/);
+    assert.match(shortfall, /Kebutuhan: \*Rp 500\.000\*/);
     assert.match(shortfall, /Kurang: \*Rp 350\.000\*/);
+    assert.equal(isFailureReplyText(shortfall), true);
+
+    const cd = uiCooldown("Kerja", "4 menit 20 detik");
+    assert.match(cd, /^\*\[ TUNGGU SEBENTAR \]\*/);
+    assert.equal(isFailureReplyText(cd), true);
+
+    const safeLimit = uiLimitSafeNotice("Media gagal diunduh.");
+    assert.match(safeLimit, /Limit kamu tidak terpotong\./);
+
+    const bal = uiBalanceBlock([
+      { label: "Dompet", value: "Rp 100.000" },
+      { label: "Poin", value: "50 Poin" },
+    ]);
+    assert.match(bal, /\*Saldo Saat Ini:\*/);
+    assert.match(bal, /• Dompet: \*Rp 100\.000\*/);
   });
 });

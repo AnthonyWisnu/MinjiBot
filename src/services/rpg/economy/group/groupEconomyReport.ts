@@ -117,21 +117,21 @@ export abstract class GroupEconomyReportService extends GroupEconomyContext {
       healthStatus = "TENANG (Minim Transaksi 24j)";
       recommendations.push("Ajak member bermain saat Happy Hour Global 19:00-21:00 WIB atau Cuaca Global 12:00 & 20:00 WIB.");
     } else if (netFlow24h <= 0n) {
-      healthStatus = "DEFLASI / SINK KUAT (Sangat Sehat)";
-      recommendations.push("Peredaran uang terkendali baik. Bisa cairkan bansos/event berkala.");
+      healthStatus = "TERKENDALI & STABIL (Sangat Sehat)";
+      recommendations.push("Peredaran uang terkendali baik. Bisa cairkan bansos atau event berkala.");
     } else if (outflow24h === 0n || inflow24h * 10n >= outflow24h * 50n) {
       healthStatus = "INFLASI TINGGI (Waspada)";
       recommendations.push(
-        "Uang masuk jauh lebih besar dari money sink. Dorong belanja .temaprofil, .telurpet, .enchant, dan .rebirth (pajak kekayaan otomatis berjalan di atas Rp 200 Jt).",
+        "Uang masuk jauh lebih besar dari pengeluaran belanja. Ajak member belanja *.temaprofil*, *.telurpet*, *.enchant*, dan *.rebirth*.",
       );
     } else if (inflow24h * 10n > outflow24h * 25n) {
       healthStatus = "WASPADA INFLASI";
       recommendations.push(
-        "Arus masuk mulai tinggi. Ajak member koleksi .temaprofil, .petshop, dan upgrade .gengupgrade.",
+        "Arus masuk mulai tinggi. Ajak member koleksi *.temaprofil*, *.petshop*, dan upgrade *.gengupgrade*.",
       );
     } else {
       healthStatus = "SEHAT & TERKENDALI";
-      recommendations.push("Rasio cetak uang dan money sink seimbang.");
+      recommendations.push("Rasio uang masuk dan pengeluaran belanja seimbang.");
     }
 
     if (top3ConcentrationPercent >= 65 && memberCount >= 5) {

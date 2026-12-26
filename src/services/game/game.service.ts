@@ -1,3 +1,4 @@
+import { AppUserError } from "../../errors/appUserError";
 import type { CommandContext } from "../../types/command";
 import {
   type BankQuizOverride,
@@ -205,7 +206,7 @@ export class GameService {
   }
 
   private assertGroup(context: CommandContext): void {
-    if (!context.isGroup) throw new Error("Game hanya bisa digunakan di grup tenant aktif.");
+    if (!context.isGroup) throw new AppUserError("Permainan ini hanya bisa dimainkan di grup aktif.");
   }
 }
 

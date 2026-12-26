@@ -266,7 +266,7 @@ export async function getLiveCryptoMarketOverview(
     }
 
     throw new AppUserError(
-      "Harga kripto real-time dari exchange sedang tidak dapat diakses. Coba lagi beberapa saat ya.",
+      "Harga pasar kripto sedang tidak dapat diperbarui saat ini. Coba lagi beberapa saat ya.",
     );
   };
 

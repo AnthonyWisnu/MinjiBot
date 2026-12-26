@@ -1,5 +1,6 @@
 import { groupToolsService } from "../../../services/group/groupTools.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -19,10 +20,9 @@ async function handleStartAttendance(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*ABSEN GRUP DIBUKA*",
-        "",
-        `Judul: *${session.title}*`,
-        `Dibuka: ${tag(session.createdBy)}`,
+        uiHeader("ABSEN GRUP DIBUKA"),
+        uiBoldField("Judul", session.title),
+        uiField("Dibuka oleh", tag(session.createdBy)),
         "",
         "Ketik *.absen* untuk hadir, *.cekabsen* untuk daftar hadir, *.hapusabsen* untuk menutup.",
       ].join("\n"),
@@ -54,11 +54,10 @@ async function handleMarkAttendance(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        `*ABSEN: ${session.title}*`,
-        "",
+        uiHeader(`ABSEN: ${session.title}`),
         ...listLines,
         "",
-        `Total hadir: *${String(session.entries.length)}* orang.`,
+        uiBoldField("Total hadir", `${String(session.entries.length)} orang`),
       ].join("\n"),
       { mentions },
     );
@@ -79,11 +78,10 @@ async function handleCheckAttendance(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*DAFTAR ABSEN: ${session.title}*`,
-        "",
+        uiHeader(`DAFTAR ABSEN: ${session.title}`),
         ...listLines,
         "",
-        `Total hadir: *${String(session.entries.length)}* orang.`,
+        uiBoldField("Total hadir", `${String(session.entries.length)} orang`),
       ].join("\n"),
       { mentions },
     );

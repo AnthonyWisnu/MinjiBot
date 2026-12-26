@@ -2,6 +2,7 @@ import { identityResolverService } from "../../../services/identity/identityReso
 import { COOK_RECIPES } from "../../../services/rpg/rpgCatalog";
 import { rpgInfiniteService } from "../../../services/rpg/rpgInfinite.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 function tagOf(jid: string): string {
@@ -30,12 +31,12 @@ async function handleChooseActivePet(context: CommandContext): Promise<void> {
   const rawPet = context.args[0]?.trim();
   if (!rawPet) {
     await context.reply(
-      [
-        "*[ PILIH PET AKTIF ]*",
-        "Format: *.pilihpet <nama>*",
-        "Pilihan: kucing, kyubi, centaur, griffin, naga, phonix",
-        "Contoh: *.pilihpet naga*",
-      ].join("\n"),
+      uiUsage(
+        "PILIH PET AKTIF",
+        ".pilihpet <nama>",
+        [".pilihpet naga"],
+        "Pilihan: kucing, kyubi, centaur, griffin, naga, phonix.",
+      ),
     );
     return;
   }
@@ -45,9 +46,12 @@ async function handleChooseActivePet(context: CommandContext): Promise<void> {
     const res = await rpgInfiniteService.chooseActivePet(context.chatJid, sender, rawPet);
     await context.reply(
       [
-        "*[ PET AKTIF DIPERBARUI ]*",
-        `${tagOf(sender)} mengaktifkan *${res.petLabel}* (Lv.${String(res.level)})!`,
-        `Kenyang: ${String(res.hunger)}%${res.hungerWeakened ? " (Peringatan: hunger < 20% melemahkan perk pet 50%, segera .feed!)" : ""}`,
+        uiHeader("PET AKTIF DIPERBARUI"),
+        `${tagOf(sender)} mengaktifkan *${res.petLabel}* (Lv.${String(res.level)}).`,
+        uiField(
+          "Kenyang",
+          `${String(res.hunger)}%${res.hungerWeakened ? " (Kenyang < 20% melemahkan perk pet 50%, segera *.feed*)" : ""}`,
+        ),
       ].join("\n"),
       { mentions: [sender] },
     );
@@ -60,13 +64,13 @@ async function handleEatFood(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const rawFood = context.args[0]?.trim();
   if (!rawFood) {
-    const list = COOK_RECIPES.map((r) => `- *${r.id}* (${r.label}): ${r.buffDesc}`).join("\n");
+    const list = COOK_RECIPES.map((r) => uiBullet(`*${r.id}* (${r.label}): ${r.buffDesc}`)).join("\n");
     await context.reply(
       [
-        "*[ MAKAN HIDANGAN RPG ]*",
-        "Format: *.makan <resep>*",
+        uiHeader("MAKAN HIDANGAN RPG"),
+        uiBoldField("Format", ".makan <resep>"),
         list,
-        "Contoh: *.makan steak*",
+        uiField("Contoh", "*.makan steak*"),
       ].join("\n"),
     );
     return;
@@ -82,11 +86,11 @@ async function handleEatFood(context: CommandContext): Promise<void> {
     ].filter(Boolean);
     await context.reply(
       [
-        "*[ MAKAN BERHASIL ]*",
-        `${tagOf(sender)} menyantap *${res.foodLabel}*!`,
-        `HP Pulih: +${String(res.hpHealed)} (${String(res.hpBefore)} -> ${String(res.hpAfter)}/100)`,
-        `Buff Aktif (${String(res.buffDurationMin)} menit): ${effects.join(", ")}`,
-        `Sisa Stok: ${String(res.remainingOwned)}`,
+        uiHeader("MAKAN BERHASIL"),
+        `${tagOf(sender)} menyantap *${res.foodLabel}*.`,
+        uiField("HP Pulih", `+${String(res.hpHealed)} (${String(res.hpBefore)} -> ${String(res.hpAfter)}/100)`),
+        uiField(`Buff Aktif (${String(res.buffDurationMin)} menit)`, effects.join(", ")),
+        uiField("Sisa Stok", String(res.remainingOwned)),
       ].join("\n"),
       { mentions: [sender] },
     );

@@ -1,5 +1,6 @@
 import { socialDramaService } from "../../../services/fun/socialDrama.service";
 import type { CommandContext } from "../../../types/command";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureDramaGroup, resolveSingleTarget, tagOf } from "./socialDramaContext";
 
@@ -8,7 +9,7 @@ export async function handleFaktaMember(context: CommandContext): Promise<void> 
   const target = await resolveSingleTarget(context);
   const fact = socialDramaService.getMemberFact(target);
   await context.reply(
-    ["*[ FAKTA MEMBER ]*", `Target: ${tagOf(target)}`, "", `"${fact}"`].join("\n"),
+    [uiHeader("FAKTA ANGGOTA"), uiField("Anggota", tagOf(target)), "", `"${fact}"`].join("\n"),
     { mentions: [target] },
   );
 }
@@ -18,13 +19,13 @@ export async function handleRamalan(context: CommandContext): Promise<void> {
   const r = socialDramaService.getDailyRamalan(target);
   await context.reply(
     [
-      "*[ RAMALAN HARIAN ]*",
-      `Untuk: ${tagOf(target)}`,
-      `Rezeki: ${r.rezeki}`,
-      `Asmara: ${r.asmara}`,
-      `Karier: ${r.karier}`,
-      `Angka Hoki: *${String(r.angkaHoki)}*`,
-      `Warna Hoki: *${r.warnaHoki}*`,
+      uiHeader("RAMALAN HARIAN"),
+      uiField("Untuk", tagOf(target)),
+      uiField("Rezeki", r.rezeki),
+      uiField("Asmara", r.asmara),
+      uiField("Karier", r.karier),
+      uiBoldField("Angka Hoki", String(r.angkaHoki)),
+      uiBoldField("Warna Hoki", r.warnaHoki),
     ].join("\n"),
     { mentions: [target] },
   );
@@ -35,12 +36,12 @@ export async function handleZodiak(context: CommandContext): Promise<void> {
     const z = socialDramaService.getZodiak(context.args[0] ?? "");
     await context.reply(
       [
-        `*[ ZODIAK: ${z.name.toUpperCase()} ]*`,
-        `Tanggal: ${z.dateRange}`,
-        `Elemen: ${z.element}`,
-        `Sifat: ${z.traits}`,
-        `Cocok: ${z.compatibleWith}`,
-        `Warna: ${z.luckyColor}`,
+        uiHeader(`ZODIAK: ${z.name}`),
+        uiField("Tanggal", z.dateRange),
+        uiField("Elemen", z.element),
+        uiField("Sifat", z.traits),
+        uiField("Cocok", z.compatibleWith),
+        uiField("Warna", z.luckyColor),
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -54,10 +55,10 @@ export async function handleShio(context: CommandContext): Promise<void> {
     const s = socialDramaService.getShio(year);
     await context.reply(
       [
-        `*[ SHIO TAHUN ${String(s.year)} ]*`,
-        `Shio: *${s.shio}*`,
-        `Elemen: ${s.element}`,
-        `Karakter: ${s.traits}`,
+        uiHeader(`SHIO TAHUN ${String(s.year)}`),
+        uiBoldField("Shio", s.shio),
+        uiField("Elemen", s.element),
+        uiField("Karakter", s.traits),
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -70,11 +71,14 @@ export async function handleWeton(context: CommandContext): Promise<void> {
     const w = socialDramaService.calculateWeton(context.args[0] ?? "");
     await context.reply(
       [
-        "*[ KALKULATOR WETON ]*",
-        `Tanggal: ${w.dateLabel}`,
-        `Weton: *${w.wetonLabel}*`,
-        `Neptu: ${String(w.dayNeptu)} (${w.dayName}) + ${String(w.pasaranNeptu)} (${w.pasaran}) = *${String(w.totalNeptu)}*`,
-        `Watak: ${w.watak}`,
+        uiHeader("KALKULATOR WETON"),
+        uiField("Tanggal", w.dateLabel),
+        uiBoldField("Weton", w.wetonLabel),
+        uiField(
+          "Neptu",
+          `${String(w.dayNeptu)} (${w.dayName}) + ${String(w.pasaranNeptu)} (${w.pasaran}) = *${String(w.totalNeptu)}*`,
+        ),
+        uiField("Watak", w.watak),
       ].join("\n"),
     );
   } catch (error: unknown) {

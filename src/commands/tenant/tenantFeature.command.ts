@@ -3,6 +3,7 @@ import type { TenantFeatureSetting, TenantGroup } from "@prisma/client";
 import { tenantFeatureService } from "../../services/tenant/tenantFeature.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatNullableText } from "../../utils/format";
+import { uiBoldField, uiField, uiHeader, uiSection, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const tenantFeatureCommands: CommandDefinition[] = [
@@ -16,7 +17,12 @@ async function handleFeature(context: CommandContext): Promise<void> {
   try {
     const [featureText, enabledText] = context.args;
     if (!featureText || !enabledText) {
-      await context.reply("Format command salah.\nGunakan: .feature <fitur> <on/off>");
+      await context.reply(
+        uiUsage("FITUR GRUP", ".feature <fitur> <on|off>", [
+          ".feature game on",
+          ".feature antilink off",
+        ]),
+      );
       return;
     }
 
@@ -44,27 +50,26 @@ async function handleFeature(context: CommandContext): Promise<void> {
 
 function formatFeatureUpdated(tenantGroup: TenantGroup, setting: TenantFeatureSetting): string {
   return [
-    "Pengaturan fitur berhasil diperbarui.",
+    uiHeader("FITUR GRUP DIPERBARUI"),
+    uiField("Grup", formatNullableText(tenantGroup.name)),
+    uiField("Kode Grup", tenantGroup.tenantCode),
     "",
-    `Grup: ${formatNullableText(tenantGroup.name)}`,
-    `Kode: ${tenantGroup.tenantCode}`,
-    "",
-    "[STATUS FITUR]",
-    `Downloader: ${formatEnabled(setting.downloaderEnabled)}`,
-    `HD: ${formatEnabled(setting.hdEnabled)}`,
-    `Game: ${formatEnabled(setting.gameEnabled)}`,
-    `Welcome: ${formatEnabled(setting.welcomeEnabled)}`,
-    `Goodbye: ${formatEnabled(setting.goodbyeEnabled)}`,
-    `Antilink: ${formatEnabled(setting.antiLinkEnabled)}`,
-    `Antispam: ${formatEnabled(setting.antiSpamEnabled)}`,
-    `Reminder: ${formatEnabled(setting.reminderEnabled)}`,
-    `Tag all: ${formatEnabled(setting.tagAllEnabled)}`,
-    `Anti-Delete: ${formatEnabled(setting.antiDeleteEnabled)}`,
-    `Anti-Raid: ${formatEnabled(setting.antiRaidEnabled)}`,
-    `Auto BMKG: ${formatEnabled(setting.bmkgEnabled)}`,
+    uiSection("Status Fitur"),
+    uiBoldField("Downloader", formatEnabled(setting.downloaderEnabled)),
+    uiBoldField("HD", formatEnabled(setting.hdEnabled)),
+    uiBoldField("Game", formatEnabled(setting.gameEnabled)),
+    uiBoldField("Welcome", formatEnabled(setting.welcomeEnabled)),
+    uiBoldField("Goodbye", formatEnabled(setting.goodbyeEnabled)),
+    uiBoldField("Antilink", formatEnabled(setting.antiLinkEnabled)),
+    uiBoldField("Antispam", formatEnabled(setting.antiSpamEnabled)),
+    uiBoldField("Pengingat", formatEnabled(setting.reminderEnabled)),
+    uiBoldField("Tag All", formatEnabled(setting.tagAllEnabled)),
+    uiBoldField("Anti-Delete", formatEnabled(setting.antiDeleteEnabled)),
+    uiBoldField("Anti-Raid", formatEnabled(setting.antiRaidEnabled)),
+    uiBoldField("Auto BMKG", formatEnabled(setting.bmkgEnabled)),
   ].join("\n");
 }
 
 function formatEnabled(enabled: boolean): string {
-  return enabled ? "on" : "off";
+  return enabled ? "Aktif" : "Nonaktif";
 }

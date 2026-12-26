@@ -91,7 +91,7 @@ export abstract class PlayerAttack extends DungeonRaid {
       const targetUgd = getRemainingUgdMs(targetState, nowMs);
       if (targetUgd > 0) {
         throw new AppUserError(
-          `Target sedang dirawat di UGD (kebal serangan anti-bully selama *${formatRemainingDuration(targetUgd)}* lagi)!`,
+          `Lawan sedang dirawat di UGD (kebal serangan selama *${formatRemainingDuration(targetUgd)}* lagi).`,
         );
       }
 
@@ -196,7 +196,7 @@ export abstract class PlayerAttack extends DungeonRaid {
           correlationId,
           note: "pvp_fail_fine",
           xpIncrement: applyGroupXpEvent(groupJid, 20, nowMs),
-          errorMessage: "Saldo dompet/bank berubah saat serangan ditangkis.",
+          errorMessage: "Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.",
         });
         if (failFine > 0n) {
           await creditTreasuryInTx(tx, groupJid, failFine);
@@ -263,7 +263,7 @@ export abstract class PlayerAttack extends DungeonRaid {
         },
       });
       if (debitRes.count === 0) {
-        throw new AppUserError("Dompet target berubah saat diserang.");
+        throw new AppUserError("Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.");
       }
 
       const updatedTarget = await tx.groupMemberProfile.findUniqueOrThrow({

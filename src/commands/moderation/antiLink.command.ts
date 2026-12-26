@@ -3,6 +3,7 @@ import type { TenantFeatureSetting, TenantGroup } from "@prisma/client";
 import { antiLinkService } from "../../services/moderation/antiLink.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatNullableText } from "../../utils/format";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const antiLinkCommands: CommandDefinition[] = [
@@ -16,7 +17,9 @@ async function handleAntiLink(context: CommandContext): Promise<void> {
   try {
     const [statusText] = context.args;
     if (!statusText) {
-      await context.reply("Format command salah.\nGunakan: .antilink on atau .antilink off");
+      await context.reply(
+        uiUsage("ANTILINK", ".antilink <on|off>", [".antilink on", ".antilink off"]),
+      );
       return;
     }
 
@@ -34,10 +37,9 @@ function formatAntiLinkConfig(
   featureSetting: TenantFeatureSetting,
 ): string {
   return [
-    "Pengaturan antilink berhasil diperbarui.",
-    "",
-    `Grup: ${formatNullableText(tenantGroup.name)}`,
-    `Kode: ${tenantGroup.tenantCode}`,
-    `Antilink: ${featureSetting.antiLinkEnabled ? "on" : "off"}`,
+    uiHeader("ANTILINK DIPERBARUI"),
+    uiField("Grup", formatNullableText(tenantGroup.name)),
+    uiField("Kode Grup", tenantGroup.tenantCode),
+    uiBoldField("Antilink", featureSetting.antiLinkEnabled ? "Aktif" : "Nonaktif"),
   ].join("\n");
 }

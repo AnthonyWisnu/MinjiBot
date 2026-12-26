@@ -1,3 +1,5 @@
+import { AppUserError } from "../errors/appUserError";
+
 const DURATION_PATTERN = /^(\d+)(d|day|days|hari|w|week|weeks|minggu)$/i;
 const REMINDER_DURATION_PATTERN =
   /^(\d+)(s|sec|second|seconds|detik|m|min|minute|minutes|menit|h|hour|hours|jam|d|day|days|hari|w|week|weeks|minggu)$/i;
@@ -37,14 +39,14 @@ export function addDays(baseDate: Date, days: number): Date {
 export function parseDurationMs(durationText: string): number {
   const match = DURATION_PATTERN.exec(durationText.trim());
   if (!match) {
-    throw new Error("Format durasi tidak valid. Gunakan contoh 30d atau 2w.");
+    throw new AppUserError("Format durasi tidak valid. Gunakan contoh 30d atau 2w.");
   }
 
   const value = Number(match[1]);
   const unit = match[2]?.toLowerCase();
 
   if (!Number.isInteger(value) || value <= 0 || !unit) {
-    throw new Error("Durasi harus berupa angka positif.");
+    throw new AppUserError("Durasi harus berupa angka positif.");
   }
 
   if (unit === "w" || unit === "week" || unit === "weeks" || unit === "minggu") {
@@ -62,15 +64,15 @@ export function parseReminderTime(baseDate: Date, timeText: string): Date {
   if (!targetDate) {
     const match = REMINDER_DURATION_PATTERN.exec(trimmedTimeText);
     if (!match) {
-      throw new Error(
-        "Format waktu tidak valid. Gunakan contoh 21:00, 10m, 2h, 1d, atau YYYY-MM-DD HH:mm.",
+      throw new AppUserError(
+        "Format waktu belum tepat. Contoh: 21:00, 10m, 2h, 1d, atau 2026-12-31 20:00.",
       );
     }
 
     const value = Number(match[1]);
     const unit = match[2]?.toLowerCase();
     if (!Number.isInteger(value) || value <= 0 || !unit) {
-      throw new Error("Waktu reminder harus berupa angka positif.");
+      throw new AppUserError("Waktu pengingat harus berupa angka positif.");
     }
 
     if (
@@ -99,12 +101,12 @@ export function parseReminderTime(baseDate: Date, timeText: string): Date {
   }
 
   if (Number.isNaN(targetDate.getTime())) {
-    throw new Error("Waktu reminder tidak valid.");
+    throw new AppUserError("Waktu pengingat tidak valid.");
   }
 
   const maxFutureMs = 365 * DAY_MS;
   if (targetDate.getTime() - baseDate.getTime() > maxFutureMs) {
-    throw new Error("Waktu reminder maksimal 365 hari ke depan.");
+    throw new AppUserError("Waktu pengingat maksimal 365 hari ke depan.");
   }
 
   return targetDate;
@@ -123,7 +125,7 @@ function parseClockTime(baseDate: Date, clockText: string): Date | null {
   const targetWib = getWibDateParts(date);
 
   if (targetWib.hour !== hour || targetWib.minute !== minute) {
-    throw new Error("Jam reminder tidak valid.");
+    throw new AppUserError("Jam pengingat tidak valid. Gunakan format 24 jam, contoh 21:30.");
   }
 
   if (date.getTime() <= baseDate.getTime()) {
@@ -137,7 +139,7 @@ function parseClockTime(baseDate: Date, clockText: string): Date | null {
 export function parseDateOnly(dateText: string): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText.trim());
   if (!match) {
-    throw new Error("Format tanggal tidak valid. Gunakan YYYY-MM-DD.");
+    throw new AppUserError("Format tanggal tidak valid. Gunakan YYYY-MM-DD, contoh 2026-12-31.");
   }
 
   const year = Number(match[1]);
@@ -147,7 +149,7 @@ export function parseDateOnly(dateText: string): Date {
   const wibParts = getWibDateParts(date);
 
   if (wibParts.year !== year || wibParts.month !== month || wibParts.day !== day) {
-    throw new Error("Tanggal tidak valid.");
+    throw new AppUserError("Tanggal tidak valid.");
   }
 
   return date;
@@ -174,7 +176,7 @@ function parseDateTime(dateTimeText: string): Date | null {
     wibDate.hour !== hour ||
     wibDate.minute !== minute
   ) {
-    throw new Error("Tanggal atau jam reminder tidak valid.");
+    throw new AppUserError("Tanggal atau jam pengingat tidak valid.");
   }
 
   return date;

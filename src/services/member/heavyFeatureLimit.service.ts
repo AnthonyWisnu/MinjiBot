@@ -170,18 +170,20 @@ export class HeavyFeatureLimitService {
    */
   getInsufficientLimitMessage(): string {
     return [
-      "Limit kamu tidak cukup untuk menggunakan fitur ini.",
+      "*[ LIMIT TIDAK CUKUP ]*",
+      "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
+      "Limit kamu belum cukup untuk menggunakan fitur ini.",
       "",
-      "Cara mendapatkan limit tambahan:",
-      "1. Main game (.kuis, .family100, .tebakkata, .tebakemoji) untuk dapat poin",
-      "2. Tukar poin jadi limit: .belilimit <jumlah>",
-      "3. Klaim hadiah harian: .daily",
-      "4. Minta transfer limit ke teman: .giftlimit @user <jumlah>",
+      "*Cara Menambah Limit:*",
+      "• Main kuis (*.kuis*, *.family100*, *.tebakkata*) untuk dapat poin",
+      "• Tukar poin jadi limit lewat *.belilimit <jumlah>*",
+      "• Klaim hadiah harian lewat *.daily*",
+      "• Terima kiriman limit dari teman lewat *.giftlimit*",
     ].join("\n");
   }
 
   getRefundedMessage(): string {
-    return "Proses gagal. Limit yang sudah direservasi telah dikembalikan.";
+    return "Proses gagal. Limit kamu tidak terpotong.";
   }
 }
 

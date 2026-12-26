@@ -27,7 +27,7 @@ export async function resolvePlayableCandidates(
     const parsedUrl = parseAllowedDownloaderUrl(candidateUrl, "youtube");
     if (!parsedUrl) {
       throw new AppUserError(
-        "Command .play hanya menerima judul lagu atau link resmi YouTube / YouTube Music.",
+        "Perintah *.play* hanya menerima judul lagu atau tautan resmi YouTube.",
       );
     }
 
@@ -110,7 +110,9 @@ export async function prepareFirstAvailableAudio(videos: YoutubeSearchResult[]):
     }
   }
 
-  throw new Error(`Tidak ada hasil YouTube yang bisa diunduh. ${getPlayErrorMessage(lastError)}`);
+  throw new AppUserError(
+    `Lagu belum berhasil diunduh saat ini. ${getPlayErrorMessage(lastError)}`,
+  );
 }
 
 function createAudioFileName(title: string): string {

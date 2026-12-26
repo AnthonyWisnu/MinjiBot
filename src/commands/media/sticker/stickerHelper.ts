@@ -1,4 +1,5 @@
 import { logger } from "../../../config/logger";
+import { AppUserError } from "../../../errors/appUserError";
 import type { CommandContext } from "../../../types/command";
 import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { isMediaCommandAllowed } from "../../../utils/dmAccess";
@@ -14,8 +15,9 @@ const MAX_STICKER_INPUT_MB = 15;
 
 export async function ensureStickerMediaAllowed(context: CommandContext): Promise<boolean> {
   if (!(await isMediaCommandAllowed(context))) {
+    context.markFailed?.("rejected");
     await context.reply(
-      "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+      "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
     );
     return false;
   }
@@ -56,7 +58,7 @@ export function toStickerSourceType(target: MediaTarget): "image" | "video" | "s
     return target.type;
   }
 
-  throw new Error("Media tidak dapat dijadikan sticker.");
+  throw new AppUserError("Media ini belum dapat dijadikan stiker. Kirim atau balas foto, video, atau stiker.");
 }
 
 export function parseMemeText(text: string): { topText: string; bottomText: string } {
@@ -88,7 +90,7 @@ function assertBufferSizeAllowed(fileLength: number | undefined, maxMb: number):
 
   const maxBytes = maxMb * BYTES_PER_MB;
   if (fileLength > maxBytes) {
-    throw new Error(`Ukuran media maksimal ${String(maxMb)} MB.`);
+    throw new AppUserError(`Ukuran media maksimal ${String(maxMb)} MB.`);
   }
 }
 

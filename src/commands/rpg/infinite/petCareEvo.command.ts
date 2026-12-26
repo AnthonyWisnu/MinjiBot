@@ -2,6 +2,7 @@ import { normalizePetEggTier, normalizePetType } from "../../../services/rpg/rpg
 import { rpgInfiniteService } from "../../../services/rpg/rpgInfinite.service";
 import type { PetType } from "../../../services/rpg/rpgState";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   formatEggCatalogMessage,
@@ -65,7 +66,11 @@ async function handlePetCare(context: CommandContext, mode: "feed" | "ramuan"): 
   const parsed = parsePetCareArgs(context.args);
   if (!parsed) {
     await context.reply(
-      `Format salah.\nGunakan: .${mode} <pet> [jumlah|all] (atau .${mode} [jumlah|all] <pet>)\nContoh: .${mode} naga 10 | .${mode} naga all`,
+      uiUsage(
+        mode === "feed" ? "BERI MAKAN PET" : "RAMUAN PET",
+        `.${mode} <pet> [jumlah|all]`,
+        [`.${mode} naga 10`, `.${mode} naga all`],
+      ),
     );
     return;
   }

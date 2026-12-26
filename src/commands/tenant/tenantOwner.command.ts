@@ -3,6 +3,7 @@ import type { TenantGroup } from "@prisma/client";
 import { tenantOwnerSessionService } from "../../services/tenant/tenantOwnerSession.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { formatDateId, formatNullableText } from "../../utils/format";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../utils/mobileUi";
 
 export const tenantOwnerCommands: CommandDefinition[] = [
   {
@@ -30,7 +31,7 @@ async function handleMyTenant(context: CommandContext): Promise<void> {
 
   const tenants = await tenantOwnerSessionService.listOwnedTenants(context.senderUserJid);
   if (tenants.length === 0) {
-    await context.reply("Kamu belum memiliki tenant.");
+    await context.reply("Kamu belum memiliki grup aktif terdaftar.");
     return;
   }
 
@@ -44,13 +45,17 @@ async function handleUseTenant(context: CommandContext): Promise<void> {
 
   const [selector] = context.args;
   if (!selector) {
-    await context.reply("Format command salah.\nGunakan: .usetenant <nomor/kode>");
+    await context.reply(uiUsage("PILIH GRUP AKTIF", ".usetenant <nomor/kode>", [".usetenant 1", ".usetenant GRP01"]));
     return;
   }
 
   const tenantGroup = await tenantOwnerSessionService.selectTenant(context.senderUserJid, selector);
   await context.reply(
-    `Tenant aktif dipilih: ${formatNullableText(tenantGroup.name)}.\nCommand pengaturan berikutnya akan berlaku untuk tenant ini.`,
+    [
+      uiHeader("GRUP AKTIF DIPILIH"),
+      uiBoldField("Grup", formatNullableText(tenantGroup.name)),
+      "Pengaturan berikutnya melalui chat pribadi akan berlaku untuk grup ini.",
+    ].join("\n"),
   );
 }
 
@@ -63,8 +68,8 @@ async function handleCurrentTenant(context: CommandContext): Promise<void> {
   if (!currentTenant.tenantGroup) {
     await context.reply(
       currentTenant.expired
-        ? "Session tenant kamu sudah expired. Gunakan .mytenant lalu .usetenant <nomor/kode>."
-        : "Belum ada tenant aktif dipilih. Gunakan .mytenant lalu .usetenant <nomor/kode>.",
+        ? "Sesi grup pilihanmu sudah berakhir. Ketik *.mytenant* lalu *.usetenant <nomor/kode>*."
+        : "Belum ada grup aktif yang dipilih. Ketik *.mytenant* lalu *.usetenant <nomor/kode>*.",
     );
     return;
   }
@@ -78,12 +83,12 @@ async function handleClearTenant(context: CommandContext): Promise<void> {
   }
 
   await tenantOwnerSessionService.clearCurrentTenant(context.senderUserJid);
-  await context.reply("Tenant aktif berhasil dibersihkan.");
+  await context.reply("Pilihan grup aktif berhasil dibersihkan.");
 }
 
 async function ensureTenantOwnerPrivate(context: CommandContext): Promise<boolean> {
   if (context.isGroup) {
-    await context.reply("Command ini hanya dapat digunakan di private chat.");
+    await context.reply("Perintah ini hanya dapat digunakan di chat pribadi.");
     return false;
   }
 
@@ -91,18 +96,33 @@ async function ensureTenantOwnerPrivate(context: CommandContext): Promise<boolea
     return true;
   }
 
-  await context.reply("Command ini hanya dapat digunakan oleh Tenant Owner.");
+  await context.reply("Perintah ini hanya dapat digunakan oleh Pemilik Grup.");
   return false;
 }
 
+function formatGroupStatus(status: TenantGroup["status"]): string {
+  switch (status) {
+    case "ACTIVE":
+      return "Aktif";
+    case "EXPIRED":
+      return "Masa Aktif Habis";
+    case "PENDING":
+      return "Menunggu Aktivasi";
+    case "BLOCKED":
+      return "Diblokir";
+    case "REMOVED":
+      return "Dihapus";
+  }
+}
+
 function formatOwnedTenants(tenants: TenantGroup[]): string {
-  const lines = ["[TENANT KAMU]", ""];
+  const lines = [uiHeader("DAFTAR GRUP KAMU"), ""];
 
   tenants.forEach((tenant, index) => {
-    lines.push(`${String(index + 1)}. ${formatNullableText(tenant.name)}`);
-    lines.push(`   Kode: ${tenant.tenantCode}`);
-    lines.push(`   Status: ${tenant.status.toLowerCase()}`);
-    lines.push(`   Masa aktif sampai: ${formatDateId(tenant.expiresAt)}`);
+    lines.push(`*${String(index + 1)}. ${formatNullableText(tenant.name)}*`);
+    lines.push(`  Kode Grup: ${tenant.tenantCode}`);
+    lines.push(`  Status: ${formatGroupStatus(tenant.status)}`);
+    lines.push(`  Aktif sampai: ${formatDateId(tenant.expiresAt)}`);
     lines.push("");
   });
 
@@ -111,11 +131,10 @@ function formatOwnedTenants(tenants: TenantGroup[]): string {
 
 function formatCurrentTenant(tenant: TenantGroup): string {
   return [
-    "[TENANT AKTIF]",
-    "",
-    `Grup: ${formatNullableText(tenant.name)}`,
-    `Kode: ${tenant.tenantCode}`,
-    `Status: ${tenant.status.toLowerCase()}`,
-    `Masa aktif sampai: ${formatDateId(tenant.expiresAt)}`,
+    uiHeader("GRUP AKTIF TERPILIH"),
+    uiBoldField("Grup", formatNullableText(tenant.name)),
+    uiField("Kode Grup", tenant.tenantCode),
+    uiField("Status", formatGroupStatus(tenant.status)),
+    uiField("Aktif sampai", formatDateId(tenant.expiresAt)),
   ].join("\n");
 }

@@ -97,7 +97,7 @@ export async function fetchKbbiDefinition(
       signal: AbortSignal.timeout(8_000),
     },
   );
-  if (!resp.ok) throw new AppUserError("Gagal menghubungi kamus KBBI/Wiktionary.");
+  if (!resp.ok) throw new AppUserError("Layanan kamus Bahasa Indonesia sedang sibuk. Coba lagi sebentar ya.");
 
   const json = (await resp.json()) as {
     query?: { pages?: Record<string, { missing?: string; extract?: string }> };
@@ -108,8 +108,9 @@ export async function fetchKbbiDefinition(
     throw new AppUserError(`Kata *${word}* tidak ditemukan di kamus Bahasa Indonesia.`);
   }
   const cleaned = extract
+    .replace(/^={2,}\s*(.+?)\s*={2,}$/gm, "*$1*")
     .replace(/\n{3,}/g, "\n\n")
-    .slice(0, 1200)
+    .slice(0, 1000)
     .trim();
   kbbiCache.set(word, cleaned);
   return cleaned;
@@ -186,7 +187,7 @@ export async function searchNpmPackagesRegistry(
       signal: AbortSignal.timeout(8_000),
     },
   );
-  if (!resp.ok) throw new AppUserError("Gagal mencari paket di NPM Registry.");
+  if (!resp.ok) throw new AppUserError("Gagal mencari paket NPM saat ini. Coba lagi sebentar.");
 
   const json = (await resp.json()) as {
     objects?: {
@@ -243,8 +244,8 @@ export async function fetchWhoisDomain(
     signal: AbortSignal.timeout(10_000),
   });
   if (resp.status === 404)
-    throw new AppUserError(`Domain *${domain}* tidak terdaftar atau belum didukung RDAP.`);
-  if (!resp.ok) throw new AppUserError("Gagal mengambil data WHOIS/RDAP untuk domain tersebut.");
+    throw new AppUserError(`Domain *${domain}* tidak terdaftar atau informasinya tidak tersedia.`);
+  if (!resp.ok) throw new AppUserError("Gagal mengambil info WHOIS untuk domain tersebut.");
 
   const json = (await resp.json()) as {
     ldhName?: string;

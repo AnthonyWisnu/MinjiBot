@@ -118,12 +118,12 @@ export abstract class Loan extends StartupDividend {
         const effectiveLevel = resolveEffectiveLevel(profile);
         const hasCollateral = hasPinjolCollateral(state);
         throw new AppUserError(
-          `Pinjol (.pinjam) membutuhkan minimal *Lv.${String(P2P_MIN_LEVEL)}* dan kolateral (Karir minimal Lv.${String(PINJOL_COLLATERAL_MIN_CAREER_LEVEL)} atau minimal 1 Properti).\nProgres saat ini: Lv.${String(effectiveLevel)}/${String(P2P_MIN_LEVEL)} | Kolateral: ${hasCollateral ? "Terpenuhi" : "Belum punya (.promosi / .beliproperti)"}.`,
+          `Pinjol (*.pinjam*) membutuhkan minimal *Lv.${String(P2P_MIN_LEVEL)}* dan jaminan (Karir minimal Lv.${String(PINJOL_COLLATERAL_MIN_CAREER_LEVEL)} atau minimal 1 Properti).\nProgres saat ini: Lv.${String(effectiveLevel)}/${String(P2P_MIN_LEVEL)} · Jaminan: ${hasCollateral ? "Terpenuhi" : "Belum punya (*.promosi* / *.beliproperti*)"}.`,
         );
       }
       if (amount > maxLimit) {
         throw new AppUserError(
-          `Limit pinjaman berdasarkan kolateral maksimal ${formatRupiah(maxLimit)}.`,
+          `Batas pinjaman sesuai jaminanmu maksimal ${formatRupiah(maxLimit)}.`,
         );
       }
 

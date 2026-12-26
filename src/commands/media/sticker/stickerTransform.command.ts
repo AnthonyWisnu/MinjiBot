@@ -2,6 +2,7 @@ import { logger } from "../../../config/logger";
 import { stickerService } from "../../../services/media/sticker.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { resolveMediaTarget } from "../../../utils/mediaTarget";
+import { uiUsage } from "../../../utils/mobileUi";
 import {
   downloadSoundStickerAudio,
   resolveStickerTargetWithCache,
@@ -26,8 +27,8 @@ async function executeReverseSticker(
     if (!target) {
       await context.reply(
         mode === "toimg"
-          ? "Reply sticker dengan command .gambar atau .toimg."
-          : "Reply sticker bergerak atau sound sticker dengan command .tovideo.",
+          ? "Balas stiker dengan *.gambar* atau *.toimg* untuk mengubahnya ke gambar."
+          : "Balas stiker bergerak atau stiker bersuara dengan *.tovideo* untuk mengubahnya ke video.",
       );
       return;
     }
@@ -46,7 +47,7 @@ async function executeReverseSticker(
 
     const expiredAudioCaption =
       soundResult.hadAudioMetadata && !soundResult.audioBuffer
-        ? "_(Trek audio sound sticker ini tidak tersedia atau sudah kedaluwarsa di CDN WhatsApp.)_"
+        ? "_(Suara pada stiker ini sudah tidak tersedia atau kedaluwarsa di WhatsApp.)_"
         : undefined;
 
     if (output.type === "video") {
@@ -100,7 +101,7 @@ async function handleBratSticker(context: CommandContext): Promise<void> {
 
     const text = context.argsText.trim();
     if (!text) {
-      await context.reply("Format command salah.\nGunakan: .brat <teks>\nContoh: .brat kamu nanya");
+      await context.reply(uiUsage("STIKER BRAT", ".brat <teks>", [".brat kamu nanya"]));
       return;
     }
 
@@ -130,13 +131,17 @@ async function handleStickerMeme(context: CommandContext): Promise<void> {
 
     const memeText = context.argsText.trim();
     if (!memeText) {
-      await context.reply("Format command salah.\nGunakan: .smeme <teks> atau .smeme atas | bawah");
+      await context.reply(
+        uiUsage("STIKER MEME", ".smeme <teks atas> | <teks bawah>", [
+          ".smeme Lagi santai | Malah diajak lembur",
+        ]),
+      );
       return;
     }
 
     const target = resolveMediaTarget(context, ["image", "sticker"]);
     if (!target) {
-      await context.reply("Reply gambar atau sticker dengan command .smeme <teks>.");
+      await context.reply("Balas gambar atau stiker dengan *.smeme <teks>*.");
       return;
     }
 

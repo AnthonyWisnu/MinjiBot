@@ -185,7 +185,7 @@ export abstract class PetArena extends PetChallenges {
         },
       });
       if (debitLoser.count === 0) {
-        throw new AppUserError("Saldo salah satu pemain berubah saat sabung pet.");
+        throw new AppUserError("Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.");
       }
 
       const fee = percentOfBigInt(bet, 5);

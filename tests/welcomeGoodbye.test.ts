@@ -51,7 +51,7 @@ void test("WelcomeService: parseGoodbyeToggle accepts on/off and rejects invalid
   assert.equal(service.parseGoodbyeToggle("off"), false);
   assert.equal(service.parseGoodbyeToggle("OFF"), false);
   assert.throws(() => service.parseGoodbyeToggle("invalid"), {
-    message: "Status goodbye harus on atau off.",
+    message: "Status goodbye harus *on* atau *off*. Contoh: *.goodbye on*",
   });
 });
 

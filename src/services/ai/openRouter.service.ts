@@ -194,7 +194,7 @@ export class OpenRouterService {
       logger.warn({ status, model: this.model }, "OpenRouter returned non-OK HTTP status");
       if (status === 401 || status === 402) {
         throw new AppUserError(
-          "Maaf, saldo kredit AI bot sedang habis atau API key perlu diperbarui oleh Owner.",
+          "Layanan AI sedang tidak tersedia sementara. Silakan hubungi Pemilik Bot atau coba lagi nanti.",
         );
       }
       if (status === 429) {

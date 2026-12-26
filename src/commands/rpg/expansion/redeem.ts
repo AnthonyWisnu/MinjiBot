@@ -26,7 +26,7 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const allowed = context.role === "SUPER_OWNER" || context.role === "TENANT_OWNER";
   if (!allowed) {
-    await context.reply("Hanya Owner Grup atau Super Owner yang dapat membuat kode redeem.");
+    await context.reply("Hanya Pemilik Grup atau Pemilik Bot yang dapat membuat kode redeem.");
     return;
   }
 
@@ -45,7 +45,7 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
     (extras.includes("kas") && extras.includes("dompet"))
   ) {
     await context.reply(
-      "Pilih sumber hadiah kas atau dompet. Tambahkan event untuk kode grup non-global.",
+      "Pilih sumber hadiah *kas* atau *dompet*. Tambahkan *event* khusus untuk grup non-kompetisi.",
     );
     return;
   }

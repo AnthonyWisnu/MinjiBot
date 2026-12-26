@@ -55,7 +55,7 @@ void test("TenantOwnerSessionService: rejects selection of expired or blocked te
 
   await assert.rejects(
     () => service.selectTenant("former_owner@s.whatsapp.net", "EXP1"),
-    /Kode tenant tidak ditemukan, bukan milik kamu, atau sudah tidak aktif/,
+    /Kode grup tidak ditemukan, bukan milikmu, atau sudah tidak aktif/,
   );
 });
 

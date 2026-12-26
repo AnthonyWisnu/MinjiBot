@@ -33,8 +33,8 @@ export async function lookupPokemonApi(
       `https://pokeapi.co/api/v2/pokemon/${encodeURIComponent(q)}`,
     );
     if (res.status === 404)
-      throw new AppUserError(`Pokemon "${rawQuery}" tidak ditemukan di PokeAPI.`);
-    if (!res.ok) throw new AppUserError("Gagal menghubungi PokeAPI saat ini.");
+      throw new AppUserError(`Pokemon "${rawQuery}" tidak ditemukan. Periksa ejaan atau nomor Pokedex.`);
+    if (!res.ok) throw new AppUserError("Layanan data Pokemon sedang sibuk saat ini.");
 
     const data = (await res.json()) as {
       id?: number;
@@ -69,7 +69,7 @@ export async function lookupPokemonApi(
     };
   } catch (error: unknown) {
     if (error instanceof AppUserError) throw error;
-    throw new AppUserError("Server PokeAPI sedang sibuk. Coba lagi sebentar ya.");
+    throw new AppUserError("Layanan data Pokemon sedang sibuk. Coba lagi sebentar ya.");
   }
 }
 
@@ -89,7 +89,7 @@ export async function listFreeGamesApi(
         ? "https://www.freetogame.com/api/games?sort-by=popularity"
         : `https://www.freetogame.com/api/games?platform=${normalized}&sort-by=popularity`;
     const res = await transport.fetchWithTimeout(url);
-    if (!res.ok) throw new AppUserError("Gagal mengambil daftar game gratis dari FreeToGame.");
+    if (!res.ok) throw new AppUserError("Gagal mengambil daftar game gratis saat ini.");
 
     const data = (await res.json()) as {
       title?: string;
@@ -109,7 +109,7 @@ export async function listFreeGamesApi(
     return { platform: normalized, games };
   } catch (error: unknown) {
     if (error instanceof AppUserError) throw error;
-    throw new AppUserError("Server FreeToGame sedang sibuk. Coba lagi sebentar ya.");
+    throw new AppUserError("Layanan daftar game gratis sedang sibuk. Coba lagi sebentar ya.");
   }
 }
 
@@ -120,7 +120,7 @@ export async function getRandomDogApi(transport: GeekNetTransport): Promise<DogI
     const data = (await res.json()) as { message?: string };
     const imageUrl = data.message ?? "";
     const imageBuffer = await transport.downloadImageSafe(imageUrl);
-    if (!imageBuffer) throw new AppUserError("Gagal mengunduh gambar anjing dari server.");
+    if (!imageBuffer) throw new AppUserError("Gagal mengunduh foto anjing saat ini.");
 
     const breedMatch = /\/breeds\/([^/]+)\//.exec(imageUrl);
     const breed = (breedMatch?.[1] ?? "Random Dog")
@@ -130,7 +130,7 @@ export async function getRandomDogApi(transport: GeekNetTransport): Promise<DogI
     return { breed, imageBuffer };
   } catch (error: unknown) {
     if (error instanceof AppUserError) throw error;
-    throw new AppUserError("Server foto anjing sedang lambat. Coba lagi ya.");
+    throw new AppUserError("Layanan foto anjing sedang sibuk. Coba lagi sebentar ya.");
   }
 }
 
@@ -185,7 +185,7 @@ export async function lookupIpInfoApi(
     try {
       resolvedIp = (await lookupFn(cleaned)).address;
     } catch {
-      throw new AppUserError(`Domain "${cleaned}" tidak dapat di-resolve ke alamat IP.`);
+      throw new AppUserError(`Alamat IP untuk domain "${cleaned}" tidak ditemukan.`);
     }
     if (isPrivateOrReservedIp(resolvedIp)) {
       throw new AppUserError(
@@ -201,7 +201,7 @@ export async function lookupIpInfoApi(
     const res = await transport.fetchWithTimeout(
       `https://ipwho.is/${encodeURIComponent(resolvedIp)}`,
     );
-    if (!res.ok) throw new AppUserError("Gagal mengambil info IP dari ipwho.is.");
+    if (!res.ok) throw new AppUserError("Gagal mengambil info IP saat ini. Coba lagi sebentar.");
     const data = (await res.json()) as {
       success?: boolean;
       message?: string;
@@ -213,7 +213,7 @@ export async function lookupIpInfoApi(
       timezone?: { id?: string; utc?: string };
     };
     if (data.success === false)
-      throw new AppUserError(`Gagal cek IP: ${data.message ?? "IP tidak valid"}`);
+      throw new AppUserError("Alamat IP tidak valid atau tidak dapat diperiksa.");
 
     const result: IpLookupResult = {
       ip: data.ip ?? resolvedIp,

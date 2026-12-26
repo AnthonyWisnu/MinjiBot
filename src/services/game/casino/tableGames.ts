@@ -1,5 +1,6 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import { ROULETTE_RED_NUMS } from "./casinoRules";
 import { HiLow } from "./hiLow";
 
@@ -26,15 +27,15 @@ export abstract class TableGames extends HiLow {
     });
 
     return [
-      "*ADU DADU SULTAN*",
-      `Dadumu: [${String(p1)}] + [${String(p2)}] = *${String(pSum)}*`,
-      `Bandar: [${String(d1)}] + [${String(d2)}] = *${String(dSum)}*`,
+      uiHeader("ADU DADU SULTAN"),
+      uiField("Dadumu", `[${String(p1)}] + [${String(p2)}] = *${String(pSum)}*`),
+      uiField("Bandar", `[${String(d1)}] + [${String(d2)}] = *${String(dSum)}*`),
       netDelta > 0n
-        ? `Menang: *+${formatRupiah(netDelta)}*${isDoubleSix ? " (DOUBLE 6 JACKPOT)" : ""}`
+        ? uiBoldField("Menang", `+${formatRupiah(netDelta)}${isDoubleSix ? " (DOUBLE 6 JACKPOT)" : ""}`)
         : netDelta < 0n
-          ? `Kalah: *-${formatRupiah(bet)}*${isHighTieLoss ? " (Seri Tinggi >=8 = Bandar Menang)" : ""}`
-          : "Hasil: Seri, taruhan kembali.",
-      `Dompet: ${formatRupiah(newBalance)}`,
+          ? uiBoldField("Kalah", `-${formatRupiah(bet)}${isHighTieLoss ? " (Seri tinggi >=8 milik bandar)" : ""}`)
+          : uiField("Hasil", "Seri, taruhan dikembalikan."),
+      uiField("Dompet", formatRupiah(newBalance)),
     ].join("\n");
   }
 
@@ -59,14 +60,14 @@ export abstract class TableGames extends HiLow {
     });
 
     const outcomeLine = win
-      ? `Hasil: Menang (+${formatRupiah(deltaApplied)} bersih, setelah potongan meja 10% atas kemenangan; efektif house edge 5%)`
-      : `Hasil: Kalah (-${formatRupiah(bet)})`;
+      ? uiBoldField("Hasil", `Menang +${formatRupiah(deltaApplied)} (potongan meja 10%)`)
+      : uiBoldField("Hasil", `Kalah -${formatRupiah(bet)}`);
     return [
-      "*[ LEMPAR KOIN ]*",
-      `Pilihan: *${pick.toUpperCase()}* | Hasil koin: *${rolled.toUpperCase()}*`,
+      uiHeader("LEMPAR KOIN"),
+      uiField("Pilihanmu", `*${pick.toUpperCase()}* · Koin: *${rolled.toUpperCase()}*`),
       outcomeLine,
-      `XP: +${String(xpCredited)} XP (Kuota XP Kasino: ${String(casinoXpUsed)}/${String(casinoXpLimit)} XP)`,
-      `Saldo dompet: ${formatRupiah(newBalance)}`,
+      uiField("XP", `+${String(xpCredited)} XP (Kuota Kasino: ${String(casinoXpUsed)}/${String(casinoXpLimit)} XP)`),
+      uiField("Dompet", formatRupiah(newBalance)),
     ].join("\n");
   }
 
@@ -94,10 +95,12 @@ export abstract class TableGames extends HiLow {
     });
 
     return [
-      "*TEBAK DADU*",
-      `Tebakan: *${String(guess)}* | Hasil Dadu: *${String(rolled)}*`,
-      win ? `JACKPOT: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)` : `Kalah: *-${formatRupiah(bet)}*`,
-      `Dompet: ${formatRupiah(newBalance)}`,
+      uiHeader("TEBAK DADU"),
+      uiField("Tebakanmu", `*${String(guess)}* · Dadu: *${String(rolled)}*`),
+      win
+        ? uiBoldField("Jackpot", `+${formatRupiah(netDelta)} (+${String(xpCredited)} XP)`)
+        : uiBoldField("Kalah", `-${formatRupiah(bet)}`),
+      uiField("Dompet", formatRupiah(newBalance)),
     ].join("\n");
   }
 
@@ -114,7 +117,7 @@ export abstract class TableGames extends HiLow {
     const validText = ["merah", "hitam", "hijau", "genap", "ganjil"].includes(choice);
     if (!validText && (!isNumberChoice || chosenNum < 0 || chosenNum > 36)) {
       throw new AppUserError(
-        "Pilihan Roulette: *merah*, *hitam*, *hijau*, *genap*, *ganjil*, atau angka *0-36*.\nContoh: *.roulette merah 2000000*",
+        "Pilihan Roulette: *merah*, *hitam*, *hijau*, *genap*, *ganjil*, atau angka *0-36*.\nContoh: *.roulette merah 25rb*",
       );
     }
 
@@ -151,13 +154,13 @@ export abstract class TableGames extends HiLow {
     });
 
     return [
-      "*ROULETTE SULTAN*",
-      `Bola Berhenti: *${String(rolled)} (${color.toUpperCase()})*`,
-      `Taruhanmu: ${choice.toUpperCase()}`,
+      uiHeader("ROULETTE SULTAN"),
+      uiBoldField("Bola Berhenti", `${String(rolled)} (${color.toUpperCase()})`),
+      uiField("Taruhanmu", choice.toUpperCase()),
       profitNumerator > 0n
-        ? `MENANG: *+${formatRupiah(netDelta)}* (+${String(xpCredited)} XP)`
-        : `Kalah: *-${formatRupiah(bet)}*`,
-      `Dompet: ${formatRupiah(newBalance)}`,
+        ? uiBoldField("Menang", `+${formatRupiah(netDelta)} (+${String(xpCredited)} XP)`)
+        : uiBoldField("Kalah", `-${formatRupiah(bet)}`),
+      uiField("Dompet", formatRupiah(newBalance)),
     ].join("\n");
   }
 }

@@ -2,6 +2,7 @@ import { socialDramaService } from "../../../services/fun/socialDrama.service";
 import { avatarService } from "../../../services/media/avatar.service";
 import { photoMemeService } from "../../../services/media/photoMeme.service";
 import type { CommandContext } from "../../../types/command";
+import { uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { executeNpcCompatibilityRoll } from "../npcRomance.command";
 import { ensureDramaGroup, resolvePairTargets, tagOf } from "./socialDramaContext";
@@ -16,7 +17,10 @@ export async function handleCekCocok(context: CommandContext): Promise<void> {
         return;
       }
       await context.reply(
-        "Tag member atau ketik nama karakter anime/game!\n• Member: *.cekcocok @user1 @user2*\n• NPC: *.cekcocok Frieren* atau *.cocoknpc Raiden Shogun*",
+        uiUsage("TES KECOCOKAN", ".cekcocok @anggota1 @anggota2", [
+          ".cekcocok @anggota1 @anggota2",
+          ".cekcocok Frieren (karakter NPC)",
+        ]),
       );
       return;
     }
@@ -24,10 +28,10 @@ export async function handleCekCocok(context: CommandContext): Promise<void> {
     const compat = socialDramaService.computeCompatibility(a, b);
     await context.reply(
       [
-        "*[ TES KECOCOKAN ]*",
-        `Pasangan: ${tagOf(a)} & ${tagOf(b)}`,
-        `Skor: ${compat.bar}`,
-        `Hasil: ${compat.verdict}`,
+        uiHeader("TES KECOCOKAN"),
+        uiField("Pasangan", `${tagOf(a)} & ${tagOf(b)}`),
+        uiField("Skor", compat.bar),
+        uiField("Hasil", compat.verdict),
       ].join("\n"),
       { mentions: [a, b] },
     );
@@ -46,7 +50,10 @@ export async function handleShip(context: CommandContext): Promise<void> {
         return;
       }
       await context.reply(
-        "Tag member atau ketik nama karakter anime/game!\n• Member: *.ship @user1 @user2*\n• NPC: *.ship Frieren* atau *.cocoknpc Kafka*",
+        uiUsage("KARTU SHIP", ".ship @anggota1 @anggota2", [
+          ".ship @anggota1 @anggota2",
+          ".ship Frieren (karakter NPC)",
+        ]),
       );
       return;
     }

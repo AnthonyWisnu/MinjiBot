@@ -1,5 +1,6 @@
 import { kerangAjaibService } from "../../../services/fun/kerangAjaib.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 
 async function handleTextTransform(
   context: CommandContext,
@@ -19,7 +20,9 @@ async function handleReadMore(context: CommandContext): Promise<void> {
   const sep = raw.indexOf("|");
   if (!raw || sep < 0) {
     await context.reply(
-      "Format salah.\nGunakan: .readmore <teks atas>|<teks tersembunyi>\nContoh: .readmore Ada rahasia penting|Eh ketipu wkwk!",
+      uiUsage("READMORE", ".readmore <teks atas>|<teks tersembunyi>", [
+        ".readmore Ada rahasia penting|Eh ketipu wkwk!",
+      ]),
     );
     return;
   }
@@ -38,47 +41,49 @@ export const textTransformCommands: CommandDefinition[] = [
   {
     name: "alay",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .alay <teks>", (t) => kerangAjaibService.toAlay(t)),
+      handleTextTransform(ctx, uiUsage("TEKS ALAY", ".alay <teks>", [".alay halo semua"]), (t) =>
+        kerangAjaibService.toAlay(t),
+      ),
   },
   {
     name: "halah",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .halah <teks>", (t) =>
+      handleTextTransform(ctx, uiUsage("HALAH", ".halah <teks>", [".halah halo semua"]), (t) =>
         kerangAjaibService.replaceVowels(t, "a"),
       ),
   },
   {
     name: "hilih",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .hilih <teks>", (t) =>
+      handleTextTransform(ctx, uiUsage("HILIH", ".hilih <teks>", [".hilih halo semua"]), (t) =>
         kerangAjaibService.replaceVowels(t, "i"),
       ),
   },
   {
     name: "huluh",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .huluh <teks>", (t) =>
+      handleTextTransform(ctx, uiUsage("HULUH", ".huluh <teks>", [".huluh halo semua"]), (t) =>
         kerangAjaibService.replaceVowels(t, "u"),
       ),
   },
   {
     name: "heleh",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .heleh <teks>", (t) =>
+      handleTextTransform(ctx, uiUsage("HELEH", ".heleh <teks>", [".heleh halo semua"]), (t) =>
         kerangAjaibService.replaceVowels(t, "e"),
       ),
   },
   {
     name: "holoh",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .holoh <teks>", (t) =>
+      handleTextTransform(ctx, uiUsage("HOLOH", ".holoh <teks>", [".holoh halo semua"]), (t) =>
         kerangAjaibService.replaceVowels(t, "o"),
       ),
   },
   {
     name: "namaninja",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .namaninja <nama>", (t) =>
+      handleTextTransform(ctx, uiUsage("NAMA NINJA", ".namaninja <nama>", [".namaninja Budi"]), (t) =>
         kerangAjaibService.toNinjaName(t),
       ),
   },
@@ -86,7 +91,7 @@ export const textTransformCommands: CommandDefinition[] = [
   {
     name: "artinama",
     execute: (ctx) =>
-      handleTextTransform(ctx, "Gunakan: .artinama <nama>", (t) =>
+      handleTextTransform(ctx, uiUsage("ARTI NAMA", ".artinama <nama>", [".artinama Budi"]), (t) =>
         kerangAjaibService.analyzeName(t),
       ),
   },

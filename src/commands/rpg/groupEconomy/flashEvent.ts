@@ -34,7 +34,7 @@ export async function handleFlashEvent(context: CommandContext): Promise<void> {
         ? [
             uiField("Status", `*AKTIF: ${st.active.label}*`),
             uiField("Efek", st.active.effectDesc),
-            uiField("Sumber", st.active.triggeredBy === "manual" ? "Event Global Super Owner" : "Jadwal Global Otomatis (WIB)"),
+            uiField("Sumber", st.active.triggeredBy === "manual" ? "Event Resmi MinjiBot" : "Jadwal Global Otomatis (WIB)"),
             uiField("Sisa", `*${formatRemainingDuration(Math.max(0, st.active.endsAt - nowMs))}*`),
           ]
         : [
@@ -56,7 +56,7 @@ export async function handleFlashEvent(context: CommandContext): Promise<void> {
 
     if (!isSuperOwnerContext(context)) {
       await context.reply(
-        "Cuaca event kini berjalan otomatis serentak di seluruh grup (12:00 & 20:00 WIB) demi keadilan Top Global. Pemicu manual hanya untuk Super Owner.",
+        "Cuaca event berjalan otomatis serentak di seluruh grup (12:00 & 20:00 WIB) demi keadilan papan peringkat global. Pengaturan manual hanya untuk Pemilik Bot.",
       );
       return;
     }

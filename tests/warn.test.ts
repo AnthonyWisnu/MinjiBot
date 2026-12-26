@@ -267,7 +267,7 @@ void test("WarnService: rejects warning to protected users", async () => {
       await service.warn(context);
     },
     {
-      message: "Tidak dapat memberikan peringatan kepada bot, owner, atau super owner.",
+      message: "Tidak dapat memberikan peringatan kepada bot atau pemilik grup.",
     },
   );
 });

@@ -35,8 +35,8 @@ export function formatCareerOverviewMessage(sender: string, info: CareerOverview
 
   const listLines = info.catalog.map((c, idx) =>
     [
-      `• *${String(idx + 1)}. ${c.title}* (${c.id})`,
-      `  • Syarat: Min Lv.${String(c.minLevel)} · Gaji: *${formatCompactRupiah(c.basePay)}*/shift`,
+      `${String(idx + 1)}. *${c.title}* (${c.id})`,
+      `   Syarat: Min Lv.${String(c.minLevel)} · Gaji: *${formatCompactRupiah(c.basePay)}*/shift`,
     ].join("\n"),
   );
 
@@ -56,7 +56,7 @@ export function formatCareerAppliedMessage(sender: string, spec: CareerSpec): st
     uiHeader("DITERIMA KERJA"),
     `${tagOf(sender)} resmi bekerja sebagai *${spec.title}*.`,
     uiField("Gaji Awal", `${formatRupiah(spec.basePay)} / shift`),
-    uiField("Bonus", `+${String(spec.baseXp)} XP | +${String(spec.basePoints)} Poin`),
+    uiField("Bonus", `+${String(spec.baseXp)} XP · +${String(spec.basePoints)} Poin`),
     "",
     uiQuickNav([".shift", ".karir"]),
   ].join("\n");
@@ -77,7 +77,7 @@ export function formatCareerShiftCaption(sender: string, res: CareerShiftResult)
     uiField("Pekerja", tagOf(sender)),
     uiBoldField("Profesi", `${res.spec.title} (Lv.${String(res.careerLevel)})`),
     uiField("Diterima", `+${formatRupiah(res.moneyEarned)}`),
-    uiField("Bonus", `+${String(res.xpEarned)} XP | +${String(res.pointsEarned)} Poin`),
+    uiField("Bonus", `+${String(res.xpEarned)} XP · +${String(res.pointsEarned)} Poin`),
     uiField("Dompet", formatRupiah(res.currentMoney)),
     ...debtLines,
   ].join("\n");

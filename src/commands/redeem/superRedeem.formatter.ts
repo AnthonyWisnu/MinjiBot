@@ -17,8 +17,8 @@ import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiSection } from "
 
 function formatScopeLabel(scope: string, targetTenantCode: string | null): string {
   if (scope === "GROUP") return `Grup ${targetTenantCode ?? "-"}`;
-  if (scope === "NON_GLOBAL") return "Grup Non-Global";
-  return "Semua Grup Aktif (ALL)";
+  if (scope === "NON_GLOBAL") return "Grup Khusus";
+  return "Semua Grup Aktif";
 }
 
 export function formatSuperRedeemHelp(): string {
@@ -35,7 +35,7 @@ export function formatSuperRedeemHelp(): string {
     uiSection("Kontrol & Revisi"),
     uiBullet(".koderedeem buat <KODE> [opsi...] (atau preset:<nama>)"),
     uiBullet(".koderedeem edit <KODE> [kuota:50] [durasi:48j] [...]"),
-    uiBullet(".koderedeem list | info <KODE> | bc <KODE> | stop <KODE>"),
+    uiBullet(".koderedeem list · info <KODE> · bc <KODE> · stop <KODE>"),
     uiSection("Preset Siap Pakai"),
     ...presetLines,
     uiSection("ID Populer"),
@@ -107,7 +107,7 @@ export function formatGlobalCodeListReply(records: GlobalRedeemCode[], now = new
       },
       rec.isMystery,
     );
-    return uiBullet(`*${rec.code}* [${status}] | ${formatScopeLabel(rec.scope, rec.targetTenantCode)}\n  ${summary}`);
+    return uiBullet(`*${rec.code}* [${status}] · ${formatScopeLabel(rec.scope, rec.targetTenantCode)}\n  ${summary}`);
   });
 
   return [uiHeader("DAFTAR KODE EVENT SUPER OWNER"), "", ...lines].join("\n");
@@ -169,7 +169,9 @@ export function formatGlobalRedeemSuccessReply(senderTag: string, res: GlobalRed
     uiSection("Hadiah Diterima"),
     ...rewardLines,
     uiDivider(),
-    uiField("Dompet", formatRupiah(res.currentMoney)),
-    `Limit: *${String(res.currentLimit)}* | Poin: *${res.currentPoints.toLocaleString("id-ID")}* | Lv.*${String(res.currentLevel)}*`,
+    uiBoldField("Dompet", formatRupiah(res.currentMoney)),
+    uiBoldField("Poin", res.currentPoints.toLocaleString("id-ID")),
+    uiBoldField("Limit", String(res.currentLimit)),
+    uiBoldField("Level", `Lv.${String(res.currentLevel)}`),
   ].join("\n");
 }

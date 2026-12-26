@@ -21,7 +21,7 @@ void test("HideTag: rejects execution when not called in a group", async () => {
       await service.sendHideTag(context, "Pengumuman penting");
     },
     {
-      message: "Command ini hanya bisa digunakan di grup.",
+      message: "Perintah ini hanya bisa digunakan di dalam grup.",
     },
   );
 });
@@ -39,7 +39,7 @@ void test("HideTag: rejects execution when caller is regular member", async () =
       await service.sendHideTag(context, "Pengumuman penting");
     },
     {
-      message: "Command ini hanya bisa digunakan oleh owner atau admin tenant.",
+      message: "Perintah ini hanya bisa digunakan oleh Admin Grup atau Pemilik Grup.",
     },
   );
 });
@@ -57,7 +57,7 @@ void test("HideTag: rejects execution with empty message", async () => {
       await service.sendHideTag(context, "    ");
     },
     {
-      message: "Format command salah.\nGunakan: .hidetag <pesan pengumuman>",
+      message: "Tulis pesan pengumuman terlebih dahulu.\nContoh: *.hidetag Info penting untuk semua*",
     },
   );
 });

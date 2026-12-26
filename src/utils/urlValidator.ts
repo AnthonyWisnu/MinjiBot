@@ -112,13 +112,13 @@ export async function safeFetchExternal(rawUrl: string, options: SafeFetchOption
     });
     const response = await fetch(validatedUrl.toString(), { ...fetchInit, redirect: "manual" });
     if (!REDIRECT_STATUSES.has(response.status)) return response;
-    if (hop === maxRedirects) throw new Error("Terlalu banyak pengalihan (redirect) saat mengunduh media.");
+    if (hop === maxRedirects) throw new AppUserError("Tautan terlalu banyak dialihkan sehingga media tidak dapat diambil.");
 
     const location = response.headers.get("location");
     if (!location) return response;
     currentUrl = new URL(location, validatedUrl).toString();
   }
-  throw new Error("Gagal mengikuti pengalihan URL.");
+  throw new AppUserError("Gagal membuka tautan tujuan. Pastikan tautan masih aktif.");
 }
 
 const REDIRECT_USER_AGENT =

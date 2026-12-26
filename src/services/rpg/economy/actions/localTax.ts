@@ -113,7 +113,7 @@ export abstract class LocalTax extends Corruption {
           targetJid: normTarget,
           correlationId,
           note: "tax_fail_fine",
-          errorMessage: "Saldo dompet/bank berubah saat penagihan pajak gagal.",
+          errorMessage: "Transaksi bentrok dengan aksi lain, silakan ulangi sebentar lagi.",
         });
         const nextTreasuryFail = minBigInt(MAX_SAFE_MONEY_BIGINT, currentTreasury + failFine);
         if (failFine > 0n && tenant) {

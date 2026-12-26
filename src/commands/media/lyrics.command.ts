@@ -7,6 +7,7 @@ import {
 } from "../../services/media/lyrics.service";
 import { lastPlayedService, type LastPlayedService } from "../../services/media/lastPlayed.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiBoldField, uiField, uiHeader, uiLimitSafeNotice, uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import {
   resolveFeatureAccess,
@@ -42,11 +43,14 @@ async function handleLyrics(
     lastPlayedService: LastPlayedService;
   },
 ): Promise<void> {
+  const refundState = { refunded: false };
   try {
     const { documentMode, query } = resolveLyricsRequest(context, deps.lastPlayedService);
     if (!query) {
       context.markFailed?.("rejected");
-      await context.reply("Judul lagu wajib diisi.\nContoh: *.lirik rumah ke rumah hindia*");
+      await context.reply(
+        uiUsage("LIRIK LAGU", ".lirik <judul lagu>", [".lirik rumah ke rumah hindia"]),
+      );
       return;
     }
 
@@ -66,11 +70,13 @@ async function handleLyrics(
       const lyrics = await deps.lyricsService.searchLyrics(query);
       if (!lyrics) {
         context.markFailed?.("rejected");
+        let safeNote = "";
         if (reserved && reservation !== null) {
           await refundFeatureLimit(reservation);
+          safeNote = `\n${uiLimitSafeNotice()}`;
         }
         await context.reply(
-          "Lirik tidak ditemukan. Coba gunakan format: *.lirik <judul> - <artis>*",
+          `Lirik tidak ditemukan. Coba gunakan format: *.lirik <judul> - <artis>*${safeNote}`,
         );
         return;
       }
@@ -88,12 +94,14 @@ async function handleLyrics(
     } catch (error: unknown) {
       if (reserved && reservation !== null) {
         await refundFeatureLimit(reservation);
+        refundState.refunded = true;
       }
       throw error;
     }
   } catch (error: unknown) {
     context.markFailed?.("error");
-    await context.reply(formatUserSafeError(error, "Lirik gagal diproses. Silakan coba lagi."));
+    const errText = formatUserSafeError(error, "Lirik gagal diproses. Silakan coba lagi.");
+    await context.reply(refundState.refunded ? `${errText}\n${uiLimitSafeNotice()}` : errText);
   }
 }
 
@@ -120,9 +128,9 @@ function resolveLyricsRequest(
 
 function formatLyricsText(lyrics: LyricsResult): string {
   return [
-    "[LIRIK]",
-    `Judul: ${lyrics.title}`,
-    `Artis: ${lyrics.artistName}`,
+    uiHeader("LIRIK LAGU"),
+    uiBoldField("Judul", lyrics.title),
+    uiField("Artis", lyrics.artistName),
     "",
     lyrics.plainLyrics,
   ].join("\n");

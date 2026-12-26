@@ -62,7 +62,7 @@ export abstract class SoloBossCombat extends SoloBossOverview {
     const endgameSpec = isEndgame ? SOLO_ENDGAME_BOSS_SPECS[bossId] : null;
     const baseSpec = endgameSpec ?? petSpec;
     if (!baseSpec) {
-      throw new AppUserError("Konfigurasi boss tidak ditemukan.");
+      throw new AppUserError("Data boss tidak tersedia saat ini.");
     }
     const bossTitle = baseSpec.bossName;
     const cooldownKey = endgameSpec ? endgameSpec.cooldownKey : getBossCooldownKey(bossId);

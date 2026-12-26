@@ -8,6 +8,7 @@ import type { CommandContext } from "../../types/command";
 import { identityResolverService } from "../identity/identityResolver.service";
 import { tenantFeatureService } from "../tenant/tenantFeature.service";
 import { tenantGuard } from "../../guards/tenantGuard";
+import { uiHeader } from "../../utils/mobileUi";
 
 export class DataPrivacyService {
   constructor(
@@ -18,9 +19,8 @@ export class DataPrivacyService {
   async deleteMyData(context: CommandContext, confirmed: boolean): Promise<string> {
     if (!confirmed) {
       return [
-        "*[ KONFIRMASI PENGHAPUSAN DATA ]*",
-        "",
-        "Aksi ini akan menghapus seluruh data profil pribadimu (saldo Poin, Limit, XP, status AFK, dan sesi privat).",
+        uiHeader("KONFIRMASI PENGHAPUSAN DATA"),
+        "Aksi ini akan menghapus permanen seluruh data profilmu: saldo Dompet, Bank, aset RPG (saham, kripto, properti, pet, alat), Poin, Limit, XP, status AFK, dan sesi pribadi.",
         "",
         "Ketik *.deletemydata confirm* untuk melanjutkan.",
       ].join("\n");
@@ -78,7 +78,7 @@ export class DataPrivacyService {
 
     if (warningCount > 0) {
       throw new AppUserError(
-        "Tidak dapat menghapus data karena kamu masih memiliki peringatan aktif di satu atau lebih grup tenant.",
+        "Tidak dapat menghapus data karena kamu masih memiliki catatan peringatan aktif di satu atau lebih grup.",
       );
     }
 

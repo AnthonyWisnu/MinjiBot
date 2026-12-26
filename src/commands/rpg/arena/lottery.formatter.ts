@@ -10,6 +10,13 @@ import { formatCompactRupiah, formatRupiah } from "../../../utils/currency";
 import { uiBoldField, uiBullet, uiField, uiHeader, uiQuickNav, uiSection } from "../../../utils/mobileUi";
 import { tagOf } from "./arenaContext";
 
+function formatLotteryOutcomeLabel(outcome: string | null | undefined): string {
+  if (outcome === "jackpot") return "Jackpot Utama";
+  if (outcome === "consolation") return "Hadiah Hiburan";
+  if (outcome === "rollover") return "Diakumulasi ke Ronde Berikutnya";
+  return "-";
+}
+
 export function formatLotteryOverview(state: GroupLotteryState): {
   text: string;
   mentions: string[];
@@ -25,7 +32,7 @@ export function formatLotteryOverview(state: GroupLotteryState): {
   const mentions = Array.from(new Set(state.tickets.slice(0, 15).map((t) => t.userJid)));
   const lastInfo =
     state.lastWinningNumber !== null
-      ? `Undian Terakhir: Angka *${String(state.lastWinningNumber).padStart(2, "0")}* (${state.lastOutcome ?? "-"})`
+      ? `Undian Terakhir: Angka *${String(state.lastWinningNumber).padStart(2, "0")}* (${formatLotteryOutcomeLabel(state.lastOutcome)})`
       : "Belum ada riwayat undian.";
 
   const text = [
@@ -40,7 +47,7 @@ export function formatLotteryOverview(state: GroupLotteryState): {
     `_${lastInfo}_`,
     "",
     uiQuickNav([".belitiket <00-99>", ".undilotere", ".jackpot"]),
-    "_Tepat = 100% Jackpot | Jarak <=2 = 25% + 75% Rollover (min 5 peserta)_",
+    "_Tepat = 100% Jackpot · Selisih 1-2 angka = 25% Hiburan + 75% Akumulasi (min 5 peserta)_",
   ].join("\n");
 
   return { text, mentions };
@@ -52,7 +59,7 @@ export function formatLotteryBuyMessage(sender: string, res: LotteryBuyResult): 
     uiField("Pembeli", tagOf(sender)),
     uiBoldField("Nomor Tiket", `[ ${String(res.number).padStart(2, "0")} ] (${String(res.userTicketCount)}/${String(LOTTERY_MAX_TICKETS_PER_USER)})`),
     uiField("Harga", `-${formatRupiah(res.pricePaid)}`),
-    uiBoldField("Jackpot Pool", `${formatRupiah(res.jackpotPool)} (${String(res.totalTickets)} tiket)`),
+    uiBoldField("Total Jackpot", `${formatRupiah(res.jackpotPool)} (${String(res.totalTickets)} tiket)`),
     uiField("Sisa Dompet", formatRupiah(res.currentMoney)),
   ].join("\n");
 }
@@ -69,7 +76,7 @@ export function formatLotteryJackpotCaption(res: LotteryDrawResult): string {
     uiSection("PEMENANG JACKPOT UTAMA"),
     ...winnerLines,
     "",
-    uiField("Pool Ronde Berikutnya", formatRupiah(res.nextJackpotPool)),
+    uiField("Jackpot Ronde Berikutnya", formatRupiah(res.nextJackpotPool)),
   ].join("\n");
 }
 
@@ -81,12 +88,12 @@ export function formatLotteryConsolationMessage(res: LotteryDrawResult): string 
   return [
     uiHeader(`HASIL LOTERE #${String(res.roundNumber)}`),
     uiBoldField("Angka Keluar", `[ ${numStr} ]`),
-    "Belum ada yang tepat, tapi ada tiket terdekat (jarak <= 2).",
+    "Belum ada yang tepat, tapi ada tiket terdekat (selisih 1-2 angka).",
     "",
-    uiSection("Pemenang Hiburan (25% Pool)"),
+    uiSection("Pemenang Hiburan (25% Jackpot)"),
     ...winnerLines,
     "",
-    uiBoldField(`Rollover Ronde #${String(res.roundNumber + 1)}`, formatRupiah(res.nextJackpotPool)),
+    uiBoldField(`Akumulasi Ronde #${String(res.roundNumber + 1)}`, formatRupiah(res.nextJackpotPool)),
   ].join("\n");
 }
 
@@ -95,9 +102,9 @@ export function formatLotteryRolloverMessage(res: LotteryDrawResult): string {
   return [
     uiHeader(`HASIL LOTERE #${String(res.roundNumber)}`),
     uiBoldField("Angka Keluar", `[ ${numStr} ]`),
-    "Tidak ada tiket tepat maupun mendekati (<= 2).",
+    "Belum ada tiket yang tepat maupun mendekati (selisih 1-2 angka).",
     "",
-    uiBoldField(`Rollover ke Ronde #${String(res.roundNumber + 1)}`, formatRupiah(res.nextJackpotPool)),
+    uiBoldField(`Akumulasi ke Ronde #${String(res.roundNumber + 1)}`, formatRupiah(res.nextJackpotPool)),
     uiQuickNav([".belitiket <00-99>"]),
   ].join("\n");
 }
@@ -109,10 +116,10 @@ export function formatJackpotOverviewMessage(state: GroupLotteryState): string {
       : "Belum ada pemenang";
 
   return [
-    uiHeader("POOL JACKPOT GRUP"),
+    uiHeader("TOTAL JACKPOT GRUP"),
     uiField("Ronde", `#${String(state.roundNumber)}`),
     uiBoldField("Jackpot", formatCompactRupiah(state.jackpotPool)),
-    uiField("Seed", `${formatCompactRupiah(LOTTERY_BASE_SEED_POOL)} (+ rollover)`),
+    uiField("Modal Awal", `${formatCompactRupiah(LOTTERY_BASE_SEED_POOL)} (+ akumulasi)`),
     uiField("Terjual", `${String(state.tickets.length)} tiket`),
     "",
     uiField("Pemenang Lalu", lastWinnersText),

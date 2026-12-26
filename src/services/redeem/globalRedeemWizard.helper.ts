@@ -1,3 +1,4 @@
+import { AppUserError } from "../../errors/appUserError";
 import { formatRemainingDuration } from "../../utils/currency";
 import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiSection } from "../../utils/mobileUi";
 import {
@@ -80,7 +81,7 @@ function parseNaturalPairTokens(raw: string, draft: MutableRedeemDraftState): vo
         continue;
       }
     }
-    throw new Error(`Input "${token}" tidak dikenali. Gunakan format: kunci nilai (contoh: kuota 30).`);
+    throw new AppUserError(`Input "${token}" tidak dikenali. Gunakan format: kunci nilai (contoh: kuota 30).`);
   }
 }
 

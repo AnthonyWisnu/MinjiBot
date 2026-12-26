@@ -1,65 +1,68 @@
 import { dailyUtilityService } from "../../../services/tools/dailyUtility.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { resolveTextOrQuoted } from "./dailyContext";
 
 async function handleMorse(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .morse <teks>\nContoh: .morse HALO MINJI");
+    await context.reply(uiUsage("SANDI MORSE", ".morse <teks>", [".morse HALO MINJI"]));
     return;
   }
-  await context.reply(`*Morse:*\n${dailyUtilityService.encodeMorse(text)}`);
+  await context.reply([uiHeader("SANDI MORSE"), dailyUtilityService.encodeMorse(text)].join("\n"));
 }
 
 async function handleUnmorse(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .unmorse <kode_morse>\nContoh: .unmorse .... .- .-.. ---");
+    await context.reply(uiUsage("DECODE MORSE", ".unmorse <kode_morse>", [".unmorse .... .- .-.. ---"]));
     return;
   }
-  await context.reply(`*Teks:*\n${dailyUtilityService.decodeMorse(text)}`);
+  await context.reply([uiHeader("HASIL DECODE MORSE"), dailyUtilityService.decodeMorse(text)].join("\n"));
 }
 
 async function handleBiner(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text || text.length > 200) {
-    await context.reply("Format: .biner <teks> (maks 200 karakter)");
+    await context.reply(
+      uiUsage("KONVERSI BINER", ".biner <teks>", [".biner Halo"], "Maksimal 200 karakter."),
+    );
     return;
   }
-  await context.reply(`*Biner:*\n${dailyUtilityService.encodeBinary(text)}`);
+  await context.reply([uiHeader("HASIL BINER"), dailyUtilityService.encodeBinary(text)].join("\n"));
 }
 
 async function handleUnbiner(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .unbiner <deretan_8bit>\nContoh: .unbiner 01001000 01101001");
+    await context.reply(uiUsage("DECODE BINER", ".unbiner <deretan_8bit>", [".unbiner 01001000 01101001"]));
     return;
   }
   try {
-    await context.reply(`*Teks:*\n${dailyUtilityService.decodeBinary(text)}`);
+    await context.reply([uiHeader("HASIL DECODE BINER"), dailyUtilityService.decodeBinary(text)].join("\n"));
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "Gagal decode biner."));
+    await context.reply(formatUserSafeError(error, "Gagal menerjemahkan kode biner."));
   }
 }
 
 async function handleBase64Enc(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .base64enc <teks>");
+    await context.reply(uiUsage("ENCODE BASE64", ".base64enc <teks>", [".base64enc Halo Minji"]));
     return;
   }
-  await context.reply(`*Base64:*\n${Buffer.from(text, "utf8").toString("base64")}`);
+  await context.reply([uiHeader("ENCODE BASE64"), Buffer.from(text, "utf8").toString("base64")].join("\n"));
 }
 
 async function handleBase64Dec(context: CommandContext): Promise<void> {
   const text = resolveTextOrQuoted(context);
   if (!text) {
-    await context.reply("Format: .base64dec <base64>");
+    await context.reply(uiUsage("DECODE BASE64", ".base64dec <teks_base64>", [".base64dec SGFsbw=="]));
     return;
   }
   const decoded = Buffer.from(text.trim(), "base64").toString("utf8");
-  await context.reply(`*Decoded:*\n${decoded}`);
+  await context.reply([uiHeader("DECODE BASE64"), decoded].join("\n"));
 }
 
 export const encodingCommands: CommandDefinition[] = [

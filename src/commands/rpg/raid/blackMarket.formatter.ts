@@ -13,9 +13,9 @@ export function formatBlackMarketOverviewMessage(ov: BlackMarketOverviewResult):
         ? ` · Aktif ${formatRemainingDuration(item.activeRemainingMs)}`
         : "";
     return [
-      `• *${String(idx + 1)}. ${item.spec.label}* (${item.spec.id})`,
-      `  • Harga: *${formatCompactRupiah(item.spec.price)}* · Tas: ${String(item.ownedQty)}${activeNote}`,
-      `  • Efek: ${item.spec.effect}`,
+      `${String(idx + 1)}. *${item.spec.label}* (${item.spec.id})`,
+      `   Harga: *${formatCompactRupiah(item.spec.price)}* · Tas: ${String(item.ownedQty)}${activeNote}`,
+      `   Efek: ${item.spec.effect}`,
     ].join("\n");
   });
 
@@ -44,7 +44,7 @@ export function formatBuyBuffMessage(res: BuyBuffBatchResult): string {
 
   const itemLines = res.items.map((item) =>
     uiBullet(
-      `*${item.spec.label}* x${String(item.quantity)} (${formatCompactRupiah(item.subtotalCost)}) | Tas: ${String(item.ownedAfter)}`,
+      `*${item.spec.label}* x${String(item.quantity)} (${formatCompactRupiah(item.subtotalCost)}) · Tas: ${String(item.ownedAfter)}`,
     ),
   );
 
@@ -64,7 +64,7 @@ export function formatBuffAktifMessage(ov: BlackMarketOverviewResult): string {
 
   return [
     uiHeader("STATUS BUFF AKTIF"),
-    `Aktif: *${String(active.length)}* buff | Stok Tas: *${String(stocked.reduce((sum, s) => sum + s.ownedQty, 0))}* item`,
+    `Aktif: *${String(active.length)}* buff · Stok Tas: *${String(stocked.reduce((sum, s) => sum + s.ownedQty, 0))}* item`,
     "",
     uiSection("Sedang Aktif"),
     ...(active.length > 0

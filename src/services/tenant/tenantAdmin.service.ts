@@ -2,6 +2,7 @@ import { TenantStatus, type TenantAdmin, type TenantGroup } from "@prisma/client
 import type { WASocket } from "@whiskeysockets/baileys";
 
 import { env } from "../../config/env";
+import { AppUserError } from "../../errors/appUserError";
 import { TenantAdminRepository } from "../../repositories/tenantAdmin.repository";
 import type { CommandContext } from "../../types/command";
 import type { Role } from "../../types/role";
@@ -94,7 +95,7 @@ export class TenantAdminService {
     allowedRoles: Role[],
   ): Promise<TenantGroup> {
     if (!allowedRoles.includes(context.role)) {
-      throw new Error("Kamu tidak punya izin untuk mengelola tenant admin.");
+      throw new AppUserError("Kamu tidak memiliki izin untuk mengelola admin grup.");
     }
 
     const tenantGroup = context.isGroup
@@ -102,8 +103,8 @@ export class TenantAdminService {
       : await this.resolveCurrentPrivateTenant(context.senderUserJid);
 
     if (!tenantGroup) {
-      throw new Error(
-        "Belum ada tenant aktif dipilih. Gunakan .mytenant lalu .usetenant <nomor/kode>.",
+      throw new AppUserError(
+        "Belum ada grup aktif yang dipilih. Gunakan *.mytenant* lalu *.usetenant <nomor/kode>*.",
       );
     }
 
@@ -113,7 +114,7 @@ export class TenantAdminService {
       tenantGroup.isBlocked ||
       tenantGroup.expiresAt.getTime() <= Date.now()
     ) {
-      throw new Error("Command ini hanya dapat digunakan untuk tenant aktif.");
+      throw new AppUserError("Perintah ini hanya dapat digunakan untuk grup aktif.");
     }
 
     if (
@@ -121,7 +122,7 @@ export class TenantAdminService {
       tenantGroup.ownerJid &&
       !this.getActorCandidateJids(context).includes(normalizeUserJid(tenantGroup.ownerJid))
     ) {
-      throw new Error("Kamu tidak punya izin untuk mengelola tenant admin.");
+      throw new AppUserError("Kamu tidak memiliki izin untuk mengelola admin grup ini.");
     }
 
     return tenantGroup;
@@ -142,13 +143,13 @@ export class TenantAdminService {
     if (rawTarget?.includes("@")) {
       const normalizedRawTarget = normalizeJid(rawTarget);
       if (isGroupJid(normalizedRawTarget) || isStatusBroadcastJid(normalizedRawTarget)) {
-        throw new Error("Target tenant admin tidak valid.");
+        throw new AppUserError("Anggota yang dipilih tidak valid. Contoh: *.addtenantadmin @anggota*");
       }
     }
 
     const targetJid = extractTargetJidFromMessage(context, { allowPhoneArgument: true });
     if (!targetJid) {
-      throw new Error("Target tenant admin tidak valid.");
+      throw new AppUserError("Tag atau balas pesan anggota yang ingin diatur. Contoh: *.addtenantadmin @anggota*");
     }
 
     const participant = context.isGroup
@@ -197,22 +198,22 @@ export class TenantAdminService {
   ): void {
     const normalizedTargetJid = normalizeJid(canonicalTargetJid);
     if (isGroupJid(normalizedTargetJid) || isStatusBroadcastJid(normalizedTargetJid)) {
-      throw new Error("Target tenant admin tidak valid.");
+      throw new AppUserError("Anggota yang dipilih tidak valid.");
     }
 
     if (this.isBotTarget(socket, targetCandidateJids)) {
-      throw new Error("Bot tidak dapat dijadikan tenant admin.");
+      throw new AppUserError("Bot tidak dapat dijadikan admin grup.");
     }
 
     if (targetCandidateJids.some((jid) => this.superOwnerJids.has(jid))) {
-      throw new Error("Super owner tidak dapat dijadikan tenant admin.");
+      throw new AppUserError("Pemilik bot tidak perlu ditambahkan sebagai admin grup.");
     }
 
     if (
       tenantGroup.ownerJid &&
       targetCandidateJids.includes(normalizeUserJid(tenantGroup.ownerJid))
     ) {
-      throw new Error("Tenant owner tidak dapat dijadikan tenant admin.");
+      throw new AppUserError("Pemilik grup sudah memiliki akses penuh dan tidak perlu dijadikan admin.");
     }
   }
 
