@@ -297,21 +297,21 @@ export function pickMysteryTier(rollFn: (min: number, max: number) => number): M
 export function formatRewardLines(rewards: GlobalRedeemRewards, isMystery: boolean): string[] {
   const lines: string[] = [];
   if (isMystery) {
-    lines.push("- Hadiah Mystery Acak (Tier Biasa s/d JACKPOT SULTAN)");
+    lines.push("• Hadiah Mystery Acak (Tier Biasa s/d JACKPOT SULTAN)");
   }
-  if (rewards.limit > 0) lines.push(`- +${String(rewards.limit)} Limit`);
-  if (rewards.money > 0n) lines.push(`- +${formatCompactRupiah(rewards.money)}`);
-  if (rewards.points > 0) lines.push(`- +${rewards.points.toLocaleString("id-ID")} Poin`);
-  if (rewards.xp > 0) lines.push(`- +${rewards.xp.toLocaleString("id-ID")} XP`);
+  if (rewards.limit > 0) lines.push(`• +${String(rewards.limit)} Limit`);
+  if (rewards.money > 0n) lines.push(`• +${formatCompactRupiah(rewards.money)}`);
+  if (rewards.points > 0) lines.push(`• +${rewards.points.toLocaleString("id-ID")} Poin`);
+  if (rewards.xp > 0) lines.push(`• +${rewards.xp.toLocaleString("id-ID")} XP`);
 
   for (const crate of VALID_CRATE_TYPES) {
     const qty = rewards.crates[crate] ?? 0;
-    if (qty > 0) lines.push(`- +${String(qty)} ${CRATE_LABELS[crate]}`);
+    if (qty > 0) lines.push(`• +${String(qty)} ${CRATE_LABELS[crate]}`);
   }
   for (const [itemId, qty] of Object.entries(rewards.items)) {
     if (qty > 0) {
       const label = SHOP_ITEM_MAP.get(itemId)?.label ?? itemId;
-      lines.push(`- +${String(qty)} ${label}`);
+      lines.push(`• +${String(qty)} ${label}`);
     }
   }
   return lines;

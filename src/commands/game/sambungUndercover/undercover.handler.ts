@@ -44,7 +44,7 @@ async function handleUndercoverVote(
   }
 
   if (!Number.isInteger(slot) || slot < 1) {
-    await context.reply("Format: *.uc vote <nomor>* atau *.uc vote @user*");
+    await context.reply("Format: *.uc vote <nomor>* atau *.uc vote @anggota*");
     return;
   }
 

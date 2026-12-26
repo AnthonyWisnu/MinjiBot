@@ -2,6 +2,7 @@ import { careerPrestigeService } from "../../../services/rpg/careerPrestige.serv
 import { STARTUP_CREATE_COST } from "../../../services/rpg/careerPrestigeCatalog";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatRupiah } from "../../../utils/currency";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -33,7 +34,12 @@ async function handleBuatStartup(context: CommandContext): Promise<void> {
   const name = context.argsText.trim();
   if (!name) {
     await context.reply(
-      `Format: .buatstartup <nama perusahaan>\nModal: ${formatRupiah(STARTUP_CREATE_COST)}\nContoh: .buatstartup PT Sultan Maju`,
+      uiUsage(
+        "BUAT STARTUP",
+        ".buatstartup <nama perusahaan>",
+        [".buatstartup PT Sultan Maju"],
+        `Modal awal: ${formatRupiah(STARTUP_CREATE_COST)}.`,
+      ),
     );
     return;
   }

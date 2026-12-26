@@ -1,5 +1,6 @@
 import { careerPrestigeService } from "../../../services/rpg/careerPrestige.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender } from "./careerContext";
 import {
@@ -26,7 +27,10 @@ async function handleBeliAsuransi(context: CommandContext): Promise<void> {
   const rawType = (context.args[0] ?? "").trim().toLowerCase();
   if (!rawType) {
     await context.reply(
-      "Format: .beliasuransi <brankas|bpjs|pengacara|all>\nContoh: .beliasuransi brankas atau .beliasuransi all",
+      uiUsage("BELI ASURANSI", ".beliasuransi <brankas|bpjs|pengacara|all>", [
+        ".beliasuransi brankas",
+        ".beliasuransi all",
+      ]),
     );
     return;
   }

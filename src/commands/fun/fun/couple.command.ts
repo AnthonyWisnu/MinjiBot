@@ -28,7 +28,7 @@ async function handleTembak(context: CommandContext): Promise<void> {
   try {
     const targetJid = await resolveTaggedOnlyTarget(context);
     if (!targetJid) {
-      await context.reply("Tag atau reply orang yang mau kamu tembak!\nContoh: .tembak @user");
+      await context.reply("Tag atau reply orang yang mau kamu tembak!\nContoh: .tembak @anggota");
       return;
     }
 
@@ -102,7 +102,7 @@ async function handleCekPacar(context: CommandContext): Promise<void> {
 
     if (!status.partnerJid) {
       await context.reply(
-        `${tag(status.userJid)} saat ini masih *Jomblo* di grup ini. Yuk pakai .tembak @user!`,
+        `${tag(status.userJid)} saat ini masih *Jomblo* di grup ini. Yuk pakai .tembak @anggota!`,
         { mentions: [status.userJid] },
       );
       return;

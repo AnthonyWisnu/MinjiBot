@@ -1,6 +1,7 @@
 import { memberAdminService, type AdminResult } from "../../../services/member/memberAdmin.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { InvalidAmountError } from "../../../types/memberEconomy";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatAdminResult, formatMemberInfoReply } from "./admin.formatter";
 import { parseAmount, requireSuperOwnerGroup, resolveAdminTargetJid } from "./adminContext";
 
@@ -21,7 +22,11 @@ async function handleAdd(
 
   const target = await resolveAdminTargetJid(context, false);
   if (!target) {
-    await context.reply(`Gunakan: .${commandName} @user <jumlah>`);
+    await context.reply(
+      uiUsage(commandName.toUpperCase(), `.${commandName} @anggota <jumlah>`, [
+        `.${commandName} @anggota 10`,
+      ]),
+    );
     return;
   }
 
@@ -58,7 +63,11 @@ async function handleSet(
 
   const target = await resolveAdminTargetJid(context, false);
   if (!target) {
-    await context.reply(`Gunakan: .${commandName} @user <jumlah>`);
+    await context.reply(
+      uiUsage(commandName.toUpperCase(), `.${commandName} @anggota <jumlah>`, [
+        `.${commandName} @anggota 10`,
+      ]),
+    );
     return;
   }
 
@@ -88,7 +97,7 @@ async function handleMemberInfo(context: CommandContext): Promise<void> {
 
   const target = await resolveAdminTargetJid(context, false);
   if (!target) {
-    await context.reply("Gunakan: .memberinfo @user");
+    await context.reply(uiUsage("INFO ANGGOTA", ".memberinfo @anggota", [".memberinfo @anggota"]));
     return;
   }
 

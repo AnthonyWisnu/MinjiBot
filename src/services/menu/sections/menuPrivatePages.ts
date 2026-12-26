@@ -46,7 +46,7 @@ export class MenuPrivatePages extends MenuLayout {
             ".usetenant <nomor/kode>",
             ".currenttenant",
             ".cleartenant",
-            ".transferowner @user",
+            ".transferowner @anggota",
             ".addtenantadmin <nomor>",
             ".removetenantadmin <nomor>",
             ".listtenantadmin",

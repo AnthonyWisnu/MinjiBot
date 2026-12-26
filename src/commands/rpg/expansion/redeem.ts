@@ -4,6 +4,7 @@ import { rpgExpansionService } from "../../../services/rpg/rpgExpansion.service"
 import type { CommandContext } from "../../../types/command";
 import { parseBigIntAmountOrAll } from "../../../utils/currency";
 import { getIdentityCandidateJids } from "../../../utils/jid";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { isSuperOwner } from "../../member/admin/adminContext";
 import {
@@ -37,7 +38,11 @@ export async function handleBuatKode(context: CommandContext): Promise<void> {
   const rawMaxClaims = extras[0] && /^\d+$/.test(extras[0]) ? extras.shift() : undefined;
 
   if (!rawCode || !rawLimit || !rawMoney) {
-    await context.reply("Format: .buatkode <kode> <limit> <uang> [kuota] [kas|dompet] [event]");
+    await context.reply(
+      uiUsage("BUAT KODE REDEEM", ".buatkode <kode> <limit> <uang> [kuota] [kas|dompet]", [
+        ".buatkode BAGIBAGI 5 25jt 30",
+      ]),
+    );
     return;
   }
   if (
@@ -90,7 +95,7 @@ export async function handleRedeem(
   if (!(await ensureActiveGroup(context))) return;
   const rawCode = context.args[0];
   if (!rawCode) {
-    await context.reply("Format: .redeem <kode>\nContoh: .redeem SULTAN2026");
+    await context.reply(uiUsage("TUKAR KODE REDEEM", ".redeem <kode>", [".redeem SULTAN2026"]));
     return;
   }
 

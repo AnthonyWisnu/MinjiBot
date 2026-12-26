@@ -69,6 +69,6 @@ export function formatBansosMessage(senderJid: string, res: BansosResult): strin
     uiBullet(`Bansos Diterima: +${formatRupiah(res.moneyGained)}`),
     uiBullet(`Dompet saat ini: ${formatRupiah(res.currentMoney)}`),
     uiBullet(`Sisa Kas Grup: ${formatRupiah(res.treasuryBalance)}`),
-    uiQuickNav([".kas", ".pajak @user"]),
+    uiQuickNav([".kas", ".pajak @anggota"]),
   ].join("\n");
 }

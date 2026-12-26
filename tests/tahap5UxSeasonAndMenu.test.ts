@@ -118,7 +118,7 @@ void test("Tahap 5.3: userSafeError saring JID/NaN/bigint, .whoami khusus Admin,
       },
     }),
   );
-  assert.match(memberReplies[0] ?? "", /hanya untuk Admin atau Owner/i);
+  assert.match(memberReplies[0] ?? "", /hanya untuk Admin atau Pemilik Grup/i);
 
   const adminReplies: string[] = [];
   await commandRouter.handle(

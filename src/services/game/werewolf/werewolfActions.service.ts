@@ -1,5 +1,6 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiHeader } from "../../../utils/mobileUi";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { WEREWOLF_WIN_MONEY, WEREWOLF_WIN_XP, WEREWOLF_WIN_POINTS, WEREWOLF_LOSE_XP, ROLE_LABELS, ROLE_INSTRUCTIONS, formatRosterLines, phoneOf } from "./werewolf.models";
 import type { WerewolfRole, WerewolfSession, WerewolfPlayer, WerewolfNightActionResult, WerewolfNightResolution, WerewolfDayVoteResult, WerewolfDayResolution, WerewolfWinnerSummary } from "./werewolf.models";
@@ -204,8 +205,8 @@ async resolveDayVote(groupJid: string, nowMs = Date.now()): Promise<WerewolfDayR
           nextNightDmPrompts.push({
             userJid: p.userJid,
             text: [
-              `*[ MALAM KE-${String(session.dayNumber)} ]*`,
-              `Peranmu: *${ROLE_LABELS[p.role]}*`,
+              uiHeader(`MALAM KE-${String(session.dayNumber)}`),
+              uiBoldField("Peranmu", ROLE_LABELS[p.role]),
               ROLE_INSTRUCTIONS[p.role],
               "",
               aliveRoster,

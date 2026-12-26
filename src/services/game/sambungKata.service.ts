@@ -2,6 +2,7 @@ import { AppUserError } from "../../errors/appUserError";
 import { SAMBUNG_KATA_DICTIONARY } from "../../data/games/sambungKataWords";
 import { formatRupiah } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { uiBoldField, uiField, uiHeader } from "../../utils/mobileUi";
 import { generateCorrelationId, MemberEconomyService } from "../member/memberEconomy.service";
 import type { GameWinInput, GameWinSettlement } from "../member/economy/gameRewardsEconomy";
 
@@ -111,12 +112,12 @@ export class SambungKataService {
       return {
         session: existing,
         text: [
-          "*SAMBUNG KATA AKTIF*",
-          `Kata terakhir: *${existing.currentWord}*`,
-          `Huruf awal: *${nextLetter}*`,
-          `Rantai: ${String(existing.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
+          uiHeader("SAMBUNG KATA AKTIF"),
+          uiBoldField("Kata Terakhir", existing.currentWord),
+          uiBoldField("Huruf Awal", nextLetter),
+          uiField("Rantai", `${String(existing.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`),
           "",
-          `_Swipe/reply pesan ini dengan kata berawalan huruf *${nextLetter}*._`,
+          `_Balas pesan ini dengan kata berawalan huruf *${nextLetter}*._`,
         ].join("\n"),
       };
     }
@@ -143,12 +144,15 @@ export class SambungKataService {
     return {
       session,
       text: [
-        "*SAMBUNG KATA DIMULAI*",
-        `Kata Pertama: *${starter}*`,
-        `Lanjutkan: Kata berawalan huruf *${nextLetter}* (min 3 huruf)`,
-        `Hadiah: ${formatRupiah(SAMBUNG_KATA_REWARD_PER_WORD)}/kata (Combo ${String(SAMBUNG_KATA_COMBO_TARGET)}x = Bonus ${formatRupiah(SAMBUNG_KATA_COMBO_BONUS)})`,
+        uiHeader("SAMBUNG KATA DIMULAI"),
+        uiBoldField("Kata Pertama", starter),
+        uiField("Lanjutkan", `Kata berawalan huruf *${nextLetter}* (min 3 huruf)`),
+        uiField(
+          "Hadiah",
+          `${formatRupiah(SAMBUNG_KATA_REWARD_PER_WORD)}/kata (Combo ${String(SAMBUNG_KATA_COMBO_TARGET)}x = Bonus ${formatRupiah(SAMBUNG_KATA_COMBO_BONUS)})`,
+        ),
         "",
-        "_Swipe/reply pesan ini langsung dengan kata sambunganmu, atau ketik .sambungkata stop._",
+        "_Balas pesan ini langsung dengan kata sambunganmu, atau ketik *.sambungkata stop*._",
       ].join("\n"),
     };
   }
@@ -269,13 +273,16 @@ export class SambungKataService {
         finished: true,
         mentions: [normUser],
         text: [
-          "*[ COMBO SAMBUNG KATA 10X ]*",
-          `${tag} menutup rantai dengan kata *${cleaned}*!`,
+          uiHeader("COMBO SAMBUNG KATA 10X"),
+          `${tag} menutup rantai dengan kata *${cleaned}*.`,
           isCapped
-            ? "_Kuota hadiah game harian sudah penuh (tetap bisa lanjut main!)._"
-            : `Hadiah Combo: *${formatRupiah(settlement?.money ?? moneyReward)}* · +${String(settlement?.points ?? pointsReward)} Poin · +${String(settlement?.xp ?? xpReward)} XP`,
+            ? "_Kuota hadiah game harian sudah penuh (tetap bisa lanjut main)._"
+            : uiField(
+                "Hadiah Combo",
+                `*${formatRupiah(settlement?.money ?? moneyReward)}* · +${String(settlement?.points ?? pointsReward)} Poin · +${String(settlement?.xp ?? xpReward)} XP`,
+              ),
           "",
-          "Ketik *.sambungkata* untuk mulai ronde baru!",
+          "Ketik *.sambungkata* untuk mulai ronde baru.",
         ].join("\n"),
       };
     }
@@ -286,12 +293,12 @@ export class SambungKataService {
       finished: false,
       mentions: [normUser],
       text: [
-        "*[ SAMBUNG KATA ]*",
+        uiHeader("SAMBUNG KATA"),
         isCapped
           ? `${tag}: *${cleaned}* _(kuota hadiah harian sudah penuh)_`
           : `${tag}: *${cleaned}* (+${formatRupiah(settlement?.money ?? moneyReward)} · +${String(settlement?.xp ?? xpReward)} XP)`,
-        `Rantai: ${String(session.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`,
-        `Lanjut huruf: *${nextLetter}*`,
+        uiField("Rantai", `${String(session.chainCount)} / ${String(SAMBUNG_KATA_COMBO_TARGET)}`),
+        uiBoldField("Lanjut Huruf", nextLetter),
       ].join("\n"),
     };
   }

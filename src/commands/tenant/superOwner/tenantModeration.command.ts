@@ -3,7 +3,7 @@ import type { TenantGroup } from "@prisma/client";
 import { superOwnerTenantService } from "../../../services/tenant/superOwnerTenant.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatDateId, formatNullableText } from "../../../utils/format";
-import { uiUsage } from "../../../utils/mobileUi";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { ensureSuperOwner, formatTenantCommandError } from "./superOwnerTenantContext";
 
 async function updateBlockedTenantFromCommand(
@@ -44,7 +44,12 @@ async function handleExtendTenant(context: CommandContext): Promise<void> {
     );
 
     await context.reply(
-      `Tenant berhasil diperpanjang.\n\nGrup: ${formatNullableText(tenantGroup.name)}\nKode: ${tenantGroup.tenantCode}\nMasa aktif sampai: ${formatDateId(tenantGroup.expiresAt)}`,
+      [
+        uiHeader("SEWA GRUP DIPERPANJANG"),
+        uiBoldField("Grup", formatNullableText(tenantGroup.name)),
+        uiField("Kode Grup", tenantGroup.tenantCode),
+        uiBoldField("Masa Aktif", formatDateId(tenantGroup.expiresAt)),
+      ].join("\n"),
     );
   } catch (error: unknown) {
     await context.reply(formatTenantCommandError(error));
@@ -71,7 +76,12 @@ async function handleSetTenantExpire(context: CommandContext): Promise<void> {
   );
 
   await context.reply(
-    `Masa aktif tenant berhasil diatur.\n\nGrup: ${formatNullableText(tenantGroup.name)}\nKode: ${tenantGroup.tenantCode}\nMasa aktif sampai: ${formatDateId(tenantGroup.expiresAt)}`,
+    [
+      uiHeader("MASA AKTIF DIPERBARUI"),
+      uiBoldField("Grup", formatNullableText(tenantGroup.name)),
+      uiField("Kode Grup", tenantGroup.tenantCode),
+      uiBoldField("Masa Aktif", formatDateId(tenantGroup.expiresAt)),
+    ].join("\n"),
   );
 }
 
@@ -82,9 +92,13 @@ async function handleBlockToggle(context: CommandContext, blocked: boolean): Pro
     const tenantGroup = await updateBlockedTenantFromCommand(context, blocked);
     if (!tenantGroup) return;
 
-    const actionText = blocked ? "diblokir" : "dibuka blokirnya";
+    const title = blocked ? "GRUP DIBLOKIR" : "BLOKIR GRUP DIBUKA";
     await context.reply(
-      `Tenant berhasil ${actionText}.\n\nGrup: ${formatNullableText(tenantGroup.name)}\nKode: ${tenantGroup.tenantCode}`,
+      [
+        uiHeader(title),
+        uiBoldField("Grup", formatNullableText(tenantGroup.name)),
+        uiField("Kode Grup", tenantGroup.tenantCode),
+      ].join("\n"),
     );
   } catch (error: unknown) {
     await context.reply(formatTenantCommandError(error));
@@ -105,7 +119,11 @@ async function handleRemoveTenant(context: CommandContext): Promise<void> {
     context.senderUserJid,
   );
   await context.reply(
-    `Tenant berhasil dihapus dari manajemen.\n\nGrup: ${formatNullableText(tenantGroup.name)}\nKode: ${tenantGroup.tenantCode}`,
+    [
+      uiHeader("GRUP DIHAPUS"),
+      uiBoldField("Grup", formatNullableText(tenantGroup.name)),
+      uiField("Kode Grup", tenantGroup.tenantCode),
+    ].join("\n"),
   );
 }
 

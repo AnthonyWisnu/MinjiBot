@@ -26,7 +26,7 @@ export function formatSuperRedeemHelp(): string {
     uiBullet(`*${p.id}*: ${p.summary}`),
   );
   return [
-    uiHeader("EVENT KODE REDEEM SUPER OWNER"),
+    uiHeader("EVENT KODE REDEEM"),
     "Buat kode dari Private Chat atau Grup (otomatis broadcast tanpa tag all).",
     uiSection("Cara Praktis (Anti-Typo di HP)"),
     uiBullet(".koderedeem wizard (panduan tanya-jawab + preview)"),
@@ -83,7 +83,7 @@ export function formatGlobalCodeCreatedReply(
 
 export function formatGlobalCodeListReply(records: GlobalRedeemCode[], now = new Date()): string {
   if (records.length === 0) {
-    return "Belum ada kode redeem event Super Owner. Buat lewat .koderedeem buat <KODE> preset:weekend";
+    return "Belum ada kode redeem event aktif. Buat lewat *.koderedeem buat <KODE> preset:weekend*.";
   }
 
   const nowMs = now.getTime();
@@ -110,7 +110,7 @@ export function formatGlobalCodeListReply(records: GlobalRedeemCode[], now = new
     return uiBullet(`*${rec.code}* [${status}] · ${formatScopeLabel(rec.scope, rec.targetTenantCode)}\n  ${summary}`);
   });
 
-  return [uiHeader("DAFTAR KODE EVENT SUPER OWNER"), "", ...lines].join("\n");
+  return [uiHeader("DAFTAR KODE REDEEM EVENT"), "", ...lines].join("\n");
 }
 
 export function formatGlobalCodeInfoReply(rec: GlobalRedeemCode, now = new Date()): string {

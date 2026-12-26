@@ -3,6 +3,7 @@ import type { TenantGroup } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import type { TenantListFilter } from "../../../services/tenant/superOwnerTenant.service";
 import { formatDateId, formatNullableText } from "../../../utils/format";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 
 export function parseTenantListFilter(value: string | undefined): TenantListFilter {
   if (!value) {
@@ -19,69 +20,68 @@ export function parseTenantListFilter(value: string | undefined): TenantListFilt
 
 export function getTenantListTitle(filter: TenantListFilter): string {
   if (filter === "all") {
-    return "[DAFTAR SEMUA TENANT]";
+    return "DAFTAR SEMUA GRUP";
   }
   if (filter === "removed") {
-    return "[DAFTAR TENANT REMOVED]";
+    return "DAFTAR GRUP DIHAPUS";
   }
-  return "[DAFTAR TENANT]";
+  return "DAFTAR GRUP AKTIF";
 }
 
 export function getEmptyTenantListMessage(filter: TenantListFilter): string {
   if (filter === "removed") {
-    return "Belum ada tenant removed.";
+    return "Belum ada grup yang dihapus.";
   }
-  return "Belum ada tenant aktif/terdaftar.";
+  return "Belum ada grup aktif atau terdaftar.";
 }
 
 export function formatPendingGroups(groups: TenantGroup[]): string {
-  const lines = ["[GRUP MENUNGGU PERSETUJUAN]", ""];
+  const lines = [uiHeader("GRUP MENUNGGU PERSETUJUAN")];
 
   groups.forEach((group, index) => {
-    lines.push(`${String(index + 1)}. ${formatNullableText(group.name)}`);
-    lines.push(`   Kode: ${group.tenantCode}`);
-    lines.push("   Status: pending");
-    lines.push("");
+    lines.push(`${String(index + 1)}. *${formatNullableText(group.name)}*`);
+    lines.push(`   ${uiField("Kode Grup", group.tenantCode)}`);
+    lines.push(`   ${uiField("Status", "Menunggu")}`);
+    if (index < groups.length - 1) lines.push("");
   });
 
-  return lines.join("\n").trim();
+  return lines.join("\n");
 }
 
 export function formatTenantList(groups: TenantGroup[], title: string): string {
-  const lines = [title, ""];
+  const cleanTitle = title.replace(/^\[/, "").replace(/\]$/, "").trim();
+  const lines = [uiHeader(cleanTitle)];
 
   groups.forEach((group, index) => {
-    lines.push(`${String(index + 1)}. ${formatNullableText(group.name)}`);
-    lines.push(`   Kode: ${group.tenantCode}`);
-    lines.push(`   Status: ${group.status.toLowerCase()}`);
-    lines.push(`   Owner: ${formatNullableText(group.ownerJid)}`);
-    lines.push(`   Masa aktif sampai: ${formatDateId(group.expiresAt)}`);
-    lines.push("");
+    lines.push(`${String(index + 1)}. *${formatNullableText(group.name)}*`);
+    lines.push(`   ${uiField("Kode Grup", group.tenantCode)}`);
+    lines.push(`   ${uiField("Status", group.status.toLowerCase())}`);
+    lines.push(`   ${uiField("Pemilik", formatNullableText(group.ownerJid))}`);
+    lines.push(`   ${uiField("Masa Aktif", formatDateId(group.expiresAt))}`);
+    if (index < groups.length - 1) lines.push("");
   });
 
-  return lines.join("\n").trim();
+  return lines.join("\n");
 }
 
 export function formatActivatedTenant(tenantGroup: TenantGroup): string {
   return [
-    "Tenant berhasil diaktifkan.",
-    "",
-    `Grup: ${formatNullableText(tenantGroup.name)}`,
-    `Kode: ${tenantGroup.tenantCode}`,
-    `Tenant Owner: ${formatNullableText(tenantGroup.ownerJid)}`,
-    `Masa aktif sampai: ${formatDateId(tenantGroup.expiresAt)}`,
+    uiHeader("GRUP BERHASIL DIAKTIFKAN"),
+    uiBoldField("Grup", formatNullableText(tenantGroup.name)),
+    uiBoldField("Kode Grup", tenantGroup.tenantCode),
+    uiField("Pemilik Grup", formatNullableText(tenantGroup.ownerJid)),
+    uiField("Masa Aktif", formatDateId(tenantGroup.expiresAt)),
   ].join("\n");
 }
 
 export function formatTenantInfo(tenantGroup: TenantGroup): string {
   return [
-    "[INFO TENANT]",
-    "",
-    `Grup: ${formatNullableText(tenantGroup.name)}`,
-    `Kode: ${tenantGroup.tenantCode}`,
-    `Status: ${tenantGroup.status.toLowerCase()}`,
-    `Diblokir: ${tenantGroup.isBlocked ? "ya" : "tidak"}`,
-    `Tenant Owner: ${formatNullableText(tenantGroup.ownerJid)}`,
-    `Masa aktif sampai: ${formatDateId(tenantGroup.expiresAt)}`,
+    uiHeader("INFO GRUP"),
+    uiBoldField("Grup", formatNullableText(tenantGroup.name)),
+    uiBoldField("Kode Grup", tenantGroup.tenantCode),
+    uiField("Status", tenantGroup.status.toLowerCase()),
+    uiField("Diblokir", tenantGroup.isBlocked ? "Ya" : "Tidak"),
+    uiField("Pemilik Grup", formatNullableText(tenantGroup.ownerJid)),
+    uiField("Masa Aktif", formatDateId(tenantGroup.expiresAt)),
   ].join("\n");
 }

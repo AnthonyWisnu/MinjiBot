@@ -2,6 +2,7 @@ import { arenaGiveawayShopService } from "../../../services/rpg/arenaGiveawaySho
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatCompactRupiah } from "../../../utils/currency";
 import { sendEventBannerOrReply } from "../../../utils/eventBannerSender";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, isAdminRole, resolveSender } from "./arenaContext";
 import {
@@ -24,7 +25,7 @@ async function handleBeliTiket(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const raw = context.args[0];
   if (!raw || !/^\d{1,2}$/.test(raw.trim())) {
-    await context.reply("Format: .belitiket <00-99>\nContoh: .belitiket 07 atau .belitiket 88");
+    await context.reply(uiUsage("BELI TIKET LOTERE", ".belitiket <00-99>", [".belitiket 07", ".belitiket 88"]));
     return;
   }
 

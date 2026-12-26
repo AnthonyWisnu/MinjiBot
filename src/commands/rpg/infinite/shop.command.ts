@@ -1,7 +1,7 @@
 import { rpgInfiniteService, type ShopSellAllScope } from "../../../services/rpg/rpgInfinite.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatRupiah } from "../../../utils/currency";
-import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveRpgGroup, resolveRpgSender } from "./rpgInfiniteContext";
 import { formatShopBuyReceipt, formatShopCatalogMessage, formatShopSellAllReceipt } from "./shop.formatter";
@@ -63,7 +63,12 @@ async function handleShop(context: CommandContext): Promise<void> {
       const parsed = parseShopBuyArgs(context.args);
       if ("error" in parsed) {
         await context.reply(
-          parsed.error === "empty" ? "Format: .shop buy <item> [jml]\nMulti: .shop buy kayu 10 besi 5" : parsed.error,
+          parsed.error === "empty"
+            ? uiUsage("BELI DI TOKO", ".shop buy <item> [jml]", [
+                ".shop buy kayu 10",
+                ".shop buy kayu 10 besi 5",
+              ])
+            : parsed.error,
         );
         return;
       }
@@ -79,7 +84,12 @@ async function handleShop(context: CommandContext): Promise<void> {
     ) {
       const scope = resolveSellAllScope(sub === "sell" ? context.args[2] : context.args[1]);
       if (!scope) {
-        await context.reply("Format: .shop sellall [bahan|all]");
+        await context.reply(
+          uiUsage("JUAL MASSAL TOKO", ".shop sellall [bahan|all]", [
+            ".shop sellall",
+            ".shop sellall bahan",
+          ]),
+        );
         return;
       }
       const res = await rpgInfiniteService.shopSellAll(context.chatJid, sender, scope);
@@ -89,7 +99,12 @@ async function handleShop(context: CommandContext): Promise<void> {
 
     if (sub === "sell" || sub === "jual") {
       if (!itemArg) {
-        await context.reply("Format: .shop sell <item> [jumlah|all]\nMassal: .shop sellall\nContoh: .shop sell steak all");
+        await context.reply(
+          uiUsage("JUAL DI TOKO", ".shop sell <item> [jumlah|all]", [
+            ".shop sell steak all",
+            ".shop sellall",
+          ]),
+        );
         return;
       }
       const qtyOrAll =

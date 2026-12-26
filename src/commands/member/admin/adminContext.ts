@@ -56,7 +56,7 @@ export function parseAmount(context: CommandContext): number | null {
 
 export async function requireSuperOwnerGroup(context: CommandContext): Promise<boolean> {
   if (!isSuperOwner(context)) {
-    await context.reply("Perintah ini hanya bisa digunakan oleh Super Owner.");
+    await context.reply("Perintah ini hanya bisa digunakan oleh Pemilik Bot.");
     return false;
   }
   if (!context.isGroup || !context.tenantGroup) {

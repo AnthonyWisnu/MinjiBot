@@ -186,7 +186,7 @@ export const INSURANCE_CATALOG: readonly InsuranceSpec[] = [
     name: "Asuransi Brankas Anti-Maling",
     price: 5_000_000n,
     durationMs: 24 * 60 * 60 * 1000,
-    benefit: "Kebal dari aksi .maling, .pajak @user, dan .serang selama 24 jam",
+    benefit: "Kebal dari aksi .maling, .pajak @anggota, dan .serang selama 24 jam",
   },
   {
     id: "bpjs",

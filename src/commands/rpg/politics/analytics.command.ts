@@ -16,7 +16,7 @@ async function handleBandingkan(context: CommandContext): Promise<void> {
 
   if (!targetJid) {
     await context.reply(
-      "Tag atau reply pesan lawan yang ingin dibandingkan.\nContoh: *.bandingkan @user*",
+      "Tag atau reply pesan lawan yang ingin dibandingkan.\nContoh: *.bandingkan @anggota*",
     );
     return;
   }

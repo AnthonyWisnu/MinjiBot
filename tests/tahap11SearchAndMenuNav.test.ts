@@ -132,7 +132,7 @@ void test("Tahap 11: all sub-menus including anime, util, bisnis, and all render
 
     if (sub === "anime") {
       assert.match(out, /\.anime <judul>/);
-      assert.match(out, /\.peluk \[@user\]/);
+      assert.match(out, /\.peluk \[@anggota\]/);
     } else if (sub === "util") {
       assert.match(out, /\.kurs <jml>/);
       assert.match(out, /\.color <#hex>/);

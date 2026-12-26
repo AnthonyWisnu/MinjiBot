@@ -5,6 +5,7 @@ import {
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatCompactRupiah, parsePositiveBigIntMoneyInput } from "../../../utils/currency";
 import { isBotUserJid } from "../../../utils/jid";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -54,12 +55,12 @@ export async function handleSabungPet(context: CommandContext): Promise<void> {
 
   if (!targetJid || !bet) {
     await context.reply(
-      [
-        "Format: .sabungpet @user <taruhan>",
-        `Contoh: .sabungpet @teman 2jt (min ${formatCompactRupiah(PET_ARENA_MIN_BET)})`,
-        "Lawan harus mengonfirmasi dengan *.sabungpet terima* atau *.sabungpet tolak*.",
-        "Kedua pemain wajib punya Pet di *.kandang*!",
-      ].join("\n"),
+      uiUsage(
+        "SABUNG PET",
+        ".sabungpet @anggota <taruhan>",
+        [`.sabungpet @teman 2jt (min ${formatCompactRupiah(PET_ARENA_MIN_BET)})`],
+        "Lawan konfirmasi lewat *.sabungpet terima* atau *.sabungpet tolak*. Kedua pemain wajib punya Pet di *.kandang*.",
+      ),
     );
     return;
   }

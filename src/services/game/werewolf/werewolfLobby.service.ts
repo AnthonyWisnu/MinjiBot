@@ -1,6 +1,7 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRemainingDuration } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader, uiSection } from "../../../utils/mobileUi";
 import { MemberEconomyService } from "../../member/memberEconomy.service";
 import { WEREWOLF_MIN_PLAYERS, WEREWOLF_MAX_PLAYERS, WEREWOLF_TTL_MS, MAX_WEREWOLF_ROOMS, ROLE_LABELS, ROLE_INSTRUCTIONS, assignWerewolfRoles, formatRosterLines, phoneOf, fisherYatesShuffle } from "./werewolf.models";
 import type { WerewolfSession, WerewolfPlayer, WerewolfStartResult, WerewolfEconomy } from "./werewolf.models";
@@ -195,14 +196,14 @@ startGame(groupJid: string, actorJid: string, nowMs = Date.now()): WerewolfStart
       return {
         userJid: p.userJid,
         text: [
-          "*[ ROLE WEREWOLF KAMU ]*",
-          `Peran: *${ROLE_LABELS[p.role]}*`,
-          `Nomor: #${String(p.slot)}`,
+          uiHeader("PERAN WEREWOLF KAMU"),
+          uiBoldField("Peran", ROLE_LABELS[p.role]),
+          uiField("Nomor", `#${String(p.slot)}`),
           ...(teamInfo ? [teamInfo] : []),
           "",
           ROLE_INSTRUCTIONS[p.role],
           "",
-          "*Daftar Pemain:*",
+          uiSection("Daftar Pemain"),
           rosterText,
         ].join("\n"),
       };

@@ -5,6 +5,7 @@ import { AppUserError } from "../../errors/appUserError";
 import { TenantGroupSettingRepository } from "../../repositories/tenantGroupSetting.repository";
 import type { CommandContext } from "../../types/command";
 import type { Role } from "../../types/role";
+import { uiHeader } from "../../utils/mobileUi";
 
 const TAG_ALL_ALLOWED_ROLES: readonly Role[] = ["SUPER_OWNER", "TENANT_OWNER", "TENANT_ADMIN"];
 
@@ -90,7 +91,7 @@ export class TagAllService {
     await context.socket.sendMessage(
       context.chatJid,
       {
-        text: `*[ PENGUMUMAN ]*\n\n${cleanMessage}`,
+        text: `${uiHeader("PENGUMUMAN")}\n${cleanMessage}`,
         mentions,
       },
       {

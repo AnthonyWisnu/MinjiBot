@@ -106,7 +106,7 @@ async function handleAttack(context: CommandContext): Promise<void> {
     if (/^\d{8,15}$/.test(num)) rawTarget = normalizeUserJid(`${num}@s.whatsapp.net`);
   }
   if (!rawTarget) {
-    await context.reply("Tag atau reply target yang mau diserang! Contoh: .serang @user");
+    await context.reply("Tag atau reply target yang mau diserang! Contoh: .serang @anggota");
     return;
   }
 

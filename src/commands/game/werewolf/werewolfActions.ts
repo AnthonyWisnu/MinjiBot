@@ -44,7 +44,7 @@ export async function handleVote(
   }
 
   if (!targetSlot) {
-    await context.reply("Format: *.ww vote <nomor>* atau *.ww vote @user*");
+    await context.reply("Format: *.ww vote <nomor>* atau *.ww vote @anggota*");
     return;
   }
 

@@ -23,7 +23,7 @@ export function formatCoupleAcceptedReply(res: {
   const bonusLine =
     res.bonusMoney > 0n
       ? uiBullet(`Hadiah Jadian: +${formatRupiah(res.bonusMoney)} & +${String(res.bonusXp)} XP masing-masing`)
-      : uiBullet("Hadiah Jadian: _(Cooldown bonus 7 hari masih aktif | jadian resmi tanpa bonus ganda)_");
+      : uiBullet("Hadiah Jadian: _(Cooldown bonus 7 hari masih aktif · jadian resmi tanpa bonus ganda)_");
 
   return [
     uiHeader("RESMI JADIAN"),

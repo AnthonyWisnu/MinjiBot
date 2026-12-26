@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { AppUserError } from "../../../errors/appUserError";
+import { uiBoldField, uiField, uiHeader } from "../../../utils/mobileUi";
 import type { safeFetchExternal } from "../../../utils/urlValidator";
 import { clampText } from "../../../utils/xml";
 import { type GempaInfo, PUBLIC_INFO_USER_AGENT } from "../public/publicInfo.types";
@@ -217,13 +218,13 @@ export function formatBmkgGempaMessage(info: GempaInfo, footer: string): string 
 
   const lines: string[] = [];
   if (urgency.tsunamiRisk && urgency.highMagnitude) {
-    lines.push("*[ DARURAT GEMPA KUAT & POTENSI TSUNAMI ]*");
+    lines.push(uiHeader("DARURAT GEMPA KUAT & POTENSI TSUNAMI"));
   } else if (urgency.tsunamiRisk) {
-    lines.push("*[ PERINGATAN POTENSI TSUNAMI BMKG ]*");
+    lines.push(uiHeader("PERINGATAN POTENSI TSUNAMI BMKG"));
   } else if (urgency.highMagnitude) {
-    lines.push("*[ PERINGATAN GEMPA KUAT BMKG (M>=6.0) ]*");
+    lines.push(uiHeader("PERINGATAN GEMPA KUAT BMKG (M>=6.0)"));
   } else {
-    lines.push("*[ INFO GEMPA BMKG ]*");
+    lines.push(uiHeader("INFO GEMPA BMKG"));
   }
 
   if (urgency.urgent) {
@@ -232,16 +233,16 @@ export function formatBmkgGempaMessage(info: GempaInfo, footer: string): string 
 
   lines.push(
     "",
-    `Tanggal: ${info.tanggal}`,
-    `Waktu: *${info.jam}*`,
-    `Magnitudo: *${info.magnitude} SR*`,
-    `Kedalaman: ${info.kedalaman}`,
-    `Koordinat: ${info.koordinat}`,
-    `Wilayah: ${info.wilayah}`,
-    `Potensi: ${info.potensi}`,
-    `Dirasakan: ${info.dirasakan}`,
-    ...(info.instruction ? ["", `*Arahan*: ${info.instruction}`] : []),
-    ...(mapsUrl ? ["", `Peta Lokasi: ${mapsUrl}`] : []),
+    uiField("Tanggal", info.tanggal),
+    uiBoldField("Waktu", info.jam),
+    uiBoldField("Magnitudo", `${info.magnitude} SR`),
+    uiField("Kedalaman", info.kedalaman),
+    uiField("Koordinat", info.koordinat),
+    uiField("Wilayah", info.wilayah),
+    uiField("Potensi", info.potensi),
+    uiField("Dirasakan", info.dirasakan),
+    ...(info.instruction ? ["", uiField("Arahan", info.instruction)] : []),
+    ...(mapsUrl ? ["", uiField("Peta Lokasi", mapsUrl)] : []),
     "",
     footer,
   );
@@ -273,7 +274,7 @@ export function formatBmkgWeatherBroadcast(
   }
 
   const lines = [
-    "*[ PERINGATAN CUACA EKSTREM ]*",
+    uiHeader("PERINGATAN CUACA EKSTREM"),
     `*${alert.title}*`,
     ...(metaLines.length > 0 ? ["", ...metaLines] : []),
     "",

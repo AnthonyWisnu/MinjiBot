@@ -1,6 +1,7 @@
 import { careerPrestigeService } from "../../../services/rpg/careerPrestige.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { parseBigIntAmountOrAll } from "../../../utils/currency";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender } from "./careerContext";
 import {
@@ -25,7 +26,7 @@ async function handlePinjam(context: CommandContext): Promise<void> {
   const parsed = parseBigIntAmountOrAll(context.args[0]);
   if (!parsed || parsed === "all") {
     await context.reply(
-      "Format: .pinjam <jumlah>\nContoh: .pinjam 20jt\nCek plafon sesuai Rank di .cekutang",
+      uiUsage("PINJAM DANA", ".pinjam <jumlah>", [".pinjam 20jt"], "Cek plafon sesuai Rank di *.cekutang*."),
     );
     return;
   }
@@ -43,7 +44,7 @@ async function handleBayarUtang(context: CommandContext): Promise<void> {
   const parsed = context.args[0] ? parseBigIntAmountOrAll(context.args[0]) : "all";
   if (!parsed) {
     await context.reply(
-      "Format: .bayarutang [jumlah|all]\nContoh: .bayarutang all atau .bayarutang 10jt",
+      uiUsage("BAYAR UTANG", ".bayarutang [jumlah|all]", [".bayarutang all", ".bayarutang 10jt"]),
     );
     return;
   }

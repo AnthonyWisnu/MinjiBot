@@ -45,7 +45,7 @@ export const ANIME_ROLEPLAY_SPECS: readonly AnimeRoleplaySpec[] = [
   { command: "facepalm", endpoint: "facepalm", withTarget: (a, t) => `${a} tepok jidat melihat kelakuan ${t}.`, solo: (a) => `${a} tepok jidat pasrah.` },
   { command: "shrug", endpoint: "shrug", withTarget: (a, t) => `${a} cuma angkat bahu ke ${t}: "Entahlah."`, solo: (a) => `${a} mengangkat bahu pasrah.` },
   { command: "thumbsup", endpoint: "thumbsup", withTarget: (a, t) => `${a} kasih jempol mantap buat ${t}!`, solo: (a) => `${a} kasih jempol mantap!` },
-  // Tahap 16: 11 Aksi Interaksi Tag @user (animasi gifPlayback)
+  // Tahap 16: 11 Aksi Interaksi Tag @anggota (animasi gifPlayback)
   { command: "gendong", endpoint: "carry", withTarget: (a, t) => `${a} menggendong ${t} biar tidak capek jalan!`, solo: (a) => `${a} siap menggendong satu tim!` },
   { command: "suapin", endpoint: "feed", withTarget: (a, t) => `${a} menyuapi ${t} dengan penuh perhatian! Aaa~`, solo: (a) => `${a} lagi pengen disuapin.` },
   { command: "gandeng", endpoint: "handhold", withTarget: (a, t) => `${a} menggandeng tangan ${t} erat-erat!`, solo: (a) => `${a} lagi cari gandengan tangan.` },

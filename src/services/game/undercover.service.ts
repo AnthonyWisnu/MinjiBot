@@ -1,6 +1,7 @@
 import { AppUserError } from "../../errors/appUserError";
 import { formatRemainingDuration } from "../../utils/currency";
 import { normalizeUserJid } from "../../utils/jid";
+import { uiBoldField, uiField, uiHeader } from "../../utils/mobileUi";
 import { generateCorrelationId, MemberEconomyService } from "../member/memberEconomy.service";
 import { resolveDefaultDeckPersistPath, ShuffleDeckManager } from "./bank/mathAndDeck.helper";
 import { settleSocialGameWinner } from "./rewards/socialGameRewards";
@@ -176,12 +177,12 @@ export class UndercoverService {
     const dmPayloads = session.players.map((p) => ({
       userJid: p.userJid,
       text: [
-        "*[ KATA RAHASIA UNDERCOVER ]*",
-        `Nomor Kamu : #${String(p.slot)}`,
-        `Kata Rahasia: *${p.word}*`,
+        uiHeader("KATA RAHASIA UNDERCOVER"),
+        uiField("Nomor Kamu", `#${String(p.slot)}`),
+        uiBoldField("Kata Rahasia", p.word),
         "",
-        "Berikan 1 petunjuk singkat di grup tanpa menyebut katamu langsung!",
-        "Lalu cari siapa yang punya kata berbeda dan voting dengan *.uc vote <nomor>*.",
+        "Berikan 1 petunjuk singkat di grup tanpa menyebut katamu langsung.",
+        "Cari siapa yang punya kata berbeda lalu voting dengan *.uc vote <nomor>*.",
       ].join("\n"),
     }));
 

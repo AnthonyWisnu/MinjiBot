@@ -4,6 +4,7 @@ import {
 } from "../../../services/member/memberAdmin.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { InvalidAmountError } from "../../../types/memberEconomy";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatMaxAkunReply, formatMoneyMutationReply } from "./admin.formatter";
 import { parseMoneyInputArg, requireSuperOwnerGroup, resolveAdminTargetJid } from "./adminContext";
 
@@ -61,7 +62,7 @@ async function executeMoneyMutation(
 
 async function handleAddMoney(context: CommandContext): Promise<void> {
   await executeMoneyMutation(context, {
-    usage: "Gunakan: .addmoney @user <jumlah>\nContoh: .addmoney @user 50jt",
+    usage: uiUsage("TAMBAH UANG", ".addmoney @anggota <jumlah>", [".addmoney @anggota 50jt"]),
     allowZero: false,
     invalidMsg: "Nominal uang tidak valid. Contoh: 50rb, 10jt, 1m (1 Miliar), atau 1000000.",
     title: "Koreksi uang dompet berhasil.",
@@ -72,7 +73,7 @@ async function handleAddMoney(context: CommandContext): Promise<void> {
 
 async function handleSetMoney(context: CommandContext): Promise<void> {
   await executeMoneyMutation(context, {
-    usage: "Gunakan: .setmoney @user <jumlah>\nContoh: .setmoney @user 100m",
+    usage: uiUsage("ATUR UANG", ".setmoney @anggota <jumlah>", [".setmoney @anggota 100m"]),
     allowZero: true,
     invalidMsg: "Nominal tidak valid. Gunakan angka >= 0, contoh: 0, 500jt, 10m.",
     title: "Set uang dompet berhasil.",

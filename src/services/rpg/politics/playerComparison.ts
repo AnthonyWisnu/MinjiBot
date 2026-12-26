@@ -82,7 +82,7 @@ export abstract class PlayerComparison extends ClanWar {
     const leftJid = normalizeUserJid(leftUserJid);
     const rightJid = normalizeUserJid(rightUserJid);
     if (leftJid === rightJid) {
-      throw new AppUserError("Tag pemain lain untuk dibandingkan! Contoh: *.bandingkan @user*");
+      throw new AppUserError("Tag pemain lain untuk dibandingkan! Contoh: *.bandingkan @anggota*");
     }
 
     const nowMs = now.getTime();

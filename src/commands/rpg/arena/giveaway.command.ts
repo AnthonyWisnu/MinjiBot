@@ -2,6 +2,7 @@ import { arenaGiveawayShopService } from "../../../services/rpg/arenaGiveawaySho
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatCompactRupiah, parsePositiveBigIntMoneyInput } from "../../../utils/currency";
 import { sendEventBannerOrReply } from "../../../utils/eventBannerSender";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, getDisplayName, resolveSender } from "./arenaContext";
 import {
@@ -18,7 +19,12 @@ async function handleDanaKaget(context: CommandContext): Promise<void> {
   const quota = context.args[1] ? Number.parseInt(context.args[1], 10) : NaN;
   if (!amount || !Number.isInteger(quota)) {
     await context.reply(
-      "Format: .danakaget <uang> <kuota>\nContoh: .danakaget 10jt 5\nAnggota lain rebutan pakai *.ambilkaget*!",
+      uiUsage(
+        "DANA KAGET",
+        ".danakaget <uang> <kuota>",
+        [".danakaget 10jt 5"],
+        "Anggota lain bisa berebut lewat *.ambilkaget*.",
+      ),
     );
     return;
   }
@@ -69,7 +75,12 @@ async function handlePoinKaget(context: CommandContext): Promise<void> {
   const quota = context.args[1] ? Number.parseInt(context.args[1], 10) : NaN;
   if (!Number.isInteger(totalPoints) || !Number.isInteger(quota)) {
     await context.reply(
-      "Format: .poinkaget <poin> <kuota>\nContoh: .poinkaget 300 5\nAnggota lain rebutan pakai *.ambilpoin*!",
+      uiUsage(
+        "POIN KAGET",
+        ".poinkaget <poin> <kuota>",
+        [".poinkaget 300 5"],
+        "Anggota lain bisa berebut lewat *.ambilpoin*.",
+      ),
     );
     return;
   }
@@ -118,7 +129,14 @@ async function handleTraktir(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const amount = parsePositiveBigIntMoneyInput(context.args[0]);
   if (!amount) {
-    await context.reply("Format: .traktir <uang>\nContoh: .traktir 20jt\nMembagi uang ke hingga 10 member aktif terakhir!");
+    await context.reply(
+      uiUsage(
+        "TRAKTIR GRUP",
+        ".traktir <uang>",
+        [".traktir 20jt"],
+        "Membagi uang ke hingga 10 anggota aktif terakhir.",
+      ),
+    );
     return;
   }
 

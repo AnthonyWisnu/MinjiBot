@@ -5,6 +5,7 @@ import {
 } from "../../../services/group/baileysNative.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { ensureMediaCommandAllowed } from "../../../utils/dmAccess";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 
 async function sendVCardMessage(
@@ -27,7 +28,7 @@ async function handleLokasi(context: CommandContext): Promise<void> {
   if (!(await ensureMediaCommandAllowed(context))) return;
   const query = context.argsText.trim();
   if (!query) {
-    await context.reply("Masukkan nama lokasi atau kota.\nContoh: *.lokasi Monas Jakarta*");
+    await context.reply(uiUsage("LOKASI", ".lokasi <nama tempat/kota>", [".lokasi Monas Jakarta"]));
     return;
   }
 
@@ -63,7 +64,9 @@ async function handleBuatKontak(context: CommandContext): Promise<void> {
   const [namePart, phonePart] = raw.split("|").map((s) => s.trim());
   if (!namePart || !phonePart) {
     await context.reply(
-      "Format: *.buatkontak <nama> | <nomor>*\nContoh: *.buatkontak Admin Grup | 081234567890*",
+      uiUsage("BUAT KONTAK", ".buatkontak <nama> | <nomor>", [
+        ".buatkontak Admin Grup | 081234567890",
+      ]),
     );
     return;
   }

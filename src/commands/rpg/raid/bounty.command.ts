@@ -32,7 +32,7 @@ async function handleBounty(context: CommandContext): Promise<void> {
 
   if (!targetJid) {
     await context.reply(
-      `Format: *.bounty @user <uang>* (atau reply pesan target).\nRentang: ${formatRupiah(BOUNTY_MIN_AMOUNT)} - ${formatRupiah(BOUNTY_MAX_AMOUNT)}\nContoh: *.bounty @user 2jt*`,
+      `Format: *.bounty @anggota <uang>* (atau reply pesan target).\nRentang: ${formatRupiah(BOUNTY_MIN_AMOUNT)} - ${formatRupiah(BOUNTY_MAX_AMOUNT)}\nContoh: *.bounty @anggota 2jt*`,
     );
     return;
   }
@@ -48,7 +48,7 @@ async function handleBounty(context: CommandContext): Promise<void> {
   const amount = parsePositiveBigIntMoneyInput(rawAmount);
   if (!amount) {
     await context.reply(
-      `Masukkan nominal uang sayembara yang valid (${formatRupiah(BOUNTY_MIN_AMOUNT)} - ${formatRupiah(BOUNTY_MAX_AMOUNT)}). Contoh: *.bounty @user 2jt*`,
+      `Masukkan nominal uang sayembara yang valid (${formatRupiah(BOUNTY_MIN_AMOUNT)} - ${formatRupiah(BOUNTY_MAX_AMOUNT)}). Contoh: *.bounty @anggota 2jt*`,
     );
     return;
   }
@@ -77,7 +77,7 @@ async function handleListBounty(context: CommandContext): Promise<void> {
   const list = await raidFarmBuffBountyService.loadBounties(context.chatJid);
   if (list.length === 0) {
     await context.reply(
-      "Papan buronan grup masih bersih! Pasang sayembara dengan *.bounty @user <uang>*.",
+      "Papan buronan grup masih bersih! Pasang sayembara dengan *.bounty @anggota <uang>*.",
     );
     return;
   }
@@ -97,7 +97,7 @@ async function handleBuruBounty(context: CommandContext): Promise<void> {
 
   if (!targetJid) {
     await context.reply(
-      "Format: *.burubounty @user* (atau reply pesan target buronan).\nCek target aktif di *.listbounty*.",
+      "Format: *.burubounty @anggota* (atau reply pesan target buronan).\nCek target aktif di *.listbounty*.",
     );
     return;
   }

@@ -5,6 +5,7 @@ import { slotGameService } from "../../services/game/slotGame.service";
 import { startNumberGuessV3, surrenderGameV3 } from "../../services/game/quizRulesV3.service";
 import { sendLiveEditedText } from "../../services/group/baileysNative.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiHeader } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const gameCommands: CommandDefinition[] = [
@@ -72,8 +73,8 @@ export const gameCommands: CommandDefinition[] = [
         await sendLiveEditedText(
           context,
           [
-            "*[ MESIN SLOT BERPUTAR ]*\n[ Ceri | Anggur | Lemon ]\nMemutar gulungan...",
-            "*[ MESIN SLOT BERPUTAR ]*\n[ Semangka | 7 | Jeruk ]\nHampir berhenti...",
+            `${uiHeader("MESIN SLOT BERPUTAR")}\n[ Ceri · Anggur · Lemon ]\nMemutar gulungan...`,
+            `${uiHeader("MESIN SLOT BERPUTAR")}\n[ Semangka · 7 · Jeruk ]\nHampir berhenti...`,
           ],
           finalResult,
           550,

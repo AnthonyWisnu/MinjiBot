@@ -109,7 +109,7 @@ export async function handleKoleksi(context: CommandContext): Promise<void> {
         uiSection("Museum Permanen (Lintas Season)"),
         ...albumLines,
         "",
-        uiQuickNav([".gachakartu", ".trade @user <kode> <jml>"]),
+        uiQuickNav([".gachakartu", ".trade @anggota <kode> <jml>"]),
       ].join("\n"),
       { mentions: [sender] },
     );

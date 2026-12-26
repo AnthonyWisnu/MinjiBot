@@ -2,6 +2,7 @@ import type { WASocket } from "@whiskeysockets/baileys";
 
 import { logger } from "../../config/logger";
 import { isGroupJid } from "../../utils/jid";
+import { uiHeader } from "../../utils/mobileUi";
 import type { MemberRank } from "./rank.service";
 
 export interface LevelUpNotification {
@@ -29,8 +30,7 @@ export class LevelUpNotifierService {
     const mention = `@${username}`;
 
     const text = [
-      "*[ LEVEL UP ]*",
-      "",
+      uiHeader("NAIK PERINGKAT"),
       `Selamat kepada ${mention} yang berhasil naik ke tier *${event.newRank.toUpperCase()}* (${event.newXp.toLocaleString("id-ID")} XP).`,
       "Gelar baru dan statusmu di grup telah diperbarui.",
     ].join("\n");

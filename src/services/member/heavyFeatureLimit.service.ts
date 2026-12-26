@@ -3,6 +3,7 @@ import type { GroupMemberProfile, HeavyFeatureType } from "@prisma/client";
 import type { TenantFeatureKey } from "../../types/feature";
 import { InsufficientLimitError } from "../../types/memberEconomy";
 import { getIdentityCandidateJids } from "../../utils/jid";
+import { uiBullet, uiHeader, uiSection } from "../../utils/mobileUi";
 import { getFeatureCost, getFeatureTenantKey } from "./heavyFeatureCost";
 import { MemberEconomyService, generateCorrelationId } from "./memberEconomy.service";
 
@@ -170,15 +171,14 @@ export class HeavyFeatureLimitService {
    */
   getInsufficientLimitMessage(): string {
     return [
-      "*[ LIMIT TIDAK CUKUP ]*",
-      "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄",
+      uiHeader("LIMIT TIDAK CUKUP"),
       "Limit kamu belum cukup untuk menggunakan fitur ini.",
       "",
-      "*Cara Menambah Limit:*",
-      "• Main kuis (*.kuis*, *.family100*, *.tebakkata*) untuk dapat poin",
-      "• Tukar poin jadi limit lewat *.belilimit <jumlah>*",
-      "• Klaim hadiah harian lewat *.daily*",
-      "• Terima kiriman limit dari teman lewat *.giftlimit*",
+      uiSection("Cara Menambah Limit"),
+      uiBullet("Main kuis (*.kuis*, *.family100*, *.tebakkata*) untuk dapat poin"),
+      uiBullet("Tukar poin jadi limit lewat *.belilimit <jumlah>*"),
+      uiBullet("Klaim hadiah harian lewat *.daily*"),
+      uiBullet("Terima kiriman limit dari teman lewat *.giftlimit*"),
     ].join("\n");
   }
 

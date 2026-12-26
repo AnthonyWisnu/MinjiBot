@@ -297,7 +297,7 @@ void test("Tahap 1 Mobile-First Menu: headers <= 28 chars, numbered full list, s
   // Check continuous numbering and rich feature count (100+ items)
   assert.match(fullMenu, /1\. \.ai <tanya\/foto> \(L\)/);
   assert.match(fullMenu, /100\. \./);
-  assert.match(fullMenu, /\.menu ai \| \.menu rpg \| \.menu game/);
+  assert.match(fullMenu, /\.menu ai · \.menu rpg · \.menu game/);
 
   // All 8 sub-menus render cleanly
   for (const sub of ["ai", "rpg", "game", "fun", "media", "grup", "islami", "info"]) {

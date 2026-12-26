@@ -36,8 +36,8 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
     await context.reply(
       uiUsage(
         "TRANSFER UANG",
-        ".transfer @user <jumlah> (atau reply pesan target: .transfer <jumlah>)",
-        [".transfer @user 5jt", ".tf @user 500rb"],
+        ".transfer @anggota <jumlah> (atau reply pesan target: .transfer <jumlah>)",
+        [".transfer @anggota 5jt", ".tf @anggota 500rb"],
         "Dana dipotong otomatis dari Bank/ATM dulu, lalu sisa dari Dompet.",
       ),
     );

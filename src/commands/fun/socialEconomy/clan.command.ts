@@ -29,7 +29,7 @@ async function handleClanLeave(context: CommandContext, sender: string): Promise
 async function handleClanKick(context: CommandContext, sender: string): Promise<void> {
   const rawTarget = context.mentionedJids[0] ?? context.quoted?.participantJid;
   if (!rawTarget) {
-    await context.reply("Tag anggota yang ingin dikeluarkan. Contoh: *.geng kick @user*");
+    await context.reply("Tag anggota yang ingin dikeluarkan. Contoh: *.geng kick @anggota*");
     return;
   }
   const target = await identityResolverService.resolveCanonicalUserJid(

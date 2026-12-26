@@ -81,16 +81,16 @@ export class MenuUtilitySections extends MenuInfoSections {
 
     items.push(
       ".grup [buka|tutup] (Admin)",
-      ".warn @user [alasan] (Admin)",
-      ".unwarn @user (Admin)",
-      ".warns [@user]",
-      ".resetwarn @user (Admin)",
+      ".warn @anggota [alasan] (Admin)",
+      ".unwarn @anggota (Admin)",
+      ".warns [@anggota]",
+      ".resetwarn @anggota (Admin)",
       ".setwarn <jumlah> (Admin)",
       ".silent [hari] (Admin)",
-      ".kick @user (Admin)",
+      ".kick @anggota (Admin)",
       ".add <nomor> (Admin)",
-      ".promote @user (Admin)",
-      ".demote @user (Admin)",
+      ".promote @anggota (Admin)",
+      ".demote @anggota (Admin)",
       ".del (Admin)",
     );
 

@@ -5,6 +5,7 @@ import { logger } from "../../config/logger";
 import { AppUserError } from "../../errors/appUserError";
 import { TenantGroupRepository } from "../../repositories/tenantGroup.repository";
 import { resolveParticipantWireJid } from "../../utils/jid";
+import { uiBullet, uiHeader } from "../../utils/mobileUi";
 import { identityResolverService } from "../identity/identityResolver.service";
 
 const BROADCAST_DELAY_MS = 450;
@@ -95,14 +96,13 @@ export function formatBroadcastMessageBody(body: string, rawMode: boolean): stri
   const clean = body.trim();
   if (rawMode) return clean;
   if (!clean) {
-    return ["*[ PENGUMUMAN RESMI MINJIBOT ]*", "", "_Pesan resmi dari Owner MinjiBot_"].join("\n");
+    return [uiHeader("PENGUMUMAN RESMI MINJIBOT"), "_Pesan resmi dari Pemilik MinjiBot_"].join("\n");
   }
   return [
-    "*[ PENGUMUMAN RESMI MINJIBOT ]*",
-    "",
+    uiHeader("PENGUMUMAN RESMI MINJIBOT"),
     clean,
     "",
-    "_Pesan resmi dari Owner MinjiBot_",
+    "_Pesan resmi dari Pemilik MinjiBot_",
   ].join("\n");
 }
 
@@ -128,17 +128,17 @@ export class SuperOwnerBroadcastService {
       if (exactTenant) {
         if (exactTenant.isBlocked || exactTenant.status !== "ACTIVE") {
           throw new AppUserError(
-            `Tenant *${exactTenant.tenantCode}* tidak berstatus ACTIVE (status: ${exactTenant.status}).`,
+            `Grup *${exactTenant.tenantCode}* sedang tidak aktif (status: ${exactTenant.status.toLowerCase()}).`,
           );
         }
         if (exactTenant.expiresAt && exactTenant.expiresAt.getTime() <= now.getTime()) {
-          throw new AppUserError(`Masa aktif tenant *${exactTenant.tenantCode}* sudah berakhir.`);
+          throw new AppUserError(`Masa aktif grup *${exactTenant.tenantCode}* sudah berakhir.`);
         }
         targets = [exactTenant];
         targetScope = `${exactTenant.tenantCode} (${exactTenant.name ?? "Tanpa Nama"})`;
       } else if (parsed.tenantCodeCandidate.startsWith("MNJ-")) {
         throw new AppUserError(
-          `Kode tenant *${parsed.tenantCodeCandidate}* tidak ditemukan. Broadcast dibatalkan agar tidak salah kirim.`,
+          `Kode grup *${parsed.tenantCodeCandidate}* tidak ditemukan. Broadcast dibatalkan agar tidak salah kirim.`,
         );
       } else {
         // Bukan kode tenant di DB; kembalikan token asli ke awal isi pesan
@@ -162,19 +162,19 @@ export class SuperOwnerBroadcastService {
       throw new AppUserError(
         [
           "Isi pesan broadcast tidak boleh kosong.",
-          "Format: *.bc [-raw] [-tag] [KODE_TENANT] <pesan>*",
+          "Format: *.bc [-raw] [-tag] [KODE_GRUP] <pesan>*",
           "Contoh:",
-          "- .bc Mohon maaf atas kendala tadi, bot sudah normal kembali.",
-          "- .bc -tag Update fitur baru sudah aktif!",
-          "- .bc -raw Halo semuanya",
-          "- .bc MNJ-646D Pesan khusus 1 grup",
-          "(Bisa sambil kirim/reply foto atau video)",
+          uiBullet("*.bc Mohon maaf atas kendala tadi, bot sudah normal kembali.*"),
+          uiBullet("*.bc -tag Update fitur baru sudah aktif!*"),
+          uiBullet("*.bc -raw Halo semuanya*"),
+          uiBullet("*.bc MNJ-646D Pesan khusus 1 grup*"),
+          "(Bisa sambil kirim atau balas foto/video)",
         ].join("\n"),
       );
     }
 
     if (targets.length === 0) {
-      throw new AppUserError("Tidak ada grup tenant aktif yang dapat menerima broadcast.");
+      throw new AppUserError("Tidak ada grup aktif yang dapat menerima broadcast.");
     }
 
     const formattedText = formatBroadcastMessageBody(bodyText, parsed.rawMode);

@@ -9,7 +9,7 @@ import {
 } from "../../../services/rpg/rpgExpansionCatalog";
 import type { CommandContext } from "../../../types/command";
 import { formatCompactRupiah, formatRupiah, parseBigIntAmountOrAll } from "../../../utils/currency";
-import { uiBoldField, uiField, uiHeader, uiQuickNav } from "../../../utils/mobileUi";
+import { uiBoldField, uiField, uiHeader, uiQuickNav, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveSender, tagOf } from "./expansionContext";
 
@@ -67,7 +67,10 @@ export async function handleDeposito(context: CommandContext): Promise<void> {
     const parsed = parseBigIntAmountOrAll(arg);
     if (!parsed) {
       await context.reply(
-        "Format: .deposito <jumlah|all|info|cair>\nContoh: .deposito 50jt atau .deposito all",
+        uiUsage("BANK DEPOSITO", ".deposito <jumlah|all|info|cair>", [
+          ".deposito 50jt",
+          ".deposito all",
+        ]),
       );
       return;
     }

@@ -1,6 +1,7 @@
 import { avatarService } from "../services/media/avatar.service";
 import { menuService } from "../services/menu/menu.service";
 import type { CommandContext, CommandDefinition } from "../types/command";
+import { uiBoldField, uiField, uiHeader } from "../utils/mobileUi";
 
 export { createFeatureSearchCommands } from "./menu/featureSearch.command";
 
@@ -61,25 +62,30 @@ async function handleWhoami(context: CommandContext): Promise<void> {
     context.role !== "TENANT_OWNER" &&
     context.role !== "TENANT_ADMIN"
   ) {
-    await context.reply("Perintah .whoami hanya untuk Admin atau Owner.");
+    await context.reply("Perintah *.whoami* hanya untuk Admin atau Pemilik Grup.");
     return;
   }
 
+  const roleLabels: Record<string, string> = {
+    SUPER_OWNER: "Pemilik Bot",
+    TENANT_OWNER: "Pemilik Grup",
+    TENANT_ADMIN: "Admin Grup",
+    MEMBER: "Anggota",
+  };
+
   await context.reply(
     [
-      "*[ INFO AKUN ]*",
-      `Chat JID: ${context.chatJid}`,
-      `Sender JID: ${context.senderJid}`,
-      `User JID: ${context.senderUserJid}`,
-      `Alias JID: ${context.senderAltJids.length > 0 ? context.senderAltJids.join(", ") : "-"}`,
-      `Role: ${context.role}`,
-      `Grup: ${context.isGroup ? "ya" : "tidak"}`,
+      uiHeader("INFO AKUN"),
+      uiField("Chat", context.chatJid),
+      uiField("Pengirim", context.senderUserJid),
+      uiBoldField("Peran", roleLabels[context.role] ?? context.role),
+      uiField("Di Grup", context.isGroup ? "Ya" : "Tidak"),
     ].join("\n"),
   );
 }
 
 async function ensureSuperOwner(context: CommandContext): Promise<boolean> {
   if (context.role === "SUPER_OWNER") return true;
-  await context.reply("Command ini hanya dapat digunakan oleh Super Owner.");
+  await context.reply("Perintah ini hanya dapat digunakan oleh Pemilik Bot.");
   return false;
 }

@@ -5,6 +5,7 @@ import {
   parsePinDurationSeconds,
 } from "../../../services/group/baileysNative.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   buildQuotedMessageKey,
@@ -43,7 +44,12 @@ async function handlePinPesan(context: CommandContext): Promise<void> {
   if (!(await ensureGroupAdminAndBotAdmin(context))) return;
   const targetKey = buildQuotedMessageKey(context);
   if (!targetKey) {
-    await context.reply("Reply pesan yang ingin di-pin dengan *.pinpesan [24j|7h|30h]*");
+    await context.reply(
+      uiUsage("SEMATKAN PESAN", "Balas pesan dengan .pinpesan [24j|7h|30h]", [
+        ".pinpesan 24j",
+        ".pinpesan 7h",
+      ]),
+    );
     return;
   }
 
@@ -65,7 +71,7 @@ async function handleUnpinPesan(context: CommandContext): Promise<void> {
   if (!(await ensureGroupAdminAndBotAdmin(context))) return;
   const targetKey = buildQuotedMessageKey(context);
   if (!targetKey) {
-    await context.reply("Reply pesan yang sedang di-pin dengan *.unpinpesan* untuk melepas pin.");
+    await context.reply(uiUsage("LEPAS PIN PESAN", "Balas pesan yang disematkan dengan .unpinpesan"));
     return;
   }
 
@@ -83,13 +89,18 @@ async function handleUnpinPesan(context: CommandContext): Promise<void> {
 async function handleReact(context: CommandContext): Promise<void> {
   const rawEmoji = context.args[0]?.trim() ?? "";
   if (!rawEmoji) {
-    await context.reply("Reply sebuah pesan lalu ketik *.react <emoji>* (atau *.react hapus*).");
+    await context.reply(
+      uiUsage("REAKSI PESAN", "Balas pesan dengan .react <emoji>", [
+        ".react <emoji>",
+        ".react hapus",
+      ]),
+    );
     return;
   }
 
   const clear = rawEmoji.toLowerCase() === "hapus" || rawEmoji.toLowerCase() === "off";
   if (!clear && rawEmoji.length > 16) {
-    await context.reply("Masukkan 1 emoji reaksi saja. Contoh: *.react 🔥*");
+    await context.reply("Masukkan 1 emoji reaksi saja.");
     return;
   }
 

@@ -1,5 +1,6 @@
 import { careerPrestigeService } from "../../../services/rpg/careerPrestige.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -30,7 +31,7 @@ async function handleLamar(context: CommandContext): Promise<void> {
   const rawJob = context.args[0];
   if (!rawJob) {
     await context.reply(
-      "Format: .lamar <kode_profesi>\nContoh: .lamar kurir\nLihat daftar di .karir",
+      uiUsage("LAMAR PROFESI", ".lamar <kode_profesi>", [".lamar kurir"], "Lihat daftar profesi di *.karir*."),
     );
     return;
   }

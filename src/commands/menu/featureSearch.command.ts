@@ -3,6 +3,7 @@ import {
   type RouterCommandSummary,
 } from "../../services/menu/featureSearch.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiBoldField, uiBullet, uiField, uiHeader, uiSection } from "../../utils/mobileUi";
 
 export function createFeatureSearchCommands(
   listCommands: () => readonly RouterCommandSummary[],
@@ -18,17 +19,20 @@ export function createFeatureSearchCommands(
         if (!query) {
           await context.reply(
             [
-              "*CARI FITUR MINJI*",
-              `Katalog: ${String(res.totalCatalogItems)} fitur aktif`,
-              `Perintah: ${String(res.totalRegisteredCommands)} unik (${String(res.totalCommandsWithAliases)} dgn alias)`,
+              uiHeader("CARI FITUR MINJI"),
+              uiBoldField("Katalog", `${String(res.totalCatalogItems)} fitur aktif`),
+              uiField(
+                "Perintah",
+                `${String(res.totalRegisteredCommands)} unik (${String(res.totalCommandsWithAliases)} dgn alias)`,
+              ),
               "",
-              "Cara pakai: *.carifitur <kata kunci>*",
-              "Contoh:",
-              "- .carifitur saham",
-              "- .carifitur stiker",
-              "- .carifitur download",
-              "- .carifitur anime",
-              "- .carifitur islam",
+              uiBoldField("Cara Pakai", ".carifitur <kata kunci>"),
+              uiSection("Contoh"),
+              uiBullet("*.carifitur saham*"),
+              uiBullet("*.carifitur stiker*"),
+              uiBullet("*.carifitur download*"),
+              uiBullet("*.carifitur anime*"),
+              uiBullet("*.carifitur islam*"),
             ].join("\n"),
           );
           return;
@@ -37,11 +41,11 @@ export function createFeatureSearchCommands(
         if (res.matches.length === 0) {
           await context.reply(
             [
-              "*CARI FITUR*",
-              `Kata kunci "${query}" tidak ditemukan.`,
+              uiHeader("CARI FITUR"),
+              `Kata kunci *"${query}"* tidak ditemukan.`,
               "",
               "Coba kata kunci umum: ai, stiker, download, saham, kripto, game, kasino, anime, islam, berita, warna, admin.",
-              "Atau lihat kategori lengkap di *.menu*",
+              "Atau lihat kategori lengkap lewat *.menu*.",
             ].join("\n"),
           );
           return;
@@ -57,13 +61,13 @@ export function createFeatureSearchCommands(
 
         await context.reply(
           [
-            "*CARI FITUR*",
-            `Kata kunci: "${res.query}"`,
-            `Ditemukan: ${String(res.matches.length)} hasil teratas`,
+            uiHeader("CARI FITUR"),
+            uiBoldField("Kata Kunci", res.query),
+            uiField("Ditemukan", `${String(res.matches.length)} hasil teratas`),
             "",
             ...lines,
             "",
-            "_Ketik .menu <kategori> untuk membuka sub-menu lengkap._",
+            "_Ketik *.menu <kategori>* untuk membuka sub-menu lengkap._",
           ].join("\n"),
         );
       },

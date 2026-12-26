@@ -54,7 +54,7 @@ export async function handleNikah(context: CommandContext): Promise<void> {
     const rawTarget = context.mentionedJids[0] ?? context.quoted?.participantJid;
     if (!rawTarget) {
       await context.reply(
-        `Tag pasangan yang ingin kamu lamar!\nFormat: .nikah @user [mahar]\nContoh: .nikah @user 1jt (default ${formatRupiah(MARRIAGE_DEFAULT_DOWRY)})`,
+        `Tag pasangan yang ingin kamu lamar!\nFormat: .nikah @anggota [mahar]\nContoh: .nikah @anggota 1jt (default ${formatRupiah(MARRIAGE_DEFAULT_DOWRY)})`,
       );
       return;
     }
@@ -76,7 +76,7 @@ export async function handleNikah(context: CommandContext): Promise<void> {
     if (nonTagArgs[0]) {
       const parsed = parsePositiveBigIntMoneyInput(nonTagArgs[0]);
       if (parsed === null) {
-        await context.reply("Nominal mahar tidak valid. Contoh: .nikah @user 500rb");
+        await context.reply("Nominal mahar tidak valid. Contoh: .nikah @anggota 500rb");
         return;
       }
       dowry = parsed;
@@ -138,7 +138,7 @@ export async function handleBukuNikah(context: CommandContext): Promise<void> {
 
     const rec = await socialEconomyService.getMarriageRecord(context.chatJid, target);
     if (!rec) {
-      await context.reply(`${tagOf(target)} belum menikah di grup ini. Lamar dulu dengan *.nikah @user*!`, {
+      await context.reply(`${tagOf(target)} belum menikah di grup ini. Lamar dulu dengan *.nikah @anggota*!`, {
         mentions: [target],
       });
       return;

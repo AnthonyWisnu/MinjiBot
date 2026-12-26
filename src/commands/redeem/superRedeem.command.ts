@@ -8,6 +8,7 @@ import {
 import { globalRedeemWizardService } from "../../services/redeem/globalRedeemWizard.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { getIdentityCandidateJids } from "../../utils/jid";
+import { uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import { isSuperOwner } from "../member/admin/adminContext";
 import { resolveSender } from "../rpg/expansion/expansionContext";
@@ -68,7 +69,7 @@ export async function handleSuperRedeem(
   deps: SuperRedeemCommandDeps = {},
 ): Promise<void> {
   if (!isSuperOwner(context)) {
-    await context.reply("Perintah ini hanya bisa digunakan oleh Super Owner.");
+    await context.reply("Perintah ini hanya bisa digunakan oleh Pemilik Bot.");
     return;
   }
   const service = deps.service ?? globalRedeemService;
@@ -101,7 +102,10 @@ export async function handleSuperRedeem(
       return;
     }
     if (sub === "info" || sub === "cek") {
-      if (!context.args[1]) { await context.reply("Format: .koderedeem info <KODE>"); return; }
+      if (!context.args[1]) {
+        await context.reply(uiUsage("INFO KODE REDEEM", ".koderedeem info <KODE>", [".koderedeem info WEEKEND"]));
+        return;
+      }
       await context.reply(formatGlobalCodeInfoReply(await service.getCodeInfo(context.args[1])));
       return;
     }
@@ -112,13 +116,21 @@ export async function handleSuperRedeem(
       return;
     }
     if (["stop", "hapus", "nonaktif", "tutup"].includes(sub)) {
-      if (!context.args[1]) { await context.reply("Format: .koderedeem stop <KODE>"); return; }
+      if (!context.args[1]) {
+        await context.reply(uiUsage("NONAKTIFKAN KODE", ".koderedeem stop <KODE>", [".koderedeem stop WEEKEND"]));
+        return;
+      }
       const updated = await service.deactivateCode(context.args[1]);
       await context.reply(`Kode redeem event *${updated.code}* berhasil dinonaktifkan.`);
       return;
     }
     if (["bc", "broadcast", "sebar"].includes(sub)) {
-      if (!context.args[1]) { await context.reply("Format: .koderedeem bc <KODE> [hidetag]"); return; }
+      if (!context.args[1]) {
+        await context.reply(
+          uiUsage("BROADCAST KODE", ".koderedeem bc <KODE> [hidetag]", [".koderedeem bc WEEKEND"]),
+        );
+        return;
+      }
       const extras = context.args.slice(2).map((a) => a.toLowerCase());
       const useHidetag =
         !extras.includes("nohidetag") &&

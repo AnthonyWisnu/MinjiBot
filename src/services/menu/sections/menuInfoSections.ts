@@ -27,7 +27,7 @@ export class MenuInfoSections extends MenuFunSections {
         ".sw [teks/media] (Admin)",
         ".qr <teks>",
         ".calc <soal>",
-        ".getpp [@user]",
+        ".getpp [@anggota]",
         ".afk [alasan]",
       ],
     };

@@ -71,7 +71,7 @@ function handleChallenge(rt: GameEngineRuntime, context: CommandContext): GameMe
 
 function handleAccept(rt: GameEngineRuntime, context: CommandContext): GameMessageResponse {
   const session = rt.ticTacToeSessions.get(context.chatJid);
-  if (!session) return { text: "Belum ada tantangan tic tac toe. Gunakan .tictactoe @user untuk mulai." };
+  if (!session) return { text: "Belum ada tantangan tic tac toe. Gunakan .tictactoe @anggota untuk mulai." };
   if (session.state === "active") {
     const turnM = formatMention(session.currentTurn === "X" ? session.player1Jid : session.player2Jid);
     return {
@@ -113,7 +113,7 @@ async function handleMove(
   positionText: string,
 ): Promise<GameMessageResponse> {
   const session = rt.ticTacToeSessions.get(context.chatJid);
-  if (!session) return { text: "Belum ada tantangan tic tac toe. Gunakan .tictactoe @user untuk mulai." };
+  if (!session) return { text: "Belum ada tantangan tic tac toe. Gunakan .tictactoe @anggota untuk mulai." };
   if (session.state === "waiting") {
     return { text: "Tantangan belum diterima. Tunggu pemain kedua menerimanya terlebih dahulu." };
   }

@@ -5,6 +5,7 @@ import type { CommandContext } from "../../types/command";
 import { parseClaimedJids } from "../../repositories/globalRedeemCode.repository";
 import { TenantFeatureRepository } from "../../repositories/tenantFeature.repository";
 import { getIdentityCandidateJids, normalizeUserJid } from "../../utils/jid";
+import { uiHeader } from "../../utils/mobileUi";
 import { globalRedeemService } from "../redeem/globalRedeem.service";
 
 export interface ActiveRedeemMenuLookup {
@@ -44,7 +45,7 @@ export class MenuService extends MenuCategories {
 
     return [
       `Halo @${rawNumber}`,
-      "*[ MINJIBOT ]*",
+      uiHeader("MINJIBOT"),
       `• Hari: ${dayName}, ${dateFormatted}`,
       `• Waktu: ${timeFormatted} WIB`,
     ].join("\n");

@@ -82,7 +82,7 @@ export async function handleAddLimitAll(
       ? await deps.tenantGroupRepo.findByTenantCode(tenantCode)
       : await adminService.resolveTargetTenant(tenantCode);
     if (!targetTenant) {
-      await context.reply(`Tenant dengan kode "${tenantCode}" tidak ditemukan.`);
+      await context.reply(`Grup dengan kode "${tenantCode}" tidak ditemukan.`);
       return;
     }
   } else {
@@ -92,13 +92,13 @@ export async function handleAddLimitAll(
         ? await deps.tenantGroupRepo.findByGroupJid(context.chatJid)
         : await adminService.resolveTargetTenant(context.chatJid));
     if (!targetTenant) {
-      await context.reply("Grup ini belum terdaftar sebagai tenant.");
+      await context.reply("Grup ini belum terdaftar di sistem.");
       return;
     }
   }
 
   if (targetTenant.status === TenantStatus.REMOVED) {
-    await context.reply("Grup ini sudah dihapus dari sistem tenant.");
+    await context.reply("Grup ini sudah dihapus dari daftar aktif.");
     return;
   }
 

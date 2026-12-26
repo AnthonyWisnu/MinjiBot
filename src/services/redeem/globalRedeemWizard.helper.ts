@@ -19,13 +19,13 @@ import type { CreateGlobalRedeemInput, GlobalRedeemBroadcastReport } from "./glo
 
 export const WIZARD_CHOICE_PROMPT = [
   uiHeader("WIZARD KODE REDEEM (2/4)"),
-  "Pilih nomor preset di bawah, atau ketik *custom*:",
-  uiBullet(`*1.* sapa (${GLOBAL_REDEEM_PRESETS.sapa.summary})`),
-  uiBullet(`*2.* weekend (${GLOBAL_REDEEM_PRESETS.weekend.summary})`),
-  uiBullet(`*3.* kompensasi (${GLOBAL_REDEEM_PRESETS.kompensasi.summary})`),
-  uiBullet(`*4.* sultan (${GLOBAL_REDEEM_PRESETS.sultan.summary})`),
-  uiBullet(`*5.* mystery (${GLOBAL_REDEEM_PRESETS.mystery.summary})`),
-  uiBullet("*6.* custom (isi hadiah uang/poin/xp/peti/item sendiri)"),
+  "Pilih nomor preset di bawah atau ketik *custom*.",
+  `1. sapa (${GLOBAL_REDEEM_PRESETS.sapa.summary})`,
+  `2. weekend (${GLOBAL_REDEEM_PRESETS.weekend.summary})`,
+  `3. kompensasi (${GLOBAL_REDEEM_PRESETS.kompensasi.summary})`,
+  `4. sultan (${GLOBAL_REDEEM_PRESETS.sultan.summary})`,
+  `5. mystery (${GLOBAL_REDEEM_PRESETS.mystery.summary})`,
+  "6. custom (isi hadiah uang/poin/xp/peti/item sendiri)",
 ].join("\n");
 
 export const WIZARD_CURRENCIES_PROMPT = [
@@ -108,8 +108,8 @@ export function formatWizardPreviewMessage(input: CreateGlobalRedeemInput): stri
     input.scope === "GROUP"
       ? `Grup ${input.targetTenantCode ?? "-"}`
       : input.scope === "NON_GLOBAL"
-        ? "Grup Non-Global"
-        : "Semua Grup Aktif (ALL)";
+        ? "Grup Khusus"
+        : "Semua Grup Aktif";
   const durLabel =
     input.durationMs !== null ? formatRemainingDuration(input.durationMs) : "Permanen";
   const rewardLines = formatRewardLines(input.rewards, input.isMystery);
@@ -118,10 +118,11 @@ export function formatWizardPreviewMessage(input: CreateGlobalRedeemInput): stri
     uiHeader("PREVIEW KODE REDEEM"),
     uiBoldField("Kode", input.code),
     uiField("Target", scopeLabel),
-    `Kuota: *${String(input.maxClaims)}* klaim | Min Level: *${input.minLevel > 0 ? `Lv.${String(input.minLevel)}+` : "Bebas"}*`,
+    uiBoldField("Kuota", `${String(input.maxClaims)} klaim`),
+    uiBoldField("Min Level", input.minLevel > 0 ? `Lv.${String(input.minLevel)}+` : "Bebas"),
     uiField("Durasi", durLabel),
     uiSection("Hadiah"),
-    ...(rewardLines.length > 0 ? rewardLines : ["- Belum ada hadiah"]),
+    ...(rewardLines.length > 0 ? rewardLines : [uiBullet("Belum ada hadiah")]),
     uiDivider(),
     "Konfirmasi sebelum disimpan & dikirim ke grup:",
     uiBullet("Balas *GAS* untuk simpan + auto-broadcast"),

@@ -41,7 +41,7 @@ export function formatListBountyMessage(
     "",
     ...lines,
     "",
-    uiQuickNav([".burubounty @target", ".bounty @user <uang>"]),
+    uiQuickNav([".burubounty @target", ".bounty @anggota <uang>"]),
   ].join("\n");
 
   return { text, mentions };

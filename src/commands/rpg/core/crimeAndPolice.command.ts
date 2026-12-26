@@ -62,7 +62,7 @@ async function handleRob(context: CommandContext): Promise<void> {
   try {
     const targetJid = await resolveTargetMemberJid(context);
     if (!targetJid) {
-      await context.reply("Tag atau reply target yang mau dimaling.\nContoh: .maling @user");
+      await context.reply("Tag atau reply target yang mau dimaling.\nContoh: .maling @anggota");
       return;
     }
 

@@ -14,7 +14,7 @@ export function formatDepositReply(result: BankTxResult): string {
     uiField("Dompet", formatRupiah(result.moneyBalance)),
     uiField("Saldo Bank", formatRupiah(result.bankBalance)),
     "",
-    "_Saldo Bank aman dari *.maling* dan *.pajak @user*, namun tetap dihitung dalam Total Kekayaan untuk Pajak Kekayaan Top 10 (> Rp 200 Jt)._",
+    "_Saldo Bank aman dari *.maling* dan *.pajak @anggota*, namun tetap dihitung dalam Total Kekayaan untuk Pajak Kekayaan Top 10 (> Rp 200 Jt)._",
   ].join("\n");
 }
 

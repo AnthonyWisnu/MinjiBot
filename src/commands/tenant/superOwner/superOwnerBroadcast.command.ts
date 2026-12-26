@@ -7,6 +7,7 @@ import {
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { downloadBoundedMediaBuffer } from "../../../utils/boundedMediaDownload";
 import { resolveMediaTarget } from "../../../utils/mediaTarget";
+import { uiBoldField, uiBullet, uiField, uiHeader } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureSuperOwner } from "./superOwnerTenantContext";
 
@@ -55,19 +56,18 @@ async function handleBroadcast(context: CommandContext): Promise<void> {
           ? "Video + Caption"
           : "Teks";
     const lines = [
-      "*[ LAPORAN BROADCAST SUPER OWNER ]*",
-      "",
-      `Target: ${result.targetScope}`,
-      `Format: ${result.rawMode ? "Polos (-raw)" : "Pengumuman Resmi"}`,
-      `HideTag: ${result.hideTag ? "ON" : "OFF"}`,
-      `Konten: ${mediaLabel}`,
-      `Terkirim: *${String(result.sentCount)} / ${String(result.totalTargets)}* grup`,
+      uiHeader("LAPORAN BROADCAST"),
+      uiField("Target", result.targetScope),
+      uiField("Format", result.rawMode ? "Polos (-raw)" : "Pengumuman Resmi"),
+      uiField("HideTag", result.hideTag ? "Aktif" : "Nonaktif"),
+      uiField("Konten", mediaLabel),
+      uiBoldField("Terkirim", `${String(result.sentCount)} / ${String(result.totalTargets)} grup`),
     ];
 
     if (result.failedTargets.length > 0) {
       lines.push(
-        `Gagal: ${String(result.failedTargets.length)} grup`,
-        ...result.failedTargets.map((f) => `- ${f.tenantCode} (${f.name})`),
+        uiField("Gagal", `${String(result.failedTargets.length)} grup`),
+        ...result.failedTargets.map((f) => uiBullet(`${f.tenantCode} (${f.name})`)),
       );
     }
 

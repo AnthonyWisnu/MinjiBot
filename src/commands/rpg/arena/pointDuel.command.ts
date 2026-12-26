@@ -4,6 +4,7 @@ import {
 } from "../../../services/rpg/arenaGiveawayShop.service";
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { isBotUserJid } from "../../../utils/jid";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import {
   ensureActiveGroup,
@@ -25,7 +26,12 @@ async function handleDuelPoin(context: CommandContext): Promise<void> {
 
   if (!targetJid || !Number.isInteger(betPoints)) {
     await context.reply(
-      `Format: .duelpoin @user <poin>\nContoh: .duelpoin @teman 100 (min ${String(POINT_DUEL_MIN_BET)} Poin)\nTerima: .terimaduelpoin | Tolak: .tolakduelpoin`,
+      uiUsage(
+        "DUEL POIN",
+        ".duelpoin @anggota <poin>",
+        [`.duelpoin @teman 100 (min ${String(POINT_DUEL_MIN_BET)} Poin)`],
+        "Terima: *.terimaduelpoin* · Tolak: *.tolakduelpoin*",
+      ),
     );
     return;
   }

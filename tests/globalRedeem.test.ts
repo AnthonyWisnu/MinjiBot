@@ -213,7 +213,7 @@ void test("Command registry and permissions enforce Super Owner across private c
     role: "MEMBER",
   });
   await handleSuperRedeem(memberCtx);
-  assert.match(memberCtx.replies[0] ?? "", /hanya bisa digunakan oleh Super Owner/i);
+  assert.match(memberCtx.replies[0] ?? "", /hanya bisa digunakan oleh Pemilik Bot/i);
 
   const ownerCtx = buildCommandContext({
     commandName: "koderedeem",
@@ -221,7 +221,7 @@ void test("Command registry and permissions enforce Super Owner across private c
     role: "TENANT_OWNER",
   });
   await handleSuperRedeem(ownerCtx);
-  assert.match(ownerCtx.replies[0] ?? "", /hanya bisa digunakan oleh Super Owner/i);
+  assert.match(ownerCtx.replies[0] ?? "", /hanya bisa digunakan oleh Pemilik Bot/i);
 });
 
 void test("Parser supports presets, crates, items, mystery, duration, targets, and rejects typos", () => {

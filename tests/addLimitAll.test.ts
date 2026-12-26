@@ -160,7 +160,7 @@ void test("handleAddLimitAll: rejects if tenant is not found", async () => {
   await handleAddLimitAll(context, { tenantGroupRepo: mockTenantRepo });
 
   assert.equal(replies.length, 1);
-  assert.match(replies[0]!, /Tenant dengan kode "UNKNOWN" tidak ditemukan/);
+  assert.match(replies[0]!, /Grup dengan kode "UNKNOWN" tidak ditemukan/);
 });
 
 void test("handleAddLimitAll: rejects if caller lacks permission", async () => {

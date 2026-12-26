@@ -61,7 +61,7 @@ async function handleRoastOrPuji(
         mode === "roast"
           ? `Buatkan roasting kocak yang ramah & aman buat teman grup dengan profil ini: ${profileSummary}`
           : `Buatkan pujian lebay yang lucu & bikin senyum buat teman grup dengan profil ini: ${profileSummary}`,
-      headerTitle: mode === "roast" ? "*[ MINJI ROASTING ]*" : "*[ MINJI PUJIAN ]*",
+      headerTitle: mode === "roast" ? "MINJI ROASTING" : "MINJI PUJIAN",
       mentions: [targetJid],
     });
   } catch (error: unknown) {

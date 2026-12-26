@@ -6,10 +6,10 @@ export async function ensureSuperOwner(context: CommandContext): Promise<boolean
     return true;
   }
 
-  await context.reply("Command ini hanya dapat digunakan oleh Super Owner.");
+  await context.reply("Perintah ini hanya dapat digunakan oleh Pemilik Bot.");
   return false;
 }
 
 export function formatTenantCommandError(error: unknown): string {
-  return formatUserSafeError(error, "Command tenant gagal diproses. Silakan coba lagi.");
+  return formatUserSafeError(error, "Perintah pengelolaan grup gagal diproses. Silakan coba lagi.");
 }

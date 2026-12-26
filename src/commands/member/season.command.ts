@@ -2,6 +2,7 @@ import { seasonService } from "../../services/member/season/season.service";
 import { superOwnerTenantService } from "../../services/tenant/superOwnerTenant.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
 import { getBotCanonicalJids } from "../../utils/jid";
+import { uiUsage } from "../../utils/mobileUi";
 import { formatUserSafeError } from "../../utils/userSafeError";
 import {
   formatSeasonHistoryDetail,
@@ -48,7 +49,7 @@ async function handleSeason(context: CommandContext): Promise<void> {
   }
 
   if (context.role !== "SUPER_OWNER") {
-    await context.reply("Perintah .season reset hanya dapat dijalankan oleh Super Owner.");
+    await context.reply("Perintah *.season reset* hanya dapat dijalankan oleh Pemilik Bot.");
     return;
   }
 
@@ -117,7 +118,7 @@ async function handleSeasonHistory(context: CommandContext): Promise<void> {
 
   const seasonNumber = Number.parseInt(rawArg.replace(/^s/i, ""), 10);
   if (!Number.isInteger(seasonNumber) || seasonNumber < 1) {
-    await context.reply("Format: .seasonhistory [nomor_season]\nContoh: .seasonhistory 1");
+    await context.reply(uiUsage("ARSIP SEASON", ".seasonhistory [nomor_season]", [".seasonhistory 1"]));
     return;
   }
 
@@ -134,14 +135,17 @@ async function handleSeasonHistory(context: CommandContext): Promise<void> {
 
 async function handleSetGlobalGroup(context: CommandContext): Promise<void> {
   if (context.role !== "SUPER_OWNER") {
-    await context.reply("Perintah .setglobalgroup hanya untuk Super Owner.");
+    await context.reply("Perintah *.setglobalgroup* hanya untuk Pemilik Bot.");
     return;
   }
 
   const parsed = parseGlobalGroupArgs(context.args, context.isGroup);
   if (!parsed) {
     await context.reply(
-      "Format: .setglobalgroup <on|off> [kode_tenant]\nContoh: .setglobalgroup off (non-global) atau .setglobalgroup on GRP01",
+      uiUsage("MODE GLOBAL GRUP", ".setglobalgroup <on|off> [kode_grup]", [
+        ".setglobalgroup off",
+        ".setglobalgroup on GRP01",
+      ]),
     );
     return;
   }
