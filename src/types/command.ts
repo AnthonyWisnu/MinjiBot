@@ -14,6 +14,8 @@ export interface ReplyOptions {
   mentions?: string[];
 }
 
+export type CommandOutcome = "ok" | "rejected" | "error";
+
 export interface CommandContext {
   socket: WASocket;
   message: WAMessage;
@@ -30,7 +32,16 @@ export interface CommandContext {
   role: Role;
   tenantGroup?: TenantGroup;
   quoted?: QuotedMessageContext;
+  outcome?: CommandOutcome;
+  markFailed?: (reason?: "rejected" | "error") => void;
   reply: (text: string, options?: ReplyOptions) => Promise<void>;
+  replyError?: (reason: string, hint?: string, title?: string) => Promise<void>;
+  replyUsage?: (
+    title: string,
+    format: string,
+    examples?: readonly string[],
+    note?: string,
+  ) => Promise<void>;
 }
 
 export interface CommandDefinition {

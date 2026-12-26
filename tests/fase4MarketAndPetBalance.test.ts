@@ -204,25 +204,28 @@ void test("Fase 4+: CSPRNG Random-Walk market prices are unpredictable, jittered
   assert.equal(stockBuy.feeAmount, stockBuy.grossMoney / 100n);
   assert.equal(stockBuy.totalMoney, stockBuy.grossMoney + stockBuy.feeAmount);
 
-  // Jual sebelum 3 menit atau sebelum T+2 jam ditolak
+  // Jual sebelum jeda anti-spam 20 detik ditolak
   await assert.rejects(
     () => expSvc.sellStock(GROUP_JID, USER_A, "BBCA", "all", tradeTime),
-    /3 menit/,
+    /20 detik/,
   );
-  // T+2 jam s/d <6 jam kena pajak scalp 8% (800 bps), sedangkan >=6 jam kembali normal 2% (200 bps)
-  const scalpSellTime = new Date(tradeTime.getTime() + 121 * 60_000);
-  const scalpSell = await expSvc.sellStock(GROUP_JID, USER_A, "BBCA", 5, scalpSellTime);
-  assert.equal(scalpSell.sellTaxBps, 800);
-  assert.equal(scalpSell.exchangeFee, (scalpSell.grossMoney * 800n) / 10_000n);
-  const sellTime = new Date(tradeTime.getTime() + 361 * 60_000);
+  // Bebas jual setelah 20 detik dengan pajak flat 1% (0,5% bursa burn + 0,5% Kas Negara), tanpa scalp/CGT
+  const quickSellTime = new Date(tradeTime.getTime() + 25_000);
+  const quickSell = await expSvc.sellStock(GROUP_JID, USER_A, "BBCA", 5, quickSellTime);
+  assert.equal(quickSell.sellTaxBps, 100);
+  assert.equal(quickSell.exchangeFee, (quickSell.grossMoney * 100n) / 10_000n);
+  const sellTime = new Date(tradeTime.getTime() + 60_000);
   const stockSell = await expSvc.sellStock(GROUP_JID, USER_A, "BBCA", "all", sellTime);
-  assert.equal(stockSell.sellTaxBps, 200);
-  assert.equal(stockSell.exchangeFee, (stockSell.grossMoney * 200n) / 10_000n);
+  assert.equal(stockSell.sellTaxBps, 100);
+  assert.equal(stockSell.exchangeFee, (stockSell.grossMoney * 100n) / 10_000n);
   assert.equal(stockSell.totalMoney, stockSell.grossMoney - stockSell.feeAmount);
-  // Fee bursa beli + jual masuk ke Kas Negara bersama wealth tax harian pada trade pertama
+  // 0,5% pajak transaksi beli + jual masuk ke Kas Negara
   assert.ok(
     hEx.getTenant().treasuryBalance >=
-      10_000_000n + stockBuy.feeAmount + scalpSell.feeAmount + stockSell.feeAmount,
+      10_000_000n +
+        (stockBuy.treasuryTax ?? 0n) +
+        (quickSell.treasuryTax ?? 0n) +
+        (stockSell.treasuryTax ?? 0n),
   );
 
   // Jam 22:59 WIB masih bisa beli saham

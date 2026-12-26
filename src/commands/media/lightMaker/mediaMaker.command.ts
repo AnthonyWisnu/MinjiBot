@@ -59,17 +59,17 @@ async function handleCekReso(context: CommandContext): Promise<void> {
       info.width && info.height ? `${String(info.width)} x ${String(info.height)} px` : "Tidak terbaca";
 
     const lines = [
-      "*── [ INFO RESOLUSI MEDIA ] ──*",
-      `Tipe     : ${info.mediaType.toUpperCase()}`,
-      `Format   : ${info.format}`,
-      `Dimensi  : ${dimLabel}`,
-      `Ukuran   : ${sizeLabel}`,
+      "*[ INFO RESOLUSI MEDIA ]*",
+      `Tipe: ${info.mediaType.toUpperCase()}`,
+      `Format: ${info.format}`,
+      `Dimensi: ${dimLabel}`,
+      `Ukuran: ${sizeLabel}`,
     ];
     if (info.durationSec !== null) {
-      lines.push(`Durasi   : ${info.durationSec.toFixed(1)} detik`);
+      lines.push(`Durasi: ${info.durationSec.toFixed(1)} detik`);
     }
     if (info.mediaType === "sticker") {
-      lines.push(`Animasi  : ${info.isAnimated ? "Ya" : "Tidak"}`);
+      lines.push(`Animasi: ${info.isAnimated ? "Ya" : "Tidak"}`);
     }
 
     await context.reply(lines.join("\n"));

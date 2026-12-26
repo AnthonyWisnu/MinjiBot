@@ -50,7 +50,7 @@ async function handleGetNote(context: CommandContext): Promise<void> {
   try {
     const note = await groupToolsService.getNote(context.chatJid, title);
     await context.reply(
-      [`*─── [ CATATAN: ${note.title.toUpperCase()} ] ───*`, "", note.content].join("\n"),
+      [`*[ CATATAN: ${note.title.toUpperCase()} ]*`, "", note.content].join("\n"),
       { mentions: [] },
     );
   } catch (error: unknown) {
@@ -70,7 +70,7 @@ async function handleListNotes(context: CommandContext): Promise<void> {
     }
 
     const lines = [
-      "*─── [ DAFTAR CATATAN GRUP ] ───*",
+      "*[ DAFTAR CATATAN GRUP ]*",
       "",
       ...notes.map((n, idx) => `${String(idx + 1)}. ${n.title}`),
       "",

@@ -179,6 +179,12 @@ export function readRpgEconomy(obj: Record<string, unknown>) {
       /^\d+$/.test(rec.interest) &&
       (rec.principal !== "0" || rec.interest !== "0")
     ) {
+      const lateFeeDaysSettled =
+        typeof rec.lateFeeDaysSettled === "number" &&
+        Number.isInteger(rec.lateFeeDaysSettled) &&
+        rec.lateFeeDaysSettled > 0
+          ? rec.lateFeeDaysSettled
+          : undefined;
       loan = {
         principal: rec.principal,
         interest: rec.interest,
@@ -188,6 +194,7 @@ export function readRpgEconomy(obj: Record<string, unknown>) {
             : 0,
         dueAt:
           typeof rec.dueAt === "number" && Number.isFinite(rec.dueAt) ? Math.floor(rec.dueAt) : 0,
+        ...(lateFeeDaysSettled !== undefined ? { lateFeeDaysSettled } : {}),
       };
     }
   }

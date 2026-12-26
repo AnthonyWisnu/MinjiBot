@@ -10,6 +10,7 @@ import {
   isStatusBroadcastJid,
 } from "../../utils/jid";
 import { extractTextFromMessageContent } from "../../utils/messageText";
+import { isFailureReplyText, uiError, uiUsage } from "../../utils/mobileUi";
 
 export function unwrapMessageContent(
   content: WAMessageContent | null | undefined,
@@ -118,7 +119,7 @@ export function buildParsedContext(params: {
   const mentionedJids = extractMentionedJids(content);
   const knownJids = [...new Set([...mentionedJids, ...senderAltJids, senderJid, senderUserJid])];
 
-  return {
+  const context: CommandContext = {
     socket,
     message,
     chatJid,
@@ -133,7 +134,15 @@ export function buildParsedContext(params: {
     mentionedJids,
     role: "MEMBER",
     quoted: extractQuotedMessage(content),
+    markFailed: (reason = "rejected") => {
+      if (context.outcome !== "error") {
+        context.outcome = reason;
+      }
+    },
     reply: async (replyText: string, options?: { mentions?: string[] }) => {
+      if (!context.outcome && isFailureReplyText(replyText)) {
+        context.outcome = "rejected";
+      }
       await socket.sendMessage(
         chatJid,
         {
@@ -143,5 +152,20 @@ export function buildParsedContext(params: {
         { quoted: message },
       );
     },
+    replyError: async (reason: string, hint?: string, title = "GAGAL") => {
+      context.outcome = "rejected";
+      await context.reply(uiError(reason, hint, title));
+    },
+    replyUsage: async (
+      title: string,
+      format: string,
+      examples: readonly string[] = [],
+      note?: string,
+    ) => {
+      context.outcome = "rejected";
+      await context.reply(uiUsage(title, format, examples, note));
+    },
   };
+
+  return context;
 }

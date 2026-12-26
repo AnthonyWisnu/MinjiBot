@@ -28,13 +28,13 @@ export class MemberProfileViewService {
     > = new MemberEconomyService(),
   ) {}
 
-  /** Caller profile — creates if not exists. */
+  /** Caller profile: creates if not exists. */
   async getOwnProfile(groupJid: string, userJid: string): Promise<ProfileView> {
     const profile = await this.economyService.findOrCreateProfile(groupJid, userJid);
     return this.toView(profile);
   }
 
-  /** Target profile — read-only, does NOT create. Returns null if no profile. */
+  /** Target profile: read-only, does NOT create. Returns null if no profile. */
   async getTargetProfile(groupJid: string, targetJid: string): Promise<ProfileView | null> {
     const profile = await this.profileRepo.findByGroupAndUser(groupJid, targetJid);
     if (!profile) return null;

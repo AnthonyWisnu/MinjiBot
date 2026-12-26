@@ -3,7 +3,8 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
-import { computeDynamicBailCost } from "../careerPrestigeCatalog";
+import { creditTreasuryInTx } from "../autoWealthTax";
+import { computeJailBailCost, computeUgdReleaseCost } from "../careerPrestigeCatalog";
 import {
   getRemainingJailMs,
   getRemainingUgdMs,
@@ -36,7 +37,7 @@ export abstract class ReleaseStatus extends Insurance {
       }
 
       const hasLawyer = isInsuranceActive(state, "pengacara", nowMs);
-      const cost = hasLawyer ? 0n : computeDynamicBailCost(remainingJailMs);
+      const cost = hasLawyer ? 0n : computeJailBailCost(remainingJailMs);
       const totalFunds = profile.moneyBalance + profile.bankBalance;
       if (cost > 0n && totalFunds < cost) {
         throw new AppUserError(
@@ -65,6 +66,7 @@ export abstract class ReleaseStatus extends Insurance {
         if (res.count === 0) {
           throw new AppUserError("Saldo dompet/ATM tidak cukup membayar tebusan.");
         }
+        await creditTreasuryInTx(tx, groupJid, cost);
       } else {
         await tx.groupMemberProfile.update({
           where: { id: profile.id },
@@ -96,7 +98,7 @@ export abstract class ReleaseStatus extends Insurance {
             profileId: profile.id,
             groupJid,
             userJid,
-            asset: MemberTransactionAsset.MONEY,
+            asset: MemberTransactionAsset.BANK,
             type: MemberTransactionType.RPG_LOSS,
             amount: -bankPaid,
             balanceBefore: profile.bankBalance,
@@ -138,7 +140,7 @@ export abstract class ReleaseStatus extends Insurance {
       }
 
       const hasBpjs = isInsuranceActive(state, "bpjs", nowMs);
-      const cost = hasBpjs ? 0n : computeDynamicBailCost(remainingUgdMs);
+      const cost = hasBpjs ? 0n : computeUgdReleaseCost(remainingUgdMs);
       const totalFunds = profile.moneyBalance + profile.bankBalance;
       if (cost > 0n && totalFunds < cost) {
         throw new AppUserError(
@@ -167,6 +169,7 @@ export abstract class ReleaseStatus extends Insurance {
         if (res.count === 0) {
           throw new AppUserError("Saldo dompet/ATM tidak cukup membayar biaya UGD VIP.");
         }
+        await creditTreasuryInTx(tx, groupJid, cost);
       } else {
         await tx.groupMemberProfile.update({
           where: { id: profile.id },
@@ -198,7 +201,7 @@ export abstract class ReleaseStatus extends Insurance {
             profileId: profile.id,
             groupJid,
             userJid,
-            asset: MemberTransactionAsset.MONEY,
+            asset: MemberTransactionAsset.BANK,
             type: MemberTransactionType.RPG_LOSS,
             amount: -bankPaid,
             balanceBefore: profile.bankBalance,

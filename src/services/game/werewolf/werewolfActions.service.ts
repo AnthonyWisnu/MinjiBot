@@ -204,7 +204,7 @@ async resolveDayVote(groupJid: string, nowMs = Date.now()): Promise<WerewolfDayR
           nextNightDmPrompts.push({
             userJid: p.userJid,
             text: [
-              `*── [ MALAM KE-${String(session.dayNumber)} ] ──*`,
+              `*[ MALAM KE-${String(session.dayNumber)} ]*`,
               `Peranmu: *${ROLE_LABELS[p.role]}*`,
               ROLE_INSTRUCTIONS[p.role],
               "",

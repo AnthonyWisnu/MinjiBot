@@ -7,9 +7,9 @@ async function handleHadits(context: CommandContext): Promise<void> {
     const item = islamiLocalService.getHadits(context.argsText);
     await context.reply(
       [
-        `*── [ HADITS PILIHAN #${String(item.number)} ] ──*`,
-        `Tema   : *${item.topic}*`,
-        `Perawi : ${item.narrator}`,
+        `*[ HADITS PILIHAN #${String(item.number)} ]*`,
+        `Tema: *${item.topic}*`,
+        `Perawi: ${item.narrator}`,
         "",
         `"${item.text}"`,
         "",
@@ -28,7 +28,7 @@ async function handleKisahNabi(context: CommandContext): Promise<void> {
       const lines = res.list.map((k, idx) => `${String(idx + 1)}. *${k.id}* - ${k.name}`);
       await context.reply(
         [
-          "*── [ KISAH TELADAN NABI ] ──*",
+          "*[ KISAH TELADAN NABI ]*",
           "",
           ...lines,
           "",
@@ -42,7 +42,7 @@ async function handleKisahNabi(context: CommandContext): Promise<void> {
     if (!item) return;
     await context.reply(
       [
-        `*── [ ${item.name.toUpperCase()} ] ──*`,
+        `*[ ${item.name.toUpperCase()} ]*`,
         `_${item.title}_`,
         "",
         item.summary,
@@ -83,12 +83,12 @@ async function handleKalenderHijriah(context: CommandContext): Promise<void> {
 
     const info = islamiLocalService.getHijriDate(targetDate);
     const lines = [
-      "*── [ KALENDER HIJRIAH ] ──*",
-      `Masehi  : ${info.gregorianLabel}`,
-      `Hijriah : *${info.hijriLabel}*`,
+      "*[ KALENDER HIJRIAH ]*",
+      `Masehi: ${info.gregorianLabel}`,
+      `Hijriah: *${info.hijriLabel}*`,
     ];
     if (info.specialNote) {
-      lines.push(`Catatan : *${info.specialNote}*`);
+      lines.push(`Catatan: *${info.specialNote}*`);
     }
     await context.reply(lines.join("\n"));
   } catch (error: unknown) {

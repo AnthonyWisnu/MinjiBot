@@ -20,6 +20,7 @@ export const quoteCardCommands: CommandDefinition[] = [
 
 async function handleQuote(context: CommandContext): Promise<void> {
   if (!(await isMediaCommandAllowed(context))) {
+    context.markFailed?.("rejected");
     await context.reply(
       "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
     );
@@ -46,6 +47,7 @@ async function handleQuote(context: CommandContext): Promise<void> {
     quoteText = rawArgText;
     authorJid = context.senderUserJid;
   } else {
+    context.markFailed?.("rejected");
     await context.reply(
       "Format command salah.\nBalas (reply) chat yang ingin dikutip, atau ketik: .quote <teks>\nTambahkan -s untuk mengirim sebagai stiker (contoh: .quote -s).",
     );
@@ -84,19 +86,21 @@ async function handleQuote(context: CommandContext): Promise<void> {
         context.chatJid,
         {
           image: cardBuffer,
-          caption: `✨ _Quote by ${authorName}_`,
+          caption: `_Quote by ${authorName}_`,
           mentions: [cleanAuthorJid],
         },
         { quoted: context.message },
       );
     }
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal membuat kartu quote."));
   }
 }
 
 async function handleTweet(context: CommandContext): Promise<void> {
   if (!(await isMediaCommandAllowed(context))) {
+    context.markFailed?.("rejected");
     await context.reply(
       "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
     );
@@ -105,6 +109,7 @@ async function handleTweet(context: CommandContext): Promise<void> {
 
   // UXL-03: Tolak impersonasi via mention demi mencegah fitnah/hoax
   if (context.mentionedJids.length > 0) {
+    context.markFailed?.("rejected");
     await context.reply(
       "Demi mencegah fitnah dan impersonasi (anti-hoax), dilarang membuat tweet palsu atas nama orang lain via mention. Gunakan .tweet <teks> untuk akun sendiri, atau reply pesan orang lain dengan .tweet tanpa teks tambahan.",
     );
@@ -116,6 +121,7 @@ async function handleTweet(context: CommandContext): Promise<void> {
 
   if (context.quoted?.text && context.quoted.text.trim().length > 0) {
     if (context.argsText.trim().length > 0) {
+      context.markFailed?.("rejected");
       await context.reply(
         "Saat me-reply pesan orang lain, dilarang mengubah isi teks pesan tersebut demi mencegah fitnah/hoax. Cukup ketik .tweet tanpa teks tambahan.",
       );
@@ -128,6 +134,7 @@ async function handleTweet(context: CommandContext): Promise<void> {
   }
 
   if (text.length === 0) {
+    context.markFailed?.("rejected");
     await context.reply(
       "Format command salah.\nGunakan: .tweet <teks>\nAtau reply pesan dengan: .tweet",
     );
@@ -153,12 +160,13 @@ async function handleTweet(context: CommandContext): Promise<void> {
       context.chatJid,
       {
         image: tweetBuffer,
-        caption: `🐦 _Postingan 𝕏 dari @${phone}_`,
+        caption: `_Postingan X dari @${phone}_`,
         mentions: [cleanTargetJid],
       },
       { quoted: context.message },
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal membuat tweet mockup."));
   }
 }

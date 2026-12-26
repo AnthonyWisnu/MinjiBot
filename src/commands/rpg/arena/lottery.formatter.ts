@@ -40,7 +40,7 @@ export function formatLotteryOverview(state: GroupLotteryState): {
     `_${lastInfo}_`,
     "",
     uiQuickNav([".belitiket <00-99>", ".undilotere", ".jackpot"]),
-    "_Tepat = 100% Jackpot | Jarak <=5 = 25% + 75% Rollover_",
+    "_Tepat = 100% Jackpot | Jarak <=2 = 25% + 75% Rollover (min 5 peserta)_",
   ].join("\n");
 
   return { text, mentions };
@@ -81,7 +81,7 @@ export function formatLotteryConsolationMessage(res: LotteryDrawResult): string 
   return [
     uiHeader(`HASIL LOTERE #${String(res.roundNumber)}`),
     uiBoldField("Angka Keluar", `[ ${numStr} ]`),
-    "Belum ada yang tepat, tapi ada tiket terdekat (jarak <= 5).",
+    "Belum ada yang tepat, tapi ada tiket terdekat (jarak <= 2).",
     "",
     uiSection("Pemenang Hiburan (25% Pool)"),
     ...winnerLines,
@@ -95,7 +95,7 @@ export function formatLotteryRolloverMessage(res: LotteryDrawResult): string {
   return [
     uiHeader(`HASIL LOTERE #${String(res.roundNumber)}`),
     uiBoldField("Angka Keluar", `[ ${numStr} ]`),
-    "Tidak ada tiket tepat maupun mendekati (<= 5).",
+    "Tidak ada tiket tepat maupun mendekati (<= 2).",
     "",
     uiBoldField(`Rollover ke Ronde #${String(res.roundNumber + 1)}`, formatRupiah(res.nextJackpotPool)),
     uiQuickNav([".belitiket <00-99>"]),

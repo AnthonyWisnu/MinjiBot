@@ -29,7 +29,7 @@ void test("ManualModerationService add normalizes local Indonesian phone number"
 
   const result = await service.add(createArgsContext(socket, "add", ["081234567890"]));
 
-  assert.equal(result, "[ADMIN] Nomor berhasil ditambahkan ke grup.");
+  assert.equal(result, "Nomor berhasil ditambahkan ke grup.");
   assert.deepEqual(socket.actions, [
     { action: "add", participant: "6281234567890@s.whatsapp.net" },
   ]);
@@ -72,7 +72,7 @@ void test("ManualModerationService promote succeeds for regular user when allowe
     createMentionContext(socket, "promote", "6283@s.whatsapp.net"),
   );
 
-  assert.equal(result, "[ADMIN] User berhasil dipromosikan menjadi admin.");
+  assert.equal(result, "User berhasil dipromosikan menjadi admin.");
   assert.deepEqual(socket.actions, [{ action: "promote", participant: "6283@s.whatsapp.net" }]);
 });
 
@@ -89,7 +89,7 @@ void test("ManualModerationService promote succeeds for tenant owner when target
     createMentionContext(socket, "promote", "6282@s.whatsapp.net"),
   );
 
-  assert.equal(result, "[ADMIN] User berhasil dipromosikan menjadi admin.");
+  assert.equal(result, "User berhasil dipromosikan menjadi admin.");
   assert.deepEqual(socket.actions, [{ action: "promote", participant: "6282@s.whatsapp.net" }]);
 });
 
@@ -106,7 +106,7 @@ void test("ManualModerationService promote succeeds for super owner when target 
     createMentionContext(socket, "promote", "628000000101@s.whatsapp.net"),
   );
 
-  assert.equal(result, "[ADMIN] User berhasil dipromosikan menjadi admin.");
+  assert.equal(result, "User berhasil dipromosikan menjadi admin.");
   assert.deepEqual(socket.actions, [
     { action: "promote", participant: "628000000101@s.whatsapp.net" },
   ]);
@@ -199,6 +199,6 @@ void test("ManualModerationService demote succeeds for regular admin when allowe
     createMentionContext(socket, "demote", "6283@s.whatsapp.net"),
   );
 
-  assert.equal(result, "[ADMIN] User berhasil diturunkan dari admin.");
+  assert.equal(result, "User berhasil diturunkan dari admin.");
   assert.deepEqual(socket.actions, [{ action: "demote", participant: "6283@s.whatsapp.net" }]);
 });

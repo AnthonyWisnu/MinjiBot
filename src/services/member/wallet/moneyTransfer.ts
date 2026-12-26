@@ -1,11 +1,12 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { InsufficientMoneyError, InvalidAmountError } from "../../../types/memberEconomy";
-import { formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../../utils/currency";
+import { formatRupiah, MAX_SAFE_MONEY_BIGINT, minBigInt } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { toWibDateKey } from "../../../utils/wibDate";
 import { creditTreasuryInTx } from "../../rpg/autoWealthTax";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../../rpg/economy/incomePolicy.service";
+import { assertPlayerFree } from "../../rpg/economy/playerStatus.guard";
 import {
   assertActiveChatForP2pTransfer,
   assertEligibleForP2pEconomy,
@@ -50,6 +51,7 @@ export abstract class MoneyTransfer extends BankOperations {
       const targetProfile = await this.profileRepo.findOrCreate(groupJid, normalizedTarget, tx);
 
       const senderState = assertEligibleForP2pEconomy(senderProfile, nowMs);
+      assertPlayerFree(senderState, nowMs, "melakukan transfer uang");
       assertWealthTaxClearForP2p(senderState, "Akun pengirim");
       assertActiveChatForP2pTransfer(senderProfile, TRANSFER_MIN_MESSAGES, "Pengirim");
 
@@ -87,20 +89,32 @@ export abstract class MoneyTransfer extends BankOperations {
         dailyTransferIn: policy.nextTransferIn,
       };
 
+      const totalAvailable = senderProfile.bankBalance + senderProfile.moneyBalance;
+      if (totalAvailable < amount) {
+        throw new InsufficientMoneyError(
+          `Saldo Bank + Dompet tidak cukup! Butuh ${formatRupiah(amount)}, total saldomu ${formatRupiah(totalAvailable)} (Bank: ${formatRupiah(senderProfile.bankBalance)} | Dompet: ${formatRupiah(senderProfile.moneyBalance)}).`,
+        );
+      }
+
+      const bankPaid = minBigInt(senderProfile.bankBalance, amount);
+      const walletPaid = amount - bankPaid;
+
       const debitResult = await tx.groupMemberProfile.updateMany({
         where: {
           id: senderProfile.id,
-          moneyBalance: { gte: amount },
+          ...(bankPaid > 0n ? { bankBalance: { gte: bankPaid } } : {}),
+          ...(walletPaid > 0n ? { moneyBalance: { gte: walletPaid } } : {}),
         },
         data: {
-          moneyBalance: { decrement: amount },
+          ...(bankPaid > 0n ? { bankBalance: { decrement: bankPaid } } : {}),
+          ...(walletPaid > 0n ? { moneyBalance: { decrement: walletPaid } } : {}),
           rpgState: serializeRpgState(nextSenderState),
         },
       });
 
       if (debitResult.count === 0) {
         throw new InsufficientMoneyError(
-          `Uang di dompet tidak cukup. Saldo dompet kamu: ${formatRupiah(senderProfile.moneyBalance)}.`,
+          `Saldo Bank + Dompet tidak cukup! Total saldomu: ${formatRupiah(totalAvailable)}.`,
         );
       }
 
@@ -117,22 +131,51 @@ export abstract class MoneyTransfer extends BankOperations {
         },
       });
 
-      await this.txRepo.create(
-        {
-          profileId: senderProfile.id,
-          groupJid,
-          userJid: normalizedSender,
-          actorJid: normalizedSender,
-          targetUserJid: normalizedTarget,
-          asset: MemberTransactionAsset.MONEY,
-          type: MemberTransactionType.GIFT_SENT,
-          amount: -receivedAmount,
-          balanceBefore: senderProfile.moneyBalance,
-          balanceAfter: senderProfile.moneyBalance - receivedAmount,
-          correlationId,
-        },
-        tx,
-      );
+      const bankSent = minBigInt(bankPaid, receivedAmount);
+      const bankFee = bankPaid - bankSent;
+      const walletSent = receivedAmount - bankSent;
+      const walletFee = fee - bankFee;
+      const feeNote = feePct > 5n ? `transfer_fee_progressive_${String(feePct)}pct` : "transfer_fee";
+
+      if (bankSent > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: senderProfile.id,
+            groupJid,
+            userJid: normalizedSender,
+            actorJid: normalizedSender,
+            targetUserJid: normalizedTarget,
+            asset: MemberTransactionAsset.BANK,
+            type: MemberTransactionType.GIFT_SENT,
+            amount: -bankSent,
+            balanceBefore: senderProfile.bankBalance,
+            balanceAfter: senderProfile.bankBalance - bankSent,
+            correlationId,
+            note: "transfer_sent_bank",
+          },
+          tx,
+        );
+      }
+
+      if (walletSent > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: senderProfile.id,
+            groupJid,
+            userJid: normalizedSender,
+            actorJid: normalizedSender,
+            targetUserJid: normalizedTarget,
+            asset: MemberTransactionAsset.MONEY,
+            type: MemberTransactionType.GIFT_SENT,
+            amount: -walletSent,
+            balanceBefore: senderProfile.moneyBalance,
+            balanceAfter: senderProfile.moneyBalance - walletSent,
+            correlationId,
+            note: "transfer_sent_wallet",
+          },
+          tx,
+        );
+      }
 
       await this.txRepo.create(
         {
@@ -155,21 +198,40 @@ export abstract class MoneyTransfer extends BankOperations {
         if ((await creditTreasuryInTx(tx, groupJid, fee, true)) === null) {
           throw new InvalidAmountError("Kas grup tidak tersedia untuk menyelesaikan transfer.");
         }
-        await this.txRepo.create(
-          {
-            profileId: senderProfile.id,
-            groupJid,
-            userJid: normalizedSender,
-            asset: MemberTransactionAsset.MONEY,
-            type: MemberTransactionType.TAX_DEBIT,
-            amount: -fee,
-            balanceBefore: senderProfile.moneyBalance - receivedAmount,
-            balanceAfter: updatedSender.moneyBalance,
-            correlationId,
-            note: feePct > 5n ? `transfer_fee_progressive_${String(feePct)}pct` : "transfer_fee",
-          },
-          tx,
-        );
+        if (bankFee > 0n) {
+          await this.txRepo.create(
+            {
+              profileId: senderProfile.id,
+              groupJid,
+              userJid: normalizedSender,
+              asset: MemberTransactionAsset.BANK,
+              type: MemberTransactionType.TAX_DEBIT,
+              amount: -bankFee,
+              balanceBefore: senderProfile.bankBalance - bankSent,
+              balanceAfter: updatedSender.bankBalance,
+              correlationId,
+              note: `${feeNote}_bank`,
+            },
+            tx,
+          );
+        }
+        if (walletFee > 0n) {
+          await this.txRepo.create(
+            {
+              profileId: senderProfile.id,
+              groupJid,
+              userJid: normalizedSender,
+              asset: MemberTransactionAsset.MONEY,
+              type: MemberTransactionType.TAX_DEBIT,
+              amount: -walletFee,
+              balanceBefore: senderProfile.moneyBalance - walletSent,
+              balanceAfter: updatedSender.moneyBalance,
+              correlationId,
+              note: feeNote,
+            },
+            tx,
+          );
+        }
       }
 
       const settledTarget = await applyIncomePolicyInTx({
@@ -189,7 +251,10 @@ export abstract class MoneyTransfer extends BankOperations {
         tax: fee,
         feePct,
         pairCount24h,
+        bankPaid,
+        walletPaid,
         senderMoneyBalance: updatedSender.moneyBalance,
+        senderBankBalance: updatedSender.bankBalance,
         targetMoneyBalance: settledTarget.moneyBalance,
       };
     });

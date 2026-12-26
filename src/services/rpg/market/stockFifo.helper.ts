@@ -1,16 +1,19 @@
 import { AppUserError } from "../../../errors/appUserError";
 import {
   calculateMarketSellSettlement,
+  computeMarketFee,
+  splitMarketFee,
   type MarketSellSettlement,
   type SellTaxTier,
-} from "../dynamicMarket.engine";
+} from "./marketFees";
 import type { StockHoldingState, StockLotState } from "../state/rpgState.types";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const WIB_OFFSET_MS = 7 * HOUR_MS;
-export const STOCK_SETTLEMENT_ACTIVE_MS = 2 * HOUR_MS;
+export const STOCK_SETTLEMENT_ACTIVE_MS = 0;
 export const STOCK_DIVIDEND_HOLD_MS = DAY_MS;
+export const DEFAULT_STOCK_DIVIDEND_MAX_DAYS = 7;
 
 export function activeMarketTime(nowMs: number): number {
   const shifted = nowMs + WIB_OFFSET_MS;
@@ -36,10 +39,17 @@ export function parseStockBatches(raw: unknown, expectedLots: number): StockLotS
       !/^\d+$/.test(batch.price)
     )
       return undefined;
+    const divCursorMs =
+      typeof batch.divCursorMs === "number" &&
+      Number.isSafeInteger(batch.divCursorMs) &&
+      batch.divCursorMs > 0
+        ? batch.divCursorMs
+        : undefined;
     batches.push({
       qty: batch.qty as number,
       boughtAtMs: batch.boughtAtMs as number,
       boughtActiveMs: batch.boughtActiveMs,
+      ...(divCursorMs !== undefined ? { divCursorMs } : {}),
       price: batch.price,
     });
   }
@@ -62,6 +72,7 @@ export function normalizeStockBatches(
       qty: holding.lots,
       boughtAtMs,
       boughtActiveMs: activeMarketTime(boughtAtMs),
+      divCursorMs: boughtAtMs,
       price: holding.avgPrice,
     },
   ];
@@ -79,6 +90,7 @@ export function appendStockBatch(
     qty: quantity,
     boughtAtMs: nowMs,
     boughtActiveMs: activeMarketTime(nowMs),
+    divCursorMs: nowMs,
     price: unitCost.toString(),
   });
   return stockHoldingFromBatches(batches);
@@ -98,7 +110,7 @@ export function stockHoldingFromBatches(batches: StockLotState[]): StockHoldingS
 export function consumeSettledStockBatches(
   holding: StockHoldingState,
   quantity: number,
-  nowMs: number,
+  _nowMs: number,
   fallbackBoughtAtMs: number,
 ): { remaining: StockHoldingState | null; costBasis: bigint; soldBatches: StockLotState[] } {
   const batches = normalizeStockBatches(holding, fallbackBoughtAtMs);
@@ -106,14 +118,10 @@ export function consumeSettledStockBatches(
   let costBasis = 0n;
   const soldBatches: StockLotState[] = [];
   const remaining: StockLotState[] = [];
-  const nowActive = activeMarketTime(nowMs);
   for (const batch of batches) {
     if (needed <= 0) {
       remaining.push(batch);
       continue;
-    }
-    if (nowActive - batch.boughtActiveMs < STOCK_SETTLEMENT_ACTIVE_MS) {
-      throw new AppUserError("Lot saham belum melewati penyelesaian dua jam bursa aktif.");
     }
     const taken = Math.min(needed, batch.qty);
     needed -= taken;
@@ -131,7 +139,7 @@ export function consumeSettledStockBatches(
 
 export function consumeAllSettledStockBatches(
   holding: StockHoldingState,
-  nowMs: number,
+  _nowMs: number,
   fallbackBoughtAtMs: number,
 ): {
   soldLots: number;
@@ -143,23 +151,17 @@ export function consumeAllSettledStockBatches(
   let soldLots = 0;
   let costBasis = 0n;
   const soldBatches: StockLotState[] = [];
-  const unsettled: StockLotState[] = [];
-  const nowActive = activeMarketTime(nowMs);
   for (const batch of batches) {
-    if (nowActive - batch.boughtActiveMs >= STOCK_SETTLEMENT_ACTIVE_MS) {
-      soldLots += batch.qty;
-      costBasis += BigInt(batch.price) * BigInt(batch.qty);
-      soldBatches.push({ ...batch });
-    } else {
-      unsettled.push(batch);
-    }
+    soldLots += batch.qty;
+    costBasis += BigInt(batch.price) * BigInt(batch.qty);
+    soldBatches.push({ ...batch });
   }
   if (soldLots <= 0) {
-    throw new AppUserError("Lot saham belum melewati penyelesaian dua jam bursa aktif.");
+    throw new AppUserError("Tidak ada lot saham yang dapat dijual.");
   }
   return {
     soldLots,
-    remaining: unsettled.length > 0 ? stockHoldingFromBatches(unsettled) : null,
+    remaining: null,
     costBasis,
     soldBatches,
   };
@@ -208,12 +210,15 @@ export function settleConsumedStockBatches(input: {
   }
 
   const totalFee = exchangeFee + capitalGainTax;
+  const { brokerFee, treasuryTax } = splitMarketFee(exchangeFee);
   return {
     sellTaxBps:
       input.grossProceeds > 0n ? Number((exchangeFee * 10_000n) / input.grossProceeds) : 0,
     tierLabel: highestTier,
     heldMs: Number.isFinite(minHeldMs) && minHeldMs < Number.MAX_SAFE_INTEGER ? minHeldMs : 0,
     exchangeFee,
+    brokerFee,
+    treasuryTax,
     capitalGainTax,
     totalFee,
     netProceeds: input.grossProceeds > totalFee ? input.grossProceeds - totalFee : 0n,
@@ -221,12 +226,115 @@ export function settleConsumedStockBatches(input: {
   };
 }
 
+function resolveBatchDividendAnchor(batch: StockLotState, fallbackDividendAtMs: number): number {
+  if (batch.divCursorMs && batch.divCursorMs > 0) {
+    return batch.divCursorMs;
+  }
+  return Math.max(batch.boughtAtMs, fallbackDividendAtMs);
+}
+
+export interface BatchDividendAccrualResult {
+  eligibleLots: number;
+  maxDaysAccrued: number;
+  eligibleBaseValue: bigint;
+  grossDividend: bigint;
+  minWaitMs: number;
+  updatedHolding: StockHoldingState;
+}
+
+/**
+ * Menghitung tabungan dividen multi-hari per batch FIFO (maks 7 hari, basis baseLotPrice)
+ * dan memajukan divCursorMs hanya pada batch yang sudah matang >= 24 jam.
+ */
+export function accrueStockBatchDividends(input: {
+  holding: StockHoldingState;
+  baseLotPrice: bigint;
+  rateBps: number;
+  nowMs: number;
+  fallbackBoughtAtMs: number;
+  fallbackDividendAtMs: number;
+  maxDays?: number;
+}): BatchDividendAccrualResult {
+  const maxDays = Math.max(1, input.maxDays ?? DEFAULT_STOCK_DIVIDEND_MAX_DAYS);
+  const batches = normalizeStockBatches(input.holding, input.fallbackBoughtAtMs);
+  let eligibleLots = 0;
+  let maxDaysAccrued = 0;
+  let eligibleBaseValue = 0n;
+  let grossDividend = 0n;
+  let minWaitMs = Number.POSITIVE_INFINITY;
+  const updatedBatches: StockLotState[] = [];
+
+  for (const batch of batches) {
+    const anchor = resolveBatchDividendAnchor(batch, input.fallbackDividendAtMs);
+    const elapsedMs = Math.max(0, input.nowMs - anchor);
+    const days = Math.min(maxDays, Math.floor(elapsedMs / STOCK_DIVIDEND_HOLD_MS));
+    if (days >= 1) {
+      const batchBaseVal = input.baseLotPrice * BigInt(batch.qty);
+      const dailyDiv = computeMarketFee(batchBaseVal, input.rateBps);
+      eligibleLots += batch.qty;
+      eligibleBaseValue += batchBaseVal;
+      grossDividend += dailyDiv * BigInt(days);
+      if (days > maxDaysAccrued) maxDaysAccrued = days;
+
+      const nextCursor =
+        elapsedMs >= maxDays * STOCK_DIVIDEND_HOLD_MS
+          ? input.nowMs
+          : anchor + days * STOCK_DIVIDEND_HOLD_MS;
+      updatedBatches.push({ ...batch, divCursorMs: nextCursor });
+    } else {
+      const waitMs = Math.max(1_000, STOCK_DIVIDEND_HOLD_MS - elapsedMs);
+      if (waitMs < minWaitMs) minWaitMs = waitMs;
+      updatedBatches.push({ ...batch, divCursorMs: anchor });
+    }
+  }
+
+  return {
+    eligibleLots,
+    maxDaysAccrued,
+    eligibleBaseValue,
+    grossDividend,
+    minWaitMs,
+    updatedHolding: stockHoldingFromBatches(updatedBatches),
+  };
+}
+
+/** Menghitung dividen matang (>= 1 hari, maks 7 hari) pada batch yang baru dijual untuk auto-cair. */
+export function computeSoldBatchesMaturedDividends(input: {
+  soldBatches: readonly StockLotState[];
+  baseLotPrice: bigint;
+  rateBps: number;
+  nowMs: number;
+  fallbackDividendAtMs: number;
+  maxDays?: number;
+}): { maturedLots: number; maxDays: number; grossDividend: bigint } {
+  const maxDays = Math.max(1, input.maxDays ?? DEFAULT_STOCK_DIVIDEND_MAX_DAYS);
+  let maturedLots = 0;
+  let maxDaysAccrued = 0;
+  let grossDividend = 0n;
+
+  for (const batch of input.soldBatches) {
+    const anchor = resolveBatchDividendAnchor(batch, input.fallbackDividendAtMs);
+    const elapsedMs = Math.max(0, input.nowMs - anchor);
+    const days = Math.min(maxDays, Math.floor(elapsedMs / STOCK_DIVIDEND_HOLD_MS));
+    if (days >= 1) {
+      const batchBaseVal = input.baseLotPrice * BigInt(batch.qty);
+      const dailyDiv = computeMarketFee(batchBaseVal, input.rateBps);
+      maturedLots += batch.qty;
+      grossDividend += dailyDiv * BigInt(days);
+      if (days > maxDaysAccrued) maxDaysAccrued = days;
+    }
+  }
+
+  return { maturedLots, maxDays: maxDaysAccrued, grossDividend };
+}
+
 export function dividendEligibleLots(
   holding: StockHoldingState,
   nowMs: number,
   fallbackBoughtAtMs: number,
+  fallbackDividendAtMs = 0,
 ): number {
   return normalizeStockBatches(holding, fallbackBoughtAtMs)
-    .filter((batch) => nowMs - batch.boughtAtMs >= STOCK_DIVIDEND_HOLD_MS)
+    .filter((batch) => nowMs - resolveBatchDividendAnchor(batch, fallbackDividendAtMs) >= STOCK_DIVIDEND_HOLD_MS)
     .reduce((sum, batch) => sum + batch.qty, 0);
 }

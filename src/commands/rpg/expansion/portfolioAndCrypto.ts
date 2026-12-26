@@ -13,12 +13,14 @@ export async function handlePortofolio(context: CommandContext): Promise<void> {
     const pf = await rpgExpansionService.getFullPortfolio(context.chatJid, sender);
     const stockLines =
       pf.stocks.length > 0
-        ? pf.stocks.map((s) =>
-            uiBullet(
-              `*${s.ticker}*: ${String(s.lots)} lot · Nilai ${formatCompactRupiah(s.marketValue)} (${formatPct(s.pnlPercent)})`,
-            ),
-          )
-        : [uiBullet("Belum ada saham. Lihat .saham")];
+        ? pf.stocks.map((s) => {
+            const divNote =
+              s.pendingDividendGross && s.pendingDividendGross > 0n
+                ? `\n  Dividen siap: +${formatCompactRupiah(s.pendingDividendGross)} (${String(s.pendingDividendDays ?? 1)} hari)`
+                : "";
+            return `${uiBullet(`*${s.ticker}*: ${String(s.lots)} lot · ${formatCompactRupiah(s.marketValue)} (${formatPct(s.pnlPercent)})`)}${divNote}`;
+          })
+        : [uiBullet("Belum ada saham. Lihat *.saham*")];
 
     await context.reply(
       [

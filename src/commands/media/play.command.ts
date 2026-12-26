@@ -23,7 +23,8 @@ export const playCommands: CommandDefinition[] = [
 async function handlePlay(context: CommandContext): Promise<void> {
   const query = context.argsText.trim();
   if (!query) {
-    await context.reply("Format command salah.\nGunakan: .play <nama lagu / link YouTube Music>");
+    context.markFailed?.("rejected");
+    await context.reply("Format salah.\nGunakan: *.play <nama lagu / link YouTube Music>*");
     return;
   }
 
@@ -52,6 +53,7 @@ async function handlePlay(context: CommandContext): Promise<void> {
       }
     });
   } catch (error: unknown) {
+    context.markFailed?.("error");
     logger.error(
       {
         err: error,

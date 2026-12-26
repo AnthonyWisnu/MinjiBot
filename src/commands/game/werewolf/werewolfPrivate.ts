@@ -20,7 +20,7 @@ export async function handlePrivateWerewolf(context: CommandContext): Promise<vo
   if (!action) {
     await context.reply(
       [
-        "*── [ AKSI MALAM WEREWOLF ] ──*",
+        "*[ AKSI MALAM WEREWOLF ]*",
         "Kirim perintah sesuai peranmu saat fase MALAM:",
         "• *.ww bunuh <nomor>*    (Werewolf)",
         "• *.ww terawang <nomor>* (Seer)",

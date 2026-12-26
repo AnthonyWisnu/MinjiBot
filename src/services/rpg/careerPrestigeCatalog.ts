@@ -96,12 +96,19 @@ export const CAREER_MAP = new Map<string, CareerSpec>(
 
 export const CAREER_MAX_LEVEL = 5;
 export const CAREER_DAILY_SHIFT_CAP = 4;
+export const CAREER_SHIFTS_PER_PROMOTION_STEP = 3;
+
+export function getRequiredShiftsForPromotion(currentCareerLevel: number): number {
+  return Math.max(1, currentCareerLevel) * CAREER_SHIFTS_PER_PROMOTION_STEP;
+}
 
 export const STARTUP_MIN_PLAYER_LEVEL = 30;
 export const STARTUP_CREATE_COST = 4_000_000n;
 export const STARTUP_RECRUIT_COST = 400_000n;
 export const STARTUP_SALARY_PER_EMPLOYEE = 30_000n;
 export const STARTUP_MAX_LEVEL = 6;
+export const STARTUP_DIVIDEND_MAX_CYCLES = 4;
+export const STARTUP_CORPORATE_TAX_PERCENT = 10;
 
 const STARTUP_LEVEL_COSTS: readonly bigint[] = [
   4_000_000n,
@@ -161,6 +168,9 @@ export const PINJOL_MAX_BY_RANK: Record<MemberRank, bigint> = {
 export const PINJOL_MIN_AMOUNT = 1_000_000n;
 export const PINJOL_INTEREST_PERCENT = 15;
 export const PINJOL_DUE_MS = 48 * 60 * 60 * 1000;
+export const PINJOL_LATE_FEE_DAILY_PCT = 2;
+export const PINJOL_LATE_FEE_MAX_PCT = 50;
+export const PINJOL_COLLATERAL_MIN_CAREER_LEVEL = 2;
 
 export interface InsuranceSpec {
   id: InsuranceType;
@@ -174,23 +184,23 @@ export const INSURANCE_CATALOG: readonly InsuranceSpec[] = [
   {
     id: "brankas",
     name: "Asuransi Brankas Anti-Maling",
-    price: 1_500_000n,
+    price: 5_000_000n,
     durationMs: 24 * 60 * 60 * 1000,
-    benefit: "Kebal dari aksi .maling dan penagihan .pajak @user selama 24 jam",
+    benefit: "Kebal dari aksi .maling, .pajak @user, dan .serang selama 24 jam",
   },
   {
     id: "bpjs",
     name: "BPJS Sultan VIP",
-    price: 800_000n,
+    price: 3_500_000n,
     durationMs: 24 * 60 * 60 * 1000,
-    benefit: "Keluar UGD gratis kapan saja pakai .bebasugd & pulihkan HP penuh",
+    benefit: "Kebal masuk UGD (.serang/.burubounty/.russian) & keluar UGD gratis via .bebasugd",
   },
   {
     id: "pengacara",
     name: "Pengacara Elit 24 Jam",
-    price: 1_800_000n,
+    price: 8_000_000n,
     durationMs: 24 * 60 * 60 * 1000,
-    benefit: "Langsung bebas penjara KPK/Ronda gratis pakai .bebaspenjara",
+    benefit: "Bebas penjara gratis via .bebaspenjara & diskon denda OTT KPK 30%",
   },
 ] as const;
 
@@ -198,21 +208,40 @@ export const INSURANCE_MAP = new Map<InsuranceType, InsuranceSpec>(
   INSURANCE_CATALOG.map((item) => [item.id, item]),
 );
 
-export const JAIL_BAIL_COST = 1_500_000n;
-export const UGD_VIP_RELEASE_COST = 800_000n;
-export const BAIL_RATE_PER_MINUTE = 15_000n;
-export const MIN_DYNAMIC_BAIL_COST = 50_000n;
+export const JAIL_BASE_BAIL_COST = 2_000_000n;
+export const JAIL_BAIL_RATE_PER_MINUTE = 250_000n;
+export const UGD_BASE_RELEASE_COST = 1_000_000n;
+export const UGD_RELEASE_RATE_PER_MINUTE = 150_000n;
+export const BAIL_RATE_PER_MINUTE = JAIL_BAIL_RATE_PER_MINUTE;
+export const MIN_DYNAMIC_BAIL_COST = JAIL_BASE_BAIL_COST;
 
 /**
- * Menghitung biaya tebusan dinamis berdasarkan sisa durasi penjara/UGD (Rp 15rb/menit, min Rp 50rb).
+ * Biaya jaminan keluar penjara tanpa Pengacara: Rp 2.000.000 dasar + Rp 250.000/menit sisa.
  */
-export function computeDynamicBailCost(remainingMs: number): bigint {
+export function computeJailBailCost(remainingMs: number): bigint {
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
-    return MIN_DYNAMIC_BAIL_COST;
+    return JAIL_BASE_BAIL_COST;
   }
   const minutes = Math.max(1, Math.ceil(remainingMs / 60_000));
-  const computed = BigInt(minutes) * BAIL_RATE_PER_MINUTE;
-  return computed > MIN_DYNAMIC_BAIL_COST ? computed : MIN_DYNAMIC_BAIL_COST;
+  return JAIL_BASE_BAIL_COST + BigInt(minutes) * JAIL_BAIL_RATE_PER_MINUTE;
+}
+
+/**
+ * Biaya rawat VIP keluar UGD tanpa BPJS: Rp 1.000.000 dasar + Rp 150.000/menit sisa.
+ */
+export function computeUgdReleaseCost(remainingMs: number): bigint {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return UGD_BASE_RELEASE_COST;
+  }
+  const minutes = Math.max(1, Math.ceil(remainingMs / 60_000));
+  return UGD_BASE_RELEASE_COST + BigInt(minutes) * UGD_RELEASE_RATE_PER_MINUTE;
+}
+
+/**
+ * Alias kompatibilitas untuk perhitungan biaya jaminan penjara dinamis.
+ */
+export function computeDynamicBailCost(remainingMs: number): bigint {
+  return computeJailBailCost(remainingMs);
 }
 
 export const PRESTIGE_MAX_LEVEL = 3;

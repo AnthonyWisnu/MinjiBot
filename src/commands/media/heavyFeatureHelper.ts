@@ -25,6 +25,7 @@ export async function resolveFeatureAccess(
 ): Promise<ResolvedFeatureAccess | null> {
   const access = await heavyFeatureAccessService.resolveAccess(context);
   if (!access.allowed) {
+    context.markFailed?.("rejected");
     await context.reply(access.message);
     return null;
   }
@@ -57,6 +58,7 @@ export async function resolveFeatureAccess(
     } else {
       const fallbackGroup = await heavyFeatureLimitService.resolvePrivateChatGroupJid(access.userJid, feature, options);
       if (!fallbackGroup) {
+        context.markFailed?.("rejected");
         await context.reply(
           `${heavyFeatureLimitService.getInsufficientLimitMessage()}\n\n_Catatan: Di DM, fitur hanya bisa dipakai jika kamu masih anggota grup aktif yang mengaktifkan fitur tersebut._`,
         );
@@ -86,8 +88,10 @@ export async function reserveFeatureLimit(
     return true;
   } catch (error: unknown) {
     if (error instanceof InsufficientLimitError) {
+      context.markFailed?.("rejected");
       await context.reply(heavyFeatureLimitService.getInsufficientLimitMessage());
     } else {
+      context.markFailed?.("error");
       logger.error(
         { err: error, correlationId: reservation.correlationId, groupJid: reservation.groupJid, userJid: reservation.userJid },
         "Failed to reserve heavy feature limit",

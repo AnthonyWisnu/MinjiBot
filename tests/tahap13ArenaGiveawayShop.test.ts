@@ -157,6 +157,8 @@ void test("Tahap 13: Lottery Jackpot win and Rollover mechanics work atomically"
     { userJid: "6281@s.whatsapp.net", moneyBalance: 30_000_000n },
     { userJid: "6282@s.whatsapp.net", moneyBalance: 30_000_000n },
     { userJid: "6283@s.whatsapp.net", moneyBalance: 30_000_000n },
+    { userJid: "6284@s.whatsapp.net", moneyBalance: 30_000_000n },
+    { userJid: "6285@s.whatsapp.net", moneyBalance: 30_000_000n },
   ]);
   // Deterministic winning number = 42
   const service = new ArenaGiveawayShopService(
@@ -170,20 +172,23 @@ void test("Tahap 13: Lottery Jackpot win and Rollover mechanics work atomically"
   await service.buyLotteryTicket("120@g.us", "6282@s.whatsapp.net", 10);
   await assert.rejects(
     () => service.drawLottery("120@g.us", "6281@s.whatsapp.net", false),
-    /Minimal harus ada 3 peserta berbeda/,
+    /Minimal harus ada 5 peserta berbeda/,
   );
-  const b3 = await service.buyLotteryTicket("120@g.us", "6283@s.whatsapp.net", 77);
+  await service.buyLotteryTicket("120@g.us", "6283@s.whatsapp.net", 77);
+  await service.buyLotteryTicket("120@g.us", "6284@s.whatsapp.net", 88);
+  const b5 = await service.buyLotteryTicket("120@g.us", "6285@s.whatsapp.net", 99);
   const netTicketPool = (LOTTERY_TICKET_PRICE * 9n) / 10n;
-  const expectedPool = LOTTERY_BASE_SEED_POOL + netTicketPool * 3n;
+  const ticketSubtotal = netTicketPool * 5n;
+  const expectedSeed = ticketSubtotal / 4n < LOTTERY_BASE_SEED_POOL ? ticketSubtotal / 4n : LOTTERY_BASE_SEED_POOL;
   assert.equal(b1.pricePaid, LOTTERY_TICKET_PRICE);
-  assert.equal(b3.jackpotPool, expectedPool);
+  assert.equal(b5.jackpotPool, ticketSubtotal);
 
   const draw = await service.drawLottery("120@g.us", "6281@s.whatsapp.net", false);
   assert.equal(draw.outcome, "jackpot");
   assert.equal(draw.winningNumber, 42);
   assert.equal(draw.winners.length, 1);
   assert.equal(draw.winners[0]?.userJid, "6281@s.whatsapp.net");
-  assert.equal(draw.totalPaid, expectedPool);
+  assert.equal(draw.totalPaid, ticketSubtotal + expectedSeed);
   assert.equal(draw.nextJackpotPool, 0n);
 });
 

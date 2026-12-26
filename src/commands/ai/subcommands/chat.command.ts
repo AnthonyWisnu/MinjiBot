@@ -24,7 +24,7 @@ async function handleAssistantOrVision(context: CommandContext): Promise<void> {
       persona: imageDataUrl ? "vision" : "assistant",
       prompt,
       imageDataUrl,
-      headerTitle: imageDataUrl ? "*── [ MINJI AI VISION ] ──*" : "*── [ MINJI AI ] ──*",
+      headerTitle: imageDataUrl ? "*[ MINJI AI VISION ]*" : "*[ MINJI AI ]*",
     });
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memproses foto untuk AI Vision."));

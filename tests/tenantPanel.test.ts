@@ -166,7 +166,7 @@ void test("TenantPanelService: blocks regular member from accessing panel", asyn
     },
     {
       message:
-        "[ERROR] Panel ini hanya dapat diakses oleh Tenant Owner, Tenant Admin, atau Super Owner.",
+        "Panel ini hanya dapat diakses oleh Tenant Owner, Tenant Admin, atau Super Owner.",
     },
   );
 });
@@ -180,7 +180,7 @@ void test("TenantPanelService: rejects unregistered group", async () => {
       await service.renderPanel(context);
     },
     {
-      message: "[ERROR] Grup ini belum terdaftar sebagai tenant MinjiBot.",
+      message: "Grup ini belum terdaftar sebagai tenant MinjiBot.",
     },
   );
 });

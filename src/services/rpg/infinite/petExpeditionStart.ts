@@ -1,4 +1,5 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRemainingDuration } from "../../../utils/currency";
 import {
@@ -80,6 +81,7 @@ export abstract class PetExpeditionStart extends PetAcquisition {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "mengirim pet ekspedisi");
 
       if (state.petExpedition) {
         const rem = Math.max(0, state.petExpedition.endsAt - nowMs);

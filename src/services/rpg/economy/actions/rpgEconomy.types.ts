@@ -50,7 +50,6 @@ export interface RobResult {
 
 export interface BansosResult {
   moneyGained: bigint;
-  wasSkimmed: boolean;
   povertyBonus: boolean;
   currentMoney: bigint;
   treasuryBalance: bigint;

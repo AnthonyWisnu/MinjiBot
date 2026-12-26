@@ -7,7 +7,7 @@ const MAX_SAFE_MESSAGE_LENGTH = 400;
 
 const TECHNICAL_PATTERNS: readonly RegExp[] = [
   /(?:^|[\s"'`(])\.env(?=$|[\s"'`).,:;])/i,
-  /\b(?:api|bigint|cookie|cookies|database|dependency|directpath|ffmpeg|gallery-dl|ig|instagram|jid|librsvg|libvips|mediaurl|path|port|postgres|postgresql|prisma|server|sharp|sql|tiktok|token|vps|youtube|yt-dlp)\b/i,
+  /\b(?:api|bigint|cookie|cookies|database|dependency|directpath|ffmpeg|gallery-dl|jid|librsvg|libvips|mediaurl|path|port|postgres|postgresql|prisma|server|sharp|sql|token|vps|yt-dlp)\b/i,
   /\bno valid media\b/i,
   /\bNaN\b/,
   /@(?:s\.whatsapp\.net|lid|g\.us)\b/i,
@@ -23,7 +23,13 @@ const TECHNICAL_PATTERNS: readonly RegExp[] = [
 const USER_SAFE_DOMAIN_ERROR_NAMES = new Set([
   "AppUserError",
   "InsufficientBalanceError",
+  "InsufficientMoneyError",
+  "InsufficientBankError",
+  "InsufficientPointsError",
+  "InsufficientLimitError",
   "InvalidAmountError",
+  "PeriodicCooldownError",
+  "DuplicateOperationError",
 ]);
 
 export function isUserSafeErrorMessage(message: string): boolean {

@@ -56,16 +56,16 @@ async function handleBroadcast(context: CommandContext): Promise<void> {
     const lines = [
       "*[ LAPORAN BROADCAST SUPER OWNER ]*",
       "",
-      `Target   : ${result.targetScope}`,
-      `Format   : ${result.rawMode ? "Polos (-raw)" : "Pengumuman Resmi"}`,
-      `HideTag  : ${result.hideTag ? "ON" : "OFF"}`,
-      `Konten   : ${mediaLabel}`,
-      `Terkirim : *${String(result.sentCount)} / ${String(result.totalTargets)}* grup`,
+      `Target: ${result.targetScope}`,
+      `Format: ${result.rawMode ? "Polos (-raw)" : "Pengumuman Resmi"}`,
+      `HideTag: ${result.hideTag ? "ON" : "OFF"}`,
+      `Konten: ${mediaLabel}`,
+      `Terkirim: *${String(result.sentCount)} / ${String(result.totalTargets)}* grup`,
     ];
 
     if (result.failedTargets.length > 0) {
       lines.push(
-        `Gagal    : ${String(result.failedTargets.length)} grup`,
+        `Gagal: ${String(result.failedTargets.length)} grup`,
         ...result.failedTargets.map((f) => `- ${f.tenantCode} (${f.name})`),
       );
     }

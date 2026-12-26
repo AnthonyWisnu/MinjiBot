@@ -195,9 +195,9 @@ startGame(groupJid: string, actorJid: string, nowMs = Date.now()): WerewolfStart
       return {
         userJid: p.userJid,
         text: [
-          "*── [ ROLE WEREWOLF KAMU ] ──*",
-          `Peran  : *${ROLE_LABELS[p.role]}*`,
-          `Nomor  : #${String(p.slot)}`,
+          "*[ ROLE WEREWOLF KAMU ]*",
+          `Peran: *${ROLE_LABELS[p.role]}*`,
+          `Nomor: #${String(p.slot)}`,
           teamInfo,
           "",
           ROLE_INSTRUCTIONS[p.role],

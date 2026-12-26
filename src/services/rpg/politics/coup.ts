@@ -1,12 +1,13 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { resolveEffectiveLevel } from "../../member/level.service";
 import { COUP_GROUP_COOLDOWN_MS } from "../cooldownCatalog";
-import { getRemainingJailMs, parseRpgState, serializeRpgState, withJailUntil } from "../rpgState";
+import { parseRpgState, serializeRpgState, withJailUntil } from "../rpgState";
 import {
   PRESIDENCY_TERM_MS,
   COUP_MIN_LEVEL,
@@ -56,12 +57,7 @@ export abstract class Coup extends TreasuryDistribution {
         await lockMemberProfilesInTx(tx, groupJid, normChallenger);
         const profile = await this.profileRepo.findOrCreate(groupJid, normChallenger, tx);
         const state = parseRpgState(profile.rpgState);
-        const jailRem = getRemainingJailMs(state, nowMs);
-        if (jailRem > 0) {
-          throw new AppUserError(
-            `Kamu masih dipenjara (${formatRemainingDuration(jailRem)} lagi). Bebas dulu sebelum merencanakan kudeta!`,
-          );
-        }
+        assertPlayerFree(state, nowMs, "merencanakan kudeta");
 
         const playerLevel = resolveEffectiveLevel(profile);
         if (playerLevel < COUP_MIN_LEVEL) {
@@ -135,7 +131,7 @@ export abstract class Coup extends TreasuryDistribution {
             presidentJid: normChallenger,
             slogan: "Rezim Baru Hasil Kudeta!",
             electedAt: nowMs,
-            termEndsAt: president.termEndsAt > nowMs ? president.termEndsAt : nowMs + PRESIDENCY_TERM_MS,
+            termEndsAt: nowMs + PRESIDENCY_TERM_MS,
             totalDistributed: 0n,
             lastBudgetAt: president.lastBudgetAt,
             lastPeopleSubsidyDay: president.lastPeopleSubsidyDay,

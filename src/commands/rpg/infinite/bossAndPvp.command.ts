@@ -113,22 +113,28 @@ async function handleAttack(context: CommandContext): Promise<void> {
     if (!res.success) {
       const fineLine =
         res.failFinePaid && res.failFinePaid > 0n
-          ? `\nDenda Serangan Gagal (5%): -${formatRupiah(res.failFinePaid)} (Dompet: ${formatRupiah(res.attackerMoney)})`
+          ? `\nDenda Serangan Gagal (5%, Kas Negara): -${formatRupiah(res.failFinePaid)} (Dompet: ${formatRupiah(res.attackerMoney)})`
           : "";
+      const ugdLine = res.attackerSentToUgd
+        ? `\nKamu tumbang terkena serangan balik dan masuk UGD ${String(res.ugdMinutes)} menit (.bebasugd).`
+        : "";
       await context.reply(
-        `*[ SERANGAN DITANGKIS ]*\n${tagOf(sender)} menyerang ${tagOf(target)}, tapi armor lawan terlalu tebal.\nPower: ${String(res.attackerPower)} vs Defense ${String(res.defenderPower)}\nHP Kamu kena serangan balik -> ${String(res.attackerHpAfter)}/100${fineLine}`,
+        `*[ SERANGAN DITANGKIS ]*\n${tagOf(sender)} menyerang ${tagOf(target)}, tapi armor lawan terlalu tebal.\nPower: ${String(res.attackerPower)} vs Defense ${String(res.defenderPower)}\nHP Kamu kena serangan balik -> ${String(res.attackerHpAfter)}/100${ugdLine}${fineLine}`,
         { mentions: [sender, target] },
       );
       return;
     }
+    const statusTarget = res.sentToUgd
+      ? `Korban tumbang dan masuk UGD ${String(res.ugdMinutes)} menit.`
+      : res.victimProtectedByBpjs
+        ? `Korban selamat dari UGD berkat *BPJS Sultan VIP* (HP distabilkan ${String(res.targetHpAfter)}/100).`
+        : `Sisa HP Korban: ${String(res.targetHpAfter)}/100`;
     const caption = [
       "*[ SERANGAN BERHASIL ]*",
       `${tagOf(sender)} menyerang ${tagOf(target)} dan merampas dompetnya!`,
       `Power: ${String(res.attackerPower)} vs Defense ${String(res.defenderPower)} | Damage: -${String(res.damageDealt)} HP`,
       `Rampasan: +${formatRupiah(res.moneyLooted)} | Dompet: ${formatRupiah(res.attackerMoney)}`,
-      res.sentToUgd
-        ? `Korban tumbang dan masuk UGD ${String(res.ugdMinutes)} menit.`
-        : `Sisa HP Korban: ${String(res.targetHpAfter)}/100`,
+      statusTarget,
     ].join("\n");
     if (res.sentToUgd) {
       await sendEventBannerOrReply(context, {

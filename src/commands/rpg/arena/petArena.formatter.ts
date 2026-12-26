@@ -47,6 +47,7 @@ export function formatPetArenaChallengeMessage(pending: PendingPetArenaChallenge
     uiField("Waktu", "3 menit"),
     uiField("Arena", "Statistik pet dirahasiakan sampai tantangan diterima."),
     "",
-    `${tagOf(pending.opponentJid)} gunakan ${uiQuickNav([".sabungpet terima", ".sabungpet tolak"])}`,
+    `${tagOf(pending.opponentJid)}, balas tantangan:`,
+    uiQuickNav([".sabungpet terima", ".sabungpet tolak"]),
   ].join("\n");
 }

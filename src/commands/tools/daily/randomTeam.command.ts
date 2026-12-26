@@ -14,7 +14,7 @@ async function handleRandom(context: CommandContext): Promise<void> {
   const max = Math.max(a, b);
   const picked = min === max ? min : randomInt(min, max + 1);
   await context.reply(
-    `*── [ ANGKA ACAK ] ──*\nRentang : ${String(min)} - ${String(max)}\nHasil   : *${String(picked)}*`,
+    `*[ ANGKA ACAK ]*\nRentang: ${String(min)} - ${String(max)}\nHasil: *${String(picked)}*`,
   );
 }
 
@@ -28,7 +28,7 @@ async function handlePilih(context: CommandContext): Promise<void> {
     return;
   }
   const picked = options[randomInt(0, options.length)] ?? options[0] ?? "";
-  await context.reply(`*── [ PILIHAN MINJI ] ──*\nDari ${String(options.length)} opsi, pilih:\n\n*${picked}*`);
+  await context.reply(`*[ PILIHAN MINJI ]*\nDari ${String(options.length)} opsi, pilih:\n\n*${picked}*`);
 }
 
 async function handleAcakUrutan(context: CommandContext): Promise<void> {
@@ -44,7 +44,7 @@ async function handleAcakUrutan(context: CommandContext): Promise<void> {
   }
   const shuffled = dailyUtilityService.shuffleItems(items);
   const lines = shuffled.map((item, idx) => `${String(idx + 1)}. ${item}`);
-  await context.reply(["*── [ URUTAN ACAK ] ──*", "", ...lines].join("\n"));
+  await context.reply(["*[ URUTAN ACAK ]*", "", ...lines].join("\n"));
 }
 
 async function handleTim(context: CommandContext): Promise<void> {
@@ -71,7 +71,7 @@ async function handleTim(context: CommandContext): Promise<void> {
   const blocks = teams.map(
     (team, idx) => `*Tim ${String(idx + 1)} (${String(team.length)} org):*\n${team.map((m) => `- ${m}`).join("\n")}`,
   );
-  await context.reply(["*── [ PEMBAGIAN TIM ACAK ] ──*", "", ...blocks].join("\n\n"));
+  await context.reply(["*[ PEMBAGIAN TIM ACAK ]*", "", ...blocks].join("\n\n"));
 }
 
 export const randomTeamCommands: CommandDefinition[] = [

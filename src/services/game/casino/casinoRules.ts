@@ -1,32 +1,42 @@
 import type { SuitChoice, BlackjackCard } from "./casino.types";
 
-export const RANKS: readonly { rank: string; value: number }[] = [
-  { rank: "2", value: 2 },
-  { rank: "3", value: 3 },
-  { rank: "4", value: 4 },
-  { rank: "5", value: 5 },
-  { rank: "6", value: 6 },
-  { rank: "7", value: 7 },
-  { rank: "8", value: 8 },
-  { rank: "9", value: 9 },
-  { rank: "10", value: 10 },
-  { rank: "J", value: 10 },
-  { rank: "Q", value: 10 },
-  { rank: "K", value: 10 },
-  { rank: "A", value: 11 },
+export const RANKS: readonly { rank: string; value: number; hiLowValue: number }[] = [
+  { rank: "2", value: 2, hiLowValue: 2 },
+  { rank: "3", value: 3, hiLowValue: 3 },
+  { rank: "4", value: 4, hiLowValue: 4 },
+  { rank: "5", value: 5, hiLowValue: 5 },
+  { rank: "6", value: 6, hiLowValue: 6 },
+  { rank: "7", value: 7, hiLowValue: 7 },
+  { rank: "8", value: 8, hiLowValue: 8 },
+  { rank: "9", value: 9, hiLowValue: 9 },
+  { rank: "10", value: 10, hiLowValue: 10 },
+  { rank: "J", value: 10, hiLowValue: 11 },
+  { rank: "Q", value: 10, hiLowValue: 12 },
+  { rank: "K", value: 10, hiLowValue: 13 },
+  { rank: "A", value: 11, hiLowValue: 14 },
 ];
 
-export const SUITS = ["♠️", "♥️", "♦️", "♣️"] as const;
+const HI_LOW_RANK_MAP = new Map<string, number>(RANKS.map((r) => [r.rank, r.hiLowValue]));
 
-const LEGACY_SUIT_ICONS: Readonly<Record<string, string>> = {
-  Sekop: "♠️",
-  Hati: "♥️",
-  Wajik: "♦️",
-  Keriting: "♣️",
+export function getHiLowCardRankValue(rank: string, fallbackValue = 2): number {
+  return HI_LOW_RANK_MAP.get(rank.trim().toUpperCase()) ?? fallbackValue;
+}
+
+export const SUITS = ["S", "H", "D", "K"] as const;
+
+const LEGACY_SUIT_LABELS: Readonly<Record<string, string>> = {
+  Sekop: "S",
+  Hati: "H",
+  Wajik: "D",
+  Keriting: "K",
+  "♠️": "S",
+  "♥️": "H",
+  "♦️": "D",
+  "♣️": "K",
 };
 
 export function formatCardSuit(suit: string): string {
-  return LEGACY_SUIT_ICONS[suit] ?? suit;
+  return LEGACY_SUIT_LABELS[suit] ?? suit;
 }
 
 export function formatCard(card: Pick<BlackjackCard, "rank" | "suit">): string {
@@ -68,11 +78,11 @@ export function evaluateSuitWinner(a: SuitChoice, b: SuitChoice): "a" | "b" | "d
 }
 
 export function computeHiLowProfitPercent(
-  firstValue: number,
+  firstHiLowValue: number,
   guess: "tinggi" | "rendah",
 ): { winCount: number; profitPercent: number } {
   const winCount = RANKS.filter((r) =>
-    guess === "tinggi" ? r.value > firstValue : r.value < firstValue,
+    guess === "tinggi" ? r.hiLowValue > firstHiLowValue : r.hiLowValue < firstHiLowValue,
   ).length;
   if (winCount <= 0) {
     return { winCount: 0, profitPercent: 0 };

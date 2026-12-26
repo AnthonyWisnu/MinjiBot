@@ -33,6 +33,7 @@ export async function handleDownloaderFailure(params: {
     },
     `Gagal memproses unduhan ${label}`,
   );
+  context.markFailed?.("error");
   if (reserved && reservation !== null) {
     await refundFeatureLimit(reservation);
     await context.reply(`${formatError(error)}\nLimit yang sudah direservasi telah dikembalikan.`);
@@ -46,10 +47,10 @@ export function notifyProcessingOrQueued(context: CommandContext, label: string)
   if (queue.activeCount >= queue.concurrency) {
     const pos = queue.pendingCount + 1;
     return context.reply(
-      `Permintaan ${label} sedang dalam antrean (#${String(pos)}), mohon tunggu...`,
+      `Permintaan ${label} masuk antrean (#${String(pos)}). Hasil akan dikirim otomatis setelah giliran selesai.`,
     );
   }
-  return context.reply(`Permintaan ${label} sedang diproses, mohon tunggu...`);
+  return Promise.resolve();
 }
 
 export async function sendAudioMessage(

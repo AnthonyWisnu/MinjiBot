@@ -167,12 +167,13 @@ void test("Fase 1: .bansos & .danarakyat drain Treasury daily WIB only for Non-T
   await assert.rejects(() => economy.claimBansos(GROUP_JID, presJid, day1Morning), /Top 4 Sultan/i);
 
   const b1 = await economy.claimBansos(GROUP_JID, poorJid, day1Morning);
-  assert.equal(b1.moneyGained, 50_000n);
-  assert.equal(h.getTenant().treasuryBalance, treasuryInit - 50_000n);
+  assert.equal(b1.povertyBonus, true);
+  assert.equal(b1.moneyGained, 100_000n);
+  assert.equal(h.getTenant().treasuryBalance, treasuryInit - 100_000n);
 
   await assert.rejects(
     () => economy.claimBansos(GROUP_JID, poorJid, day1Night),
-    /sudah ambil bansos hari ini/i,
+    /sudah mengambil bansos hari ini/i,
   );
 
   await politics.inspectOrStartElection(GROUP_JID, presJid, day1Morning);
@@ -189,7 +190,8 @@ void test("Fase 1: .bansos & .danarakyat drain Treasury daily WIB only for Non-T
   assert.equal(dr.recipients.length, 10);
   assert.equal(dr.perMember, 500_000n);
   assert.equal(dr.distributedTotal, 5_000_000n);
-  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeDana - 5_000_000n);
+  // 6 dari 10 penerima (rank 5-10, Net Worth >= Rp 5 M) memicu auto daily wealth tax (6 x Rp 30 jt = +Rp 180 jt) ke Kas Negara via applyIncomePolicyInTx
+  assert.equal(h.getTenant().treasuryBalance, treasuryBeforeDana - 5_000_000n + 180_000_000n);
 
   await assert.rejects(
     () => politics.distributePeopleSubsidy(GROUP_JID, presJid, 5_000_000n, day1Night),

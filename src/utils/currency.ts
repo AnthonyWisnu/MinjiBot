@@ -1,5 +1,4 @@
-import { MAX_SAFE_ECONOMY_INT } from "../services/member/memberEconomy.service";
-
+export const MAX_SAFE_ECONOMY_INT = 1_000_000_000;
 export const MAX_SAFE_MONEY_BIGINT = 9_000_000_000_000_000n; // Rp 9 Kuadriliun (aman di PostgreSQL BIGINT)
 
 export function toBigIntSafe(value: bigint | number | null | undefined): bigint {

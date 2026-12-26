@@ -69,6 +69,8 @@ export interface AttackPlayerResult {
   targetHpAfter: number;
   attackerHpAfter: number;
   sentToUgd: boolean;
+  attackerSentToUgd?: boolean;
+  victimProtectedByBpjs?: boolean;
   ugdMinutes: number;
   moneyLooted: bigint;
   failFinePaid?: bigint;

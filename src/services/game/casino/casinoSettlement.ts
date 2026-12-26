@@ -4,10 +4,12 @@ import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, minBigInt } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { creditTreasuryInTx } from "../../rpg/autoWealthTax";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../../rpg/economy/incomePolicy.service";
+import { assertPlayerFree } from "../../rpg/economy/playerStatus.guard";
 import { getRemainingCooldownMs, parseRpgState, serializeRpgState, withUpdatedCooldown } from "../../rpg/rpgState";
 import { applyEvenOddsTableFee, CASINO_TABLE_COOLDOWN_MS, getCasinoBetCap } from "./casinoBet.policy";
 import { CasinoState } from "./casinoState";
@@ -30,9 +32,11 @@ export abstract class CasinoSettlement extends CasinoState {
       await lockMemberProfilesInTx(tx, input.groupJid, normUser);
       const prof = await this.profileRepo.findOrCreate(input.groupJid, normUser, tx);
       const state = parseRpgState(prof.rpgState);
+      assertPlayerFree(state, nowMs, "bermain kasino");
       const remaining = getRemainingCooldownMs(state, "casino_table", CASINO_TABLE_COOLDOWN_MS, nowMs);
       if (remaining > 0) throw new AppUserError(`Tunggu ${formatRemainingDuration(remaining)} sebelum bertaruh lagi.`);
-      if (input.bet > getCasinoBetCap(prof.level)) throw new AppUserError(`Batas taruhan untuk levelmu adalah ${formatRupiah(getCasinoBetCap(prof.level))}.`);
+      const betCap = getCasinoBetCap(resolveEffectiveLevel(prof));
+      if (input.bet > betCap) throw new AppUserError(`Batas taruhan untuk levelmu adalah ${formatRupiah(betCap)}.`);
       const cooldownState = withUpdatedCooldown(state, "casino_table", nowMs);
       const casinoXp = reserveCasinoXp(cooldownState, applyGroupXpEvent(input.groupJid, input.xp, nowMs), nowMs);
       const xpCredited = casinoXp.xp;
@@ -120,11 +124,12 @@ export abstract class CasinoSettlement extends CasinoState {
       await lockMemberProfilesInTx(tx, input.groupJid, normUser);
       const prof = await this.profileRepo.findOrCreate(input.groupJid, normUser, tx);
       const state = parseRpgState(prof.rpgState);
+      assertPlayerFree(state, nowMs, "bermain kasino");
       if (checkCooldown) {
         const remaining = getRemainingCooldownMs(state, "casino_table", CASINO_TABLE_COOLDOWN_MS, nowMs);
         if (remaining > 0) throw new AppUserError(`Tunggu ${formatRemainingDuration(remaining)} sebelum bertaruh lagi.`);
       }
-      const cap = getCasinoBetCap(prof.level);
+      const cap = getCasinoBetCap(resolveEffectiveLevel(prof));
       if (capCheckAmount > cap) {
         throw new AppUserError(`Batas taruhan untuk levelmu adalah ${formatRupiah(cap)}.`);
       }

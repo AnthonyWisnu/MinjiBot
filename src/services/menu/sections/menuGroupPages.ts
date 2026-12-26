@@ -67,7 +67,7 @@ export class MenuGroupPages extends MenuPrivatePages {
   ): string {
     const sections: MenuSection[] = [
       {
-        title: "*── [ MANAJEMEN SEWA ] ──*",
+        title: "*[ MANAJEMEN SEWA ]*",
         items: [
           ".activatetenant <kode> <owner>",
           ".listtenant",
@@ -95,7 +95,7 @@ export class MenuGroupPages extends MenuPrivatePages {
       this.buildModerationSection(true),
       ...this.buildCommonGroupSections(featureSetting),
       {
-        title: "*── [ PENGATURAN ] ──*",
+        title: "*[ PENGATURAN ]*",
         items: [
           ".feature <fitur> <on/off>",
           ".carifitur <kata>",
@@ -112,7 +112,7 @@ export class MenuGroupPages extends MenuPrivatePages {
     const total = countSectionItems(sections);
     return this.renderNumberedSections(
       [
-        "*── [ DASHBOARD OWNER ] ──*",
+        "*[ DASHBOARD OWNER ]*",
         `Grup: ${this.formatGroupName(tenantGroup)}`,
         `Kode: ${tenantGroup ? tenantGroup.tenantCode : "-"}`,
         `Status: ${tenantGroup ? tenantGroup.status.toLowerCase() : "belum terdaftar"}`,
@@ -133,7 +133,7 @@ export class MenuGroupPages extends MenuPrivatePages {
   ): string {
     const sections: MenuSection[] = [
       {
-        title: "*── [ PENGATURAN SEWA ] ──*",
+        title: "*[ PENGATURAN SEWA ]*",
         items: [
           ".feature <fitur> <on/off>",
           ".welcome [on|off]",
@@ -144,13 +144,13 @@ export class MenuGroupPages extends MenuPrivatePages {
           ".addtenantadmin <nomor>",
           ".removetenantadmin <nomor>",
           ".listtenantadmin",
-          ".pajaktop <persen>",
+          ".pajaktop <persen> [Non-Global]",
         ],
       },
       this.buildModerationSection(true),
       ...this.buildCommonGroupSections(featureSetting),
       {
-        title: "*── [ INFORMASI ] ──*",
+        title: "*[ INFORMASI ]*",
         items: [".panel / .tenantstatus", ".carifitur <kata>", ".status", ".menu"],
       },
     ];
@@ -158,7 +158,7 @@ export class MenuGroupPages extends MenuPrivatePages {
     const total = countSectionItems(sections);
     return this.renderNumberedSections(
       [
-        "*── [ DASHBOARD SEWA ] ──*",
+        "*[ DASHBOARD SEWA ]*",
         `Grup: ${this.formatGroupName(tenantGroup)}`,
         `Kode: ${tenantGroup ? tenantGroup.tenantCode : "-"}`,
         `Status: ${tenantGroup ? tenantGroup.status.toLowerCase() : "belum terdaftar"}`,
@@ -179,7 +179,7 @@ export class MenuGroupPages extends MenuPrivatePages {
   ): string {
     const sections: MenuSection[] = [
       {
-        title: "*── [ ATUR GRUP ] ──*",
+        title: "*[ ATUR GRUP ]*",
         items: [
           ".welcome [on|off] (Admin)",
           ".setwelcome <pesan> (Admin)",
@@ -191,7 +191,7 @@ export class MenuGroupPages extends MenuPrivatePages {
       this.buildModerationSection(false),
       ...this.buildCommonGroupSections(featureSetting),
       {
-        title: "*── [ INFORMASI ] ──*",
+        title: "*[ INFORMASI ]*",
         items: [".panel / .tenantstatus", ".carifitur <kata>", ".status", ".menu"],
       },
     ];
@@ -199,7 +199,7 @@ export class MenuGroupPages extends MenuPrivatePages {
     const total = countSectionItems(sections);
     return this.renderNumberedSections(
       [
-        "*── [ DASHBOARD ADMIN ] ──*",
+        "*[ DASHBOARD ADMIN ]*",
         `Grup: ${this.formatGroupName(tenantGroup)}`,
         `Total: ${String(total)} Fitur Tersedia`,
         MENU_LEGEND,
@@ -218,7 +218,7 @@ export class MenuGroupPages extends MenuPrivatePages {
     const sections: MenuSection[] = [
       ...this.buildCommonGroupSections(featureSetting),
       {
-        title: "*── [ BANTUAN ] ──*",
+        title: "*[ BANTUAN ]*",
         items: [".carifitur <kata>", ".kontakowner / .owner", ".menu"],
       },
     ];
@@ -226,7 +226,7 @@ export class MenuGroupPages extends MenuPrivatePages {
     const total = countSectionItems(sections);
     return this.renderNumberedSections(
       [
-        "*── [ MINJIBOT MENU ] ──*",
+        "*[ MINJIBOT MENU ]*",
         `Grup: ${this.formatGroupName(tenantGroup)}`,
         `Total: ${String(total)} Fitur Aktif`,
         MENU_LEGEND,

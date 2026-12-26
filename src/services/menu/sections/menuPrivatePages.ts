@@ -4,10 +4,10 @@ import type { CommandContext } from "../../../types/command";
 export class MenuPrivatePages extends MenuLayout {
   buildOwnerMenu(): string {
     return this.renderNumberedSections(
-      ["*── [ MENU SUPER OWNER ] ──*", "Mode: Private Chat"],
+      ["*[ MENU SUPER OWNER ]*", "Mode: Private Chat"],
       [
         {
-          title: "*── [ MANAJEMEN TENANT ] ──*",
+          title: "*[ MANAJEMEN TENANT ]*",
           items: [
             ".pendinggroup",
             ".activatetenant <kode> <owner>",
@@ -28,7 +28,7 @@ export class MenuPrivatePages extends MenuLayout {
           ],
         },
         {
-          title: "*── [ NAVIGASI ] ──*",
+          title: "*[ NAVIGASI ]*",
           items: [".tenantmenu", ".featuremenu", ".menu"],
         },
       ],
@@ -37,10 +37,10 @@ export class MenuPrivatePages extends MenuLayout {
 
   buildTenantOwnerMenu(): string {
     return this.renderNumberedSections(
-      ["*── [ MENU TENANT ] ──*", "Mode: Private Chat"],
+      ["*[ MENU TENANT ]*", "Mode: Private Chat"],
       [
         {
-          title: "*── [ KONTROL SEWA ] ──*",
+          title: "*[ KONTROL SEWA ]*",
           items: [
             ".mytenant",
             ".usetenant <nomor/kode>",
@@ -54,7 +54,7 @@ export class MenuPrivatePages extends MenuLayout {
           ],
         },
         {
-          title: "*── [ ATUR GRUP ] ──*",
+          title: "*[ ATUR GRUP ]*",
           items: [
             ".feature <fitur> <on/off>",
             ".welcome [on|off]",
@@ -67,7 +67,7 @@ export class MenuPrivatePages extends MenuLayout {
           ],
         },
         {
-          title: "*── [ AI & MEDIA ] ──*",
+          title: "*[ AI & MEDIA ]*",
           items: [
             ".ai <pertanyaan> (L)",
             ".simi <pesan> (L)",
@@ -87,7 +87,7 @@ export class MenuPrivatePages extends MenuLayout {
           ],
         },
         {
-          title: "*── [ INFORMASI ] ──*",
+          title: "*[ INFORMASI ]*",
           items: [".profile", ".menu"],
         },
       ],
@@ -96,7 +96,7 @@ export class MenuPrivatePages extends MenuLayout {
 
   buildFeatureMenu(): string {
     return [
-      "*── [ KONTROL FITUR ] ──*",
+      "*[ KONTROL FITUR ]*",
       "Format: .feature <fitur> <on/off>",
       "",
       "1. downloader",
@@ -124,7 +124,7 @@ export class MenuPrivatePages extends MenuLayout {
     }
 
     return [
-      "*── [ BANTUAN BOT ] ──*",
+      "*[ BANTUAN BOT ]*",
       "Fitur bot aktif di grup terdaftar.",
       "Hubungi Owner untuk sewa bot.",
       "",

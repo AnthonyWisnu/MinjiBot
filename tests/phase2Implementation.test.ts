@@ -169,7 +169,7 @@ void test("TenantGuard: Expired tenant allows expired whitelist commands and blo
     role: "TENANT_OWNER",
   } as CommandContext);
   assert.equal(resGame.allowed, false);
-  assert.match(resGame.message ?? "", /Masa aktif grup ini sudah habis/);
+  assert.match(resGame.message ?? "", /Masa aktif layanan grup ini sudah habis/);
 });
 
 void test("FeatureGuard: correctly maps commands to feature switches", async () => {

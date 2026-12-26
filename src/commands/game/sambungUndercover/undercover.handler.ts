@@ -89,7 +89,7 @@ async function handleUndercoverStatus(context: CommandContext, groupJid: string)
   }
   await context.reply(
     [
-      `*── [ STATUS UNDERCOVER (RONDE ${String(session.roundNumber)}) ] ──*`,
+      `*[ STATUS UNDERCOVER (RONDE ${String(session.roundNumber)}) ]*`,
       `Fase : ${session.phase.toUpperCase()}`,
       "",
       formatUndercoverRoster(session),

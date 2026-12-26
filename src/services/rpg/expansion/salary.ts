@@ -1,5 +1,6 @@
 import { applyIncomePolicyDetailedInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
@@ -28,6 +29,7 @@ export abstract class Salary extends PropertyHarvest {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, now.getTime(), "mengambil gaji");
       if (state.lastSalaryDateKey === todayKey) {
         throw new AppUserError(
           "Gaji harianmu hari ini sudah diambil! Kembali lagi besok setelah pukul 00:00 WIB.",

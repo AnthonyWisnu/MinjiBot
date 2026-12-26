@@ -52,6 +52,9 @@ export function formatClanWarMessage(res: ClanWarResult): { text: string; mentio
       "",
       uiField("Pemenang", `*${res.winnerClanName}* (Total Menang: ${String(res.winnerWarWins)}x)`),
       uiBoldField("Rampasan Kas", `+${formatRupiah(res.treasuryLoot)} dari ${res.loserClanName}`),
+      ...(res.warTax && res.warTax > 0n
+        ? [uiField("Pajak Perang (10%)", `-${formatRupiah(res.warTax)} (Kas Negara)`)]
+        : []),
       uiField("Kas Pemenang", formatRupiah(res.winnerTreasuryAfter)),
       uiField("Bonus Anggota", `+${formatCompactRupiah(res.memberBonusMoney)} & +${String(res.memberBonusXp)} XP (${String(res.rewardedMemberJids.length)} org)`),
     ].join("\n"),

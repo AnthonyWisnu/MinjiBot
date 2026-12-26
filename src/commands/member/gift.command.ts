@@ -22,12 +22,14 @@ function formatGiftResult(result: GiftResult, recipientJid: string, asset: strin
 
 async function executeGift(context: CommandContext, assetType: "point" | "limit"): Promise<void> {
   if (!context.isGroup || !context.tenantGroup) {
+    context.markFailed?.("rejected");
     await context.reply("Perintah ini hanya bisa digunakan di grup aktif.");
     return;
   }
 
   const rawRecipient = context.mentionedJids[0];
   if (!rawRecipient) {
+    context.markFailed?.("rejected");
     await context.reply(
       assetType === "point"
         ? "Gunakan: .giftpoint @user <jumlah>"
@@ -38,6 +40,7 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
 
   const rawAmount = context.args.find((arg) => /^\d+$/.test(arg));
   if (!rawAmount) {
+    context.markFailed?.("rejected");
     await context.reply("Jumlah tidak valid. Masukkan angka positif.");
     return;
   }
@@ -65,12 +68,14 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
     senderCandidates.includes(recipientJid) ||
     senderCandidates.includes(normalizeUserJid(rawRecipient))
   ) {
+    context.markFailed?.("rejected");
     await context.reply("Tidak bisa mengirim ke diri sendiri.");
     return;
   }
 
   const botJids = getBotCanonicalJids(context.socket);
   if (botJids.has(recipientJid) || botJids.has(normalizeUserJid(rawRecipient))) {
+    context.markFailed?.("rejected");
     await context.reply("Tidak bisa mengirim ke bot.");
     return;
   }
@@ -81,6 +86,7 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
     rawRecipient,
   );
   if (!isMember) {
+    context.markFailed?.("rejected");
     await context.reply("Penerima bukan peserta grup ini.");
     return;
   }
@@ -117,17 +123,21 @@ async function executeGift(context: CommandContext, assetType: "point" | "limit"
     });
   } catch (error: unknown) {
     if (error instanceof DuplicateOperationError) {
+      context.markFailed?.("rejected");
       await context.reply("Transfer ini sudah pernah dilakukan.");
       return;
     }
     if (error instanceof InsufficientPointsError || error instanceof InsufficientLimitError) {
+      context.markFailed?.("rejected");
       await context.reply("Saldo tidak cukup untuk transfer.");
       return;
     }
     if (error instanceof InvalidAmountError) {
+      context.markFailed?.("rejected");
       await context.reply(error.message);
       return;
     }
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal melakukan transfer. Silakan coba lagi."));
   }
 }

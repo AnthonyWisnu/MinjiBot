@@ -1,6 +1,8 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { InsufficientBankError, InsufficientMoneyError, InvalidAmountError } from "../../../types/memberEconomy";
 import { formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../../utils/currency";
+import { assertPlayerFree } from "../../rpg/economy/playerStatus.guard";
+import { parseRpgState } from "../../rpg/rpgState";
 import { generateCorrelationId } from "../memberEconomy.service";
 import type { BankTransferResult } from "./wallet.constants";
 import { WalletContext } from "./walletContext";
@@ -19,6 +21,7 @@ export abstract class BankOperations extends WalletContext {
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      assertPlayerFree(parseRpgState(profile.rpgState), Date.now(), "menyetor uang ke Bank");
       const amount = amountOrAll === "all" ? profile.moneyBalance : amountOrAll;
 
       if (amount <= 0n || profile.moneyBalance < amount) {
@@ -101,6 +104,7 @@ export abstract class BankOperations extends WalletContext {
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      assertPlayerFree(parseRpgState(profile.rpgState), Date.now(), "menarik uang dari Bank");
       const amount = amountOrAll === "all" ? profile.bankBalance : amountOrAll;
 
       if (amount <= 0n || profile.bankBalance < amount) {

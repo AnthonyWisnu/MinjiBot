@@ -2,14 +2,15 @@ export const CRYPTO_MICRO_UNITS = 100_000_000n;
 export const CRYPTO_MICRO_DECIMALS = 8;
 export const CRYPTO_PRICE_MICRO_SCALE = 1_000_000n;
 
-export const CRYPTO_LIVE_CACHE_TTL_MS = 20_000;
-export const CRYPTO_LIVE_STALE_TRADE_MAX_MS = 5 * 60 * 1000;
+export const CRYPTO_LIVE_CACHE_TTL_MS = 15_000;
+export const CRYPTO_LIVE_STALE_TRADE_MAX_MS = 30_000;
 export const CRYPTO_LIVE_STALE_VIEW_MAX_MS = 30 * 60 * 1000;
 
-export const CRYPTO_ORDER_COOLDOWN_MS = 5 * 60 * 1000;
-export const CRYPTO_HOLD_LOCK_MS = 3 * 60 * 60 * 1000;
+export const CRYPTO_ORDER_COOLDOWN_MS = 20_000;
+export const CRYPTO_HOLD_LOCK_MS = 0;
 
-export const CRYPTO_FLAT_FEE_BPS = 100n; // 1% beli dan 1% jual flat
+export const CRYPTO_FLAT_FEE_BPS = 100n; // 1% beli dan 1% jual flat (0,5% bursa burn + 0,5% pajak Kas Negara)
+export const CRYPTO_TREASURY_TAX_BPS = 50n; // 0,5% masuk Kas Negara
 export const MIN_CRYPTO_ORDER_IDR = 100_000n; // Rp 100.000
 export const MAX_CRYPTO_PORTFOLIO_VALUE = 1_000_000_000n; // Rp 1.000.000.000
 

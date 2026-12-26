@@ -112,10 +112,16 @@ export interface StockTradeResult {
   lots: number;
   grossMoney: bigint;
   feeAmount: bigint;
+  brokerFee?: bigint;
+  treasuryTax?: bigint;
   exchangeFee?: bigint;
   capitalGainTax?: bigint;
   sellTaxBps?: number;
   sellTaxTier?: SellTaxTier;
+  autoDividendGross?: bigint;
+  autoDividendTax?: bigint;
+  autoDividendNet?: bigint;
+  autoDividendDays?: number;
   totalMoney: bigint;
   remainingLots: number;
   avgPrice: bigint;
@@ -124,11 +130,19 @@ export interface StockTradeResult {
 }
 
 export interface ClaimStockDividendResult {
-  eligibleTickers: { ticker: string; lots: number; marketValue: bigint; dividend: bigint }[];
+  eligibleTickers: {
+    ticker: string;
+    lots: number;
+    days: number;
+    marketValue: bigint;
+    dividend: bigint;
+  }[];
   ineligibleTickers: string[];
   eligibleMarketValue: bigint;
+  grossDividend: bigint;
   dividendMoney: bigint;
   dividendTax: bigint;
+  maxDaysClaimed: number;
   autoWealthTaxPaid: bigint;
   currentMoney: bigint;
 }
@@ -142,6 +156,8 @@ export interface PortfolioStockEntry {
   marketValue: bigint;
   pnl: bigint;
   pnlPercent: number;
+  pendingDividendGross?: bigint;
+  pendingDividendDays?: number;
 }
 
 export interface FullPortfolioOverview {
@@ -153,6 +169,11 @@ export interface FullPortfolioOverview {
   totalCryptoValue: bigint;
   totalPropertyValue: bigint;
   totalPropertyOwned: number;
+  startupValuation?: bigint;
+  inventoryValue?: bigint;
+  loanDebt?: bigint;
+  pendingWealthTax?: bigint;
+  grossAssets?: bigint;
   uniqueCards: number;
   totalCardCopies: number;
   netWorth: bigint;

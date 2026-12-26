@@ -89,7 +89,7 @@ export class TagAllService {
     await context.socket.sendMessage(
       context.chatJid,
       {
-        text: `📢 *[ PENGUMUMAN ]*\n\n${cleanMessage}`,
+        text: `*[ PENGUMUMAN ]*\n\n${cleanMessage}`,
         mentions,
       },
       {

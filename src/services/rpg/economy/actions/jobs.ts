@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../incomePolicy.service";
 import { lockMemberProfilesInTx } from "../concurrencyLock.helper";
+import { assertPlayerFree } from "../playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, scaleMoneyByLevel } from "../../../../utils/currency";
@@ -32,7 +33,6 @@ import {
   getFeaturedPet,
   getPetHungerScale,
   getRemainingCooldownMs,
-  getRemainingJailMs,
   parseRpgState,
   serializeRpgState,
   withCrateDelta,
@@ -71,12 +71,7 @@ export abstract class Jobs extends GroupTreasuryService {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
-      const jailRemaining = getRemainingJailMs(state, nowMs);
-      if (jailRemaining > 0) {
-        throw new AppUserError(
-          `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRemaining)}* lagi)! Tunggu bebas atau ketik *.bebaspenjara*.`,
-        );
-      }
+      assertPlayerFree(state, nowMs, `melakukan .${jobType}`);
       const playerLevel = resolveEffectiveLevel(profile);
       if (playerLevel < def.minLevel) {
         throw new AppUserError(

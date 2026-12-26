@@ -8,7 +8,7 @@ export async function handleFaktaMember(context: CommandContext): Promise<void> 
   const target = await resolveSingleTarget(context);
   const fact = socialDramaService.getMemberFact(target);
   await context.reply(
-    ["*── [ FAKTA MEMBER ] ──*", `Target: ${tagOf(target)}`, "", `"${fact}"`].join("\n"),
+    ["*[ FAKTA MEMBER ]*", `Target: ${tagOf(target)}`, "", `"${fact}"`].join("\n"),
     { mentions: [target] },
   );
 }
@@ -18,13 +18,13 @@ export async function handleRamalan(context: CommandContext): Promise<void> {
   const r = socialDramaService.getDailyRamalan(target);
   await context.reply(
     [
-      "*── [ RAMALAN HARIAN ] ──*",
-      `Untuk      : ${tagOf(target)}`,
-      `Rezeki     : ${r.rezeki}`,
-      `Asmara     : ${r.asmara}`,
-      `Karier     : ${r.karier}`,
-      `Angka Hoki : *${String(r.angkaHoki)}*`,
-      `Warna Hoki : *${r.warnaHoki}*`,
+      "*[ RAMALAN HARIAN ]*",
+      `Untuk: ${tagOf(target)}`,
+      `Rezeki: ${r.rezeki}`,
+      `Asmara: ${r.asmara}`,
+      `Karier: ${r.karier}`,
+      `Angka Hoki: *${String(r.angkaHoki)}*`,
+      `Warna Hoki: *${r.warnaHoki}*`,
     ].join("\n"),
     { mentions: [target] },
   );
@@ -35,12 +35,12 @@ export async function handleZodiak(context: CommandContext): Promise<void> {
     const z = socialDramaService.getZodiak(context.args[0] ?? "");
     await context.reply(
       [
-        `*── [ ZODIAK: ${z.name.toUpperCase()} ] ──*`,
-        `Tanggal : ${z.dateRange}`,
-        `Elemen  : ${z.element}`,
-        `Sifat   : ${z.traits}`,
-        `Cocok   : ${z.compatibleWith}`,
-        `Warna   : ${z.luckyColor}`,
+        `*[ ZODIAK: ${z.name.toUpperCase()} ]*`,
+        `Tanggal: ${z.dateRange}`,
+        `Elemen: ${z.element}`,
+        `Sifat: ${z.traits}`,
+        `Cocok: ${z.compatibleWith}`,
+        `Warna: ${z.luckyColor}`,
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -54,9 +54,9 @@ export async function handleShio(context: CommandContext): Promise<void> {
     const s = socialDramaService.getShio(year);
     await context.reply(
       [
-        `*── [ SHIO TAHUN ${String(s.year)} ] ──*`,
-        `Shio    : *${s.shio}*`,
-        `Elemen  : ${s.element}`,
+        `*[ SHIO TAHUN ${String(s.year)} ]*`,
+        `Shio: *${s.shio}*`,
+        `Elemen: ${s.element}`,
         `Karakter: ${s.traits}`,
       ].join("\n"),
     );
@@ -70,11 +70,11 @@ export async function handleWeton(context: CommandContext): Promise<void> {
     const w = socialDramaService.calculateWeton(context.args[0] ?? "");
     await context.reply(
       [
-        "*── [ KALKULATOR WETON ] ──*",
-        `Tanggal : ${w.dateLabel}`,
-        `Weton   : *${w.wetonLabel}*`,
-        `Neptu   : ${String(w.dayNeptu)} (${w.dayName}) + ${String(w.pasaranNeptu)} (${w.pasaran}) = *${String(w.totalNeptu)}*`,
-        `Watak   : ${w.watak}`,
+        "*[ KALKULATOR WETON ]*",
+        `Tanggal: ${w.dateLabel}`,
+        `Weton: *${w.wetonLabel}*`,
+        `Neptu: ${String(w.dayNeptu)} (${w.dayName}) + ${String(w.pasaranNeptu)} (${w.pasaran}) = *${String(w.totalNeptu)}*`,
+        `Watak: ${w.watak}`,
       ].join("\n"),
     );
   } catch (error: unknown) {

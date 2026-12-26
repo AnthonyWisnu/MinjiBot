@@ -176,7 +176,7 @@ export class UndercoverService {
     const dmPayloads = session.players.map((p) => ({
       userJid: p.userJid,
       text: [
-        "*── [ KATA RAHASIA UNDERCOVER ] ──*",
+        "*[ KATA RAHASIA UNDERCOVER ]*",
         `Nomor Kamu : #${String(p.slot)}`,
         `Kata Rahasia: *${p.word}*`,
         "",

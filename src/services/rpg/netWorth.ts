@@ -4,7 +4,12 @@ import { percentOfBigInt } from "../../utils/currency";
 import { roleGuard } from "../../guards/roleGuard";
 import { resolveEffectiveLevel } from "../member/level.service";
 import { isUserJid, normalizeUserJid } from "../../utils/jid";
-import { getStartupValuation } from "./careerPrestigeCatalog";
+import {
+  getStartupValuation,
+  PINJOL_LATE_FEE_DAILY_PCT,
+  PINJOL_LATE_FEE_MAX_PCT,
+} from "./careerPrestigeCatalog";
+import { SHOP_ITEM_MAP } from "./catalogs/coreShop.catalog";
 import { CRYPTO_PRICE_MICRO_SCALE } from "./crypto/crypto.constants";
 import { getCryptoHoldingMicroUnits } from "./crypto/cryptoFifo.helper";
 import { computeCryptoMicroPriceMapAt, computeCryptoPriceMapAt } from "./crypto/cryptoQuotes";
@@ -14,7 +19,13 @@ import {
   PROPERTY_MAP,
   PROPERTY_SELL_REFUND_PERCENT,
 } from "./rpgExpansionCatalog";
-import { parseRpgState, type MemberRpgState } from "./rpgState";
+import {
+  CRATE_TYPES,
+  getPendingWealthTax,
+  parseRpgState,
+  type LoanState,
+  type MemberRpgState,
+} from "./rpgState";
 import { resolveDepositoBreakdown } from "./economy/deposito.service";
 
 export { resolveDepositoBreakdown } from "./economy/deposito.service";
@@ -35,7 +46,9 @@ export interface MemberNetWorthBreakdown {
   cryptoValue: bigint;
   propertyValue: bigint;
   startupValuation: bigint;
+  inventoryValue: bigint;
   loanDebt: bigint;
+  pendingWealthTax: bigint;
   grossAssets: bigint;
   netWorth: bigint;
   state: MemberRpgState;
@@ -47,12 +60,63 @@ export interface RankedNetWorthEntry {
   rank: number;
 }
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const VALUABLE_INVENTORY_ITEM_IDS = ["emas", "berlian", "batutempa", "jampasir"] as const;
+
 /**
- * Total kewajiban pinjaman (pokok + bunga).
+ * Menghitung denda keterlambatan harian pinjol (+2% pokok/hari telat, cap +50% pokok).
  */
-export function getLoanTotalDue(state: MemberRpgState): bigint {
+export function computeLoanLateFee(
+  loan: LoanState,
+  nowMs: number = Date.now(),
+): { overdueDays: number; effectiveDays: number; lateFee: bigint } {
+  if (loan.dueAt <= 0 || nowMs <= loan.dueAt) {
+    return { overdueDays: 0, effectiveDays: 0, lateFee: 0n };
+  }
+  const overdueDays = Math.floor((nowMs - loan.dueAt) / MS_PER_DAY);
+  if (overdueDays <= 0) {
+    return { overdueDays: 0, effectiveDays: 0, lateFee: 0n };
+  }
+  const maxDays = Math.floor(PINJOL_LATE_FEE_MAX_PCT / PINJOL_LATE_FEE_DAILY_PCT);
+  const effectiveDays = Math.min(maxDays, overdueDays);
+  const settledDays = Math.max(0, loan.lateFeeDaysSettled ?? 0);
+  const pendingDays = Math.max(0, effectiveDays - settledDays);
+  const latePct = pendingDays * PINJOL_LATE_FEE_DAILY_PCT;
+  const lateFee = latePct > 0 ? percentOfBigInt(BigInt(loan.principal), latePct) : 0n;
+  return { overdueDays, effectiveDays, lateFee };
+}
+
+/**
+ * Total kewajiban pinjaman (pokok + bunga + denda keterlambatan harian).
+ */
+export function getLoanTotalDue(state: MemberRpgState, nowMs: number = Date.now()): bigint {
   if (!state.loan) return 0n;
-  return BigInt(state.loan.principal) + BigInt(state.loan.interest);
+  const { lateFee } = computeLoanLateFee(state.loan, nowMs);
+  return BigInt(state.loan.principal) + BigInt(state.loan.interest) + lateFee;
+}
+
+/**
+ * Menghitung nilai likuidasi aset berharga di tas (emas, berlian, batu tempa, jam pasir, & peti).
+ */
+export function computeValuableInventoryValue(state: MemberRpgState): bigint {
+  let total = 0n;
+  for (const itemId of VALUABLE_INVENTORY_ITEM_IDS) {
+    const qty = state.items[itemId] ?? 0;
+    if (qty <= 0) continue;
+    const spec = SHOP_ITEM_MAP.get(itemId);
+    if (spec && spec.sellPrice > 0n) {
+      total += spec.sellPrice * BigInt(qty);
+    }
+  }
+  for (const crateId of CRATE_TYPES) {
+    const qty = state.crates[crateId];
+    if (qty <= 0) continue;
+    const spec = SHOP_ITEM_MAP.get(crateId);
+    if (spec && spec.sellPrice > 0n) {
+      total += spec.sellPrice * BigInt(qty);
+    }
+  }
+  return total;
 }
 
 export function createNetWorthMarketSnapshot(now: Date = new Date()): NetWorthMarketSnapshot {
@@ -123,7 +187,9 @@ export function computeMemberNetWorthBreakdown(
   const startupValuation = state.startup
     ? getStartupValuation(state.startup.level, state.startup.employees)
     : 0n;
-  const loanDebt = getLoanTotalDue(state);
+  const inventoryValue = computeValuableInventoryValue(state);
+  const loanDebt = getLoanTotalDue(state, nowMs);
+  const pendingWealthTax = getPendingWealthTax(state);
 
   const grossAssets =
     profile.moneyBalance +
@@ -132,8 +198,10 @@ export function computeMemberNetWorthBreakdown(
     stocksValue +
     cryptoValue +
     propertyValue +
-    startupValuation;
-  const netWorth = grossAssets > loanDebt ? grossAssets - loanDebt : 0n;
+    startupValuation +
+    inventoryValue;
+  const totalLiabilities = loanDebt + pendingWealthTax;
+  const netWorth = grossAssets > totalLiabilities ? grossAssets - totalLiabilities : 0n;
 
   return {
     moneyBalance: profile.moneyBalance,
@@ -143,7 +211,9 @@ export function computeMemberNetWorthBreakdown(
     cryptoValue,
     propertyValue,
     startupValuation,
+    inventoryValue,
     loanDebt,
+    pendingWealthTax,
     grossAssets,
     netWorth,
     state,

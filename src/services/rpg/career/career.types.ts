@@ -9,6 +9,7 @@ export interface CareerOverview {
     shiftsDone: number;
     shiftCooldownMs: number;
     nextPromoteCost: bigint | null;
+    requiredShiftsForPromote?: number | null;
   } | null;
   playerLevel: number;
   prestige: number;
@@ -35,6 +36,7 @@ export interface StartupOverview {
     valuation: bigint;
     dividendPayout: bigint;
     dividendCooldownMs: number;
+    pendingCycles?: number;
     nextUpgradeCost: bigint | null;
   } | null;
   moneyBalance: bigint;
@@ -44,7 +46,10 @@ export interface StartupDividendResult {
   startupName: string;
   level: number;
   employees: number;
+  cyclesClaimed?: number;
   dividendGross: bigint;
+  corporateTax?: bigint;
+  dividendNet?: bigint;
   xpEarned: number;
   debtSeized: bigint;
   remainingDebt: bigint;
@@ -55,20 +60,26 @@ export interface LoanOverview {
   active: boolean;
   principal: bigint;
   interest: bigint;
+  lateFee?: bigint;
+  overdueDays?: number;
   totalDue: bigint;
   overdue: boolean;
   remainingMs: number;
   rank: MemberRank;
   maxBorrowLimit: bigint;
   moneyBalance: bigint;
+  bankBalance?: bigint;
 }
 
 export interface LoanActionResult {
   action: "borrow" | "repay";
   amount: bigint;
+  bankPaid?: bigint;
+  walletPaid?: bigint;
   totalDebtRemaining: bigint;
   dueAt: number;
   currentMoney: bigint;
+  currentBank?: bigint;
 }
 
 export interface InsuranceOverview {
@@ -137,7 +148,9 @@ export interface AssetSummary {
   propertyValue: bigint;
   startupName: string | null;
   startupValuation: bigint;
+  inventoryValue?: bigint;
   loanDebt: bigint;
+  pendingWealthTax?: bigint;
   grossAssets: bigint;
   netWorth: bigint;
   wealthPosition: number;

@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertNotInUgd, assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, scaleMoneyByLevel } from "../../../utils/currency";
@@ -30,8 +31,6 @@ import {
   getFeaturedPet,
   getPetHungerScale,
   getRemainingCooldownMs,
-  getRemainingJailMs,
-  getRemainingUgdMs,
   MAX_PLAYER_HP,
   parseRpgState,
   serializeRpgState,
@@ -56,6 +55,7 @@ export abstract class Adventure extends PetExpedition {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertNotInUgd(state, Date.now(), "menggunakan potion heal");
 
       if (state.hp >= MAX_PLAYER_HP) {
         throw new AppUserError("HP kamu sudah penuh (100/100)! Tidak perlu pakai potion.");
@@ -118,19 +118,7 @@ export abstract class Adventure extends PetExpedition {
         );
       }
 
-      const jailRem = getRemainingJailMs(state, nowMs);
-      if (jailRem > 0) {
-        throw new AppUserError(
-          `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRem)}* lagi)! Tidak bisa berpetualang sebelum bebas atau ketik *.bebaspenjara*.`,
-        );
-      }
-
-      const ugdRem = getRemainingUgdMs(state, nowMs);
-      if (ugdRem > 0) {
-        throw new AppUserError(
-          `Kamu sedang dirawat di UGD! Istirahat dulu *${formatRemainingDuration(ugdRem)}* lagi.`,
-        );
-      }
+      assertPlayerFree(state, nowMs, "berpetualang");
 
       if (state.hp < MIN_HP_FOR_COMBAT) {
         throw new AppUserError(

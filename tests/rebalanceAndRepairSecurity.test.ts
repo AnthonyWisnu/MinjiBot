@@ -222,8 +222,15 @@ void test("Anti-exploit guards: .megakorupsi debits Bank when wallet=0 & .transf
   assert.equal(getDailyTransferOutCap(150), expectedCap);
   assert.equal(getWeeklyTransferInCap(150), 10_000_000n);
   assert.equal(getWeeklyTransferInCap(250), 25_000_000n);
-  await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 15_000_000n, now, { recipientIsMember: true });
-  const afterOutCooldown = new Date(now.getTime() + 11 * 60_000);
+  // While jailed from megakorupsi, transfer is blocked!
+  await assert.rejects(
+    () => walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 1_000_000n, now, { recipientIsMember: true }),
+    /ditahan di penjara/i,
+  );
+  // After 20m jail expires, daily transfer cap works normally
+  const afterJail = new Date(now.getTime() + 21 * 60_000);
+  await walletSvc.transferMoney(GROUP_JID, USER_A, USER_B, 15_000_000n, afterJail, { recipientIsMember: true });
+  const afterOutCooldown = new Date(afterJail.getTime() + 11 * 60_000);
   await walletSvc.transferMoney(GROUP_JID, USER_A, USER_C, 10_000_000n, afterOutCooldown, { recipientIsMember: true });
 
   // Exceeding sender out cap on same WIB day fails

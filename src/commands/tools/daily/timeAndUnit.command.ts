@@ -24,7 +24,7 @@ async function handleCountdown(context: CommandContext): Promise<void> {
       : `Sudah Berlalu: *${String(absDays)} hari ${String(absHours)} jam lalu*`;
 
   await context.reply(
-    ["*── [ COUNTDOWN ACARA ] ──*", `Acara  : *${eventName}*`, `Tanggal: ${rawDate ?? ""}`, statusLine].join("\n"),
+    ["*[ COUNTDOWN ACARA ]*", `Acara: *${eventName}*`, `Tanggal: ${rawDate ?? ""}`, statusLine].join("\n"),
   );
 }
 
@@ -32,7 +32,7 @@ async function handleJamDunia(context: CommandContext): Promise<void> {
   try {
     const clocks = dailyUtilityService.getWorldClocks(context.argsText);
     const lines = clocks.map((c) => `- *${c.label}*: ${c.timeText}`);
-    await context.reply(["*── [ JAM DUNIA LIVE ] ──*", "", ...lines].join("\n"));
+    await context.reply(["*[ JAM DUNIA LIVE ]*", "", ...lines].join("\n"));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal memuat jam dunia."));
   }
@@ -55,7 +55,7 @@ async function handleKonversi(context: CommandContext): Promise<void> {
       : res.result.toLocaleString("id-ID", { maximumFractionDigits: 4 });
     await context.reply(
       [
-        `*── [ KONVERSI ${res.group.toUpperCase()} ] ──*`,
+        `*[ KONVERSI ${res.group.toUpperCase()} ]*`,
         `${String(val)} ${from.toLowerCase()} = *${formatted} ${to.toLowerCase()}*`,
       ].join("\n"),
     );

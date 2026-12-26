@@ -24,10 +24,10 @@ export async function handleCekCocok(context: CommandContext): Promise<void> {
     const compat = socialDramaService.computeCompatibility(a, b);
     await context.reply(
       [
-        "*── [ TES KECOCOKAN ] ──*",
-        `Pasangan  : ${tagOf(a)} & ${tagOf(b)}`,
-        `Skor      : ${compat.bar}`,
-        `Hasil     : ${compat.verdict}`,
+        "*[ TES KECOCOKAN ]*",
+        `Pasangan: ${tagOf(a)} & ${tagOf(b)}`,
+        `Skor: ${compat.bar}`,
+        `Hasil: ${compat.verdict}`,
       ].join("\n"),
       { mentions: [a, b] },
     );

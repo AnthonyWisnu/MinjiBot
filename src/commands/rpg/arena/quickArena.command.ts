@@ -9,6 +9,7 @@ import {
 import type { CommandContext, CommandDefinition } from "../../../types/command";
 import { formatCompactRupiah, parsePositiveBigIntMoneyInput } from "../../../utils/currency";
 import { sendEventBannerOrReply } from "../../../utils/eventBannerSender";
+import { uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, getDisplayName, resolveSender } from "./arenaContext";
 import {
@@ -27,8 +28,14 @@ async function handleRace(context: CommandContext, kind: "kuda" | "siput"): Prom
   const lane = context.args[0] ? Number.parseInt(context.args[0], 10) : NaN;
   const bet = parsePositiveBigIntMoneyInput(context.args[1]);
   if (!Number.isInteger(lane) || lane < 1 || lane > 5 || !bet) {
+    context.markFailed?.();
     await context.reply(
-      `Format: .balap${kind} <1-5> <taruhan>\nContoh: .balap${kind} 3 500k\nTaruhan: ${formatCompactRupiah(ARENA_MIN_BET)} - ${formatCompactRupiah(ARENA_MAX_BET)} | Menang = +2.8x Profit!`,
+      uiUsage(
+        `BALAP ${kind.toUpperCase()}`,
+        `.balap${kind} <1-5> <taruhan>`,
+        [`.balap${kind} 3 500k`],
+        `Taruhan ${formatCompactRupiah(ARENA_MIN_BET)} - ${formatCompactRupiah(ARENA_MAX_BET)} | Menang = +3.75x profit.`,
+      ),
     );
     return;
   }
@@ -56,8 +63,13 @@ async function handleAduAyam(context: CommandContext): Promise<void> {
 
   const bet = parsePositiveBigIntMoneyInput(betArg);
   if (!bet) {
+    context.markFailed?.();
     await context.reply(
-      "Format: .aduayam [merah|putih] <taruhan>\nContoh: .aduayam merah 1jt atau .aduayam 1jt",
+      uiUsage(
+        "ADU AYAM",
+        ".aduayam [merah|putih] <taruhan>",
+        [".aduayam merah 1jt", ".aduayam 1jt"],
+      ),
     );
     return;
   }
@@ -76,12 +88,14 @@ async function handleTebakWarna(context: CommandContext): Promise<void> {
   const parsedColor = parseColorWheelChoice((context.args[0] ?? "").trim().toLowerCase());
   const bet = parsePositiveBigIntMoneyInput(context.args[1]);
   if (!parsedColor || !bet) {
+    context.markFailed?.();
     await context.reply(
-      [
-        "Format: .tebakwarna <merah|biru|hijau|emas> <taruhan>",
-        "Contoh: .tebakwarna emas 500k",
-        "Payout: merah/biru (+0.8x) | hijau (+1.5x) | emas (+5x JACKPOT!)",
-      ].join("\n"),
+      uiUsage(
+        "TEBAK WARNA",
+        ".tebakwarna <merah|biru|hijau|emas> <taruhan>",
+        [".tebakwarna emas 500k", ".tebakwarna merah 250k"],
+        "Profit: merah/biru +1.71x | hijau +3.32x | emas +10.875x (Jackpot).",
+      ),
     );
     return;
   }
@@ -99,7 +113,7 @@ async function handleTebakWarna(context: CommandContext): Promise<void> {
     if (res.isJackpotGold) {
       await sendEventBannerOrReply(context, {
         scene: "jackpot_sultan",
-        headline: "JACKPOT WARNA EMAS 6X!",
+        headline: "JACKPOT WARNA EMAS!",
         subjectName: getDisplayName(context, sender),
         details: [
           `Profit: +${formatCompactRupiah(res.netDelta)}`,

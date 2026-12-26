@@ -100,6 +100,7 @@ export interface StockLotState {
   costBasisIdr?: string;
   boughtAtMs: number;
   boughtActiveMs: number;
+  divCursorMs?: number;
   price: string;
 }
 
@@ -151,6 +152,7 @@ export interface LoanState {
   interest: string;
   borrowedAt: number;
   dueAt: number;
+  lateFeeDaysSettled?: number;
 }
 
 export type InsuranceKey = "brankas" | "bpjs" | "pengacara";

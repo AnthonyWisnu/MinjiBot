@@ -159,7 +159,7 @@ export class AntiLinkService {
           socket,
           groupJid,
           message,
-          "[WARNING] Link terdeteksi, tetapi user dilindungi dari kick.",
+          "Link terdeteksi, tetapi user dilindungi dari kick.",
           [senderJid],
         );
       }

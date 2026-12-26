@@ -154,7 +154,7 @@ export abstract class PlayerComparison extends ClanWar {
 
     const xpBasis = xpToNextRank > 0 ? xpToNextRank : xpToNextLevel;
     const estimatedKuisRuns = xpBasis > 0 ? Math.ceil(xpBasis / 80) : 0;
-    const estimatedKerjaRuns = xpBasis > 0 ? Math.ceil(xpBasis / 55) : 0;
+    const estimatedKerjaRuns = xpBasis > 0 ? Math.ceil(xpBasis / 90) : 0;
     const estimatedBossRuns = xpBasis > 0 ? Math.ceil(xpBasis / 350) : 0;
 
     const milestones: TargetRankMilestone[] = [];

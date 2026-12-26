@@ -14,13 +14,13 @@ async function handleAnime(context: CommandContext): Promise<void> {
   try {
     const res = await geekNetworkService.searchAniListMedia(query, "ANIME");
     const caption = [
-      `*── [ ANIME: ${res.titleRomaji} ] ──*`,
+      `*[ ANIME: ${res.titleRomaji} ]*`,
       ...(res.titleEnglish && res.titleEnglish !== res.titleRomaji
-        ? [`English : ${res.titleEnglish}`]
+        ? [`English: ${res.titleEnglish}`]
         : []),
-      `Format  : ${res.format} | ${res.episodesOrChapters}`,
-      `Status  : ${res.status} | Skor: ${res.score}`,
-      `Genre   : ${res.genres.join(", ") || "-"}`,
+      `Format: ${res.format} | ${res.episodesOrChapters}`,
+      `Status: ${res.status} | Skor: ${res.score}`,
+      `Genre: ${res.genres.join(", ") || "-"}`,
       "",
       res.description,
       ...(res.siteUrl ? ["", res.siteUrl] : []),
@@ -41,13 +41,13 @@ async function handleManga(context: CommandContext): Promise<void> {
   try {
     const res = await geekNetworkService.searchAniListMedia(query, "MANGA");
     const caption = [
-      `*── [ MANGA: ${res.titleRomaji} ] ──*`,
+      `*[ MANGA: ${res.titleRomaji} ]*`,
       ...(res.titleEnglish && res.titleEnglish !== res.titleRomaji
-        ? [`English : ${res.titleEnglish}`]
+        ? [`English: ${res.titleEnglish}`]
         : []),
-      `Format  : ${res.format} | ${res.episodesOrChapters}`,
-      `Status  : ${res.status} | Skor: ${res.score}`,
-      `Genre   : ${res.genres.join(", ") || "-"}`,
+      `Format: ${res.format} | ${res.episodesOrChapters}`,
+      `Status: ${res.status} | Skor: ${res.score}`,
+      `Genre: ${res.genres.join(", ") || "-"}`,
       "",
       res.description,
       ...(res.siteUrl ? ["", res.siteUrl] : []),
@@ -68,10 +68,10 @@ async function handleKarakter(context: CommandContext): Promise<void> {
   try {
     const res = await geekNetworkService.searchAniListCharacter(query);
     const caption = [
-      `*── [ KARAKTER ANIME ] ──*`,
-      `Nama    : *${res.nameFull}*${res.nameNative ? ` (${res.nameNative})` : ""}`,
-      `Favorit : ${res.favourites.toLocaleString("id-ID")}`,
-      ...(res.appearances.length > 0 ? [`Seri    : ${res.appearances.join(", ")}`] : []),
+      `*[ KARAKTER ANIME ]*`,
+      `Nama: *${res.nameFull}*${res.nameNative ? ` (${res.nameNative})` : ""}`,
+      `Favorit: ${res.favourites.toLocaleString("id-ID")}`,
+      ...(res.appearances.length > 0 ? [`Seri: ${res.appearances.join(", ")}`] : []),
       "",
       res.description,
       ...(res.siteUrl ? ["", res.siteUrl] : []),

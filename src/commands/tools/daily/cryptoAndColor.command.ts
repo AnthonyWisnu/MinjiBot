@@ -24,7 +24,7 @@ async function handlePassGen(context: CommandContext): Promise<void> {
   const len = context.args[0] ? Number.parseInt(context.args[0], 10) : 16;
   const password = dailyUtilityService.generatePassword(Number.isInteger(len) ? len : 16);
   await context.reply(
-    `*── [ PASSWORD GENERATOR ] ──*\nPanjang: ${String(password.length)} karakter\n\n\`${password}\``,
+    `*[ PASSWORD GENERATOR ]*\nPanjang: ${String(password.length)} karakter\n\n\`${password}\``,
   );
 }
 
@@ -47,7 +47,7 @@ async function handleColor(context: CommandContext): Promise<void> {
       {
         image: res.pngBuffer,
         caption: [
-          "*── [ COLOR PREVIEW ] ──*",
+          "*[ COLOR PREVIEW ]*",
           `HEX : ${res.hex}`,
           `RGB : rgb(${String(res.r)}, ${String(res.g)}, ${String(res.b)})`,
           `HSL : hsl(${String(res.h)}, ${String(res.s)}%, ${String(res.l)}%)`,

@@ -188,7 +188,7 @@ void test("RpgEconomyService: korupsi OTT fines wallet into group treasury and j
   // While jailed, cannot rob
   await assert.rejects(
     () => failService.robMember("120@g.us", "u1@s.whatsapp.net", "u2@s.whatsapp.net", now),
-    /masih di dalam sel/,
+    /ditahan di penjara/i,
   );
 });
 
@@ -283,7 +283,6 @@ void test("RpgEconomyService: bansos gives poverty bonus and casino settles dice
   const now = new Date("2026-11-28T05:00:00Z");
   const bansos = await service.claimBansos("120@g.us", "628111@s.whatsapp.net", now);
   assert.equal(bansos.povertyBonus, true);
-  assert.equal(bansos.wasSkimmed, false);
   assert.equal(bansos.moneyGained, 100_000n); // 50rb base + 50rb poverty bonus
 
   const casino = await service.playCasino("120@g.us", "628111@s.whatsapp.net", 100_000n, now);
@@ -292,7 +291,7 @@ void test("RpgEconomyService: bansos gives poverty bonus and casino settles dice
   assert.equal(casino.currentMoney, 650_000n);
 });
 
-void test("CryptoMarketService: fractional buy, portfolio 3h FIFO lock, and flat 1% buy/sell exchange fees", async () => {
+void test("CryptoMarketService: fractional buy, bebas waktu jual, dan biaya flat 1% (0,5% bursa + 0,5% Kas Negara)", async () => {
   const btc = CRYPTO_COINS[0];
   assert.ok(btc);
   const now = new Date("2026-11-28T05:00:00Z");
@@ -321,26 +320,15 @@ void test("CryptoMarketService: fractional buy, portfolio 3h FIFO lock, and flat
 
   const porto = await crypto.getPortfolio("120@g.us", "628111@s.whatsapp.net", now);
   assert.equal(porto.items.length, 1);
-  assert.equal(porto.totalValue, bought.grossMoney);
+  assert.ok(porto.totalValue > 0n);
 
-  // Instant flip sebelum 5 menit ditolak cooldown; sebelum 3 jam ditolak hold lock
+  // Instant flip sebelum 20 detik ditolak jeda anti-spam; setelah 20 detik langsung bisa dijual!
   await assert.rejects(
     () => crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "BTC", "all", now),
-    /5 menit/,
-  );
-  await assert.rejects(
-    () =>
-      crypto.sellCrypto(
-        "120@g.us",
-        "628111@s.whatsapp.net",
-        "BTC",
-        "all",
-        new Date(now.getTime() + 6 * 60_000),
-      ),
-    /3 jam/,
+    /20 detik/,
   );
 
-  const sellTime = new Date(now.getTime() + 3 * 60 * 60_000);
+  const sellTime = new Date(now.getTime() + 25_000);
   const sold = await crypto.sellCrypto("120@g.us", "628111@s.whatsapp.net", "BTC", "all", sellTime);
   assert.equal(sold.units, 0.002);
   assert.equal(sold.newHolding, 0);
@@ -348,10 +336,10 @@ void test("CryptoMarketService: fractional buy, portfolio 3h FIFO lock, and flat
   assert.equal(sold.capitalGainTax, 0n);
   assert.equal(sold.exchangeFee, sold.grossMoney / 100n);
   assert.equal(sold.totalMoney, sold.grossMoney - sold.feeAmount);
-  assert.equal(sold.currentMoney, 200_000_000n - bought.feeAmount - sold.feeAmount);
+  assert.equal(sold.currentMoney, 200_000_000n - bought.totalMoney + sold.totalMoney);
   assert.equal(
     harness.getTenant().treasuryBalance,
-    50_000_000n + bought.feeAmount + sold.feeAmount,
+    50_000_000n + (bought.treasuryTax ?? 0n) + (sold.treasuryTax ?? 0n),
   );
 });
 

@@ -1,5 +1,7 @@
 import { antiRaidService } from "../../services/moderation/antiRaid.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { uiUsage } from "../../utils/mobileUi";
+import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const antiRaidCommands: CommandDefinition[] = [
   {
@@ -45,8 +47,11 @@ async function handleAntiRaid(context: CommandContext): Promise<void> {
         Number.isNaN(threshold) ||
         Number.isNaN(windowSec)
       ) {
+        context.markFailed?.("rejected");
         await context.reply(
-          "Format salah.\nGunakan: .antiraid setting <threshold> <detik>\nContoh: .antiraid setting 5 10",
+          uiUsage("ANTIRAID SETTING", ".antiraid setting <jumlah_masuk> <detik>", [
+            ".antiraid setting 5 10",
+          ]),
         );
         return;
       }
@@ -65,10 +70,16 @@ async function handleAntiRaid(context: CommandContext): Promise<void> {
       return;
     }
 
+    context.markFailed?.("rejected");
     await context.reply(
-      "Format command salah.\nGunakan:\n• .antiraid [on|off]\n• .antiraid status\n• .antiraid setting <threshold> <detik>",
+      uiUsage("ANTIRAID", ".antiraid [on|off|status|setting]", [
+        ".antiraid on",
+        ".antiraid status",
+        ".antiraid setting 5 10",
+      ]),
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatAntiRaidError(error));
   }
 }
@@ -89,15 +100,14 @@ async function handleGroupSetting(context: CommandContext): Promise<void> {
       return;
     }
 
-    await context.reply("Format salah.\nGunakan: .grup <buka|tutup>");
+    context.markFailed?.("rejected");
+    await context.reply(uiUsage("GRUP", ".grup <buka|tutup>", [".grup tutup", ".grup buka"]));
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatAntiRaidError(error));
   }
 }
 
 function formatAntiRaidError(error: unknown): string {
-  if (error instanceof Error && error.message.startsWith("[")) {
-    return error.message;
-  }
-  return "[ERROR] Terjadi kesalahan saat memproses perintah Anti-Raid / Grup.";
+  return formatUserSafeError(error, "Gagal memproses perintah Anti-Raid atau pengaturan grup.");
 }

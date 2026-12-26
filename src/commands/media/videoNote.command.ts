@@ -20,24 +20,26 @@ export const videoNoteCommands: CommandDefinition[] = [
 async function handleVideoNote(context: CommandContext): Promise<void> {
   try {
     if (!(await isMediaCommandAllowed(context))) {
+      context.markFailed?.("rejected");
       await context.reply(
-        "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+        "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
       );
       return;
     }
 
     const target = resolveMediaTarget(context, ["video"]);
     if (!target) {
-      await context.reply("Kirim atau reply video dengan command .ptv (atau .videonote).");
+      context.markFailed?.("rejected");
+      await context.reply("Kirim atau reply video dengan perintah *.ptv* (atau *.videonote*).");
       return;
     }
 
     if (target.fileLength && target.fileLength > MAX_VIDEO_NOTE_INPUT_MB * BYTES_PER_MB) {
+      context.markFailed?.("rejected");
       await context.reply(`Ukuran video maksimal ${String(MAX_VIDEO_NOTE_INPUT_MB)} MB.`);
       return;
     }
 
-    await context.reply("Sedang memproses video note bersuara, mohon tunggu...");
     const inputBuffer = await downloadBoundedMediaBuffer(
       target.message,
       MAX_VIDEO_NOTE_INPUT_MB * BYTES_PER_MB,
@@ -49,6 +51,7 @@ async function handleVideoNote(context: CommandContext): Promise<void> {
     );
 
     if (inputBuffer.byteLength > MAX_VIDEO_NOTE_INPUT_MB * BYTES_PER_MB) {
+      context.markFailed?.("rejected");
       await context.reply(`Ukuran video maksimal ${String(MAX_VIDEO_NOTE_INPUT_MB)} MB.`);
       return;
     }
@@ -65,6 +68,7 @@ async function handleVideoNote(context: CommandContext): Promise<void> {
       { quoted: context.message },
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     logger.error(
       { err: error, commandName: "ptv", chatJid: context.chatJid, senderJid: context.senderJid },
       "Gagal memproses command video note (.ptv)",

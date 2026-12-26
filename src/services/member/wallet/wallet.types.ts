@@ -4,7 +4,10 @@ export interface MoneyGiftResult {
   tax: bigint;
   feePct?: bigint;
   pairCount24h?: number;
+  bankPaid?: bigint;
+  walletPaid?: bigint;
   senderMoneyBalance: bigint;
+  senderBankBalance?: bigint;
   targetMoneyBalance: bigint;
 }
 

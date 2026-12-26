@@ -2,7 +2,6 @@ import type { GlobalRedeemCode } from "@prisma/client";
 import { MenuCategories } from "./sections/menuCategories";
 import type { MenuSection, SearchableMenuEntry } from "./menu.types";
 import type { CommandContext } from "../../types/command";
-import os from "node:os";
 import { parseClaimedJids } from "../../repositories/globalRedeemCode.repository";
 import { TenantFeatureRepository } from "../../repositories/tenantFeature.repository";
 import { getIdentityCandidateJids, normalizeUserJid } from "../../utils/jid";
@@ -43,17 +42,11 @@ export class MenuService extends MenuCategories {
       timeZone: "Asia/Jakarta",
     }).format(now);
 
-    const cpus = os.cpus();
-    const cpuCores = cpus.length;
-    const totalMemGb = (os.totalmem() / (1024 * 1024 * 1024)).toFixed(1);
-    const freeMemGb = (os.freemem() / (1024 * 1024 * 1024)).toFixed(1);
-
     return [
-      `Halo @~${rawNumber}`,
-      `*── [ MINJIBOT V3 ] ──*`,
+      `Halo @${rawNumber}`,
+      "*[ MINJIBOT V3 ]*",
       `• Hari: ${dayName}, ${dateFormatted}`,
       `• Waktu: ${timeFormatted} WIB`,
-      `• Server: ${String(cpuCores)} Core · RAM ${freeMemGb}/${totalMemGb} GB`,
     ].join("\n");
   }
 
@@ -190,7 +183,7 @@ export class MenuService extends MenuCategories {
       ...this.buildCommonGroupSections(null),
       this.buildModerationSection(true),
       {
-        title: "*── [ BANTUAN ] ──*",
+        title: "*[ BANTUAN ]*",
         items: [".carifitur <kata>", ".panel / .tenantstatus", ".status", ".menu"],
       },
     ];
@@ -200,8 +193,8 @@ export class MenuService extends MenuCategories {
 
     for (const section of sections) {
       const category = section.title
-        .replace(/^\*──\s*\[\s*/, "")
-        .replace(/\s*\]\s*──\*$/, "")
+        .replace(/^\*(?:──\s*)?\[\s*/, "")
+        .replace(/\s*\](?:\s*──)?\*$/, "")
         .trim();
 
       for (const usage of section.items) {

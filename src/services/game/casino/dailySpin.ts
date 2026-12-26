@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../../rpg/economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../../rpg/economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRupiah } from "../../../utils/currency";
@@ -29,6 +30,7 @@ export abstract class DailySpin extends RussianRoulette {
         );
       }
       const state = parseRpgState(prof.rpgState);
+      assertPlayerFree(state, nowMs, "memutar Roda Keberuntungan");
       if ((state.cooldowns.spin_day ?? 0) === todayInt) {
         throw new AppUserError("Kamu sudah memutar Roda Keberuntungan (.spin) hari ini! Kembali lagi besok pukul 00:00 WIB.");
       }
@@ -152,10 +154,10 @@ export abstract class DailySpin extends RussianRoulette {
   }
 
   protected sweep(nowMs: number): void {
+    // Blackjack AFK timeout hangus penuh (forfeit) untuk menutup celah kabur saat kartu jelek
     for (const [k, s] of this.bjSessions.entries()) {
       if (s.expiresAt <= nowMs) {
         this.bjSessions.delete(k);
-        this.enqueueEscrowRefund(s.groupJid, s.userJid, s.bet / 2n, "blackjack_timeout_refund");
       }
     }
     for (const [k, s] of this.hilowSessions.entries()) {

@@ -20,9 +20,9 @@ export async function handleSiapa(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*── [ RADAR GRUP ] ──*",
-        `Pertanyaan : Siapa ${prompt}`,
-        `Terpilih   : ${tagOf(picked)}`,
+        "*[ RADAR GRUP ]*",
+        `Pertanyaan: Siapa ${prompt}`,
+        `Terpilih: ${tagOf(picked)}`,
       ].join("\n"),
       { mentions: [picked] },
     );
@@ -48,7 +48,7 @@ export async function handlePaling(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*── [ TOP PALING ${trait.toUpperCase().slice(0, 14)} ] ──*`,
+        `*[ TOP PALING ${trait.toUpperCase().slice(0, 14)} ]*`,
         `Kategori: Paling *${trait}*`,
         "",
         ...lines,
@@ -78,7 +78,7 @@ export async function handlePick(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*── [ UNDIAN ACAK GRUP ] ──*",
+        "*[ UNDIAN ACAK GRUP ]*",
         `Label: *${label}*`,
         "",
         ...lines,
@@ -104,10 +104,10 @@ export async function handleJodohGrup(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*── [ PASANGAN ACAK GRUP ] ──*",
-        `Pasangan  : ${tagOf(a)} x ${tagOf(b)}`,
-        `Kecocokan : ${compat.bar}`,
-        `Komentar  : ${compat.verdict}`,
+        "*[ PASANGAN ACAK GRUP ]*",
+        `Pasangan: ${tagOf(a)} x ${tagOf(b)}`,
+        `Kecocokan: ${compat.bar}`,
+        `Komentar: ${compat.verdict}`,
       ].join("\n"),
       { mentions: [a, b] },
     );

@@ -5,6 +5,8 @@ export interface CryptoQuote {
   name: string;
   price: bigint;
   priceMicroIdr: bigint;
+  askPriceMicroIdr?: bigint;
+  bidPriceMicroIdr?: bigint;
   previousPrice: bigint;
   previousPriceMicroIdr: bigint;
   changePercent: number;
@@ -34,6 +36,8 @@ export interface CryptoTradeResult {
   unitPriceMicroIdr: bigint;
   grossMoney: bigint;
   feeAmount: bigint;
+  brokerFee?: bigint;
+  treasuryTax?: bigint;
   exchangeFee?: bigint;
   capitalGainTax?: bigint;
   sellTaxBps?: number;

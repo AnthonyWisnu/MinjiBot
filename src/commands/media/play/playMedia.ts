@@ -15,7 +15,7 @@ const MAX_SEARCH_RESULTS = 3;
 const MAX_INLINE_AUDIO_BYTES = 100 * 1024 * 1024;
 
 export async function resolvePlayableCandidates(
-  context: CommandContext,
+  _context: CommandContext,
   query: string,
 ): Promise<YoutubeSearchResult[]> {
   const maxDurationSec = env.MAX_YOUTUBE_MUSIC_DURATION_SEC;
@@ -31,7 +31,6 @@ export async function resolvePlayableCandidates(
       );
     }
 
-    await context.reply("Mengambil audio YouTube Music, mohon tunggu...");
     const video = await youtubeSearchService.getVideoByUrl(parsedUrl);
     if (video.durationSeconds <= 0) {
       throw new AppUserError("Siaran langsung tidak didukung untuk .play.");
@@ -42,7 +41,6 @@ export async function resolvePlayableCandidates(
     return [video];
   }
 
-  await context.reply(`Mencari ${query}...`);
   const videos = await youtubeSearchService.searchVideos(query, MAX_SEARCH_RESULTS);
   const playableVideos = videos.filter(
     (video) => video.durationSeconds > 0 && video.durationSeconds <= maxDurationSec,

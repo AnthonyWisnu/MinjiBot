@@ -16,12 +16,13 @@ async function handleTransferOwner(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "[ADMIN] Tenant owner berhasil dipindahkan.",
+        "*[ TENANT OWNER DIPINDAHKAN ]*",
         `Owner lama: ${formatNullableText(result.oldOwnerJid)}`,
         `Owner baru: ${result.newOwnerJid}`,
       ].join("\n"),
     );
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "[ERROR] Target owner baru tidak valid."));
+    context.markFailed?.("error");
+    await context.reply(formatUserSafeError(error, "Target owner baru tidak valid."));
   }
 }

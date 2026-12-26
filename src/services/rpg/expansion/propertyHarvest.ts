@@ -1,4 +1,5 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration } from "../../../utils/currency";
@@ -25,6 +26,7 @@ export abstract class PropertyHarvest extends PropertyTrade {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "memanen hasil properti");
       const pending = computePendingPropertyIncome(state, nowMs);
 
       if (pending.totalOwned === 0) {

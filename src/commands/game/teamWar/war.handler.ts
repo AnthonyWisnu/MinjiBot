@@ -24,9 +24,9 @@ async function handleWarCreate(
   const session = await teamWarService.createLobby(groupJid, sender, bet);
   await context.reply(
     [
-      "*── [ LOBBY PERANG TIM ] ──*",
-      `Host    : ${tagOf(sender)} (Tim A)`,
-      `Taruhan : ${formatRupiah(session.betPerPlayer)} / pemain`,
+      "*[ LOBBY PERANG TIM ]*",
+      `Host: ${tagOf(sender)} (Tim A)`,
+      `Taruhan: ${formatRupiah(session.betPerPlayer)} / pemain`,
       "",
       formatWarBoard(session),
       "",
@@ -53,7 +53,7 @@ async function handleWarJoin(
   const session = await teamWarService.joinTeam(groupJid, sender, teamArg);
   await context.reply(
     [
-      `*── [ PESERTA BARU TIM ${teamArg.toUpperCase()} ] ──*`,
+      `*[ PESERTA BARU TIM ${teamArg.toUpperCase()} ]*`,
       `${tagOf(sender)} bergabung ke *Tim ${teamArg.toUpperCase()}*!`,
       "",
       formatWarBoard(session),
@@ -70,8 +70,8 @@ async function handleWarStart(
   const session = teamWarService.startWar(groupJid, sender);
   await context.reply(
     [
-      "*── [ PERANG DIMULAI! ] ──*",
-      `Taruhan : ${formatRupiah(session.betPerPlayer)} / pemain`,
+      "*[ PERANG DIMULAI! ]*",
+      `Taruhan: ${formatRupiah(session.betPerPlayer)} / pemain`,
       "",
       formatWarBoard(session),
       "",
@@ -90,9 +90,9 @@ async function handleWarStatus(context: CommandContext, groupJid: string): Promi
 
   await context.reply(
     [
-      "*── [ STATUS PERANG TIM ] ──*",
-      `Fase    : *${session.phase.toUpperCase()}*`,
-      `Taruhan : ${formatRupiah(session.betPerPlayer)}`,
+      "*[ STATUS PERANG TIM ]*",
+      `Fase: *${session.phase.toUpperCase()}*`,
+      `Taruhan: ${formatRupiah(session.betPerPlayer)}`,
       "",
       formatWarBoard(session),
     ].join("\n"),

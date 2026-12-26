@@ -10,10 +10,10 @@ import { stockOrderSlippage } from "../src/services/rpg/market/stockMarket.servi
 import { parseRpgState } from "../src/services/rpg/rpgState";
 import { createInMemoryHarness } from "./helpers/rpgExpansion.fixture";
 
-void test("service saham menjaga FIFO dan dua jam bursa aktif lintas malam", async () => {
+void test("service saham menjaga FIFO, bebas waktu jual saat jam bursa, dan jeda 20 detik", async () => {
   resetDynamicMarketsForTests();
   resetMarketRegimeForTests();
-  const start = Date.parse("2026-12-01T22:00:00+07:00");
+  const start = Date.parse("2026-12-01T09:00:00+07:00");
   const { service, profiles } = createInMemoryHarness([
     {
       groupJid: "120@g.us",
@@ -21,34 +21,32 @@ void test("service saham menjaga FIFO dan dua jam bursa aktif lintas malam", asy
       moneyBalance: 100_000_000n,
     },
   ]);
-  await service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 10, new Date(start));
+  const b1 = await service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 10, new Date(start));
+  assert.equal(b1.treasuryTax, b1.feeAmount / 2n);
   await assert.rejects(
-    () => service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 1, new Date(start + 60_000)),
+    () => service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 1, new Date(start + 10_000)),
     /berikutnya/,
   );
-  await service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 5, new Date(start + 180_000));
-  const before = Date.parse("2026-12-02T06:59:00+07:00");
-  await assert.rejects(
-    () => service.sellStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 10, new Date(before)),
-    /dua jam/,
-  );
-  const opened = Date.parse("2026-12-02T07:00:00+07:00");
+  await service.buyStock("120@g.us", "6281@s.whatsapp.net", "BBCA", 5, new Date(start + 20_000));
+  // Bisa langsung jual setelah 20 detik tanpa harus menunggu 2 jam
   const sold = await service.sellStock(
     "120@g.us",
     "6281@s.whatsapp.net",
     "BBCA",
     10,
-    new Date(opened),
+    new Date(start + 40_000),
   );
+  assert.equal(sold.sellTaxBps, 100);
+  assert.equal(sold.capitalGainTax, 0n);
   assert.equal(sold.remainingLots, 5);
   const profile = [...profiles.values()][0];
   assert.equal(
     parseRpgState(profile?.rpgState).stocks.BBCA?.batches?.[0]?.boughtAtMs,
-    start + 180_000,
+    start + 20_000,
   );
 });
 
-void test("service dividen memilih lot yang ditahan 24 jam, membayar 3%, dan memotong pajak 10%", async () => {
+void test("service dividen menabung per batch hingga 7 hari berbasis baseLotPrice, potong PPh 10%, dan auto-cair saat jual", async () => {
   resetDynamicMarketsForTests();
   resetMarketRegimeForTests();
   const start = Date.parse("2026-12-01T09:00:00+07:00");
@@ -65,76 +63,72 @@ void test("service dividen memilih lot yang ditahan 24 jam, membayar 3%, dan mem
     "6281@s.whatsapp.net",
     "BBCA",
     5,
-    new Date(start + 12 * 60 * 60_000),
+    new Date(start + 3 * 86_400_000 + 23 * 3_600_000),
   );
+  // Hari ke-4: Batch 1 sudah 4 hari, Batch 2 baru 1 jam -> hanya Batch 1 (4 hari) yang cair!
   const result = await service.claimStockDividend(
     "120@g.us",
     "6281@s.whatsapp.net",
-    new Date(start + 24 * 60 * 60_000),
+    new Date(start + 4 * 86_400_000),
   );
   assert.equal(result.eligibleTickers[0]?.lots, 10);
-  const gross = result.eligibleTickers[0]?.dividend ?? 0n;
-  assert.equal(gross, ((result.eligibleTickers[0]?.marketValue ?? 0n) * 300n) / 10_000n);
-  assert.equal(result.dividendTax, gross / 10n);
-  assert.equal(result.dividendMoney, gross - result.dividendTax);
+  assert.equal(result.eligibleTickers[0]?.days, 4);
+  // BBCA baseLotPrice = 1.000.000 -> 10 lot * 1jt * 3% * 4 hari = 1.200.000 gross
+  assert.equal(result.grossDividend, 1_200_000n);
+  assert.equal(result.dividendTax, 120_000n);
+  assert.equal(result.dividendMoney, 1_080_000n);
+
+  // Jual seluruh saham 2 hari kemudian -> Batch 1 & Batch 2 sama-sama matang 2 hari, auto-cair saat jual!
+  const sold = await service.sellStock(
+    "120@g.us",
+    "6281@s.whatsapp.net",
+    "BBCA",
+    "all",
+    new Date(start + 6 * 86_400_000),
+  );
+  assert.equal(sold.lots, 15);
+  assert.ok((sold.autoDividendGross ?? 0n) > 0n);
+  assert.equal(sold.autoDividendNet, (sold.autoDividendGross ?? 0n) - (sold.autoDividendTax ?? 0n));
 });
 
-void test("service kripto menerapkan FIFO 3 jam per batch tanpa mereset batch lama saat beli lagi", async () => {
+void test("service kripto bebas waktu jual, 0 XP anti wash-trade, dan pajak 1% (0,5% Kas + 0,5% burn)", async () => {
   const start = Date.parse("2026-12-01T09:00:00+07:00");
   const { crypto, profiles } = createInMemoryHarness([
     {
       groupJid: "120@g.us",
       userJid: "6281@s.whatsapp.net",
       moneyBalance: 500_000_000n,
+      experience: 100,
     },
   ]);
-  // Batch 1 (09:00): 0.002 BTC
   await crypto.buyCrypto("120@g.us", "6281@s.whatsapp.net", "BTC", 0.002, new Date(start));
-  // Jeda antar order 5 menit menolak order di menit ke-1
   await assert.rejects(
     () =>
-      crypto.buyCrypto("120@g.us", "6281@s.whatsapp.net", "BTC", 0.002, new Date(start + 60_000)),
+      crypto.buyCrypto("120@g.us", "6281@s.whatsapp.net", "BTC", 0.002, new Date(start + 10_000)),
     /berikutnya/,
   );
-  // Batch 2 dibeli di menit 02:50 (10 menit sebelum batch 1 berumur 3 jam)
-  await crypto.buyCrypto(
-    "120@g.us",
-    "6281@s.whatsapp.net",
-    "BTC",
-    0.003,
-    new Date(start + 170 * 60_000),
-  );
-  // Di 02:55 belum boleh dijual karena batch tertua baru 2j 55m
-  await assert.rejects(
-    () =>
-      crypto.sellCrypto(
-        "120@g.us",
-        "6281@s.whatsapp.net",
-        "BTC",
-        "all",
-        new Date(start + 175 * 60_000),
-      ),
-    /minimal \*?3 jam/,
-  );
-  // Tepat 03:00 (hanya 10 menit setelah batch 2): batch 1 (0.002) SUDAH bisa dijual, batch 2 (0.003) tetap terkunci!
+  await crypto.buyCrypto("120@g.us", "6281@s.whatsapp.net", "BTC", 0.003, new Date(start + 20_000));
+  // Bisa langsung jual 20 detik setelah beli tanpa hold lock 3 jam!
   const result = await crypto.sellCrypto(
     "120@g.us",
     "6281@s.whatsapp.net",
     "BTC",
-    "all",
-    new Date(start + 180 * 60_000),
+    0.002,
+    new Date(start + 40_000),
   );
   assert.equal(result.sellTaxBps, 100);
+  assert.equal(result.treasuryTax, result.feeAmount / 2n);
   assert.equal(result.units, 0.002);
   assert.equal(result.newHolding, 0.003);
   const profile = [...profiles.values()][0];
+  assert.equal(profile?.experience, 100, "Jual kripto tidak memberi XP (tutup wash-trade)");
   assert.equal(
     parseRpgState(profile?.rpgState).cryptoMeta.BTC?.batches?.[0]?.boughtAtMs,
-    start + 170 * 60_000,
+    start + 20_000,
   );
 });
 
-void test("jualsaham all hanya menjual batch T+2 jam bursa aktif dan menghitung slippage", async () => {
+void test("jualsaham all menjual seluruh lot instan dan menghitung whale slippage > 25jt", async () => {
   resetDynamicMarketsForTests();
   resetMarketRegimeForTests();
   const start = Date.parse("2026-12-01T09:00:00+07:00");
@@ -145,38 +139,34 @@ void test("jualsaham all hanya menjual batch T+2 jam bursa aktif dan menghitung 
       moneyBalance: 500_000_000n,
     },
   ]);
-  // Batch 1 (20 lot > Rp 10jt kena slippage): beli pukul 09:00 WIB
+  // Order whale > Rp 25jt kena slippage
   const firstBuy = await service.buyStock(
     "120@g.us",
     "6281@s.whatsapp.net",
-    "BBCA",
-    20,
+    "MNJI",
+    30,
     new Date(start),
   );
-  assert.ok(firstBuy.grossMoney > firstBuy.quote.lotPrice * 20n); // slippage > 0
+  assert.ok(firstBuy.grossMoney > firstBuy.quote.lotPrice * 30n);
 
-  // Batch 2 (5 lot): beli pukul 10:05 WIB
   await service.buyStock(
     "120@g.us",
     "6281@s.whatsapp.net",
-    "BBCA",
+    "MNJI",
     5,
-    new Date(start + 65 * 60_000),
+    new Date(start + 25_000),
   );
 
-  // Pukul 11:05 WIB: Batch 1 sudah >= 2 jam (settled), Batch 2 baru 1 jam (unsettled)
   const sellAll = await service.sellStock(
     "120@g.us",
     "6281@s.whatsapp.net",
-    "BBCA",
+    "MNJI",
     "all",
-    new Date(start + 125 * 60_000),
+    new Date(start + 50_000),
   );
-  assert.equal(sellAll.lots, 20);
-  assert.equal(sellAll.remainingLots, 5);
-  const remaining = parseRpgState([...profiles.values()][0]?.rpgState).stocks.BBCA?.batches ?? [];
-  assert.equal(remaining.length, 1);
-  assert.equal(remaining[0]?.qty, 5);
+  assert.equal(sellAll.lots, 35);
+  assert.equal(sellAll.remainingLots, 0);
+  assert.equal(parseRpgState([...profiles.values()][0]?.rpgState).stocks.MNJI, undefined);
 });
 
 void test("aturan kripto real-time: minimal order 100rb, maksimal aset 1M, dukung pembelian nominal Rupiah & slippage saham tetap utuh", async () => {
@@ -232,10 +222,10 @@ void test("aturan kripto real-time: minimal order 100rb, maksimal aset 1M, dukun
     /maksimal \*?Rp 1\.000\.000\.000/i,
   );
 
-  // Spread likuiditas saham +2,5% (250 bps) aktif saat membeli pas crash atau menjual pas pump
+  // Spread likuiditas saham +1,5% (150 bps) aktif saat membeli pas crash atau menjual pas pump
   assert.equal(stockOrderSlippage(1_000_000n, 1, null), 0n);
-  assert.equal(stockOrderSlippage(1_000_000n, 1, "buy_crash"), 25_000n);
-  assert.equal(stockOrderSlippage(1_000_000n, 1, "sell_pump"), 25_000n);
+  assert.equal(stockOrderSlippage(1_000_000n, 1, "buy_crash"), 15_000n);
+  assert.equal(stockOrderSlippage(1_000_000n, 1, "sell_pump"), 15_000n);
 
   // Moving anchor ikut melacak harga tanpa memaksa balik ke 1.0 instan
   resetDynamicMarketsForTests();

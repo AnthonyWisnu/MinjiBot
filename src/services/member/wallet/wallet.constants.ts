@@ -1,9 +1,5 @@
 export const EXCHANGE_MONEY_PER_POINT = 10_000n;
 
-export const DAILY_TRANSFER_OUT_BASE = 30_000_000n;
-
-export const DAILY_TRANSFER_OUT_PER_LEVEL = 1_000_000n;
-
 export const TRANSFER_MIN_MESSAGES = 50;
 
 export const TRANSFER_BASE_FEE_PCT = 5n;

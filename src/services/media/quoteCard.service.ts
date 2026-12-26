@@ -98,7 +98,7 @@ export class QuoteCardService {
 
         <!-- Author Name & Tag -->
         <text x="260" y="${String(startY + totalTextHeight + 58)}" font-family="'Segoe UI', Roboto, Helvetica, sans-serif" font-size="20" font-weight="700" fill="url(#quoteGlow)">
-          — ${safeAuthor}
+          - ${safeAuthor}
         </text>
         <text x="260" y="${String(startY + totalTextHeight + 82)}" font-family="'Segoe UI', Roboto, Helvetica, sans-serif" font-size="13" font-weight="500" fill="#94A3B8">
           ${safeSub}

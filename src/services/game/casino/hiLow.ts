@@ -3,7 +3,7 @@ import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { SESSION_TTL_MS, MAX_ACTIVE_TABLES } from "./casino.constants";
 import type { HiLowSession } from "./casino.types";
-import { computeHiLowProfitPercent, formatCard } from "./casinoRules";
+import { computeHiLowProfitPercent, formatCard, getHiLowCardRankValue } from "./casinoRules";
 import { Blackjack } from "./blackjack";
 
 export abstract class HiLow extends Blackjack {
@@ -63,8 +63,9 @@ export abstract class HiLow extends Blackjack {
       };
       this.hilowSessions.set(key, session);
 
-      const highOdds = computeHiLowProfitPercent(firstCard.value, "tinggi");
-      const lowOdds = computeHiLowProfitPercent(firstCard.value, "rendah");
+      const firstRankVal = getHiLowCardRankValue(firstCard.rank, firstCard.value);
+      const highOdds = computeHiLowProfitPercent(firstRankVal, "tinggi");
+      const lowOdds = computeHiLowProfitPercent(firstRankVal, "rendah");
       const highLabel = highOdds.winCount > 0 ? `+${String(highOdds.profitPercent)}%` : "Tidak tersedia";
       const lowLabel = lowOdds.winCount > 0 ? `+${String(lowOdds.profitPercent)}%` : "Tidak tersedia";
 
@@ -73,7 +74,7 @@ export abstract class HiLow extends Blackjack {
         text: [
           "*TEBAK KARTU HI-LOW*",
           `Taruhan: ${formatRupiah(bet)} (dikunci)`,
-          `Kartu Pertama: *${formatCard(firstCard)}* (Nilai ${String(firstCard.value)})`,
+          `Kartu Pertama: *${formatCard(firstCard)}* (Peringkat ${String(firstRankVal)} | 2 < ... < 10 < J < Q < K < A)`,
           `Payout Menang: Tinggi *${highLabel}* | Rendah *${lowLabel}* _(seri = bandar menang)_`,
           "",
           "Kartu berikutnya lebih *tinggi* atau *rendah*?",
@@ -98,7 +99,8 @@ export abstract class HiLow extends Blackjack {
         throw new AppUserError("Tidak ada sesi Hi-Low aktif. Mulai dengan *.hilow <taruhan>*.");
       }
 
-      const odds = computeHiLowProfitPercent(session.firstCard.value, guess);
+      const firstRankVal = getHiLowCardRankValue(session.firstCard.rank, session.firstCard.value);
+      const odds = computeHiLowProfitPercent(firstRankVal, guess);
       if (odds.winCount <= 0) {
         throw new AppUserError(
           `Nilai kartu ${formatCard(session.firstCard)} sudah di ujung batas! Pilih *${guess === "tinggi" ? "rendah" : "tinggi"}*.`,
@@ -106,11 +108,10 @@ export abstract class HiLow extends Blackjack {
       }
 
       const nextCard = this.drawCard();
-      const isSameRank = nextCard.value === session.firstCard.value;
+      const nextRankVal = getHiLowCardRankValue(nextCard.rank, nextCard.value);
+      const isSameRank = nextRankVal === firstRankVal;
       const isWin =
-        guess === "tinggi"
-          ? nextCard.value > session.firstCard.value
-          : nextCard.value < session.firstCard.value;
+        guess === "tinggi" ? nextRankVal > firstRankVal : nextRankVal < firstRankVal;
 
       const netProfit = isWin ? (session.bet * BigInt(odds.profitPercent)) / 100n : 0n;
       const payout = isWin ? session.bet + netProfit : 0n;

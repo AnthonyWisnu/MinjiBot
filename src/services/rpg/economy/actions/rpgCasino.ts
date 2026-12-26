@@ -1,6 +1,7 @@
 import { lockTenantRow } from "../../../../repositories/economyLocks.repository";
 import { applyIncomePolicyInTx } from "../incomePolicy.service";
 import { lockMemberProfilesInTx } from "../concurrencyLock.helper";
+import { assertPlayerFree } from "../playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../../errors/appUserError";
 import {
@@ -46,6 +47,7 @@ export abstract class RpgCasino extends Bansos {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "bermain casino");
 
       const remaining = Math.max(getRemainingCooldownMs(state, "casino", cooldownMs, nowMs),
         getRemainingCooldownMs(state, "casino_table", CASINO_TABLE_COOLDOWN_MS, nowMs));

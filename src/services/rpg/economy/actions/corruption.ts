@@ -1,6 +1,7 @@
 import { lockTenantRow } from "../../../../repositories/economyLocks.repository";
 import { applyIncomePolicyInTx } from "../incomePolicy.service";
 import { lockMemberProfilesInTx } from "../concurrencyLock.helper";
+import { assertPlayerFree } from "../playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../../errors/appUserError";
 import {
@@ -22,7 +23,6 @@ import { resolveCorruptionPetSynergy, SHOP_ITEM_MAP } from "../../rpgCatalog";
 import {
   getPendingWealthTax,
   getRemainingCooldownMs,
-  getRemainingJailMs,
   parseRpgState,
   serializeRpgState,
   withCrateDelta,
@@ -81,12 +81,7 @@ export abstract class Corruption extends Jobs {
       }
 
       const state = parseRpgState(profile.rpgState);
-      const jailRemaining = getRemainingJailMs(state, nowMs);
-      if (jailRemaining > 0) {
-        throw new AppUserError(
-          `Kamu sedang ditahan KPK grup! Bebas dalam *${formatRemainingDuration(jailRemaining)}*.`,
-        );
-      }
+      assertPlayerFree(state, nowMs, `melakukan .${actionKey}`);
 
       const cooldownRemaining = getRemainingCooldownMs(state, actionKey, cooldownMs, nowMs);
       if (cooldownRemaining > 0) {

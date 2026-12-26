@@ -338,7 +338,7 @@ void describe("Prioritas 4: Kontrol Inflasi (.ekonomigrup), Tema Profil (.temapr
     assert.ok(fullMenu.includes(".temaprofil"));
     assert.ok(fullMenu.includes(".ekonomigrup"));
     assert.ok(fullMenu.includes(".eventxp"));
-    assert.ok(fullMenu.includes("*── [ RPG INFINITE ] ──*"));
-    assert.ok(fullMenu.includes("*── [ DOWNLOADER ] ──*"));
+    assert.ok(fullMenu.includes("*[ RPG INFINITE ]*"));
+    assert.ok(fullMenu.includes("*[ DOWNLOADER ]*"));
   });
 });

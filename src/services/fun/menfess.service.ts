@@ -141,12 +141,12 @@ export class MenfessService {
     }
 
     const targetHeader = targetUserJid
-      ? `Untuk : @${targetUserJid.split("@")[0] ?? targetUserJid}`
-      : "Untuk : Seluruh Warga Grup";
+      ? `Untuk: @${targetUserJid.split("@")[0] ?? targetUserJid}`
+      : "Untuk: Seluruh Warga Grup";
 
     const formattedGroupCard = [
-      "*── [ MENFESS ANONIM ] ──*",
-      "Dari  : Rahasia",
+      "*[ MENFESS ANONIM ]*",
+      "Dari: Rahasia",
       targetHeader,
       "",
       `"${cleanedMessage}"`,

@@ -13,7 +13,7 @@ function createLocalFunCommand(
     aliases,
     execute: async (context: CommandContext) => {
       const picked = localFunBankService.pickRandom(name);
-      await context.reply([`*── [ ${picked.title} ] ──*`, "", picked.text].join("\n"));
+      await context.reply([`*[ ${picked.title} ]*`, "", picked.text].join("\n"));
     },
   };
 }

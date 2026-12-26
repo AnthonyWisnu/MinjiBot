@@ -1,5 +1,6 @@
 import { tenantPanelService } from "../../services/tenant/tenantPanel.service";
 import type { CommandContext, CommandDefinition } from "../../types/command";
+import { formatUserSafeError } from "../../utils/userSafeError";
 
 export const tenantPanelCommands: CommandDefinition[] = [
   {
@@ -14,13 +15,11 @@ async function handlePanel(context: CommandContext): Promise<void> {
     const result = await tenantPanelService.renderPanel(context);
     await context.reply(result.message, { mentions: result.mentions });
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatPanelError(error));
   }
 }
 
 function formatPanelError(error: unknown): string {
-  if (error instanceof Error && error.message.startsWith("[")) {
-    return error.message;
-  }
-  return "[ERROR] Terjadi kesalahan saat memuat dashboard tenant.";
+  return formatUserSafeError(error, "Gagal memuat dashboard grup. Silakan coba lagi.");
 }

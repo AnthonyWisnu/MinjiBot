@@ -126,7 +126,7 @@ void test("ManualModerationService kick removes regular user when allowed", asyn
 
   const result = await service.kick(createMentionContext(socket, "kick", "6283@s.whatsapp.net"));
 
-  assert.equal(result, "[ADMIN] User berhasil dikeluarkan dari grup.");
+  assert.equal(result, "User berhasil dikeluarkan dari grup.");
   assert.deepEqual(socket.actions, [{ action: "remove", participant: "6283@s.whatsapp.net" }]);
 });
 
@@ -141,7 +141,7 @@ void test("ManualModerationService kick removes regular user when sender is supe
 
   const result = await service.kick(createMentionContext(socket, "kick", "6283@s.whatsapp.net"));
 
-  assert.equal(result, "[ADMIN] User berhasil dikeluarkan dari grup.");
+  assert.equal(result, "User berhasil dikeluarkan dari grup.");
   assert.deepEqual(socket.actions, [{ action: "remove", participant: "6283@s.whatsapp.net" }]);
 });
 
@@ -156,7 +156,7 @@ void test("ManualModerationService kick removes regular user when sender is tena
 
   const result = await service.kick(createMentionContext(socket, "kick", "6283@s.whatsapp.net"));
 
-  assert.equal(result, "[ADMIN] User berhasil dikeluarkan dari grup.");
+  assert.equal(result, "User berhasil dikeluarkan dari grup.");
   assert.deepEqual(socket.actions, [{ action: "remove", participant: "6283@s.whatsapp.net" }]);
 });
 
@@ -171,7 +171,7 @@ void test("ManualModerationService kick removes regular admin when sender is sup
 
   const result = await service.kick(createMentionContext(socket, "kick", "6283@s.whatsapp.net"));
 
-  assert.equal(result, "[ADMIN] User berhasil dikeluarkan dari grup.");
+  assert.equal(result, "User berhasil dikeluarkan dari grup.");
   assert.deepEqual(socket.actions, [{ action: "remove", participant: "6283@s.whatsapp.net" }]);
 });
 
@@ -186,6 +186,6 @@ void test("ManualModerationService kick removes regular admin when sender is ten
 
   const result = await service.kick(createMentionContext(socket, "kick", "6283@s.whatsapp.net"));
 
-  assert.equal(result, "[ADMIN] User berhasil dikeluarkan dari grup.");
+  assert.equal(result, "User berhasil dikeluarkan dari grup.");
   assert.deepEqual(socket.actions, [{ action: "remove", participant: "6283@s.whatsapp.net" }]);
 });

@@ -1,4 +1,5 @@
 import { formatRupiah } from "../../utils/currency";
+import { uiBoldField, uiField, uiHeader } from "../../utils/mobileUi";
 import type { SlotPlayResult } from "./slotGame.service";
 
 export function formatSlotResult(result: SlotPlayResult): string {
@@ -13,12 +14,12 @@ export function formatSlotResult(result: SlotPlayResult): string {
     ? ` (Kuota XP Kasino: ${String(result.dailyXpUsed ?? 0)}/${String(result.dailyXpLimit)} XP)`
     : "";
   return [
-    "*[ MINJI SLOT ]*",
-    `Hasil: [ ${first} | ${second} | ${third} ] (${label})`,
-    `Taruhan: ${formatRupiah(result.bet)}`,
-    `Kembali: ${formatRupiah(result.payout)} (${netLabel})`,
-    `XP: +${String(result.xp)} XP${xpQuota}`,
-    `Saldo dompet: ${formatRupiah(result.balance)}`,
+    uiHeader("MINJI SLOT"),
+    uiBoldField("Hasil", `[ ${first} | ${second} | ${third} ] (${label})`),
+    uiField("Taruhan", formatRupiah(result.bet)),
+    uiField("Kembali", `${formatRupiah(result.payout)} (${netLabel})`),
+    uiField("Bonus XP", `+${String(result.xp)} XP${xpQuota}`),
+    uiField("Dompet", formatRupiah(result.balance)),
     ...(result.isAllIn && result.payout === 0n ? ["Taruhan seluruh saldo berisiko menghabiskan uangmu."] : []),
   ].join("\n");
 }

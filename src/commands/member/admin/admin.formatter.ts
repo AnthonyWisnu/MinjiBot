@@ -83,6 +83,6 @@ export function formatMaxAkunReply(res: MaxAccountResult): string {
     "Investasi: Portofolio Saham (Rp 2 M) & Kripto (Rp 1 M) penuh",
     uiField("Properti", `${String(res.propertiesCount)} unit (Semua Tier Max)`),
     `Poin/Limit: ${res.pointsBalance.toLocaleString("id-ID")} Poin | ${res.limitBalance.toLocaleString("id-ID")} Limit`,
-    "RPG V3: 3 Prestige, 5 Skill 150/150, 6 Pet Stage 4 Lv.50, 4 Alat Lv.50 Divine, Slot Waifu 4/4",
+    "RPG V3: 3 Prestige, 5 Skill 150/150, 6 Pet Stage 5 Lv.50, 4 Alat Lv.50 Divine, Slot Waifu 4/4",
   ].join("\n");
 }

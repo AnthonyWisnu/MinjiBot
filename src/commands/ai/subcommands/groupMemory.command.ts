@@ -24,7 +24,7 @@ async function handleRingkasChat(context: CommandContext): Promise<void> {
     persona: "ringkas",
     prompt: `Ringkas ${String(messageCount)} pesan terakhir grup berikut:\n\n${transcript}`,
     maxPromptChars: AI_MAX_CONTEXT_CHARS,
-    headerTitle: `*── [ RINGKASAN ${String(messageCount)} CHAT ] ──*`,
+    headerTitle: `*[ RINGKASAN ${String(messageCount)} CHAT ]*`,
   });
 }
 
@@ -52,7 +52,7 @@ async function handleTanyaChat(context: CommandContext): Promise<void> {
     persona: "tanyachat",
     prompt: `Pertanyaan: ${question}\n\nTranskrip obrolan terakhir:\n${transcript}`,
     maxPromptChars: AI_MAX_CONTEXT_CHARS,
-    headerTitle: "*── [ TANYA OBROLAN GRUP ] ──*",
+    headerTitle: "*[ TANYA OBROLAN GRUP ]*",
   });
 }
 

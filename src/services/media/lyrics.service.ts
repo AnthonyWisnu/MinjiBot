@@ -27,7 +27,7 @@ export class LyricsService {
   async searchLyrics(query: string): Promise<LyricsResult | null> {
     const normalizedQuery = query.trim();
     if (!normalizedQuery) {
-      throw new Error("[ERROR] Judul lagu wajib diisi.");
+      throw new Error("Judul lagu wajib diisi.");
     }
 
     const controller = new AbortController();
@@ -67,11 +67,11 @@ export class LyricsService {
         plainLyrics: result.plainLyrics.trim(),
       };
     } catch (error: unknown) {
-      if (error instanceof Error && error.message === "[ERROR] Judul lagu wajib diisi.") {
+      if (error instanceof Error && error.message === "Judul lagu wajib diisi.") {
         throw error;
       }
 
-      throw new Error("[ERROR] Layanan lirik sedang tidak tersedia. Silakan coba lagi nanti.");
+      throw new Error("Layanan lirik sedang tidak tersedia. Silakan coba lagi nanti.");
     } finally {
       clearTimeout(timeout);
     }

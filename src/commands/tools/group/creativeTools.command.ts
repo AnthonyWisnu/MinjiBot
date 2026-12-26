@@ -45,10 +45,10 @@ async function handleCalculator(context: CommandContext): Promise<void> {
     const result = evaluateSafeMathExpression(expr);
     await context.reply(
       [
-        "*─── [ KALKULATOR ] ───*",
+        "*[ KALKULATOR ]*",
         "",
-        `• Soal  : ${expr}`,
-        `• Hasil : *${result.toLocaleString("id-ID", { maximumFractionDigits: 8 })}*`,
+        `• Soal: ${expr}`,
+        `• Hasil: *${result.toLocaleString("id-ID", { maximumFractionDigits: 8 })}*`,
       ].join("\n"),
     );
   } catch (error: unknown) {

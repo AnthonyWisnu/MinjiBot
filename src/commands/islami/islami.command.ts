@@ -10,7 +10,7 @@ async function handleAlQuran(context: CommandContext): Promise<void> {
     if (!surahArg) {
       await context.reply(
         [
-          "*── [ AL-QURAN DIGITAL ] ──*",
+          "*[ AL-QURAN DIGITAL ]*",
           "Format: *.alquran <surah> [ayat]*",
           "Contoh:",
           "• *.alquran 1* (Al-Fatihah ayat 1-3)",
@@ -50,7 +50,7 @@ async function handleAlQuran(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*── [ ${res.surahNameLatin.toUpperCase()} (${String(res.surahNumber)}) ] ──*`,
+        `*[ ${res.surahNameLatin.toUpperCase()} (${String(res.surahNumber)}) ]*`,
         `${res.surahNameArabic} | ${res.meaning}`,
         `Turun: ${res.revelation} | Total: ${String(res.totalAyat)} ayat`,
         "",
@@ -77,19 +77,19 @@ async function handleJadwalShalat(context: CommandContext): Promise<void> {
     const jadwal = await islamiService.getJadwalShalat(city);
     await context.reply(
       [
-        "*── [ JADWAL SHALAT ] ──*",
-        `Kota    : *${jadwal.lokasi}*`,
-        `Daerah  : ${jadwal.daerah}`,
-        `Tanggal : ${jadwal.tanggal}`,
+        "*[ JADWAL SHALAT ]*",
+        `Kota: *${jadwal.lokasi}*`,
+        `Daerah: ${jadwal.daerah}`,
+        `Tanggal: ${jadwal.tanggal}`,
         "",
-        `• Imsak   : ${jadwal.imsak}`,
-        `• Subuh   : ${jadwal.subuh}`,
-        `• Terbit  : ${jadwal.terbit}`,
-        `• Dhuha   : ${jadwal.dhuha}`,
-        `• Dzuhur  : ${jadwal.dzuhur}`,
-        `• Ashar   : ${jadwal.ashar}`,
-        `• Maghrib : ${jadwal.maghrib}`,
-        `• Isya    : ${jadwal.isya}`,
+        `• Imsak: ${jadwal.imsak}`,
+        `• Subuh: ${jadwal.subuh}`,
+        `• Terbit: ${jadwal.terbit}`,
+        `• Dhuha: ${jadwal.dhuha}`,
+        `• Dzuhur: ${jadwal.dzuhur}`,
+        `• Ashar: ${jadwal.ashar}`,
+        `• Maghrib: ${jadwal.maghrib}`,
+        `• Isya: ${jadwal.isya}`,
         "",
         "_Sumber: Kemenag RI via MyQuran_",
       ].join("\n"),
@@ -112,7 +112,7 @@ async function handleAsmaulHusna(context: CommandContext): Promise<void> {
       );
       await context.reply(
         [
-          `*── [ ASMAUL HUSNA (${String(data.page)}/${String(data.totalPages)}) ] ──*`,
+          `*[ ASMAUL HUSNA (${String(data.page)}/${String(data.totalPages)}) ]*`,
           ...lines,
           "",
           "_Ketik .asmaulhusna list 2 atau .asmaulhusna <1-99>_",
@@ -128,11 +128,11 @@ async function handleAsmaulHusna(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        "*── [ ASMAUL HUSNA ] ──*",
-        `Nomor : #${String(item.number)} / 99`,
-        `Arab  : ${item.arabic}`,
-        `Latin : *${item.latin}*`,
-        `Arti  : ${item.meaning}`,
+        "*[ ASMAUL HUSNA ]*",
+        `Nomor: #${String(item.number)} / 99`,
+        `Arab: ${item.arabic}`,
+        `Latin: *${item.latin}*`,
+        `Arti: ${item.meaning}`,
         "",
         "_Ketik .asmaulhusna <1-99> atau .asmaulhusna list 1_",
       ].join("\n"),
@@ -147,7 +147,7 @@ async function handleAyatKursi(context: CommandContext): Promise<void> {
   const data = islamiService.getAyatKursi();
   await context.reply(
     [
-      "*── [ AYAT KURSI ] ──*",
+      "*[ AYAT KURSI ]*",
       `${data.surah} Ayat ${String(data.ayatNumber)}`,
       "",
       data.arabic,

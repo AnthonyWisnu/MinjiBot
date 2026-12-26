@@ -107,7 +107,7 @@ export class ModerationGuard {
     if (!context.botIsAdmin) {
       return {
         allowed: false,
-        message: "[ERROR] Bot harus menjadi admin grup untuk menjalankan aksi ini.",
+        message: "Bot harus menjadi admin grup untuk menjalankan aksi ini.",
       };
     }
 
@@ -153,14 +153,14 @@ export class ModerationGuard {
     if (!context.botIsAdmin) {
       return {
         allowed: false,
-        message: "[ERROR] Bot harus menjadi admin grup untuk menjalankan aksi ini.",
+        message: "Bot harus menjadi admin grup untuk menjalankan aksi ini.",
       };
     }
 
     if (!this.canSenderModerate(context.sender)) {
       return {
         allowed: false,
-        message: "[ERROR] Kamu tidak punya izin untuk menjalankan aksi ini.",
+        message: "Kamu tidak memiliki izin untuk menjalankan aksi ini.",
       };
     }
 
@@ -259,7 +259,7 @@ export class ModerationGuard {
 function protectedTargetResult(): ModerationGuardResult {
   return {
     allowed: false,
-    message: "[ERROR] Aksi dibatalkan. Target adalah user yang dilindungi.",
+    message: "Aksi dibatalkan. Target adalah user yang dilindungi.",
   };
 }
 

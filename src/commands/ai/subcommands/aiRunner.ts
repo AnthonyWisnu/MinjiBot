@@ -106,7 +106,8 @@ export async function runOpenRouterWithLimit(
 
     const scope = await resolveAiQuotaScope(context, access);
     if (!scope) {
-      await context.reply("Tidak ditemukan grup tenant aktif untuk memproses permintaan AI.");
+      context.markFailed?.("rejected");
+      await context.reply("Tidak ditemukan grup aktif untuk memproses permintaan AI.");
       return;
     }
 
@@ -137,7 +138,7 @@ export async function runOpenRouterWithLimit(
       return;
     }
 
-    const header = options.headerTitle ?? "*── [ MINJI AI ] ──*";
+    const header = options.headerTitle ?? "*[ MINJI AI ]*";
     await context.reply(
       [
         header,
@@ -149,8 +150,9 @@ export async function runOpenRouterWithLimit(
       { mentions: options.mentions ?? [] },
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(
-      formatUserSafeError(error, "AI sedang tidak bisa merespons saat ini. Coba lagi sebentar ya."),
+      formatUserSafeError(error, "AI sedang tidak bisa merespons saat ini. Silakan coba lagi."),
     );
   }
 }

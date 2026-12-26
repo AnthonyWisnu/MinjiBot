@@ -65,29 +65,32 @@ export const audioEffectCommands: CommandDefinition[] = [
 async function handleAudioEffect(context: CommandContext, effect: AudioEffectType): Promise<void> {
   try {
     if (!(await isMediaCommandAllowed(context))) {
+      context.markFailed?.("rejected");
       await context.reply(
-        "Fitur ini hanya tersedia di grup tenant aktif atau private chat pengguna tenant aktif.",
+        "Fitur ini hanya tersedia di grup aktif atau chat pribadi anggota grup aktif.",
       );
       return;
     }
 
     const target = resolveMediaTarget(context, ["audio", "video"]);
     if (!target) {
+      context.markFailed?.("rejected");
       await context.reply(
-        `Reply audio, voice note, atau video pendek dengan command .${context.commandName}.`,
+        `Reply audio, voice note, atau video pendek dengan perintah *.${context.commandName}*.`,
       );
       return;
     }
 
     if (target.fileLength && target.fileLength > MAX_AUDIO_INPUT_MB * BYTES_PER_MB) {
+      context.markFailed?.("rejected");
       await context.reply(`Ukuran media maksimal ${String(MAX_AUDIO_INPUT_MB)} MB.`);
       return;
     }
 
-    await context.reply("Sedang memproses audio, mohon tunggu...");
     const inputBuffer = await downloadTargetMedia(context, target);
 
     if (inputBuffer.byteLength > MAX_AUDIO_INPUT_MB * BYTES_PER_MB) {
+      context.markFailed?.("rejected");
       await context.reply(`Ukuran media maksimal ${String(MAX_AUDIO_INPUT_MB)} MB.`);
       return;
     }
@@ -105,6 +108,7 @@ async function handleAudioEffect(context: CommandContext, effect: AudioEffectTyp
       { quoted: context.message },
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     logger.error({ error, effect, chatJid: context.chatJid }, "Gagal memproses audio effect");
     await context.reply(formatUserSafeError(error, "Gagal memproses audio. Pastikan file valid."));
   }

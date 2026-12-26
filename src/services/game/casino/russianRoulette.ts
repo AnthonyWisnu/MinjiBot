@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../../rpg/economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../../rpg/economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, minBigInt } from "../../../utils/currency";
@@ -7,9 +8,11 @@ import { normalizeUserJid } from "../../../utils/jid";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { reserveCasinoXp } from "./casinoXp.policy";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { creditTreasuryInTx } from "../../rpg/autoWealthTax";
 import { RUSSIAN_ROULETTE_COOLDOWN_MS } from "../../rpg/cooldownCatalog";
 import {
   getRemainingCooldownMs,
+  isInsuranceActive,
   parseRpgState,
   serializeRpgState,
   withUgdUntil,
@@ -33,10 +36,7 @@ export abstract class RussianRoulette extends Suit {
       await lockMemberProfilesInTx(tx, groupJid, normUser);
       const prof = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
       const state = parseRpgState(prof.rpgState);
-      if (state.ugdUntil > nowMs) {
-        const remMin = Math.ceil((state.ugdUntil - nowMs) / 60_000);
-        throw new AppUserError(`Kamu masih dirawat di UGD (${String(remMin)} menit lagi)! Istirahat dulu.`);
-      }
+      assertPlayerFree(state, nowMs, "bermain Russian Roulette");
 
       const cdRem = getRemainingCooldownMs(state, "russian", RUSSIAN_ROULETTE_COOLDOWN_MS, nowMs);
       if (cdRem > 0) {
@@ -55,6 +55,19 @@ export abstract class RussianRoulette extends Suit {
       const stateWithCd = withUpdatedCooldown(state, "russian", nowMs);
 
       if (hitBullet) {
+        if (isInsuranceActive(state, "bpjs", nowMs)) {
+          await tx.groupMemberProfile.update({
+            where: { id: prof.id },
+            data: { rpgState: serializeRpgState(stateWithCd) },
+          });
+          return [
+            "*RUSSIAN ROULETTE: DOR (BPJS VIP)*",
+            "Peluru tepat di kamar #1! Beruntung *BPJS Sultan VIP* aktif sehingga penanganan medis darurat gratis dan kamu tidak masuk UGD.",
+            `Biaya UGD: Rp 0 (ditanggung BPJS)`,
+            `Dompet: ${formatRupiah(prof.moneyBalance)} | Bank: ${formatRupiah(prof.bankBalance)}`,
+          ].join("\n");
+        }
+
         const walletDebit = minBigInt(prof.moneyBalance, RUSSIAN_HIT_PENALTY);
         const bankDebit = minBigInt(prof.bankBalance, RUSSIAN_HIT_PENALTY - walletDebit);
         const totalPenalty = walletDebit + bankDebit;
@@ -67,6 +80,9 @@ export abstract class RussianRoulette extends Suit {
             rpgState: serializeRpgState(nextState),
           },
         });
+        if (totalPenalty > 0n) {
+          await creditTreasuryInTx(tx, groupJid, totalPenalty);
+        }
         if (walletDebit > 0n) {
           await this.txRepo.create(
             {
@@ -104,8 +120,8 @@ export abstract class RussianRoulette extends Suit {
 
         return [
           "*RUSSIAN ROULETTE: DOR*",
-          "Peluru tepat di kamar #1! Kamu langsung dilarikan ke *UGD selama 5 menit*.",
-          `Biaya UGD: -${formatRupiah(totalPenalty)}${bankDebit > 0n ? ` (Dompet ${formatRupiah(walletDebit)} + Bank ${formatRupiah(bankDebit)})` : ""}`,
+          `Peluru tepat di kamar #1! Kamu langsung dilarikan ke *UGD selama ${formatRemainingDuration(RUSSIAN_UGD_MS)}*.`,
+          `Biaya UGD (Kas Negara): -${formatRupiah(totalPenalty)}${bankDebit > 0n ? ` (Dompet ${formatRupiah(walletDebit)} + Bank ${formatRupiah(bankDebit)})` : ""}`,
           `Dompet: ${formatRupiah(updated.moneyBalance)} | Bank: ${formatRupiah(updated.bankBalance)}`,
         ].join("\n");
       }

@@ -3,6 +3,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
+import { creditTreasuryInTx } from "../autoWealthTax";
 import { INSURANCE_CATALOG, INSURANCE_MAP, type InsuranceSpec, type InsuranceType } from "../careerPrestigeCatalog";
 import { getRemainingJailMs, getRemainingUgdMs, parseRpgState, serializeRpgState, withInsuranceUntil } from "../rpgState";
 import type { InsuranceOverview } from "./career.types";
@@ -47,13 +48,24 @@ export abstract class Insurance extends Loan {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      const state = parseRpgState(profile.rpgState);
+      if (spec.id === "pengacara" && getRemainingJailMs(state, nowMs) > 0) {
+        throw new AppUserError(
+          "Tidak bisa membeli *Pengacara Elit* saat kamu sudah berada di penjara! Asuransi wajib dibeli sebelum tertangkap. Bayar jaminan lewat *.bebaspenjara* atau tunggu bebas.",
+        );
+      }
+      if (spec.id === "bpjs" && getRemainingUgdMs(state, nowMs) > 0) {
+        throw new AppUserError(
+          "Tidak bisa membeli *BPJS Sultan VIP* saat kamu sudah dirawat di UGD! Asuransi wajib dibeli sebelum sakit. Gunakan *.bebasugd* atau tunggu pulih.",
+        );
+      }
+
       if (profile.moneyBalance < spec.price) {
         throw new AppUserError(
           `Dompet tidak cukup! Harga *${spec.name}* = ${formatRupiah(spec.price)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
-      const state = parseRpgState(profile.rpgState);
       const baseStart = Math.max(nowMs, state.insurances[spec.id]);
       const expiresAt = baseStart + spec.durationMs;
       const nextState = withInsuranceUntil(state, spec.id, expiresAt);
@@ -68,6 +80,8 @@ export abstract class Insurance extends Loan {
       if (res.count === 0) {
         throw new AppUserError("Saldo dompet tidak cukup membeli asuransi.");
       }
+
+      await creditTreasuryInTx(tx, groupJid, spec.price / 2n);
 
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });
       await this.txRepo.create(
@@ -112,13 +126,18 @@ export abstract class Insurance extends Loan {
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      let nextState = parseRpgState(profile.rpgState);
+      if (getRemainingJailMs(nextState, nowMs) > 0 || getRemainingUgdMs(nextState, nowMs) > 0) {
+        throw new AppUserError(
+          "Tidak bisa membeli paket semua asuransi saat kamu sedang di penjara atau UGD! Selesaikan masa tahanan/perawatan terlebih dahulu.",
+        );
+      }
       if (profile.moneyBalance < totalCost) {
         throw new AppUserError(
           `Dompet tidak cukup! Harga paket semua asuransi (${String(specs.length)} polis) = ${formatRupiah(totalCost)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
         );
       }
 
-      let nextState = parseRpgState(profile.rpgState);
       const expiresAtByType = {} as Record<InsuranceType, number>;
       for (const spec of specs) {
         const baseStart = Math.max(nowMs, nextState.insurances[spec.id]);
@@ -137,6 +156,8 @@ export abstract class Insurance extends Loan {
       if (res.count === 0) {
         throw new AppUserError("Saldo dompet tidak cukup membeli paket asuransi.");
       }
+
+      await creditTreasuryInTx(tx, groupJid, totalCost / 2n);
 
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({ where: { id: profile.id } });
       await this.txRepo.create(

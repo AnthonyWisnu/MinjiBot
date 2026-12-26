@@ -4,6 +4,7 @@ import { isFlashWeatherActive } from "../../group/groupFlashEvent.cache";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import {
   BUFF_KEYS,
   parseRpgState,
@@ -126,6 +127,7 @@ export abstract class BlackMarket extends FarmHarvest {
       }
 
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "bertransaksi di Black Market");
       const nextState = withItemsDelta(state, itemDeltas);
       const res = await tx.groupMemberProfile.updateMany({
         where: { id: profile.id, moneyBalance: { gte: totalCost } },

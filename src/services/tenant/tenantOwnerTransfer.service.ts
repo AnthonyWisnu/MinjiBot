@@ -36,7 +36,7 @@ export class TenantOwnerTransferService {
 
   async transferOwner(context: CommandContext): Promise<TransferTenantOwnerResult> {
     if (!context.isGroup) {
-      throw new Error("[ERROR] Command ini hanya dapat digunakan di grup tenant aktif.");
+      throw new Error("Command ini hanya dapat digunakan di grup tenant aktif.");
     }
 
     const tenantGroup = await this.resolveActiveTenantGroup(context.chatJid);
@@ -44,23 +44,23 @@ export class TenantOwnerTransferService {
 
     const targetJid = extractTargetJidFromMessage(context);
     if (!targetJid) {
-      throw new Error("[ERROR] Target owner baru tidak valid.");
+      throw new Error("Target owner baru tidak valid.");
     }
 
     const metadata = await context.socket.groupMetadata(context.chatJid);
     const participant = this.findParticipant(metadata.participants, [targetJid]);
     if (!participant) {
-      throw new Error("[ERROR] Target owner baru tidak valid.");
+      throw new Error("Target owner baru tidak valid.");
     }
 
     const targetCandidateJids = this.getParticipantCandidateJids(participant);
     if (this.isBotTarget(context.socket, targetCandidateJids)) {
-      throw new Error("[ERROR] Bot tidak dapat dijadikan tenant owner.");
+      throw new Error("Bot tidak dapat dijadikan tenant owner.");
     }
 
     const newOwnerJid = this.getCanonicalOwnerJid(participant);
     if (tenantGroup.ownerJid && normalizeUserJid(tenantGroup.ownerJid) === newOwnerJid) {
-      throw new Error("[INFO] User tersebut sudah menjadi tenant owner.");
+      throw new Error("User tersebut sudah menjadi tenant owner.");
     }
 
     const oldOwnerJid = tenantGroup.ownerJid;
@@ -84,7 +84,7 @@ export class TenantOwnerTransferService {
       tenantGroup.isBlocked ||
       tenantGroup.expiresAt.getTime() <= Date.now()
     ) {
-      throw new Error("[ERROR] Command ini hanya dapat digunakan di grup tenant aktif.");
+      throw new Error("Command ini hanya dapat digunakan di grup tenant aktif.");
     }
 
     return tenantGroup;
@@ -108,7 +108,7 @@ export class TenantOwnerTransferService {
       return;
     }
 
-    throw new Error("[ERROR] Kamu tidak punya izin untuk memindahkan tenant owner.");
+    throw new Error("Kamu tidak punya izin untuk memindahkan tenant owner.");
   }
 
   private findParticipant(
@@ -137,12 +137,12 @@ export class TenantOwnerTransferService {
   private getCanonicalOwnerJid(participant: ParticipantOrContactLike): string {
     const ownerJid = resolveParticipantWireJid(participant);
     if (!ownerJid) {
-      throw new Error("[ERROR] Target owner baru tidak valid.");
+      throw new Error("Target owner baru tidak valid.");
     }
 
     const normalizedJid = normalizeJid(ownerJid);
     if (isGroupJid(normalizedJid) || isStatusBroadcastJid(normalizedJid)) {
-      throw new Error("[ERROR] Target owner baru tidak valid.");
+      throw new Error("Target owner baru tidak valid.");
     }
 
     return normalizeUserJid(normalizedJid);

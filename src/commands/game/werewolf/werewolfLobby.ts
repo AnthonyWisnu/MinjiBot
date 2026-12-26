@@ -19,9 +19,9 @@ export async function handleCreateLobby(
   werewolfService.createLobby(groupJid, sender);
   await context.reply(
     [
-      "*── [ LOBBY WEREWOLF DIBUKA ] ──*",
-      `Host   : ${tagOf(sender)}`,
-      `Pemain : 1/${String(WEREWOLF_MAX_PLAYERS)} (Min ${String(WEREWOLF_MIN_PLAYERS)} pemain)`,
+      "*[ LOBBY WEREWOLF DIBUKA ]*",
+      `Host: ${tagOf(sender)}`,
+      `Pemain: 1/${String(WEREWOLF_MAX_PLAYERS)} (Min ${String(WEREWOLF_MIN_PLAYERS)} pemain)`,
       "",
       "Ketik *.ww join* untuk bergabung!",
       "Host ketik *.ww mulai* setelah peserta cukup.",
@@ -40,7 +40,7 @@ export async function handleJoinLobby(
   const session = werewolfService.joinLobby(groupJid, sender);
   await context.reply(
     [
-      "*── [ LOBBY WEREWOLF ] ──*",
+      "*[ LOBBY WEREWOLF ]*",
       `${tagOf(sender)} bergabung ke desa! (${String(session.players.length)}/${String(WEREWOLF_MAX_PLAYERS)})`,
       "",
       formatRosterLines(session.players),
@@ -84,10 +84,10 @@ export async function handleStartGame(
 
   await context.reply(
     [
-      "*── [ WEREWOLF DIMULAI! ] ──*",
+      "*[ WEREWOLF DIMULAI! ]*",
       "Peran rahasia sudah dikirim ke DM masing-masing pemain!",
       "",
-      "*── [ MALAM KE-1 TIBA ] ──*",
+      "*[ MALAM KE-1 TIBA ]*",
       "Werewolf, Seer, dan Guardian silakan lakukan aksi lewat DM bot sekarang.",
       "",
       "*Daftar Pemain:*",

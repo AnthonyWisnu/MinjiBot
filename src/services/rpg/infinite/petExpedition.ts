@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration } from "../../../utils/currency";
@@ -45,6 +46,7 @@ export abstract class PetExpedition extends PetExpeditionStart {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "mengklaim hasil ekspedisi pet");
 
       if (!state.petExpedition) {
         throw new AppUserError(

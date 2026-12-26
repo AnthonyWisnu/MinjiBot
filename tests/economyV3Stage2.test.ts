@@ -62,9 +62,13 @@ test("pinjol memerlukan kolateral dan debt collector mengurangi utang dari penda
   const profile = buildMemberProfile({
     level: 15,
     moneyBalance: 10_000_000n,
-    rpgState: { career: { jobId: "kurir", level: 1, performance: 0 } },
+    rpgState: { career: { jobId: "kurir", level: 2, performance: 0 } },
   });
   assert.equal(getLoanCollateralLimit(profile, NOW), 5_000_000n);
+  assert.equal(
+    getLoanCollateralLimit({ ...profile, rpgState: { career: { jobId: "kurir", level: 1, performance: 0 } } }, NOW),
+    0n,
+  );
   assert.equal(getLoanCollateralLimit({ ...profile, level: 14 }, NOW), 0n);
   assert.equal(getLoanCollateralLimit({ ...profile, rpgState: null }, NOW), 0n);
   const state = parseRpgState({
@@ -72,7 +76,7 @@ test("pinjol memerlukan kolateral dan debt collector mengurangi utang dari penda
   });
   const outcome = applyDebtCollectorSeizure(state, 10_000n, +NOW);
   assert.equal(outcome.debtSeized, 5_000n);
-  assert.equal(outcome.remainingDebt, 7_000n);
+  assert.equal(outcome.remainingDebt, 7_200n);
   assert.equal(outcome.nextState.loan?.interest, "0");
   assert.equal(outcome.netIncome, 5_000n);
 });

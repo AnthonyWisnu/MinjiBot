@@ -1,4 +1,5 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
@@ -12,6 +13,7 @@ import {
   getStartupValuation,
   STARTUP_CREATE_COST,
   STARTUP_DIVIDEND_COOLDOWN_MS,
+  STARTUP_DIVIDEND_MAX_CYCLES,
   STARTUP_MAX_LEVEL,
   STARTUP_MIN_PLAYER_LEVEL,
   STARTUP_RECRUIT_COST,
@@ -34,8 +36,12 @@ export abstract class Startup extends CareerAdvancement {
 
     const s = state.startup;
     const elapsed = Math.max(0, now.getTime() - s.lastDividendAt);
+    const pendingCycles =
+      s.lastDividendAt <= 0
+        ? 1
+        : Math.min(STARTUP_DIVIDEND_MAX_CYCLES, Math.floor(elapsed / STARTUP_DIVIDEND_COOLDOWN_MS));
     const cd =
-      s.lastDividendAt > 0 && elapsed < STARTUP_DIVIDEND_COOLDOWN_MS
+      s.lastDividendAt > 0 && pendingCycles === 0
         ? STARTUP_DIVIDEND_COOLDOWN_MS - elapsed
         : 0;
 
@@ -51,6 +57,7 @@ export abstract class Startup extends CareerAdvancement {
           state.prestige,
         ),
         dividendCooldownMs: cd,
+        pendingCycles,
         nextUpgradeCost: s.level < STARTUP_MAX_LEVEL ? getStartupUpgradeCost(s.level) : null,
       },
       moneyBalance: profile.moneyBalance,
@@ -61,17 +68,20 @@ export abstract class Startup extends CareerAdvancement {
     groupJid: string,
     userJid: string,
     rawName: string,
+    now: Date = new Date(),
   ): Promise<{ name: string; costPaid: bigint; currentMoney: bigint }> {
     const name = rawName.trim().replace(/\s+/g, " ");
     if (name.length < 3 || name.length > 28) {
       throw new AppUserError("Nama startup harus 3 sampai 28 karakter. Contoh: .buatstartup PT Minji Jaya");
     }
 
+    const nowMs = now.getTime();
     const correlationId = generateCorrelationId();
     return this.db.$transaction(async (tx) => {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "mendirikan startup");
       if (state.startup) {
         throw new AppUserError(`Kamu sudah memiliki startup *${state.startup.name}*!`);
       }
@@ -91,7 +101,7 @@ export abstract class Startup extends CareerAdvancement {
         name,
         level: 1,
         employees: 1,
-        lastDividendAt: 0,
+        lastDividendAt: nowMs,
       });
 
       const res = await tx.groupMemberProfile.updateMany({
@@ -140,6 +150,7 @@ export abstract class Startup extends CareerAdvancement {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "merekrut karyawan startup");
       if (!state.startup) {
         throw new AppUserError("Kamu belum punya startup. Buat dulu dengan .buatstartup <nama>.");
       }
@@ -213,6 +224,7 @@ export abstract class Startup extends CareerAdvancement {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "meng-upgrade startup");
       if (!state.startup) {
         throw new AppUserError("Kamu belum punya startup. Buat dulu dengan .buatstartup <nama>.");
       }

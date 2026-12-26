@@ -16,6 +16,7 @@ import { creditTreasuryInTx } from "../autoWealthTax";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { assertEligibleForP2pEconomy } from "../economy/p2pSecurity.guard";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { parseRpgState, serializeRpgState } from "../rpgState";
 import {
   LOTTERY_BASE_SEED_POOL,
@@ -32,7 +33,8 @@ import type {
 import { newLottery } from "./lotteryState";
 import { MemberTreats } from "./memberTreats";
 
-const LOTTERY_MIN_UNIQUE_PARTICIPANTS = 3;
+const LOTTERY_MIN_UNIQUE_PARTICIPANTS = 5;
+const LOTTERY_CONSOLATION_MAX_DISTANCE = 2;
 
 export abstract class Lottery extends MemberTreats {
   // ======================== 2. LOTERE JACKPOT GRUP ========================
@@ -81,7 +83,8 @@ export abstract class Lottery extends MemberTreats {
       const correlationId = generateCorrelationId();
       await lockMemberProfilesInTx(tx, groupJid, normUser);
       const profile = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
-      assertEligibleForP2pEconomy(profile, nowMs);
+      const buyerState = assertEligibleForP2pEconomy(profile, nowMs);
+      assertPlayerFree(buyerState, nowMs, "membeli tiket lotere");
       if (profile.moneyBalance < LOTTERY_TICKET_PRICE) {
         throw new AppUserError(
           `Harga 1 tiket lotere ${formatRupiah(LOTTERY_TICKET_PRICE)}, dompetmu: ${formatRupiah(profile.moneyBalance)}.`,
@@ -113,27 +116,15 @@ export abstract class Lottery extends MemberTreats {
         tx,
       );
 
-      if (!lottery.seedFunded) {
-        if (tx.tenantGroup) {
-          await lockTenantRow(tx, groupJid);
-          const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
-          const seedDebit = tenant ? minBigInt(tenant.treasuryBalance, LOTTERY_BASE_SEED_POOL) : 0n;
-          if (tenant && seedDebit > 0n) {
-            await tx.tenantGroup.update({
-              where: { groupJid },
-              data: { treasuryBalance: tenant.treasuryBalance - seedDebit },
-            });
-          }
-          const rollover = lottery.roundNumber === 1 && lottery.tickets.length === 0 ? 0n : lottery.jackpotPool;
-          lottery.jackpotPool = minBigInt(MAX_SAFE_MONEY_BIGINT, rollover + seedDebit);
-        }
-        lottery.seedFunded = true;
-      }
-
       const treasuryRake = LOTTERY_TICKET_PRICE / 10n;
       const poolShare = LOTTERY_TICKET_PRICE - treasuryRake;
       if (treasuryRake > 0n) {
         await creditTreasuryInTx(tx, groupJid, treasuryRake);
+      }
+
+      // Reset placeholder pool ronde #1 sebelum tiket pertama dibeli agar tidak cetak uang tanpa seed riil
+      if (!lottery.seedFunded && lottery.roundNumber === 1 && lottery.tickets.length === 0) {
+        lottery.jackpotPool = 0n;
       }
 
       lottery.tickets.push({ userJid: normUser, number: ticketNumber });
@@ -181,8 +172,27 @@ export abstract class Lottery extends MemberTreats {
       }
 
       const roundNumber = lottery.roundNumber;
-      const pool = lottery.jackpotPool;
       const ticketsSnapshot = [...lottery.tickets];
+      // Subsidi seed Kas Negara hanya proporsional maks 25% dari pool tiket ronde ini (cap LOTTERY_BASE_SEED_POOL)
+      const roundTicketPool =
+        BigInt(ticketsSnapshot.length) * (LOTTERY_TICKET_PRICE - LOTTERY_TICKET_PRICE / 10n);
+      let pool = lottery.jackpotPool;
+      let seedFundedThisRound = lottery.seedFunded ?? false;
+      if (!seedFundedThisRound && tx.tenantGroup && roundTicketPool > 0n) {
+        await lockTenantRow(tx, groupJid);
+        const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
+        const maxPropSeed = minBigInt(LOTTERY_BASE_SEED_POOL, roundTicketPool / 4n);
+        const seedDebit = tenant ? minBigInt(tenant.treasuryBalance, maxPropSeed) : 0n;
+        if (tenant && seedDebit > 0n) {
+          await tx.tenantGroup.update({
+            where: { groupJid },
+            data: { treasuryBalance: tenant.treasuryBalance - seedDebit },
+          });
+          pool = minBigInt(MAX_SAFE_MONEY_BIGINT, pool + seedDebit);
+        }
+        seedFundedThisRound = true;
+      }
+
       const winningNumber = this.random.intBetween(0, 99);
 
       const exactMatches = ticketsSnapshot.filter((t) => t.number === winningNumber);
@@ -190,7 +200,7 @@ export abstract class Lottery extends MemberTreats {
       let matchedEntries: LotteryTicketEntry[] = [];
       let payoutPool = 0n;
       let nextPool = pool;
-      let nextSeedFunded = lottery.seedFunded ?? false;
+      let nextSeedFunded = seedFundedThisRound;
       let xpReward = 0;
 
       if (exactMatches.length > 0) {
@@ -206,7 +216,7 @@ export abstract class Lottery extends MemberTreats {
           const dist = Math.abs(t.number - winningNumber);
           if (dist < minDist) minDist = dist;
         }
-        if (minDist <= 5) {
+        if (minDist <= LOTTERY_CONSOLATION_MAX_DISTANCE) {
           outcome = "consolation";
           matchedEntries = ticketsSnapshot.filter(
             (t) => Math.abs(t.number - winningNumber) === minDist,

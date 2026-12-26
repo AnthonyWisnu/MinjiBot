@@ -233,19 +233,21 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     assert.equal(legacyBreakdown.accruedInterest, 1_000_000n);
   });
 
-  void it("Anti-Scalp Saham & Kripto: pajak berjenjang (<2j 15%, 2-6j 8%, >=6j 2%), capital gain tax 10%, batas posisi & anti 1-lot bypass", async () => {
+  void it("Pasar Saham & Kripto: pajak flat 1% (0,5% bursa + 0,5% Kas Negara), tanpa CGT, batas posisi & bebas jual", async () => {
     resetDynamicMarketsForTests();
 
-    // Settlement math check
+    // Settlement math check: 1% flat di semua durasi, 0% CGT, 50/50 split burn/kas
     const sShort = calculateMarketSellSettlement({
       grossProceeds: 1_000_000n,
       avgUnitCost: 1_000_000n,
       quantity: 1,
       boughtAtMs: 1_000_000,
-      nowMs: 1_000_000 + 60 * 60 * 1000, // 1h (<2h)
+      nowMs: 1_000_000 + 60 * 1000,
     });
     assert.equal(sShort.sellTaxBps, EXCHANGE_SCALP_SHORT_TAX_BPS);
-    assert.equal(sShort.exchangeFee, 150_000n);
+    assert.equal(sShort.exchangeFee, 10_000n);
+    assert.equal(sShort.treasuryTax, 5_000n);
+    assert.equal(sShort.brokerFee, 5_000n);
     assert.equal(sShort.capitalGainTax, 0n);
 
     const sMedium = calculateMarketSellSettlement({
@@ -253,23 +255,23 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
       avgUnitCost: 800_000n,
       quantity: 1,
       boughtAtMs: 1_000_000,
-      nowMs: 1_000_000 + 4 * 60 * 60 * 1000, // 4h (2-6h)
+      nowMs: 1_000_000 + 4 * 60 * 60 * 1000,
     });
-    assert.equal(sMedium.sellTaxBps, EXCHANGE_SCALP_MEDIUM_TAX_BPS); // 8% = 80k -> after 920k, profit 120k -> cap gain 12k
-    assert.equal(sMedium.exchangeFee, 80_000n);
-    assert.equal(sMedium.capitalGainTax, 12_000n);
-    assert.equal(EXCHANGE_CAPITAL_GAIN_TAX_BPS, 1000);
+    assert.equal(sMedium.sellTaxBps, EXCHANGE_SCALP_MEDIUM_TAX_BPS);
+    assert.equal(sMedium.exchangeFee, 10_000n);
+    assert.equal(sMedium.capitalGainTax, 0n);
+    assert.equal(EXCHANGE_CAPITAL_GAIN_TAX_BPS, 0);
 
     const sNormal = calculateMarketSellSettlement({
       grossProceeds: 1_000_000n,
       avgUnitCost: 500_000n,
       quantity: 1,
       boughtAtMs: 1_000_000,
-      nowMs: 1_000_000 + 9 * 60 * 60 * 1000, // 9h (>=6h)
+      nowMs: 1_000_000 + 9 * 60 * 60 * 1000,
     });
-    assert.equal(sNormal.sellTaxBps, EXCHANGE_SELL_TAX_BPS); // 2% = 20k -> after 980k, profit 480k -> cap gain 48k
-    assert.equal(sNormal.exchangeFee, 20_000n);
-    assert.equal(sNormal.capitalGainTax, 48_000n);
+    assert.equal(sNormal.sellTaxBps, EXCHANGE_SELL_TAX_BPS);
+    assert.equal(sNormal.exchangeFee, 10_000n);
+    assert.equal(sNormal.capitalGainTax, 0n);
 
     // Weighted timestamp mencegah 1-lot anchor bypass
     const nowMs = 1_796_000_000_000;
@@ -370,13 +372,13 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     );
   });
 
-  void it(".dividensaham membayar 3%/hari hanya untuk saham yang di-hold >= 24 jam & enforce cooldown 24 jam", async () => {
+  void it(".dividensaham membayar 3%/hari berbasis baseLotPrice, menabung hingga 7 hari per batch & anti-exploit", async () => {
     resetDynamicMarketsForTests();
     const h = createMarketTestHarness();
     const t0 = new Date("2026-11-30T05:00:00Z"); // 12:00 WIB
     const t0Ms = t0.getTime();
 
-    // TLKM baru 10 jam (<24 jam), ANTM sudah >= 24 jam (30 jam)
+    // TLKM baru 10 jam (<24 jam), ANTM sudah 30 jam (1 hari)
     let state = createDefaultRpgState();
     state = withStockHolding(state, "TLKM", {
       lots: 100,
@@ -406,29 +408,30 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
       h.db as never,
     );
 
-    const antmPrice = exp.getStockMarket(t0).find((q) => q.ticker === "ANTM")?.lotPrice ?? 0n;
-    assert.ok(antmPrice > 0n);
-
     const divRes = await exp.claimStockDividend(GROUP_JID, USER_A, t0);
     assert.equal(divRes.eligibleTickers.length, 1);
     assert.equal(divRes.eligibleTickers[0]?.ticker, "ANTM");
+    assert.equal(divRes.eligibleTickers[0]?.days, 1);
     assert.deepEqual(divRes.ineligibleTickers, ["TLKM"]);
     assert.equal(STOCK_DIVIDEND_RATE_BPS, 300);
-    const grossDiv = (antmPrice * 200n * BigInt(STOCK_DIVIDEND_RATE_BPS)) / 10_000n;
+    // ANTM baseLotPrice = 280.000 -> 200 lot * 280k * 3% = 1.680.000 gross, -10% PPh = 1.512.000 net
+    const grossDiv = (280_000n * 200n * BigInt(STOCK_DIVIDEND_RATE_BPS)) / 10_000n;
     const expectedDiv = grossDiv - (grossDiv * 1_000n) / 10_000n;
+    assert.equal(divRes.grossDividend, grossDiv);
     assert.equal(divRes.dividendMoney, expectedDiv);
 
-    // Klaim ulang sebelum 24 jam ditolak
+    // Klaim ulang 1 jam kemudian ditolak karena belum ada batch mencapai 24 jam lagi
     await assert.rejects(
       () => exp.claimStockDividend(GROUP_JID, USER_A, new Date(t0Ms + 3_600_000)),
-      /setiap 24 jam/i,
+      /mencapai 24 jam/i,
     );
 
-    // Klaim setelah >= 24 jam kembali terbuka dan TLKM sudah ikut eligible
-    const divDay2 = await exp.claimStockDividend(GROUP_JID, USER_A, new Date(t0Ms + 24 * 3_600_000));
-    assert.equal(divDay2.eligibleTickers.length, 2);
+    // Klaim setelah 5 hari kemudian -> ANTM & TLKM sama-sama cair multi-hari!
+    const divDay5 = await exp.claimStockDividend(GROUP_JID, USER_A, new Date(t0Ms + 5 * 86_400_000));
+    assert.equal(divDay5.eligibleTickers.length, 2);
+    assert.equal(divDay5.maxDaysClaimed, 5);
 
-    // Kalau hanya punya saham < 24 jam, ditolak dengan pesan hold 24 jam
+    // Kalau hanya punya saham < 24 jam, ditolak dengan pesan 24 jam
     let freshState = createDefaultRpgState();
     freshState = withStockHolding(freshState, "TLKM", {
       lots: 10,
@@ -441,7 +444,7 @@ void describe("Deposito 250Jt (1,5%/hari), Anti-Scalp Saham & Kripto, Dividen Sa
     });
     await assert.rejects(
       () => exp.claimStockDividend(GROUP_JID, "628999@s.whatsapp.net", t0),
-      /selama 24 jam/i,
+      /mencapai 24 jam/i,
     );
   });
 

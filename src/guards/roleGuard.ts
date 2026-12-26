@@ -1,5 +1,6 @@
 import { env } from "../config/env";
 import { logger } from "../config/logger";
+import { AppUserError } from "../errors/appUserError";
 import { TenantAdminRepository } from "../repositories/tenantAdmin.repository";
 import { TenantGroupRepository } from "../repositories/tenantGroup.repository";
 import type { Role } from "../types/role";
@@ -139,7 +140,7 @@ export class RoleGuard {
 
   assertRole(role: Role, allowedRoles: readonly Role[]): void {
     if (!this.hasRole(role, allowedRoles)) {
-      throw new Error("Akses command tidak diizinkan");
+      throw new AppUserError("Akses perintah tidak diizinkan untuk peranmu.");
     }
   }
 

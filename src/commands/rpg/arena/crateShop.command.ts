@@ -11,6 +11,7 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const rawArg = (context.args[0] ?? "").trim().toLowerCase();
   if (!rawArg) {
+    context.markFailed?.("rejected");
     await context.reply(
       [
         "Format: .belikotak <common|uncommon|mythic> [jumlah]",
@@ -38,14 +39,16 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
       crate = "common";
       qty = Math.min(10, Math.floor(budget / POINT_SHOP_CRATE_PRICES.common));
     } else {
+      context.markFailed?.("rejected");
       await context.reply(
-        `Minimal ${String(POINT_SHOP_CRATE_PRICES.common)} Poin untuk membeli Common Crate. Lihat *.tokopoin*!`,
+        `Minimal ${String(POINT_SHOP_CRATE_PRICES.common)} Poin untuk membeli Common Crate. Lihat *.tokopoin*.`,
       );
       return;
     }
   }
 
   if (!crate) {
+    context.markFailed?.("rejected");
     await context.reply("Pilih peti: *common*, *uncommon*, atau *mythic*. Contoh: .belikotak uncommon 1");
     return;
   }
@@ -60,16 +63,17 @@ async function handleBeliKotak(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        "*BELI PETI DENGAN POIN*",
-        `*Pembeli*: ${tagOf(sender)}`,
-        `*Item*: ${String(res.quantity)}x ${res.crate.toUpperCase()} CRATE`,
-        `*Biaya*: -${res.pointsSpent.toLocaleString("id-ID")} Poin`,
-        `*Sisa Poin*: ${res.currentPoints.toLocaleString("id-ID")} Poin`,
-        `*Stok Peti*: ${String(res.ownedCrates)}x (Buka: *.open ${res.crate}*)`,
+        "*[ BELI PETI DENGAN POIN ]*",
+        `Pembeli: ${tagOf(sender)}`,
+        `Item: *${String(res.quantity)}x ${res.crate.toUpperCase()} CRATE*`,
+        `Biaya: *-${res.pointsSpent.toLocaleString("id-ID")} Poin*`,
+        `Sisa Poin: *${res.currentPoints.toLocaleString("id-ID")} Poin*`,
+        `Stok Peti: *${String(res.ownedCrates)}x* (Buka: *.open ${res.crate}*)`,
       ].join("\n"),
       { mentions: [sender] },
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal membeli peti dengan poin."));
   }
 }

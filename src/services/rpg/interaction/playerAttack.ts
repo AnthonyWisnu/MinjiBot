@@ -1,4 +1,5 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
+import { creditTreasuryInTx } from "../autoWealthTax";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import {
@@ -14,6 +15,7 @@ import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { ATTACK_COOLDOWN_MS } from "../cooldownCatalog";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { assertPvpTargetAllowed, protectPvpTarget } from "../economy/pvpProtection";
 import {
   ENCHANT_AEGIS_SULTAN_LOSS_CUT_PCT,
@@ -66,12 +68,7 @@ export abstract class PlayerAttack extends DungeonRaid {
       const target = await this.profileRepo.findByGroupAndUser(groupJid, normTarget, tx);
 
       const attackerState = parseRpgState(attacker.rpgState);
-      const attackerUgd = getRemainingUgdMs(attackerState, nowMs);
-      if (attackerUgd > 0) {
-        throw new AppUserError(
-          `Kamu sedang dirawat di UGD! Pulih dalam *${formatRemainingDuration(attackerUgd)}*.`,
-        );
-      }
+      assertPlayerFree(attackerState, nowMs, "menyerang pemain lain");
 
       if (attackerState.hp < 20) {
         throw new AppUserError(
@@ -174,11 +171,20 @@ export abstract class PlayerAttack extends DungeonRaid {
         await tx.groupMemberProfile.update({
           where: { id: target.id }, data: { rpgState: serializeRpgState(protectedTarget) },
         });
-        // Serangan gagal, kena counter damage (+ pantulan Thorns) dan denda 5% dompet maks Rp 250rb
+        // Serangan gagal, kena counter damage (+ pantulan Thorns) dan denda 5% saldo likuid maks Rp 250rb -> Kas Negara
         const baseCounter = 20;
         const thornsExtraHp = thornsReflectPct > 0 ? Math.round((baseCounter * thornsReflectPct) / 100) : 0;
-        const attackerHpAfter = Math.max(0, attackerState.hp - (baseCounter + thornsExtraHp));
-        nextAttackerState = withHp(nextAttackerState, attackerHpAfter);
+        const rawAttackerHpAfter = Math.max(0, attackerState.hp - (baseCounter + thornsExtraHp));
+        let attackerSentToUgd = false;
+        let finalAttackerHp = rawAttackerHpAfter;
+        if (rawAttackerHpAfter === 0) {
+          finalAttackerHp = UGD_STABILIZED_HP;
+          if (!isInsuranceActive(attackerState, "bpjs", nowMs)) {
+            attackerSentToUgd = true;
+            nextAttackerState = withUgdUntil(nextAttackerState, nowMs + UGD_DURATION_MS);
+          }
+        }
+        nextAttackerState = withHp(nextAttackerState, finalAttackerHp);
         const { failFine, actorMoneyAfter } = await applyPvpActionFailFineInTx({
           tx,
           txRepo: this.txRepo,
@@ -190,8 +196,11 @@ export abstract class PlayerAttack extends DungeonRaid {
           correlationId,
           note: "pvp_fail_fine",
           xpIncrement: applyGroupXpEvent(groupJid, 20, nowMs),
-          errorMessage: "Saldo dompet berubah saat serangan ditangkis.",
+          errorMessage: "Saldo dompet/bank berubah saat serangan ditangkis.",
         });
+        if (failFine > 0n) {
+          await creditTreasuryInTx(tx, groupJid, failFine);
+        }
 
         return {
           success: false,
@@ -201,9 +210,10 @@ export abstract class PlayerAttack extends DungeonRaid {
           defenderPower,
           damageDealt: 0,
           targetHpAfter: targetState.hp,
-          attackerHpAfter,
+          attackerHpAfter: finalAttackerHp,
           sentToUgd: false,
-          ugdMinutes: 0,
+          attackerSentToUgd,
+          ugdMinutes: attackerSentToUgd ? 15 : 0,
           moneyLooted: 0n,
           failFinePaid: failFine,
           attackerMoney: actorMoneyAfter,
@@ -211,10 +221,10 @@ export abstract class PlayerAttack extends DungeonRaid {
         };
       }
 
-      // Serangan tembus!
+      // Serangan tembus! Hanya gear dengan durability > 0 yang menghitung damage & defense
       const damageDealt = Math.max(
         15,
-        35 + attackerState.tools.sword.level * 5 - targetState.tools.armor.level * 4,
+        35 + effectiveAttackerSword * 5 - effectiveTargetArmor * 4,
       );
       if (thornsReflectPct > 0) {
         const reflectedHp = Math.max(3, Math.round((damageDealt * thornsReflectPct) / 100));
@@ -224,10 +234,14 @@ export abstract class PlayerAttack extends DungeonRaid {
         );
       }
       const rawTargetHp = Math.max(0, targetState.hp - damageDealt);
-      const sentToUgd = rawTargetHp === 0;
-      const finalTargetHp = sentToUgd ? UGD_STABILIZED_HP : rawTargetHp;
+      const victimProtectedByBpjs = rawTargetHp === 0 && isInsuranceActive(targetState, "bpjs", nowMs);
+      const sentToUgd = rawTargetHp === 0 && !victimProtectedByBpjs;
+      const finalTargetHp = rawTargetHp === 0 ? UGD_STABILIZED_HP : rawTargetHp;
 
       let nextTargetState = withHp(protectedTarget, finalTargetHp);
+      if (effectiveTargetArmor > 0) {
+        nextTargetState = withToolsDurabilityDelta(nextTargetState, { armor: -3 });
+      }
       if (sentToUgd) {
         nextTargetState = withUgdUntil(nextTargetState, nowMs + UGD_DURATION_MS);
       }
@@ -299,9 +313,13 @@ export abstract class PlayerAttack extends DungeonRaid {
         tx,
       );
 
-      await applyIncomePolicyInTx({
-        tx, profile: updatedAttacker, grossIncome: creditAttacker, correlationId: correlationId,
-        txRepo: this.txRepo, now: now,
+      const settledAttacker = await applyIncomePolicyInTx({
+        tx,
+        profile: updatedAttacker,
+        grossIncome: creditAttacker,
+        correlationId: correlationId,
+        txRepo: this.txRepo,
+        now: now,
       });
       return {
         success: true,
@@ -313,9 +331,10 @@ export abstract class PlayerAttack extends DungeonRaid {
         targetHpAfter: finalTargetHp,
         attackerHpAfter: nextAttackerState.hp,
         sentToUgd,
+        victimProtectedByBpjs,
         ugdMinutes: sentToUgd ? 15 : 0,
         moneyLooted,
-        attackerMoney: updatedAttacker.moneyBalance,
+        attackerMoney: settledAttacker.moneyBalance,
         targetMoney: updatedTarget.moneyBalance,
       };
     });

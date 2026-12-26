@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRupiah } from "../../../utils/currency";
@@ -39,6 +40,7 @@ export abstract class Deposito extends Salary {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "membuka deposito");
       if (state.deposito) {
         throw new AppUserError(
           "Kamu masih punya deposito aktif! Cairkan dulu pakai .cairdeposito sebelum membuka deposito baru.",
@@ -128,6 +130,7 @@ export abstract class Deposito extends Salary {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "mencairkan deposito");
       const breakdown = resolveDepositoBreakdown(state, nowMs);
       if (!breakdown.active) {
         throw new AppUserError(

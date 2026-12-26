@@ -17,16 +17,16 @@ export function formatPrestigeOverviewMessage(sender: string, info: PrestigeOver
   return [
     uiHeader("STATUS PRESTIGE"),
     uiField("Pemain", tagOf(sender)),
-    uiBoldField("Bintang", `★${String(info.prestige)} / ★${String(info.maxPrestige)}`),
+    uiBoldField("Prestige", `Bintang ${String(info.prestige)} / ${String(info.maxPrestige)}`),
     uiBoldField("Boost", `+${String(info.currentBoostPercent)}% XP Musiman`),
     uiField("Level", `Lv.${String(info.playerLevel)} (Min Lv.${String(PRESTIGE_MIN_PLAYER_LEVEL)})`),
     "",
     ...(info.nextCost
       ? [
-          uiSection(`Target Prestige ★${String(info.prestige + 1)}`),
+          uiSection(`Target Prestige Bintang ${String(info.prestige + 1)}`),
           uiBullet(`Biaya: *${formatCompactRupiah(info.nextCost)}*`),
           uiBullet(
-            `Bonus: +${String(PRESTIGE_BONUS_PERCENT_PER_STAR)}% permanen, +${String(PRESTIGE_REWARD_LIMIT)} Limit, +${String(PRESTIGE_REWARD_POINTS)} Poin`,
+            `Bonus: +${String(PRESTIGE_BONUS_PERCENT_PER_STAR)}% XP musiman (+Legacy Star), +${String(PRESTIGE_REWARD_LIMIT)} Limit, +${String(PRESTIGE_REWARD_POINTS)} Poin`,
           ),
           "",
           uiQuickNav([".rebirth"]),
@@ -38,7 +38,7 @@ export function formatPrestigeOverviewMessage(sender: string, info: PrestigeOver
 export function formatRebirthCaption(sender: string, res: RebirthResult): string {
   return [
     uiHeader("REBIRTH PRESTIGE SUKSES"),
-    `${tagOf(sender)} menembus *PRESTIGE ★${String(res.newPrestige)}*.`,
+    `${tagOf(sender)} menembus *PRESTIGE BINTANG ${String(res.newPrestige)}*.`,
     uiBoldField("Boost Musiman", `+${String(res.newBoostPercent)}% XP (+Legacy Star permanen)`),
     uiField("Hadiah Langsung", `+${String(res.limitBonus)} Limit | +${String(res.pointsBonus)} Poin`),
     uiField("Biaya Rebirth", `-${formatRupiah(res.costPaid)}`),
@@ -48,7 +48,7 @@ export function formatRebirthCaption(sender: string, res: RebirthResult): string
 
 export function formatTopPrestigeMessage(rows: readonly TopPrestigeEntry[]): string {
   const lines = rows.map(
-    (r, idx) => `${String(idx + 1)}. ${tagOf(r.userJid)}: *★${String(r.prestige)}* (Lv.${String(r.level)})`,
+    (r, idx) => `${String(idx + 1)}. ${tagOf(r.userJid)}: *Bintang ${String(r.prestige)}* (Lv.${String(r.level)})`,
   );
   return [uiHeader("TOP PRESTIGE GRUP"), "", ...lines].join("\n");
 }

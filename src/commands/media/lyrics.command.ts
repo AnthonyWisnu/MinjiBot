@@ -45,7 +45,8 @@ async function handleLyrics(
   try {
     const { documentMode, query } = resolveLyricsRequest(context, deps.lastPlayedService);
     if (!query) {
-      await context.reply("[ERROR] Judul lagu wajib diisi.\nContoh: .lirik rumah ke rumah hindia");
+      context.markFailed?.("rejected");
+      await context.reply("Judul lagu wajib diisi.\nContoh: *.lirik rumah ke rumah hindia*");
       return;
     }
 
@@ -64,11 +65,12 @@ async function handleLyrics(
 
       const lyrics = await deps.lyricsService.searchLyrics(query);
       if (!lyrics) {
+        context.markFailed?.("rejected");
         if (reserved && reservation !== null) {
           await refundFeatureLimit(reservation);
         }
         await context.reply(
-          "[INFO] Lirik tidak ditemukan. Coba gunakan format: .lirik <judul> - <artis>",
+          "Lirik tidak ditemukan. Coba gunakan format: *.lirik <judul> - <artis>*",
         );
         return;
       }
@@ -90,7 +92,8 @@ async function handleLyrics(
       throw error;
     }
   } catch (error: unknown) {
-    await context.reply(formatUserSafeError(error, "[ERROR] Lirik gagal diproses."));
+    context.markFailed?.("error");
+    await context.reply(formatUserSafeError(error, "Lirik gagal diproses. Silakan coba lagi."));
   }
 }
 

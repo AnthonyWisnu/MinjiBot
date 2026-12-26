@@ -30,7 +30,7 @@ export async function renderSultanBlackCardImage(input: SultanBlackCardInput): P
   const safeRank = escapeXml(`${input.rank} • Lv.${String(input.level)}`);
   const stars =
     input.prestige > 0
-      ? `PRESTIGE ${"★".repeat(Math.min(5, input.prestige))}${input.prestige > 5 ? `+${String(input.prestige - 5)}` : ""}`
+      ? `PRESTIGE BINTANG ${String(input.prestige)}`
       : "STANDARD TIER";
   const wealthRankText =
     input.wealthPosition > 0 ? `TOP #${String(input.wealthPosition)} TERKAYA` : "SULTAN GRUP";

@@ -139,6 +139,7 @@ export interface ClanWarResult {
   loserClanName: string;
   winnerWarWins: number;
   treasuryLoot: bigint;
+  warTax?: bigint;
   winnerTreasuryAfter: bigint;
   loserTreasuryAfter: bigint;
   memberBonusMoney: bigint;

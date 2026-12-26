@@ -3,7 +3,7 @@ import { formatRemainingDuration } from "../../../utils/currency";
 import { toWibDateKey } from "../../../utils/wibDate";
 import { getRemainingCooldownMs, withUpdatedCooldown, type MemberRpgState } from "../rpgState";
 
-export const STOCK_ORDER_COOLDOWN_MS = 3 * 60 * 1000;
+export const STOCK_ORDER_COOLDOWN_MS = 20_000;
 export const STOCK_DAILY_BUY_LIMIT = 1_500;
 
 export function assertStockOrderAvailable(state: MemberRpgState, nowMs: number): void {
@@ -57,7 +57,7 @@ export function updateStockOrder(
   );
 }
 
-export const SHOCK_LIQUIDITY_SPREAD_BPS = 250n;
+export const SHOCK_LIQUIDITY_SPREAD_BPS = 150n;
 
 export function stockOrderSlippage(
   gross: bigint,
@@ -65,10 +65,10 @@ export function stockOrderSlippage(
   shockedSide?: "buy_crash" | "sell_pump" | null,
 ): bigint {
   let bps = 0n;
-  if (gross > 10_000_000n) {
-    const extraSteps = (gross - 10_000_000n) / 10_000_000n;
+  if (gross > 25_000_000n) {
+    const extraSteps = (gross - 25_000_000n) / 25_000_000n;
     const rawBps = 20n + extraSteps * 20n;
-    bps += rawBps > 300n ? 300n : rawBps;
+    bps += rawBps > 200n ? 200n : rawBps;
   }
   if (shockedSide === "buy_crash" || shockedSide === "sell_pump") {
     bps += SHOCK_LIQUIDITY_SPREAD_BPS;

@@ -11,9 +11,11 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
   void it("Pemilu, Presiden, Lotere, Bounty, dan Event XP bertahan setelah restart & tidak saling menimpa", async () => {
     clearGroupXpEventCacheForTests();
     const h = createSharedPersistenceHarness();
+    const userD = "6281111111114@s.whatsapp.net";
     h.seedProfile(USER_A, { level: 30, messageCount: 60 });
     h.seedProfile(USER_B, { level: 30, messageCount: 60 });
     h.seedProfile(USER_C, { level: 30, messageCount: 60 });
+    h.seedProfile(userD, { level: 30, messageCount: 60 });
     const now = new Date("2026-11-27T10:00:00Z");
 
     // 1. Politics: start election, register candidate, cast vote, finalize -> President
@@ -28,7 +30,7 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
     await politics1.inspectOrStartElection(GROUP_JID, USER_A, now);
     await politics1.registerCandidate(GROUP_JID, USER_A, "Anti Inflasi!", now);
     await politics1.castVote(GROUP_JID, USER_B, USER_A, now);
-    await politics1.castVote(GROUP_JID, USER_A, USER_A, now);
+    await politics1.castVote(GROUP_JID, userD, USER_A, now);
     await politics1.castVote(GROUP_JID, USER_C, USER_A, now);
     const after6h = new Date(now.getTime() + 6 * 3_600_000 + 1_000);
     await politics1.finalizeElection(GROUP_JID, true, after6h);
@@ -78,7 +80,7 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
     assert.ok(presAfterRestart.president);
     assert.equal(presAfterRestart.president.presidentJid, USER_A);
     assert.equal(presAfterRestart.president.slogan, "Anti Inflasi!");
-    assert.equal(presAfterRestart.president.totalDistributed, 700_000n);
+    assert.equal(presAfterRestart.president.totalDistributed, 1_050_000n);
     assert.ok(presAfterRestart.budgetCooldownMs > 0);
 
     const arena2 = new ArenaGiveawayShopService(
@@ -91,7 +93,8 @@ void describe("Prioritas 1: Persistensi Event Jangka Panjang (Pemilu/Presiden, L
     assert.equal(lotteryAfterRestart.tickets.length, 2);
     assert.equal(lotteryAfterRestart.tickets[0]?.number, 42);
     assert.equal(lotteryAfterRestart.tickets[1]?.number, 77);
-    assert.equal(lotteryAfterRestart.jackpotPool, 340_000n);
+    // Subsidi Kas Negara hanya ditambahkan saat undian valid (>= 5 peserta unik), sehingga pool 2 tiket = 2 x 45.000
+    assert.equal(lotteryAfterRestart.jackpotPool, 90_000n);
 
     const raid2 = new RaidFarmBuffBountyService(
       h.profileRepo,

@@ -30,6 +30,7 @@ function formatDailyResult(result: DailyClaimResult): string {
 
 async function executeDaily(context: CommandContext): Promise<void> {
   if (!context.isGroup || !context.tenantGroup) {
+    context.markFailed?.("rejected");
     await context.reply("Perintah ini hanya bisa digunakan di grup aktif.");
     return;
   }
@@ -48,9 +49,11 @@ async function executeDaily(context: CommandContext): Promise<void> {
     await context.reply(formatDailyResult(result));
   } catch (error: unknown) {
     if (error instanceof DuplicateOperationError) {
+      context.markFailed?.("rejected");
       await context.reply("Bonus harian sudah diambil hari ini. Coba lagi besok.");
       return;
     }
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal mengambil bonus harian. Silakan coba lagi."));
   }
 }

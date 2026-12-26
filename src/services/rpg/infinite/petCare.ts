@@ -2,6 +2,7 @@ import { AppUserError } from "../../../errors/appUserError";
 import { toWibDateKey } from "../../../utils/wibDate";
 import { isFlashWeatherActive } from "../../group/groupFlashEvent.cache";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import {
   applyPetExpGain,
   getNextPetEvolutionSpec,
@@ -53,6 +54,7 @@ export abstract class PetCare extends OpenCrates {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, now.getTime(), "merawat pet");
       const currentPet = state.pets[pet];
       const stage = clampPetStage(currentPet.stage);
       const petLabel = getPetDisplayName(pet, stage);
@@ -212,6 +214,7 @@ export abstract class PetCare extends OpenCrates {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "mengganti pet aktif");
       const targetPet = state.pets[petId];
       if (targetPet.level <= 0) {
         throw new AppUserError(

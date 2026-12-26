@@ -3,8 +3,10 @@ import type {
   ReleaseStatusResult,
 } from "../../../services/rpg/careerPrestige.service";
 import {
-  BAIL_RATE_PER_MINUTE,
-  MIN_DYNAMIC_BAIL_COST,
+  JAIL_BAIL_RATE_PER_MINUTE,
+  JAIL_BASE_BAIL_COST,
+  UGD_BASE_RELEASE_COST,
+  UGD_RELEASE_RATE_PER_MINUTE,
   type InsuranceSpec,
   type InsuranceType,
 } from "../../../services/rpg/careerPrestigeCatalog";
@@ -23,25 +25,27 @@ export function formatInsuranceOverviewMessage(sender: string, info: InsuranceOv
         ? `*AKTIF* (${formatRemainingDuration(item.remainingMs)})`
         : "_Belum aktif_";
     return [
-      `*${String(idx + 1)}. ${item.spec.name}* (\`${item.spec.id}\`)`,
+      `*${String(idx + 1)}. ${item.spec.name}* (${item.spec.id})`,
       uiBullet(`Premi: *${formatCompactRupiah(item.spec.price)}*/24 jam`),
       uiBullet(`Status: ${stateText}`),
       uiBullet(`Manfaat: ${item.spec.benefit}`),
     ].join("\n");
   });
 
-  const dynamicRate = `${formatCompactRupiah(BAIL_RATE_PER_MINUTE)}/mnt (min ${formatCompactRupiah(MIN_DYNAMIC_BAIL_COST)})`;
+  const jailRate = `${formatCompactRupiah(JAIL_BASE_BAIL_COST)} + ${formatCompactRupiah(JAIL_BAIL_RATE_PER_MINUTE)}/mnt`;
+  const ugdRate = `${formatCompactRupiah(UGD_BASE_RELEASE_COST)} + ${formatCompactRupiah(UGD_RELEASE_RATE_PER_MINUTE)}/mnt`;
   return [
     uiHeader("ASURANSI & PROTEKSI"),
     uiField("Pemilik", tagOf(sender)),
     uiBoldField("Dompet", formatCompactRupiah(info.moneyBalance)),
+    "Catatan: Asuransi wajib dibeli sebelum masuk penjara atau UGD.",
     "",
     ...lines,
     "",
-    uiSection("Perintah Cepat"),
-    uiBullet("`.beliasuransi <brankas|bpjs|pengacara|all>`"),
-    uiBullet(`\`.bebaspenjara\` (${dynamicRate} / gratis Pengacara)`),
-    uiBullet(`\`.bebasugd\` (${dynamicRate} / gratis BPJS)`),
+    uiSection("Tarif Tebusan & Perintah"),
+    uiBullet("*.beliasuransi <brankas|bpjs|pengacara|all>*"),
+    uiBullet(`*.bebaspenjara* (${jailRate} / gratis Pengacara)`),
+    uiBullet(`*.bebasugd* (${ugdRate} / gratis BPJS)`),
   ].join("\n");
 }
 
@@ -64,7 +68,7 @@ export function formatAllInsurancesBoughtMessage(
     ...lines,
     uiField("Total", `-${formatRupiah(res.totalCost)}`),
     uiField("Dompet", formatRupiah(res.currentMoney)),
-    uiQuickNav([".asuransi", ".status"]),
+    uiQuickNav([".asuransi", ".profile", ".cd"]),
   ].join("\n");
 }
 
@@ -79,7 +83,7 @@ export function formatSingleInsuranceBoughtMessage(
     uiField("Manfaat", res.spec.benefit),
     uiField("Biaya", `-${formatRupiah(res.spec.price)}`),
     uiField("Dompet", formatRupiah(res.currentMoney)),
-    uiQuickNav([".asuransi", ".status"]),
+    uiQuickNav([".asuransi", ".profile", ".cd"]),
   ].join("\n");
 }
 

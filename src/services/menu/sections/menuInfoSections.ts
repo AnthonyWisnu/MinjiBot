@@ -4,7 +4,7 @@ import type { MenuSection } from "../menu.types";
 export class MenuInfoSections extends MenuFunSections {
   protected buildMediaCreativeSection(): MenuSection {
     return {
-      title: "*── [ MEDIA & STIKER ] ──*",
+      title: "*[ MEDIA & STIKER ]*",
       items: [
         ".s / .sticker",
         ".sa (stiker suara)",
@@ -35,7 +35,7 @@ export class MenuInfoSections extends MenuFunSections {
 
   protected buildAudioToolsSection(): MenuSection {
     return {
-      title: "*── [ EFEK AUDIO ] ──*",
+      title: "*[ EFEK AUDIO ]*",
       items: [
         ".bass",
         ".chipmunk",
@@ -55,7 +55,7 @@ export class MenuInfoSections extends MenuFunSections {
 
   protected buildDownloaderSection(): MenuSection {
     return {
-      title: "*── [ DOWNLOADER ] ──*",
+      title: "*[ DOWNLOADER ]*",
       items: [
         ".tt / .tiktok <url> (L)",
         ".ig / .instagram <url> (L)",
@@ -74,7 +74,7 @@ export class MenuInfoSections extends MenuFunSections {
 
   protected buildIslamiSection(): MenuSection {
     return {
-      title: "*── [ ISLAMI ] ──*",
+      title: "*[ ISLAMI ]*",
       items: [
         ".alquran <surah> [ayat]",
         ".jadwalshalat <kota>",
@@ -92,7 +92,7 @@ export class MenuInfoSections extends MenuFunSections {
 
   protected buildPublicInfoSection(): MenuSection {
     return {
-      title: "*── [ INFO & BMKG ] ──*",
+      title: "*[ INFO & BMKG ]*",
       items: [
         ".infogempa [m5|dirasakan|realtime]",
         ".bmkg [status|on|off|provinsi]",
@@ -116,7 +116,7 @@ export class MenuInfoSections extends MenuFunSections {
 
   protected buildDailyUtilitySection(): MenuSection {
     return {
-      title: "*── [ UTILITAS HARIAN ] ──*",
+      title: "*[ UTILITAS HARIAN ]*",
       items: [
         ".kurs <jml> <dari> <ke>",
         ".berita [kategori]",
@@ -153,7 +153,7 @@ export class MenuInfoSections extends MenuFunSections {
 
   protected buildGeekNetworkSection(): MenuSection {
     return {
-      title: "*── [ ANIME & GEEK ] ──*",
+      title: "*[ ANIME & GEEK ]*",
       items: [
         ".anime <judul>",
         ".manga <judul>",

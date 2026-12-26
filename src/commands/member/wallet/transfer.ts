@@ -4,6 +4,7 @@ import type { CommandContext } from "../../../types/command";
 import { InsufficientMoneyError, InvalidAmountError } from "../../../types/memberEconomy";
 import { formatRupiah, parsePositiveBigIntMoneyInput } from "../../../utils/currency";
 import { isBotUserJid, normalizeUserJid } from "../../../utils/jid";
+import { uiBoldField, uiField, uiHeader, uiUsage } from "../../../utils/mobileUi";
 import { formatUserSafeError } from "../../../utils/userSafeError";
 import { ensureActiveGroup, resolveCanonicalSender } from "./walletContext";
 
@@ -31,8 +32,14 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
 
   const amount = parsePositiveBigIntMoneyInput(rawAmountArg);
   if (!rawTargetJid || amount === null) {
+    context.markFailed?.();
     await context.reply(
-      "Format salah.\nGunakan: .transfer @user <jumlah> (atau reply pesan target: .transfer <jumlah>)\nContoh: .transfer @user 5jt",
+      uiUsage(
+        "TRANSFER UANG",
+        ".transfer @user <jumlah> (atau reply pesan target: .transfer <jumlah>)",
+        [".transfer @user 5jt", ".tf @user 500rb"],
+        "Dana dipotong otomatis dari Bank/ATM dulu, lalu sisa dari Dompet.",
+      ),
     );
     return;
   }
@@ -46,6 +53,7 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
     );
 
     if (isBotUserJid(context.socket, rawTargetJid, targetJid)) {
+      context.markFailed?.();
       await context.reply("Tidak dapat mentransfer uang ke bot.");
       return;
     }
@@ -67,23 +75,36 @@ export async function handleTransferMoney(context: CommandContext): Promise<void
 
     const feeNote =
       result.feePct && result.feePct > 5n
-        ? `${formatRupiah(result.tax)} (Pajak progresif ${String(result.feePct)}% - transfer berulang)`
-        : formatRupiah(result.tax);
+        ? `${formatRupiah(result.tax)} (Pajak progresif ${String(result.feePct)}%, masuk Kas Negara)`
+        : `${formatRupiah(result.tax)} (Masuk Kas Negara)`;
+
+    const bankPaid = result.bankPaid ?? 0n;
+    const walletPaid = result.walletPaid ?? 0n;
+    const sourceLabel =
+      bankPaid > 0n && walletPaid > 0n
+        ? `Bank ${formatRupiah(bankPaid)} + Dompet ${formatRupiah(walletPaid)}`
+        : bankPaid > 0n
+          ? "Bank/ATM"
+          : "Dompet";
 
     await context.reply(
       [
-        "*TRANSFER UANG BERHASIL*",
-        "",
-        `*Pengirim*: @${senderPhone}`,
-        `*Penerima*: @${targetPhone}`,
-        `*Nominal*: ${formatRupiah(result.amount)}`,
-        `*Diterima*: ${formatRupiah(result.receivedAmount)}`,
-        `*Pajak*: ${feeNote}`,
-        `*Sisa Dompet*: ${formatRupiah(result.senderMoneyBalance)}`,
+        uiHeader("TRANSFER UANG BERHASIL"),
+        uiField("Pengirim", `@${senderPhone}`),
+        uiField("Penerima", `@${targetPhone}`),
+        uiBoldField("Nominal", formatRupiah(result.amount)),
+        uiBoldField("Diterima", formatRupiah(result.receivedAmount)),
+        uiField("Pajak", feeNote),
+        uiField("Sumber Dana", sourceLabel),
+        ...(result.senderBankBalance !== undefined
+          ? [uiField("Sisa Bank", formatRupiah(result.senderBankBalance))]
+          : []),
+        uiField("Sisa Dompet", formatRupiah(result.senderMoneyBalance)),
       ].join("\n"),
       { mentions: [senderJid, targetJid] },
     );
   } catch (error: unknown) {
+    context.markFailed?.();
     if (error instanceof InsufficientMoneyError || error instanceof InvalidAmountError) {
       await context.reply(error.message);
       return;

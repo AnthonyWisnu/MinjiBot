@@ -115,7 +115,7 @@ export function formatEnchantOverviewMessage(ov: EnchantOverviewResult): string 
     blocks.join("\n\n"),
     uiDivider(),
     "Peluang Normal (+0.5 pity Lv.40+): Rare 50% · Epic 32% · Mythic 14% · Divine 4%",
-    `Batu Tempa (.enchant <alat> batu): Epic 45% · Mythic 28% · Anti-downgrade tier · +1 pity`,
+    "Batu Tempa (.enchant <alat> batu): Rare 15% · Epic 40% · Mythic 31% · Divine 14% · Anti-downgrade · +1 pity",
     uiQuickNav([".enchant <sword|armor|pickaxe|fishingrod> [batu]"]),
   ].join("\n");
 }

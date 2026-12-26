@@ -17,7 +17,13 @@ import {
 } from "../careerPrestigeCatalog";
 import { getLoanTotalDue } from "../netWorth";
 import { getPetDisplayName } from "../rpgCatalog";
-import { getFeaturedPet, parseRpgState, serializeRpgState, withPrestige } from "../rpgState";
+import {
+  getFeaturedPet,
+  getPendingWealthTax,
+  parseRpgState,
+  serializeRpgState,
+  withPrestige,
+} from "../rpgState";
 import type { PrestigeOverview, RebirthResult, TopPrestigeEntry, TopStartupEntry, AssetSummary } from "./career.types";
 import { ReleaseStatus } from "./releaseStatus";
 
@@ -157,13 +163,25 @@ export abstract class Prestige extends ReleaseStatus {
   ): Promise<AssetSummary> {
     const profile = await this.profileRepo.findOrCreate(groupJid, userJid);
     const state = parseRpgState(profile.rpgState);
+    const nowMs = now.getTime();
     const pf = await this.expansionService.getFullPortfolio(groupJid, userJid, now);
-    const startupValuation = state.startup
-      ? getStartupValuation(state.startup.level, state.startup.employees)
-      : 0n;
-    const loanDebt = getLoanTotalDue(state);
-    const grossAssets = pf.netWorth + startupValuation;
-    const netWorth = grossAssets > loanDebt ? grossAssets - loanDebt : 0n;
+    const startupValuation =
+      pf.startupValuation ??
+      (state.startup ? getStartupValuation(state.startup.level, state.startup.employees) : 0n);
+    const inventoryValue = pf.inventoryValue ?? 0n;
+    const loanDebt = pf.loanDebt ?? getLoanTotalDue(state, nowMs);
+    const pendingWealthTax = pf.pendingWealthTax ?? getPendingWealthTax(state);
+    const grossAssets =
+      pf.grossAssets ??
+      pf.moneyBalance +
+        pf.bankBalance +
+        pf.depositoValue +
+        pf.totalStocksValue +
+        pf.totalCryptoValue +
+        pf.totalPropertyValue +
+        startupValuation +
+        inventoryValue;
+    const netWorth = pf.netWorth;
     const wealthPosition = await this.profileRepo.getPositionByWealth(groupJid, userJid);
     const featured = getFeaturedPet(state);
 
@@ -181,7 +199,9 @@ export abstract class Prestige extends ReleaseStatus {
       propertyValue: pf.totalPropertyValue,
       startupName: state.startup?.name ?? null,
       startupValuation,
+      inventoryValue,
       loanDebt,
+      pendingWealthTax,
       grossAssets,
       netWorth,
       wealthPosition,

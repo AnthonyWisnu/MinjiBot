@@ -144,7 +144,7 @@ void test("Lyrics command handles network error safely", async () => {
     lyricsService: {
       searchLyrics: () =>
         Promise.reject(
-          new Error("[ERROR] Layanan lirik sedang tidak tersedia. Silakan coba lagi nanti."),
+          new Error("Layanan lirik sedang tidak tersedia. Silakan coba lagi nanti."),
         ),
     } as never,
     lastPlayedService: new LastPlayedService(),

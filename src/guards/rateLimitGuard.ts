@@ -70,10 +70,11 @@ export class RateLimitGuard {
     if (now < bucket.blockedUntil) {
       if (!bucket.warned) {
         bucket.warned = true;
+        const waitSec = Math.max(1, Math.ceil((bucket.blockedUntil - now) / 1000));
         return {
           allowed: false,
           warnUser: true,
-          message: "Kamu mengirim perintah terlalu cepat. Mohon tunggu beberapa detik.",
+          message: `Kamu mengirim perintah terlalu cepat. Tunggu ${String(waitSec)} detik sebelum mencoba lagi.`,
         };
       }
 
@@ -85,13 +86,14 @@ export class RateLimitGuard {
     if (bucket.timestamps.length >= this.maxRequests) {
       bucket.blockedUntil = now + this.cooldownMs;
       bucket.warned = true;
+      const waitSec = Math.max(1, Math.ceil(this.cooldownMs / 1000));
 
       this.maybeCleanup(now);
 
       return {
         allowed: false,
         warnUser: true,
-        message: "Kamu mengirim perintah terlalu cepat. Mohon tunggu beberapa detik.",
+        message: `Kamu mengirim perintah terlalu cepat. Tunggu ${String(waitSec)} detik sebelum mencoba lagi.`,
       };
     }
 

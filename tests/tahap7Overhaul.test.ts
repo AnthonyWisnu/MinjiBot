@@ -312,9 +312,9 @@ void test("Tahap 7.3: auto-level sync, dynamic World Boss HP + 10 hit cap, .bans
   const rank4Claim = await econBan.claimBansos(GROUP_JID, list10[3]!.userJid, new Date(nowMs));
   assert.equal(rank4Claim.moneyGained, 50_000n);
 
-  // Dynamic bail floor & linear scaling
-  assert.equal(computeDynamicBailCost(60_000), 50_000n);
-  assert.equal(computeDynamicBailCost(20 * 60_000), 300_000n);
+  // Dynamic bail floor & linear scaling (2jt + 250rb/menit)
+  assert.equal(computeDynamicBailCost(60_000), 2_250_000n);
+  assert.equal(computeDynamicBailCost(20 * 60_000), 7_000_000n);
 });
 
 void test("Tahap 7.3 & 7.4: enchant anti-downgrade, paidSink/farm XP caps, .burubounty anti-self, & smart .cd filter", async () => {

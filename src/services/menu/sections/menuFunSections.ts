@@ -5,7 +5,7 @@ export class MenuFunSections extends MenuGameSections {
 
   protected buildSocialDramaSection(): MenuSection {
     return {
-      title: "*── [ SOSIAL & GENG ] ──*",
+      title: "*[ SOSIAL & GENG ]*",
       items: [
         ".siapa <kalimat>",
         ".paling <sifat>",
@@ -44,7 +44,7 @@ export class MenuFunSections extends MenuGameSections {
 
   protected buildAnimeRpSection(): MenuSection {
     return {
-      title: "*── [ ANIME RP SFW ] ──*",
+      title: "*[ ANIME RP SFW ]*",
       items: [
         ".peluk [@user]",
         ".tampar [@user]",
@@ -90,7 +90,7 @@ export class MenuFunSections extends MenuGameSections {
 
   protected buildPhotoMemeSection(): MenuSection {
     return {
-      title: "*── [ PHOTO MEME ] ──*",
+      title: "*[ PHOTO MEME ]*",
       items: [
         ".wanted [@user]",
         ".jail [@user]",
@@ -113,7 +113,7 @@ export class MenuFunSections extends MenuGameSections {
 
   protected buildFunSection(): MenuSection {
     return {
-      title: "*── [ FUN & JADIAN ] ──*",
+      title: "*[ FUN & JADIAN ]*",
       items: [
         ".apakah <pertanyaan>",
         ".kapankah <pertanyaan>",
@@ -150,7 +150,7 @@ export class MenuFunSections extends MenuGameSections {
 
   protected buildLocalFunBankSection(): MenuSection {
     return {
-      title: "*── [ HIBURAN LOKAL ] ──*",
+      title: "*[ HIBURAN LOKAL ]*",
       items: [
         ".pantun",
         ".gombal",

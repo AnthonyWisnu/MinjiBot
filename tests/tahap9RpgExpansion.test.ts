@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { commandRouter } from "../src/commands";
 import { LiveCryptoService } from "../src/services/info/liveCrypto.service";
 import { gachaCardService } from "../src/services/media/gachaCard.service";
-import { GACHA_CARDS, GACHA_PULL_PRICE, MAX_PROPERTY_TRADE_QTY, PROPERTY_CATALOG, PROPERTY_HARVEST_TAX_PERCENT, PROPERTY_MAP, PROPERTY_MAX_ACCUMULATION_HOURS } from "../src/services/rpg/rpgExpansionCatalog";
+import { GACHA_CARDS, GACHA_PULL_PRICE, MAX_PROPERTY_TRADE_QTY, PROPERTY_CATALOG, PROPERTY_MAP, PROPERTY_MAX_ACCUMULATION_HOURS } from "../src/services/rpg/rpgExpansionCatalog";
 import { parseRpgState, serializeRpgState, createDefaultRpgState } from "../src/services/rpg/rpgState";
 import { createInMemoryHarness } from "./helpers/rpgExpansion.fixture";
 
@@ -278,22 +278,30 @@ void test("Tahap 9: LiveCryptoService fetches CoinGecko prices and caches for 60
   assert.equal(second[0]?.usd, 96500);
 });
 
-void test("Property Rebalance: 9 tiers (incl. Kota Lv.230), 8-10.5d net BEP, batch 10 & max buy/sell", async () => {
+void test("Property Rebalance: 9 tiers (incl. Kota Lv.230), 72h stacking, progressive ROI (8-12.5d BEP), batch 10 & max buy/sell", async () => {
   assert.equal(PROPERTY_CATALOG.length, 9);
   assert.equal(MAX_PROPERTY_TRADE_QTY, 10);
+  assert.equal(PROPERTY_MAX_ACCUMULATION_HOURS, 72);
 
   let totalUnits = 0;
   let totalModal = 0n;
+  let prevNetDailyRoi = 0;
   for (const spec of PROPERTY_CATALOG) {
     totalUnits += spec.maxOwned;
     totalModal += spec.price * BigInt(spec.maxOwned);
-    const dailyGross = spec.incomePerHour * BigInt(PROPERTY_MAX_ACCUMULATION_HOURS);
-    const dailyNet = (dailyGross * BigInt(100 - PROPERTY_HARVEST_TAX_PERCENT)) / 100n;
+    const dailyGross = spec.incomePerHour * 24n;
+    const dailyNet = (dailyGross * BigInt(100 - spec.upkeepPercent)) / 100n;
     const netBepDays = Number(spec.price) / Number(dailyNet);
+    const netDailyRoi = Number(dailyNet) / Number(spec.price);
     assert.ok(
       netBepDays >= 8 && netBepDays <= 12.5,
       `${spec.id} net BEP ${netBepDays.toFixed(2)}d harus antara 8-12.5 hari`,
     );
+    assert.ok(
+      netDailyRoi > prevNetDailyRoi,
+      `${spec.id} net ROI ${(netDailyRoi * 100).toFixed(2)}% harus naik progresif dari tier sebelumnya ${(prevNetDailyRoi * 100).toFixed(2)}%`,
+    );
+    prevNetDailyRoi = netDailyRoi;
   }
   assert.equal(totalUnits, 30);
   assert.equal(totalModal, 1_615_000_000n);

@@ -1,4 +1,5 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { AppUserError } from "../../../errors/appUserError";
 import { resolveEffectiveLevel } from "../../member/level.service";
 import {
@@ -6,6 +7,7 @@ import {
   CAREER_MAP,
   CAREER_MAX_LEVEL,
   CAREER_SHIFT_COOLDOWN_MS,
+  getRequiredShiftsForPromotion,
   type CareerSpec,
 } from "../careerPrestigeCatalog";
 import { getRemainingCooldownMs, parseRpgState, serializeRpgState, withCareer } from "../rpgState";
@@ -39,6 +41,10 @@ export abstract class CareerOverviewService extends CareerContext {
                 state.career.level < CAREER_MAX_LEVEL
                   ? spec.promoteCostPerLevel * BigInt(state.career.level)
                   : null,
+              requiredShiftsForPromote:
+                state.career.level < CAREER_MAX_LEVEL
+                  ? getRequiredShiftsForPromotion(state.career.level)
+                  : null,
             }
           : null,
       playerLevel: resolveEffectiveLevel(profile),
@@ -65,6 +71,7 @@ export abstract class CareerOverviewService extends CareerContext {
       }
 
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "melamar profesi");
       if (state.career?.jobId === spec.id) {
         throw new AppUserError(`Kamu sudah bekerja sebagai *${spec.title}*.`);
       }

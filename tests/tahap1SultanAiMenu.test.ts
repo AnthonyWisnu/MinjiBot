@@ -282,10 +282,10 @@ void test("Tahap 1 Mobile-First Menu: headers <= 28 chars, numbered full list, s
     }),
   );
 
-  // Check every boxed section header (*── [ ... ] ──*) is <= 28 characters (anti-wrap on mobile)
+  // Check every section header (*[ ... ]*) is <= 28 characters (anti-wrap on mobile)
   const headerLines = fullMenu
     .split("\n")
-    .filter((line) => line.startsWith("*── [") && line.endsWith("] ──*"));
+    .filter((line) => line.startsWith("*[ ") && line.endsWith(" ]*"));
   assert.ok(headerLines.length >= 8);
   for (const hdr of headerLines) {
     assert.ok(

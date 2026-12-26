@@ -125,16 +125,16 @@ export class AntiSpamService {
 
     const moderationContext = await this.resolveModerationContext(socket, groupJid, senderJids, tenantGroup);
     if (!moderationContext) {
-      await this.sendWarning(socket, groupJid, message, "[WARNING] Pesan terdeteksi spam. Tindakan otomatis tidak dapat dijalankan.", [senderJid]);
+      await this.sendWarning(socket, groupJid, message, "Pesan terdeteksi spam. Tindakan otomatis tidak dapat dijalankan.", [senderJid]);
       return;
     }
 
     if (groupSetting.antiSpamMode === AntiSpamMode.SOFT) {
       if (moderationContext.botIsAdmin) {
         await this.deleteMessageIfPossible(socket, message);
-        await this.sendWarning(socket, groupJid, message, "[WARNING] Pesan terdeteksi spam dan sudah dihapus.", [senderJid]);
+        await this.sendWarning(socket, groupJid, message, "Pesan terdeteksi spam dan sudah dihapus.", [senderJid]);
       } else {
-        await this.sendWarning(socket, groupJid, message, "[WARNING] Pesan terdeteksi spam. Tindakan otomatis tidak dapat dijalankan.", [senderJid]);
+        await this.sendWarning(socket, groupJid, message, "Pesan terdeteksi spam. Tindakan otomatis tidak dapat dijalankan.", [senderJid]);
       }
       return;
     }
@@ -147,15 +147,15 @@ export class AntiSpamService {
         groupJid,
         message,
         moderationContext.botIsAdmin
-          ? "[WARNING] Pesan terdeteksi spam, tetapi user dilindungi dari kick."
-          : "[WARNING] Pesan terdeteksi spam. Tindakan otomatis tidak dapat dijalankan.",
+          ? "Pesan terdeteksi spam, tetapi user dilindungi dari kick."
+          : "Pesan terdeteksi spam. Tindakan otomatis tidak dapat dijalankan.",
         [senderJid],
       );
       return;
     }
 
     await this.deleteMessageIfPossible(socket, message);
-    await this.sendWarning(socket, groupJid, message, "[WARNING] Pesan terdeteksi spam. User akan dikeluarkan dari grup.", [senderJid]);
+    await this.sendWarning(socket, groupJid, message, "Pesan terdeteksi spam. User akan dikeluarkan dari grup.", [senderJid]);
     await this.kickIfPossible(socket, groupJid, senderJid);
   }
 

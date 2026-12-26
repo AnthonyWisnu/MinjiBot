@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { InvalidAmountError } from "../../../types/memberEconomy";
+import { formatRupiah } from "../../../utils/currency";
 import {
   getWeeklyTransferInCap,
   getDailyTransferOutCap,
@@ -11,10 +12,6 @@ import {
   TRANSFER_REPEAT_3_PLUS_FEE_PCT,
   TRANSFER_WEEKLY_WINDOW_MS,
 } from "../../member/wallet/wallet.constants";
-
-function formatRp(amount: bigint): string {
-  return `Rp ${amount.toLocaleString("id-ID")}`;
-}
 
 export const TRANSFER_PAIR_ROLLING_WINDOW_MS = TRANSFER_WEEKLY_WINDOW_MS;
 export const TRANSFER_MAX_STORED_PAIRS = 20;
@@ -240,7 +237,7 @@ export function consumeWeeklyTransferInCap(input: ConsumeWeeklyTransferInInput):
     const remainingIn = targetCap > receivedInWindow ? targetCap - receivedInWindow : 0n;
     const label = limitContextLabel ?? "Batas terima dana mingguan penerima";
     throw new InvalidAmountError(
-      `${label} (${formatRp(targetCap)} per 7 hari untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota masuk 7 hari: ${formatRp(remainingIn)}.`,
+      `${label} (${formatRupiah(targetCap)} per 7 hari untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota masuk 7 hari: ${formatRupiah(remainingIn)}.`,
     );
   }
   return {
@@ -282,18 +279,9 @@ export function evaluateMoneyTransferPolicy(
   if (sentToday + amount > senderCap) {
     const remainingOut = senderCap > sentToday ? senderCap - sentToday : 0n;
     throw new InvalidAmountError(
-      `Batas transfer keluar harianmu (${formatRp(senderCap)} untuk Lv.${String(senderLevel)}) tercapai. Sisa kuota hari ini: ${formatRp(remainingOut)}.`,
+      `Batas transfer keluar harianmu (${formatRupiah(senderCap)} untuk Lv.${String(senderLevel)}) tercapai. Sisa kuota hari ini: ${formatRupiah(remainingOut)}.`,
     );
   }
-
-  const { nextTransferIn, targetCap } = consumeWeeklyTransferInCap({
-    targetTransferIn,
-    targetLevel,
-    amount,
-    todayKey,
-    nowMs,
-    limitContextLabel: "Batas terima transfer mingguan penerima",
-  });
 
   const existingPair = senderTransferOut.pairs?.[targetKey];
   const pairActive =
@@ -314,15 +302,6 @@ export function evaluateMoneyTransferPolicy(
     );
   }
 
-  const priorCount = pairActive ? existingPair.count : 0;
-  const priorAmount = pairActive ? BigInt(existingPair.amount || "0") : 0n;
-  if (priorAmount + amount > targetCap) {
-    const remainingPairQuota = targetCap > priorAmount ? targetCap - priorAmount : 0n;
-    throw new InvalidAmountError(
-      `Batas transfer 7 hari ke penerima yang sama (${formatRp(targetCap)} untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota 7 hari pasangan ini: ${formatRp(remainingPairQuota)}.`,
-    );
-  }
-
   const burstAnchor = existingPair?.burstWindowStartAt ?? existingPair?.lastAt ?? 0;
   const burstActive =
     pairActive &&
@@ -340,11 +319,30 @@ export function evaluateMoneyTransferPolicy(
   const fee = (amount * feePct) / 100n;
   const receivedAmount = amount - fee;
 
+  // Kuota terima mingguan penerima menghitung nominal BERSIH yang benar-benar diterima (setelah fee)
+  const { nextTransferIn, targetCap } = consumeWeeklyTransferInCap({
+    targetTransferIn,
+    targetLevel,
+    amount: receivedAmount,
+    todayKey,
+    nowMs,
+    limitContextLabel: "Batas terima transfer mingguan penerima",
+  });
+
+  const priorCount = pairActive ? existingPair.count : 0;
+  const priorAmount = pairActive ? BigInt(existingPair.amount || "0") : 0n;
+  if (priorAmount + receivedAmount > targetCap) {
+    const remainingPairQuota = targetCap > priorAmount ? targetCap - priorAmount : 0n;
+    throw new InvalidAmountError(
+      `Batas transfer 7 hari ke penerima yang sama (${formatRupiah(targetCap)} untuk Lv.${String(targetLevel)}) tercapai. Sisa kuota 7 hari pasangan ini: ${formatRupiah(remainingPairQuota)}.`,
+    );
+  }
+
   const nextPair: TransferPairUsage = {
     windowStartAt: pairActive ? existingPair.windowStartAt : nowMs,
     lastAt: nowMs,
     count: priorCount + 1,
-    amount: (priorAmount + amount).toString(),
+    amount: (priorAmount + receivedAmount).toString(),
     burstWindowStartAt: burstActive ? burstAnchor : nowMs,
     burstCount: priorBurstCount + 1,
   };

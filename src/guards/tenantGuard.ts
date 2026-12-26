@@ -58,7 +58,7 @@ export class TenantGuard {
     if (!tenantGroup) {
       return {
         allowed: false,
-        message: "Grup ini belum terdaftar sebagai tenant.",
+        message: "Grup ini belum terdaftar. Hubungi pemilik bot lewat *.owner* untuk aktivasi.",
       };
     }
 
@@ -82,7 +82,7 @@ export class TenantGuard {
       return {
         allowed: false,
         tenantGroup,
-        message: "Grup ini sudah dihapus dari manajemen tenant.",
+        message: "Layanan bot pada grup ini telah dihentikan. Hubungi pemilik bot lewat *.owner*.",
       };
     }
 
@@ -90,7 +90,7 @@ export class TenantGuard {
       return {
         allowed: false,
         tenantGroup,
-        message: "Grup ini belum aktif sebagai tenant. Silakan hubungi owner bot untuk aktivasi.",
+        message: "Grup ini belum aktif. Hubungi pemilik bot lewat *.owner* untuk aktivasi.",
       };
     }
 
@@ -98,7 +98,8 @@ export class TenantGuard {
       return {
         allowed: false,
         tenantGroup,
-        message: "Masa aktif grup ini sudah habis.\nSilakan hubungi owner bot untuk perpanjangan.",
+        message:
+          "Masa aktif layanan grup ini sudah habis.\nHubungi pemilik bot lewat *.owner* untuk perpanjangan.",
       };
     }
 
@@ -109,7 +110,8 @@ export class TenantGuard {
       return {
         allowed: false,
         tenantGroup: expiredTenant,
-        message: "Masa aktif grup ini sudah habis.\nSilakan hubungi owner bot untuk perpanjangan.",
+        message:
+          "Masa aktif layanan grup ini sudah habis.\nHubungi pemilik bot lewat *.owner* untuk perpanjangan.",
       };
     }
 

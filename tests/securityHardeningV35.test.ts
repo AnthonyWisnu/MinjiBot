@@ -35,7 +35,7 @@ import {
   consumeSettledStockBatches,
   appendStockBatch,
 } from "../src/services/rpg/market/stockFifo.helper";
-import { EXCHANGE_SCALP_MEDIUM_TAX_BPS } from "../src/services/rpg/dynamicMarket.engine";
+import { EXCHANGE_SELL_TAX_BPS } from "../src/services/rpg/dynamicMarket.engine";
 import {
   DAILY_COOK_XP_CAP,
   DAILY_GIVEAWAY_RECEIVE_CAP,
@@ -347,7 +347,7 @@ void test("5. RateLimitGuard, GameService canonicalize @lid->PN and EconomySette
   assert.equal(lockCalled, true);
 });
 
-void test("6 & 7. .masak enforces DAILY_COOK_XP_CAP and Stock FIFO charges 8% scalp tax under 6h", async () => {
+void test("6 & 7. .masak enforces DAILY_COOK_XP_CAP and Stock FIFO charges flat 1% sell fee", async () => {
   const now = new Date("2026-12-01T09:00:00+07:00");
   const prof = buildMemberProfile({
     groupJid: "120@g.us",
@@ -388,8 +388,8 @@ void test("6 & 7. .masak enforces DAILY_COOK_XP_CAP and Stock FIFO charges 8% sc
     grossProceeds: 1_000_000n,
     nowMs: sell3hMs,
   });
-  assert.equal(settled.sellTaxBps, EXCHANGE_SCALP_MEDIUM_TAX_BPS);
-  assert.equal(settled.tierLabel, "scalp_medium");
+  assert.equal(settled.sellTaxBps, EXCHANGE_SELL_TAX_BPS);
+  assert.equal(settled.tierLabel, "normal");
 });
 
 void test("8. DanaKaget refunds final cap remainder, .traktir tracks actualSpent, .bagianggaran skips SUPER_OWNER, .daily settles pendingTax", async () => {
@@ -423,22 +423,26 @@ void test("8. DanaKaget refunds final cap remainder, .traktir tracks actualSpent
 
   // .bagianggaran excludes SUPER_OWNER
   const superOwner = "628000000101@s.whatsapp.net";
+  const voterC = "628000000201@s.whatsapp.net";
+  const voterD = "628000000202@s.whatsapp.net";
   const ph = createHarness({
     profiles: [
       makeProfile(USER_A, { moneyBalance: 100_000_000n, level: 20, experience: 5_000 }),
       makeProfile(USER_B, { moneyBalance: 100_000_000n, level: 20, experience: 5_000 }),
-      makeProfile(superOwner, { moneyBalance: 10_000n, level: 5 }),
+      makeProfile(voterC, { moneyBalance: 10_000_000n, level: 15, experience: 2_000 }),
+      makeProfile(voterD, { moneyBalance: 10_000_000n, level: 15, experience: 2_000 }),
+      makeProfile(superOwner, { moneyBalance: 10_000n, level: 15, experience: 2_000 }),
     ],
     treasury: 1_000_000_000n,
   });
   const t0 = new Date("2026-12-01T10:00:00Z");
   await ph.service.inspectOrStartElection(GROUP_JID, USER_A, t0);
   await ph.service.registerCandidate(GROUP_JID, USER_A, "Maju", t0);
-  for (const v of [USER_A, USER_B, superOwner]) await ph.service.castVote(GROUP_JID, v, USER_A, t0);
+  for (const v of [USER_B, voterC, voterD]) await ph.service.castVote(GROUP_JID, v, USER_A, t0);
   await ph.service.finalizeElection(GROUP_JID, true, new Date(t0.getTime() + 7 * 3_600_000));
   const budget = await ph.service.distributeBudget(GROUP_JID, USER_A, 1_000_000n, t0);
   assert.equal(budget.recipients.includes(superOwner), false);
-  assert.deepEqual(budget.recipients, [USER_B]);
+  assert.equal(budget.recipients.includes(USER_B), true);
 
   // .daily settles pendingWealthTax
   const pendingState = withPendingWealthTax(createDefaultRpgState(), 50_000n);

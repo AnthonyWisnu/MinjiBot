@@ -15,10 +15,10 @@ export function formatTreasuryOverviewMessage(treasury: bigint): string {
     uiField("Exact", formatRupiah(treasury)),
     "",
     uiSection("Perintah Cepat"),
-    uiBullet("`.pajak @user` | Tarik pajak sultan"),
-    uiBullet("`.bansos` | Klaim bantuan sosial"),
-    uiBullet("`.korupsi` | Tilap kas (awas KPK!)"),
-    uiBullet("`.sedekah <uang>` | Donasi ke kas"),
+    uiBullet(".pajak @user · Tarik pajak sultan"),
+    uiBullet(".bansos · Klaim bantuan sosial (00:00 WIB)"),
+    uiBullet(".korupsi · Tilap kas (awas KPK!)"),
+    uiBullet(".sedekah <uang> · Bagi ke warga non-Top-10"),
   ].join("\n");
 }
 
@@ -58,20 +58,17 @@ export function formatIndividualTaxSuccessMessage(
 export function formatBansosMessage(senderJid: string, res: BansosResult): string {
   const notes: string[] = [];
   if (res.povertyBonus) {
-    notes.push(`Dapat tambahan subsidi warga dompet tipis (+${formatRupiah(BANSOS_POVERTY_BONUS)}).`);
-  }
-  if (res.wasSkimmed) {
-    notes.push("Dananya sempat disunat oknum jadi cair setengah saja.");
+    notes.push(`Tambahan subsidi warga Net Worth tipis (+${formatRupiah(BANSOS_POVERTY_BONUS)}).`);
   }
 
   return [
     uiHeader("BANTUAN SOSIAL GRUP"),
-    `${phoneTag(senderJid)} mencairkan dana bansos.`,
+    `${phoneTag(senderJid)} mencairkan dana bansos harian.`,
     ...notes,
     "",
     uiBullet(`Bansos Diterima: +${formatRupiah(res.moneyGained)}`),
     uiBullet(`Dompet saat ini: ${formatRupiah(res.currentMoney)}`),
     uiBullet(`Sisa Kas Grup: ${formatRupiah(res.treasuryBalance)}`),
-    uiQuickNav([".kasnegara", ".pajak @user"]),
+    uiQuickNav([".kas", ".pajak @user"]),
   ].join("\n");
 }

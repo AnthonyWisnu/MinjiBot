@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRupiah, minBigInt, percentOfBigInt } from "../../../utils/currency";
@@ -54,6 +55,7 @@ export abstract class PropertyTrade extends PropertyOverviewService {
         );
       }
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "bertransaksi properti");
       const currentOwned = state.properties[spec.id] ?? 0;
       const remainingSlots = Math.max(0, spec.maxOwned - currentOwned);
       if (remainingSlots <= 0 || (!isMax && quantity > remainingSlots)) {
@@ -126,6 +128,24 @@ export abstract class PropertyTrade extends PropertyOverviewService {
         where: { id: profile.id },
       });
 
+      if (autoHarvested > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: profile.id,
+            groupJid,
+            userJid,
+            asset: MemberTransactionAsset.MONEY,
+            type: MemberTransactionType.RPG_EARN,
+            amount: autoHarvested,
+            balanceBefore: profile.moneyBalance,
+            balanceAfter: profile.moneyBalance + autoHarvested,
+            correlationId,
+            note: `property_autoharvest_on_buy:${spec.id}`,
+          },
+          tx,
+        );
+      }
+
       await this.txRepo.create(
         {
           profileId: profile.id,
@@ -134,7 +154,7 @@ export abstract class PropertyTrade extends PropertyOverviewService {
           asset: MemberTransactionAsset.MONEY,
           type: MemberTransactionType.RPG_LOSS,
           amount: -totalCost,
-          balanceBefore: profile.moneyBalance,
+          balanceBefore: profile.moneyBalance + autoHarvested,
           balanceAfter: updated.moneyBalance,
           correlationId,
           note: `buy_property:${spec.id}x${String(resolvedQuantity)}`,
@@ -198,6 +218,7 @@ export abstract class PropertyTrade extends PropertyOverviewService {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "bertransaksi properti");
       const currentOwned = state.properties[spec.id] ?? 0;
       const resolvedQuantity = isMax
         ? Math.min(currentOwned, MAX_PROPERTY_TRADE_QTY)

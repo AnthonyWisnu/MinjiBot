@@ -16,6 +16,7 @@ import { generateCorrelationId } from "../../../member/memberEconomy.service";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
 import { lockMemberProfilesInTx } from "../concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../incomePolicy.service";
+import { assertPlayerFree } from "../playerStatus.guard";
 import { assertPvpTargetAllowed, protectPvpTarget } from "../pvpProtection";
 import { applyPvpActionFailFineInTx } from "../../interaction/pvpFailFine.helper";
 import {
@@ -65,6 +66,7 @@ export abstract class LocalTax extends Corruption {
       const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
       const currentTreasury = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
       const collectorState = parseRpgState(collector.rpgState);
+      assertPlayerFree(collectorState, nowMs, "menagih pajak");
 
       const remaining = getRemainingCooldownMs(collectorState, "pajak", cooldownMs, nowMs);
       if (remaining > 0) {
@@ -97,6 +99,10 @@ export abstract class LocalTax extends Corruption {
       const nextTargetState = protectPvpTarget(targetState, nowMs);
 
       if (!success) {
+        await tx.groupMemberProfile.update({
+          where: { id: target.id },
+          data: { rpgState: serializeRpgState(nextTargetState) },
+        });
         const { failFine, actorMoneyAfter } = await applyPvpActionFailFineInTx({
           tx,
           txRepo: this.txRepo,
@@ -107,7 +113,7 @@ export abstract class LocalTax extends Corruption {
           targetJid: normTarget,
           correlationId,
           note: "tax_fail_fine",
-          errorMessage: "Saldo dompet berubah saat penagihan pajak gagal.",
+          errorMessage: "Saldo dompet/bank berubah saat penagihan pajak gagal.",
         });
         const nextTreasuryFail = minBigInt(MAX_SAFE_MONEY_BIGINT, currentTreasury + failFine);
         if (failFine > 0n && tenant) {

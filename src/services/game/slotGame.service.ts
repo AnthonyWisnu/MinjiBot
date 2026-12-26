@@ -9,6 +9,7 @@ import { resolveEffectiveLevel } from "../member/level.service";
 import { generateCorrelationId } from "../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../rpg/economy/concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../rpg/economy/incomePolicy.service";
+import { assertPlayerFree } from "../rpg/economy/playerStatus.guard";
 import { getRemainingCooldownMs, parseRpgState, serializeRpgState, withUpdatedCooldown } from "../rpg/rpgState";
 import { CASINO_TABLE_COOLDOWN_MS, getCasinoBetCap } from "./casino/casinoBet.policy";
 import { reserveCasinoXp } from "./casino/casinoXp.policy";
@@ -41,11 +42,17 @@ export class SlotGameService {
   ) {}
 
   async play(context: CommandContext): Promise<string> {
-    if (!context.isGroup) return "Game slot hanya bisa dimainkan di grup aktif.";
+    if (!context.isGroup) {
+      context.markFailed?.();
+      return "Game slot hanya bisa dimainkan di grup aktif.";
+    }
     const raw = context.args[0]?.trim().toLowerCase();
     const isAllIn = raw === "all" || raw === "allin" || raw === "semua";
     const input = isAllIn ? "all" : raw ? parseBigIntAmountOrAll(raw) : MIN_SLOT_BET;
-    if (input === null) return `Taruhan minimal ${formatRupiah(MIN_SLOT_BET)}.`;
+    if (input === null) {
+      context.markFailed?.();
+      return `Format taruhan slot tidak valid. Gunakan: *.slot [jumlah|allin]* (min ${formatRupiah(MIN_SLOT_BET)}).`;
+    }
     const nowMs = this.now();
     const groupJid = context.chatJid;
     const hasSocket = Boolean(context.socket as unknown);
@@ -64,12 +71,27 @@ export class SlotGameService {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      try {
+        assertPlayerFree(state, nowMs, "bermain slot");
+      } catch (err: unknown) {
+        context.markFailed?.();
+        return err instanceof Error ? err.message : "Kamu sedang di penjara atau UGD.";
+      }
       const remaining = getRemainingCooldownMs(state, "casino_table", CASINO_TABLE_COOLDOWN_MS, nowMs);
-      if (remaining > 0) return `Tunggu ${formatRemainingDuration(remaining)} sebelum memutar slot lagi.`;
+      if (remaining > 0) {
+        context.markFailed?.();
+        return `Tunggu ${formatRemainingDuration(remaining)} sebelum memutar slot lagi.`;
+      }
       const cap = getCasinoBetCap(resolveEffectiveLevel(profile));
       const bet = input === "all" ? (profile.moneyBalance < cap ? profile.moneyBalance : cap) : input;
-      if (bet < MIN_SLOT_BET || bet > cap) return `Taruhan harus antara ${formatRupiah(MIN_SLOT_BET)} dan ${formatRupiah(cap)}.`;
-      if (profile.moneyBalance < bet) return `Saldo dompet tidak cukup. Saldo: ${formatRupiah(profile.moneyBalance)}.`;
+      if (bet < MIN_SLOT_BET || bet > cap) {
+        context.markFailed?.();
+        return `Taruhan harus antara ${formatRupiah(MIN_SLOT_BET)} dan ${formatRupiah(cap)}.`;
+      }
+      if (profile.moneyBalance < bet) {
+        context.markFailed?.();
+        return `Saldo dompet tidak cukup. Butuh ${formatRupiah(bet)}, dompetmu ${formatRupiah(profile.moneyBalance)}.`;
+      }
 
       const roll = rollSlot(this.random);
       const rawPayout = bet * BigInt(roll.payoutPercent) / 100n;

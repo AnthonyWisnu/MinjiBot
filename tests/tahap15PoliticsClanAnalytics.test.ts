@@ -85,11 +85,14 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
 
   it("menjalankan siklus Pemilu lengkap: mulai -> daftar calon -> coblos (+50 XP) -> lantik -> bagianggaran", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T05:00:00Z") });
+    const voterE = "628555555551@s.whatsapp.net";
     const h = createHarness({
       profiles: [
         makeProfile(USER_A, { moneyBalance: 100_000_000n, level: 16, experience: 3_000 }),
         makeProfile(USER_B, { moneyBalance: 50_000_000n, level: 15, experience: 2_600 }),
         makeProfile(USER_C, { moneyBalance: 10_000_000n, level: 10, experience: 1_400 }),
+        makeProfile(USER_D, { moneyBalance: 10_000_000n, level: 12, experience: 1_800 }),
+        makeProfile(voterE, { moneyBalance: 10_000_000n, level: 12, experience: 1_800 }),
       ],
       treasury: 1_000_000_000n,
     });
@@ -130,15 +133,15 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
       () => h.service.finalizeElection(GROUP_JID, true, tAfter6h),
       /minimal 3 pemilih/,
     );
-    await h.service.castVote(GROUP_JID, USER_A, USER_A, t0);
-    await h.service.castVote(GROUP_JID, USER_B, USER_B, t0);
+    await h.service.castVote(GROUP_JID, USER_D, USER_A, t0);
+    await h.service.castVote(GROUP_JID, voterE, USER_B, t0);
     const fin = await h.service.finalizeElection(GROUP_JID, true, tAfter6h);
     assert.equal(fin.winnerJid, USER_A);
     assert.equal(fin.winnerVotes, 2);
     assert.equal(fin.xpAwarded, PRESIDENCY_INAUGURATION_XP);
     assert.equal(
       h.profileMap.get(USER_A)?.experience,
-      3_000 + PRESIDENCY_INAUGURATION_XP + VOTE_PARTICIPATION_XP,
+      3_000 + PRESIDENCY_INAUGURATION_XP,
     );
 
     // Non-president tidak boleh bagianggaran
@@ -148,7 +151,7 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
     );
 
     const budget = await h.service.distributeBudget(GROUP_JID, USER_A, 5_000_000n, t0);
-    assert.equal(budget.recipients.length, 2);
+    assert.equal(budget.recipients.length, 4);
     assert.equal(budget.perMember, 350_000n);
     assert.equal(h.profileMap.get(USER_C)?.moneyBalance, 10_350_000n);
 
@@ -164,7 +167,7 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
       5_000_000n,
       new Date(t0.getTime() + BUDGET_COOLDOWN_MS + 1000),
     );
-    assert.equal(budget2.distributedTotal, 700_000n);
+    assert.equal(budget2.distributedTotal, 1_400_000n);
   });
 
   it("menangani kudeta gagal (masuk penjara 15 menit) dan kudeta berhasil (ganti presiden)", async () => {
@@ -173,6 +176,7 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
         makeProfile(USER_A, { moneyBalance: 200_000_000n, level: 30, experience: 7_500 }),
         makeProfile(USER_B, { moneyBalance: 200_000_000n, level: 30, experience: 7_300 }),
         makeProfile(USER_C, { level: 15 }),
+        makeProfile(USER_D, { level: 15 }),
       ],
       treasury: 500_000_000n,
       fixedRandom: 0.9, // fail (> 0.35)
@@ -181,7 +185,7 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
 
     await h.service.inspectOrStartElection(GROUP_JID, USER_A, t0);
     await h.service.registerCandidate(GROUP_JID, USER_A, "Maju terus", t0);
-    for (const voter of [USER_A, USER_B, USER_C]) {
+    for (const voter of [USER_B, USER_C, USER_D]) {
       await h.service.castVote(GROUP_JID, voter, USER_A, t0);
     }
     await h.service.finalizeElection(
@@ -291,9 +295,10 @@ describe("Tahap 15: Politik Grup, Geng War & Analisis Progres", () => {
     assert.equal(h.profileMap.get(USER_B)?.moneyBalance, 50_000_000n + CLAN_WAR_WIN_BONUS_MONEY);
     assert.equal(h.profileMap.get(USER_B)?.experience, 4_000 + CLAN_WAR_WIN_BONUS_XP);
     assert.equal(h.clanMap.get("clan-b")?.treasuryBalance, 200_000_000n - war.treasuryLoot);
+    assert.equal(war.warTax, 1_500_000n); // 10% war tax to Kas Negara
     assert.equal(
       h.clanMap.get("clan-a")?.treasuryBalance,
-      400_000_000n - upgradeCost + war.treasuryLoot - 3n * CLAN_WAR_WIN_BONUS_MONEY,
+      400_000_000n - upgradeCost + war.treasuryLoot - (war.warTax ?? 0n) - 3n * CLAN_WAR_WIN_BONUS_MONEY,
     );
   });
 

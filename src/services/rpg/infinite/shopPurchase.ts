@@ -4,6 +4,7 @@ import { formatRupiah } from "../../../utils/currency";
 import { toWibDateKey } from "../../../utils/wibDate";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import type { SHOP_CATALOG} from "../rpgCatalog";
 import { SHOP_ITEM_MAP } from "../rpgCatalog";
 import {
@@ -116,6 +117,7 @@ export abstract class ShopPurchase extends Alchemy {
       }
 
       let nextState = parseRpgState(profile.rpgState);
+      assertPlayerFree(nextState, now.getTime(), "berbelanja di toko");
       if (totalCratesRequested > 0) {
         const boughtToday =
           nextState.dailyShopCrateBuy.dateKey === todayKey ? nextState.dailyShopCrateBuy.count : 0;
@@ -123,7 +125,7 @@ export abstract class ShopPurchase extends Alchemy {
         if (totalCratesRequested > remainingQuota) {
           throw new AppUserError(
             remainingQuota <= 0
-              ? `Batas pembelian peti di toko hari ini sudah habis (${String(MAX_DAILY_SHOP_CRATE_BUY)}/${String(MAX_DAILY_SHOP_CRATE_BUY)} peti, reset 00:00 WIB). Cari peti tambahan lewat *.adventure*, *.fight*, *.world*, atau *.ekspedisipet*!`
+              ? `Batas pembelian peti di toko hari ini sudah habis (${String(MAX_DAILY_SHOP_CRATE_BUY)}/${String(MAX_DAILY_SHOP_CRATE_BUY)} peti, reset 00:00 WIB). Cari peti tambahan lewat *.adventure*, *.fight*, *.worldboss*, atau *.ekspedisipet*.`
               : `Batas beli peti di toko tersisa *${String(remainingQuota)} peti* lagi hari ini (maks ${String(MAX_DAILY_SHOP_CRATE_BUY)}/hari WIB).`,
           );
         }

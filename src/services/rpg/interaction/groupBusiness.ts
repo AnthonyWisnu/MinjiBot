@@ -1,6 +1,7 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { assertEligibleForP2pEconomy } from "../economy/p2pSecurity.guard";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType, type GroupMemberProfile } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, percentOfBigInt } from "../../../utils/currency";
@@ -8,7 +9,14 @@ import { normalizeUserJid } from "../../../utils/jid";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { BUSINESS_COOLDOWN_MS } from "../cooldownCatalog";
-import { getRemainingCooldownMs, parseRpgState, serializeRpgState, withUpdatedCooldown } from "../rpgState";
+import {
+  getRemainingCooldownMs,
+  getRemainingJailMs,
+  getRemainingUgdMs,
+  parseRpgState,
+  serializeRpgState,
+  withUpdatedCooldown,
+} from "../rpgState";
 import { BUSINESS_CAPITAL_PER_PERSON, BUSINESS_VENTURES } from "./interaction.constants";
 import type {
   GroupBusinessAcceptResult,
@@ -65,9 +73,22 @@ export abstract class GroupBusiness extends InteractionContext {
     const profiles = await Promise.all(
       participants.map((jid) => this.profileRepo.findOrCreate(groupJid, jid)),
     );
-    for (const p of profiles) {
+    for (let i = 0; i < profiles.length; i += 1) {
+      const p = profiles[i];
+      if (!p) continue;
       assertEligibleForP2pEconomy(p, nowMs);
       const pState = parseRpgState(p.rpgState);
+      if (i === 0) {
+        assertPlayerFree(pState, nowMs, "memulai patungan bisnis");
+      } else {
+        const phone = p.userJid.split("@")[0] ?? p.userJid;
+        if (getRemainingJailMs(pState, nowMs) > 0) {
+          throw new AppUserError(`@${phone} sedang di penjara dan tidak bisa ikut berbisnis.`);
+        }
+        if (getRemainingUgdMs(pState, nowMs) > 0) {
+          throw new AppUserError(`@${phone} sedang dirawat di UGD dan tidak bisa ikut berbisnis.`);
+        }
+      }
       const cdRem = getRemainingCooldownMs(pState, "berbisnis", BUSINESS_COOLDOWN_MS, nowMs);
       if (cdRem > 0) {
         const phone = p.userJid.split("@")[0] ?? p.userJid;
@@ -211,6 +232,17 @@ export abstract class GroupBusiness extends InteractionContext {
         if (!p) continue;
         assertEligibleForP2pEconomy(p, nowMs);
         const pState = parseRpgState(p.rpgState);
+        if (i === 0) {
+          assertPlayerFree(pState, nowMs, "menjalankan patungan bisnis");
+        } else {
+          const phone = p.userJid.split("@")[0] ?? p.userJid;
+          if (getRemainingJailMs(pState, nowMs) > 0) {
+            throw new AppUserError(`@${phone} sedang di penjara sehingga bisnis dibatalkan.`);
+          }
+          if (getRemainingUgdMs(pState, nowMs) > 0) {
+            throw new AppUserError(`@${phone} sedang di UGD sehingga bisnis dibatalkan.`);
+          }
+        }
         const cdRem = getRemainingCooldownMs(pState, "berbisnis", BUSINESS_COOLDOWN_MS, nowMs);
         if (cdRem > 0) {
           const phone = p.userJid.split("@")[0] ?? p.userJid;

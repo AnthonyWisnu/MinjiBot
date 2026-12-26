@@ -217,13 +217,15 @@ async function handleIncomingMessage(
     }
 
     try {
-      await commandRouter.handle(context);
+      const outcome = await commandRouter.handle(context);
       if (ux.autoReact && hasSocketSend && context.message.key.id) {
+        const reactionEmoji = outcome === "ok" ? "✅" : "❌";
         void socket
-          .sendMessage(context.chatJid, { react: { text: "✅", key: context.message.key } })
+          .sendMessage(context.chatJid, { react: { text: reactionEmoji, key: context.message.key } })
           .catch(() => undefined);
       }
       if (
+        outcome === "ok" &&
         tenantAccess.tenantGroup &&
         !message.key.fromMe &&
         hasSocketSend &&

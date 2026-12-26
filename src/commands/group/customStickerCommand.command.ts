@@ -66,9 +66,9 @@ export function createCustomStickerCommands(
 
           await context.reply(
             [
-              "*── [ STIKER COMMAND AKTIF ] ──*",
-              `Perintah : *${saved.commandText}*`,
-              `ID Hash  : ${saved.stickerHash.slice(0, 12)}...`,
+              "*[ STIKER COMMAND AKTIF ]*",
+              `Perintah: *${saved.commandText}*`,
+              `ID Hash: ${saved.stickerHash.slice(0, 12)}...`,
               "",
               "Sekarang setiap kali member mengirim stiker itu di grup ini, bot otomatis menjalankan perintah tersebut!",
             ].join("\n"),
@@ -138,8 +138,8 @@ export function createCustomStickerCommands(
 
           await context.reply(
             [
-              "*── [ DAFTAR STIKER CMD ] ──*",
-              `Slot : ${String(rows.length)} / ${String(MAX_STICKER_COMMANDS_PER_GROUP)}`,
+              "*[ DAFTAR STIKER CMD ]*",
+              `Slot: ${String(rows.length)} / ${String(MAX_STICKER_COMMANDS_PER_GROUP)}`,
               "",
               ...lines,
             ].join("\n"),

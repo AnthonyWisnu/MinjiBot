@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit } from "../../../utils/currency";
@@ -35,6 +36,7 @@ export abstract class ShopSale extends ShopPurchase {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "menjual barang di toko");
       const owned = spec.isCrate ? state.crates[spec.isCrate] : (state.items[spec.id] ?? 0);
       const qtyToSell = qtyOrAll === "all" ? owned : qtyOrAll;
 
@@ -104,6 +106,7 @@ export abstract class ShopSale extends ShopPurchase {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "menjual barang di toko");
       const itemDeltas: Record<string, number> = {};
       const itemsSold: ShopSellAllResult["itemsSold"] = [];
       let totalQuantity = 0;

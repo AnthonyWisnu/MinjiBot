@@ -16,6 +16,8 @@ import {
   WEEKLY_COOLDOWN_MS,
 } from "../../cooldownCatalog";
 import { getPetDisplayName, PET_EXPEDITION_ZONE_MAP } from "../../rpgCatalog";
+import { STOCK_DIVIDEND_MAX_DAYS, STOCK_DIVIDEND_RATE_BPS, STOCK_MAP } from "../../catalogs/stock.catalog";
+import { accrueStockBatchDividends } from "../../market/stockFifo.helper";
 import {
   getPrimaryNpcPartner,
   getRemainingCooldownMs,
@@ -42,10 +44,7 @@ export abstract class CooldownSummaryService extends RpgCasino {
 
     const entriesByKey = new Map<string, CooldownEntry>();
     for (const [key, label, category, durationMs] of TIMESTAMP_COOLDOWN_DEFS) {
-      let rem = getRemainingCooldownMs(state, key, durationMs, nowMs);
-      if (key === "bansos" && (state.cooldowns.bansos_day ?? 0) === todayWibInt) {
-        rem = Math.max(rem, msUntilWibReset);
-      }
+      const rem = getRemainingCooldownMs(state, key, durationMs, nowMs);
       entriesByKey.set(key, {
         key,
         label,
@@ -54,6 +53,15 @@ export abstract class CooldownSummaryService extends RpgCasino {
         remainingMs: rem,
       });
     }
+
+    entriesByKey.set("bansos", {
+      key: "bansos",
+      label: ".bansos",
+      category: "kerja",
+      durationMs: 24 * 60 * 60 * 1000,
+      durationLabel: "Harian WIB",
+      remainingMs: (state.cooldowns.bansos_day ?? 0) === todayWibInt ? msUntilWibReset : 0,
+    });
 
     // Startup Dividen
     const lastDividendAt = Math.max(
@@ -74,19 +82,40 @@ export abstract class CooldownSummaryService extends RpgCasino {
       remainingMs: dividendRem,
     });
 
-    // Dividen Saham Harian (Hold >= 24 jam)
-    const lastStockDividendAt = Math.max(
+    // Tabungan Dividen Saham (akumulasi per batch hingga 7 hari)
+    const fallbackDividendAt = Math.max(
       state.cooldowns.stock_dividend ?? 0,
       state.lastStockDividendAt,
     );
-    const stockDivElapsed =
-      lastStockDividendAt > 0
-        ? Math.max(0, nowMs - lastStockDividendAt)
-        : STOCK_DIVIDEND_COOLDOWN_MS;
-    const stockDivRem =
-      lastStockDividendAt > 0 && stockDivElapsed < STOCK_DIVIDEND_COOLDOWN_MS
-        ? STOCK_DIVIDEND_COOLDOWN_MS - stockDivElapsed
-        : 0;
+    let stockDivRem = 0;
+    const heldStockEntries = Object.entries(state.stocks).filter(([, h]) => h.lots > 0);
+    if (heldStockEntries.length > 0) {
+      let hasReadyBatch = false;
+      let earliestWait = Number.POSITIVE_INFINITY;
+      for (const [ticker, holding] of heldStockEntries) {
+        const spec = STOCK_MAP.get(ticker);
+        if (!spec) continue;
+        const accrual = accrueStockBatchDividends({
+          holding,
+          baseLotPrice: spec.baseLotPrice,
+          rateBps: STOCK_DIVIDEND_RATE_BPS,
+          nowMs,
+          fallbackBoughtAtMs: profile.createdAt.getTime(),
+          fallbackDividendAtMs: fallbackDividendAt,
+          maxDays: STOCK_DIVIDEND_MAX_DAYS,
+        });
+        if (accrual.eligibleLots > 0 && accrual.grossDividend > 0n) {
+          hasReadyBatch = true;
+          break;
+        }
+        if (accrual.minWaitMs < earliestWait) {
+          earliestWait = accrual.minWaitMs;
+        }
+      }
+      if (!hasReadyBatch && Number.isFinite(earliestWait)) {
+        stockDivRem = earliestWait;
+      }
+    }
     entriesByKey.set("stock_dividend", {
       key: "stock_dividend",
       label: ".dividensaham",

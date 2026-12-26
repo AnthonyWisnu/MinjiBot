@@ -17,14 +17,14 @@ export async function handleGaji(context: CommandContext): Promise<void> {
         uiField("Penerima", tagOf(sender)),
         uiBoldField("Tier", res.rank),
         uiField("Uang", `+${formatRupiah(res.money)}`),
-        uiField("Limit", `+${String(res.limit)}`),
+        uiField("Bonus Limit", `+${String(res.limit)}`),
         uiField("XP", `+${String(res.xp)}`),
         ...(res.autoWealthTaxPaid > 0n
           ? [uiField("AutoTax", `-${formatRupiah(res.autoWealthTaxPaid)} (${WEALTH_TAX_DESCRIPTION})`)]
           : []),
         "",
         uiField("Dompet", formatRupiah(res.currentMoney)),
-        uiField("Limit", String(res.currentLimit)),
+        uiField("Total Limit", String(res.currentLimit)),
       ].join("\n"),
       { mentions: [sender] },
     );

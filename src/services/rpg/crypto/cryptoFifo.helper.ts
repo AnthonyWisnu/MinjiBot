@@ -1,7 +1,7 @@
 import { AppUserError } from "../../../errors/appUserError";
 import { activeMarketTime } from "../market/stockFifo.helper";
 import type { CryptoHoldingMeta, StockLotState } from "../state/rpgState.types";
-import { CRYPTO_FLAT_FEE_BPS, CRYPTO_HOLD_LOCK_MS, CRYPTO_MICRO_UNITS } from "./crypto.constants";
+import { CRYPTO_FLAT_FEE_BPS, CRYPTO_MICRO_UNITS } from "./crypto.constants";
 import {
   computeMicroUnitsValueIdr,
   formatCryptoUnits,
@@ -22,6 +22,8 @@ export interface CryptoSaleSettlement {
   remainingMeta: CryptoHoldingMeta | null;
   grossProceeds: bigint;
   exchangeFee: bigint;
+  brokerFee: bigint;
+  treasuryTax: bigint;
   capitalGainTax: bigint;
   totalFee: bigint;
   netProceeds: bigint;
@@ -200,56 +202,23 @@ export function appendCryptoBatch(
   };
 }
 
-/** Menghitung rincian koin yang sudah matang (>= 3 jam) vs masih terkunci. */
+/** Menghitung rincian koin yang siap dijual (tanpa batas waktu tahan). */
 export function inspectCryptoBatchMaturity(
   holdingMicro: bigint,
-  meta: CryptoHoldingMeta | undefined,
-  fallbackPriceMicroIdr: bigint,
-  nowMs: number,
-  fallbackBoughtAtMs: number,
+  _meta: CryptoHoldingMeta | undefined,
+  _fallbackPriceMicroIdr: bigint,
+  _nowMs: number,
+  _fallbackBoughtAtMs: number,
 ): CryptoBatchMaturitySummary {
-  const batches = normalizeCryptoBatches(
-    holdingMicro,
-    meta,
-    fallbackPriceMicroIdr,
-    fallbackBoughtAtMs,
-  );
-  let matureMicro = 0n;
-  let lockedMicro = 0n;
-  let nextUnlockInMs = 0;
-
-  for (const batch of batches) {
-    const qtyMicro = resolveBatchMicro(batch);
-    const heldMs = Math.max(0, nowMs - batch.boughtAtMs);
-    if (heldMs >= CRYPTO_HOLD_LOCK_MS) {
-      matureMicro += qtyMicro;
-    } else {
-      lockedMicro += qtyMicro;
-      const rem = CRYPTO_HOLD_LOCK_MS - heldMs;
-      if (nextUnlockInMs === 0 || rem < nextUnlockInMs) {
-        nextUnlockInMs = rem;
-      }
-    }
-  }
-
   return {
     totalMicro: holdingMicro,
-    matureMicro,
-    lockedMicro,
-    nextUnlockInMs,
+    matureMicro: holdingMicro,
+    lockedMicro: 0n,
+    nextUnlockInMs: 0,
   };
 }
 
-function defaultFormatWait(ms: number): string {
-  const totalSec = Math.max(1, Math.ceil(ms / 1_000));
-  const hours = Math.floor(totalSec / 3_600);
-  const mins = Math.floor((totalSec % 3_600) / 60);
-  if (hours > 0 && mins > 0) return `${String(hours)}j ${String(mins)}m`;
-  if (hours > 0) return `${String(hours)}j`;
-  return mins > 0 ? `${String(mins)}m` : `${String(totalSec)}d`;
-}
-
-/** Menjual batch FIFO yang sudah ditahan >= 3 jam dengan pajak penjualan flat 1%. */
+/** Menjual batch FIFO kripto kapan saja dengan total biaya 1% (0,5% bursa + 0,5% pajak Kas Negara). */
 export function settleCryptoSaleBatches(input: {
   symbol: string;
   holdingMicro: bigint;
@@ -260,38 +229,18 @@ export function settleCryptoSaleBatches(input: {
   fallbackBoughtAtMs: number;
   formatDuration?: (ms: number) => string;
 }): CryptoSaleSettlement {
-  const formatWait = input.formatDuration ?? defaultFormatWait;
   const batches = normalizeCryptoBatches(
     input.holdingMicro,
     input.meta,
     input.priceMicroIdr,
     input.fallbackBoughtAtMs,
   );
-  const maturity = inspectCryptoBatchMaturity(
-    input.holdingMicro,
-    input.meta,
-    input.priceMicroIdr,
-    input.nowMs,
-    input.fallbackBoughtAtMs,
-  );
-
-  if (maturity.matureMicro <= 0n) {
-    throw new AppUserError(
-      `Koin *${input.symbol}* harus ditahan minimal *3 jam* sebelum bisa dijual. Batch tertua siap dijual dalam *${formatWait(maturity.nextUnlockInMs)}* lagi.`,
-    );
-  }
-
   const targetSellMicro =
-    input.sellMicroOrAll === "all" ? maturity.matureMicro : input.sellMicroOrAll;
+    input.sellMicroOrAll === "all" ? input.holdingMicro : input.sellMicroOrAll;
 
   if (targetSellMicro <= 0n || targetSellMicro > input.holdingMicro) {
     throw new AppUserError(
       `Kamu hanya punya *${formatCryptoUnits(input.holdingMicro)} ${input.symbol}* di portofolio.`,
-    );
-  }
-  if (targetSellMicro > maturity.matureMicro) {
-    throw new AppUserError(
-      `Hanya *${formatCryptoUnits(maturity.matureMicro)} ${input.symbol}* yang sudah melewati hold 3 jam (sisa *${formatCryptoUnits(maturity.lockedMicro)} ${input.symbol}* masih terkunci, batch berikutnya terbuka dalam *${formatWait(maturity.nextUnlockInMs)}*). Gunakan *.crypto sell ${input.symbol.toLowerCase()} all* untuk jual yang sudah siap.`,
     );
   }
 
@@ -301,8 +250,7 @@ export function settleCryptoSaleBatches(input: {
 
   for (const batch of batches) {
     const batchMicro = resolveBatchMicro(batch);
-    const heldMs = Math.max(0, input.nowMs - batch.boughtAtMs);
-    if (leftMicro <= 0n || heldMs < CRYPTO_HOLD_LOCK_MS) {
+    if (leftMicro <= 0n) {
       remainingBatches.push(batch);
       continue;
     }
@@ -327,6 +275,8 @@ export function settleCryptoSaleBatches(input: {
 
   const grossProceeds = computeMicroUnitsValueIdr(targetSellMicro, input.priceMicroIdr);
   const exchangeFee = (grossProceeds * CRYPTO_FLAT_FEE_BPS) / 10_000n;
+  const treasuryTax = exchangeFee / 2n;
+  const brokerFee = exchangeFee - treasuryTax;
   const netProceeds = grossProceeds > exchangeFee ? grossProceeds - exchangeFee : 0n;
   const realizedPnl = netProceeds - totalCostBasis;
   const builtRemaining = buildMetaFromBatches(remainingBatches);
@@ -337,6 +287,8 @@ export function settleCryptoSaleBatches(input: {
     remainingMeta: builtRemaining.meta,
     grossProceeds,
     exchangeFee,
+    brokerFee,
+    treasuryTax,
     capitalGainTax: 0n,
     totalFee: exchangeFee,
     netProceeds,

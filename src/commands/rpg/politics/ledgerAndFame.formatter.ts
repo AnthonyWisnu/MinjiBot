@@ -71,7 +71,7 @@ export function formatHallOfFameMessage(
     uiBullet(`*Sultan Terkaya*: ${h.richest ? `${tagOf(h.richest.userJid)} (*${formatCompactRupiah(h.richest.totalCash)}*)` : "-"}`),
     uiBullet(`*Rank Tertinggi*: ${h.topXp ? `${tagOf(h.topXp.userJid)} (${h.topXp.rank}, ${h.topXp.experience.toLocaleString("id-ID")} XP)` : "-"}`),
     uiBullet(`*Level Tertinggi*: ${h.topLevel ? `${tagOf(h.topLevel.userJid)} (*Lv.${String(h.topLevel.level)}*)` : "-"}`),
-    uiBullet(`*Raja Prestige*: ${h.topPrestige ? `${tagOf(h.topPrestige.userJid)} (*★${String(h.topPrestige.prestige)}*)` : "-"}`),
+    uiBullet(`*Raja Prestige*: ${h.topPrestige ? `${tagOf(h.topPrestige.userJid)} (*Bintang ${String(h.topPrestige.prestige)}*)` : "-"}`),
     uiBullet(`*Raja Game*: ${h.topGamesWon ? `${tagOf(h.topGamesWon.userJid)} (${String(h.topGamesWon.gamesWon)} menang)` : "-"}`),
     uiBullet(`*Paling Dermawan*: ${h.topDonated ? `${tagOf(h.topDonated.userJid)} (${formatCompactRupiah(h.topDonated.totalDonated)})` : "-"}`),
     uiBullet(`*Streak Terlama*: ${h.topStreak ? `${tagOf(h.topStreak.userJid)} (${String(h.topStreak.longestStreak)} hari)` : "-"}`),

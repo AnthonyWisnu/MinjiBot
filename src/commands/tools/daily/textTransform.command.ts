@@ -14,12 +14,12 @@ async function handleHitungKata(context: CommandContext): Promise<void> {
   const readSec = Math.max(1, Math.ceil((words / 200) * 60));
   await context.reply(
     [
-      "*── [ STATISTIK TEKS ] ──*",
-      `- Kata            : ${String(words)}`,
-      `- Karakter        : ${String(chars)}`,
-      `- Tanpa Spasi     : ${String(charsNoSpace)}`,
-      `- Jumlah Baris    : ${String(lines)}`,
-      `- Est. Waktu Baca : ~${String(readSec)} detik`,
+      "*[ STATISTIK TEKS ]*",
+      `- Kata: ${String(words)}`,
+      `- Karakter: ${String(chars)}`,
+      `- Tanpa Spasi: ${String(charsNoSpace)}`,
+      `- Jumlah Baris: ${String(lines)}`,
+      `- Est. Waktu Baca: ~${String(readSec)} detik`,
     ].join("\n"),
   );
 }

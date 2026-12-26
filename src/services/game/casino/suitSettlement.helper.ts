@@ -2,6 +2,7 @@ import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, minBigInt } from "../../../utils/currency";
 import { applyGroupXpEvent } from "../../group/groupXpEvent.cache";
+import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { creditTreasuryInTx } from "../../rpg/autoWealthTax";
 import { lockMemberProfilesInTx } from "../../rpg/economy/concurrencyLock.helper";
@@ -38,7 +39,10 @@ export async function escrowSuitChallenger(
     const cdB = getRemainingCooldownMs(sB, "suit_pvp", SUIT_PVP_COOLDOWN_MS, input.nowMs);
     if (cdB > 0) throw new AppUserError(`Lawan masih cooldown Suit PvP (${formatRemainingDuration(cdB)}).`);
 
-    if (input.bet > getCasinoBetCap(pA.level) || input.bet > getCasinoBetCap(pB.level)) {
+    if (
+      input.bet > getCasinoBetCap(resolveEffectiveLevel(pA)) ||
+      input.bet > getCasinoBetCap(resolveEffectiveLevel(pB))
+    ) {
       throw new AppUserError("Taruhan melebihi batas maksimal level salah satu pemain.");
     }
     if (pA.moneyBalance < input.bet || pB.moneyBalance < input.bet) {

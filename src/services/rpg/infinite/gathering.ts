@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, scaleMoneyByLevel } from "../../../utils/currency";
@@ -30,7 +31,6 @@ import {
   getFeaturedPet,
   getPetHungerScale,
   getRemainingCooldownMs,
-  getRemainingJailMs,
   parseRpgState,
   serializeRpgState,
   withCrateDelta,
@@ -58,12 +58,7 @@ export abstract class Gathering extends Adventure {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
-      const jailRem = getRemainingJailMs(state, nowMs);
-      if (jailRem > 0) {
-        throw new AppUserError(
-          `Kamu sedang ditahan di penjara (*${formatRemainingDuration(jailRem)}* lagi)! Tidak bisa .${action} sebelum bebas atau ketik *.bebaspenjara*.`,
-        );
-      }
+      assertPlayerFree(state, nowMs, `melakukan .${action}`);
       const cdRem = getRemainingCooldownMs(state, action, cooldownMs, nowMs);
       if (cdRem > 0) {
         throw new AppUserError(
@@ -118,8 +113,8 @@ export abstract class Gathering extends Adventure {
       }
 
       if (action === "nebang") {
-        itemsGained.kayu = this.random.intBetween(3, 6) + Math.floor(toolLevel / 2);
-        itemsGained.batu = this.random.intBetween(1, 3) + (toolLevel >= 15 ? 1 : 0);
+        itemsGained.kayu = this.random.intBetween(4, 7) + Math.floor(toolLevel / 2);
+        itemsGained.batu = this.random.intBetween(1, 2) + (toolLevel >= 15 ? 1 : 0);
         if (this.random.chance(Math.min(0.85, 0.35 + toolLevel * 0.025))) {
           itemsGained.besi = this.random.intBetween(1, 2 + (toolLevel >= 20 ? 1 : 0));
         }
@@ -219,11 +214,6 @@ export abstract class Gathering extends Adventure {
           }
         }
 
-        if (this.random.chance(Math.min(0.9, 0.4 + toolLevel * 0.02 + treasureBonus))) {
-          itemsGained.ikan =
-            this.random.intBetween(1, 3 + (toolLevel >= 20 ? 1 : 0)) +
-            Math.floor(abundantExtra / 2);
-        }
         const supplyChance = Math.min(
           0.45,
           (toolLevel >= 20 ? 0.12 + (toolLevel - 20) * 0.012 : 0) + treasureBonus,
@@ -299,7 +289,7 @@ export abstract class Gathering extends Adventure {
         xpGained,
         itemsGained,
         toolBonusPercent,
-        toolLabel: toolKey === "pickaxe" ? "Pickaxe" : "Pancingan",
+        toolLabel: action === "nebang" ? "Kapak/Pickaxe" : "Alat Kebun",
         toolLevel,
         currentMoney: settledProfile.moneyBalance,
         enchantNote: enchantNotes.length > 0 ? enchantNotes.join(" | ") : null,

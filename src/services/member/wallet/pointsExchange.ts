@@ -1,6 +1,8 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { InsufficientMoneyError, InvalidAmountError } from "../../../types/memberEconomy";
 import { formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../../utils/currency";
+import { assertPlayerFree } from "../../rpg/economy/playerStatus.guard";
+import { parseRpgState } from "../../rpg/rpgState";
 import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../memberEconomy.service";
 import { EXCHANGE_MONEY_PER_POINT } from "./wallet.constants";
 import type { MoneyToPointsResult } from "./wallet.types";
@@ -23,6 +25,7 @@ export abstract class PointsExchange extends MoneyTransfer {
 
     return this.db.$transaction(async (tx) => {
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
+      assertPlayerFree(parseRpgState(profile.rpgState), Date.now(), "menukar uang ke poin");
 
       if (profile.pointsBalance + pointsAmount > MAX_SAFE_ECONOMY_INT) {
         throw new InvalidAmountError("Saldo poin sudah mencapai batas maksimal.");

@@ -121,7 +121,7 @@ void test("Tahap 11: all sub-menus including anime, util, bisnis, and all render
 
     const headerLines = out
       .split("\n")
-      .filter((line) => line.startsWith("*── [") && line.endsWith("] ──*"));
+      .filter((line) => line.startsWith("*[ ") && line.endsWith(" ]*"));
     assert.ok(headerLines.length >= 2, `Sub-menu ${sub} harus punya header`);
     for (const hdr of headerLines) {
       assert.ok(

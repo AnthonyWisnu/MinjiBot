@@ -16,13 +16,13 @@ export function formatWinnerBlock(
 ): string {
   const title =
     winner.winningTeam === "warga"
-      ? "*── [ WARGA DESA MENANG! ] ──*"
-      : "*── [ WEREWOLF MENANG! ] ──*";
+      ? "*[ WARGA DESA MENANG! ]*"
+      : "*[ WEREWOLF MENANG! ]*";
   const winnerList = winner.winners.map((w) => tagOf(w.userJid)).join(", ");
 
   return [
     title,
-    `Pemenang : ${winnerList}`,
+    `Pemenang: ${winnerList}`,
     `Hadiah: ${formatRupiah(winner.rewardMoneyBase)} + ${String(winner.rewardXp)} XP + ${String(winner.rewardPoints)} Poin`,
     "",
     "*Identitas Asli Semua Pemain:*",
@@ -31,7 +31,7 @@ export function formatWinnerBlock(
 }
 
 export function formatNightResolutionMessage(res: WerewolfNightResolution): string {
-  const lines: string[] = [`*── [ PAGI HARI KE-${String(res.dayNumber)} ] ──*`];
+  const lines: string[] = [`*[ PAGI HARI KE-${String(res.dayNumber)} ]*`];
 
   if (res.killedPlayer) {
     lines.push(
@@ -58,7 +58,7 @@ export function formatNightResolutionMessage(res: WerewolfNightResolution): stri
 }
 
 export function formatDayResolutionMessage(res: WerewolfDayResolution): string {
-  const lines: string[] = ["*── [ HASIL VOTING SIANG ] ──*"];
+  const lines: string[] = ["*[ HASIL VOTING SIANG ]*"];
 
   if (res.wasTie) {
     lines.push("Hasil voting seri! Tidak ada warga yang dieksekusi hari ini.");
@@ -74,7 +74,7 @@ export function formatDayResolutionMessage(res: WerewolfDayResolution): string {
   if (res.winner) {
     lines.push(formatWinnerBlock(res.winner, res.session));
   } else {
-    lines.push(`*── [ MALAM KE-${String(res.session.dayNumber)} TIBA ] ──*`);
+    lines.push(`*[ MALAM KE-${String(res.session.dayNumber)} TIBA ]*`);
     lines.push("Warga desa tertidur... Peran khusus silakan cek DM bot untuk beraksi!");
     lines.push("");
     lines.push(formatRosterLines(res.session.players));
@@ -85,18 +85,18 @@ export function formatDayResolutionMessage(res: WerewolfDayResolution): string {
 
 export function buildGuideMessage(session: WerewolfSession | null): string {
   const lines = [
-    "*── [ WEREWOLF VILLAGE ] ──*",
-    `Pemain : ${String(WEREWOLF_MIN_PLAYERS)}-${String(WEREWOLF_MAX_PLAYERS)} orang (Role dikirim via DM)`,
+    "*[ WEREWOLF VILLAGE ]*",
+    `Pemain: ${String(WEREWOLF_MIN_PLAYERS)}-${String(WEREWOLF_MAX_PLAYERS)} orang (Role dikirim via DM)`,
     "",
     "*Perintah di Grup:*",
-    "• .ww buat     : Buka lobby baru",
-    "• .ww join     : Gabung ke lobby",
-    "• .ww keluar   : Keluar dari lobby",
-    "• .ww mulai    : Mulai game (Host)",
+    "• .ww buat: Buka lobby baru",
+    "• .ww join: Gabung ke lobby",
+    "• .ww keluar: Keluar dari lobby",
+    "• .ww mulai: Mulai game (Host)",
     "• .ww vote <n> : Voting siang",
-    "• .ww lanjut   : Paksa lanjut fase (Host/Admin)",
-    "• .ww status   : Cek status permainan",
-    "• .ww stop     : Hentikan sesi (Host/Admin)",
+    "• .ww lanjut: Paksa lanjut fase (Host/Admin)",
+    "• .ww status: Cek status permainan",
+    "• .ww stop: Hentikan sesi (Host/Admin)",
     "",
     "*Perintah Rahasia di DM Bot (Saat Malam):*",
     "- .ww bunuh <nomor> (Werewolf)",

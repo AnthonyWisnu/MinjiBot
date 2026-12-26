@@ -17,7 +17,7 @@ async function handleTranslate(context: CommandContext): Promise<void> {
     }
 
     const translated = await publicInfoService.translateText(lang, body);
-    await context.reply([`*── [ TERJEMAHAN (${lang.toUpperCase()}) ] ──*`, translated].join("\n"));
+    await context.reply([`*[ TERJEMAHAN (${lang.toUpperCase()}) ]*`, translated].join("\n"));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal menerjemahkan teks."));
   }
@@ -33,7 +33,7 @@ async function handleKbbi(context: CommandContext): Promise<void> {
     }
 
     const def = await publicInfoService.getKbbiDefinition(word);
-    await context.reply([`*── [ KAMUS: ${word.toUpperCase()} ] ──*`, def].join("\n"));
+    await context.reply([`*[ KAMUS: ${word.toUpperCase()} ]*`, def].join("\n"));
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mencari arti kata."));
   }
@@ -60,12 +60,12 @@ async function handleJarak(context: CommandContext): Promise<void> {
     const info = await publicInfoService.calculateCityDistance(parts[0], parts[1]);
     await context.reply(
       [
-        "*── [ JARAK ANTAR KOTA ] ──*",
-        `Dari   : ${info.fromName}`,
-        `Tujuan : ${info.toName}`,
-        `Jarak  : *${info.distanceKm.toFixed(1)} km* (${info.distanceMiles.toFixed(1)} mil)`,
-        `Est. Mobil   : ~${info.estCarHours.toFixed(1)} jam`,
-        `Est. Pesawat : ~${info.estFlightHours.toFixed(1)} jam`,
+        "*[ JARAK ANTAR KOTA ]*",
+        `Dari: ${info.fromName}`,
+        `Tujuan: ${info.toName}`,
+        `Jarak: *${info.distanceKm.toFixed(1)} km* (${info.distanceMiles.toFixed(1)} mil)`,
+        `Est. Mobil: ~${info.estCarHours.toFixed(1)} jam`,
+        `Est. Pesawat: ~${info.estFlightHours.toFixed(1)} jam`,
       ].join("\n"),
     );
   } catch (error: unknown) {

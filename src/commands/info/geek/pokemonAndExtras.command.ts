@@ -15,11 +15,11 @@ async function handlePokemon(context: CommandContext): Promise<void> {
     const res = await geekNetworkService.lookupPokemon(query);
     const statLines = res.stats.map((s) => `- ${s.name.toUpperCase()}: ${String(s.value)}`);
     const caption = [
-      `*── [ POKEDEX #${String(res.id)} ] ──*`,
-      `Nama    : *${res.name.toUpperCase()}*`,
-      `Tipe    : ${res.types.join(", ") || "-"}`,
-      `Tinggi  : ${res.heightM.toFixed(1)} m | Berat: ${res.weightKg.toFixed(1)} kg`,
-      `Ability : ${res.abilities.join(", ") || "-"}`,
+      `*[ POKEDEX #${String(res.id)} ]*`,
+      `Nama: *${res.name.toUpperCase()}*`,
+      `Tipe: ${res.types.join(", ") || "-"}`,
+      `Tinggi: ${res.heightM.toFixed(1)} m | Berat: ${res.weightKg.toFixed(1)} kg`,
+      `Ability: ${res.abilities.join(", ") || "-"}`,
       "",
       "*Base Stats:*",
       ...statLines,
@@ -40,7 +40,7 @@ async function handleGameGratis(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        `*── [ GAME GRATIS (${res.platform.toUpperCase()}) ] ──*`,
+        `*[ GAME GRATIS (${res.platform.toUpperCase()}) ]*`,
         "_Sumber: FreeToGame (Populer)_",
         "",
         ...lines,
@@ -60,7 +60,7 @@ async function handleAnjing(context: CommandContext): Promise<void> {
     await sendMediaOrText(
       context,
       res.imageBuffer,
-      `*── [ RANDOM DOGGO ] ──*\nRas: *${res.breed}*`,
+      `*[ RANDOM DOGGO ]*\nRas: *${res.breed}*`,
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mengambil foto anjing."));
@@ -79,7 +79,7 @@ async function handleHttpCat(context: CommandContext): Promise<void> {
     await sendMediaOrText(
       context,
       res.imageBuffer,
-      `*── [ HTTP CAT ${String(res.code)} ] ──*\n${res.meaning}`,
+      `*[ HTTP CAT ${String(res.code)} ]*\n${res.meaning}`,
     );
   } catch (error: unknown) {
     await context.reply(formatUserSafeError(error, "Gagal mengambil gambar HTTP Cat."));
@@ -97,12 +97,12 @@ async function handleCekIp(context: CommandContext): Promise<void> {
     const res = await geekNetworkService.lookupIpInfo(target);
     await context.reply(
       [
-        "*── [ CEK INFO IP PUBLIK ] ──*",
-        `IP       : *${res.ip}*`,
-        `Lokasi   : ${res.city}, ${res.region}, ${res.country}`,
-        `ISP      : ${res.isp}`,
-        `Org/ASN  : ${res.org} (${res.asn})`,
-        `Timezone : ${res.timezone}`,
+        "*[ CEK INFO IP PUBLIK ]*",
+        `IP: *${res.ip}*`,
+        `Lokasi: ${res.city}, ${res.region}, ${res.country}`,
+        `ISP: ${res.isp}`,
+        `Org/ASN: ${res.org} (${res.asn})`,
+        `Timezone: ${res.timezone}`,
       ].join("\n"),
     );
   } catch (error: unknown) {

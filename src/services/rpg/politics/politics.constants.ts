@@ -10,6 +10,8 @@ export const ELECTION_MAX_CANDIDATES = 8;
 
 export const CANDIDATE_MIN_LEVEL = 15;
 
+export const VOTE_MIN_LEVEL = 10;
+
 export const CANDIDATE_REGISTRATION_FEE = 500_000n;
 
 export const VOTE_PARTICIPATION_XP = 50;
@@ -53,6 +55,8 @@ export const CLAN_UPGRADE_BASE_COST = 2_000_000n;
 export const CLAN_POWER_BONUS_PER_LEVEL_PERCENT = 8;
 
 export const CLAN_WAR_LOOT_PERCENT = 12;
+
+export const CLAN_WAR_TAX_PERCENT = 10;
 
 export const CLAN_WAR_MAX_LOOT = 15_000_000n;
 

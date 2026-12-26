@@ -267,7 +267,7 @@ void test("WarnService: rejects warning to protected users", async () => {
       await service.warn(context);
     },
     {
-      message: "[ERROR] Tidak dapat memberikan peringatan kepada bot, owner, atau super owner.",
+      message: "Tidak dapat memberikan peringatan kepada bot, owner, atau super owner.",
     },
   );
 });
@@ -421,6 +421,6 @@ void test("WarnService: rejects self-warn", async () => {
     async () => {
       await selfService.warn(context);
     },
-    { message: "[ERROR] Kamu tidak dapat memberikan peringatan kepada diri sendiri." },
+    { message: "Kamu tidak dapat memberikan peringatan kepada diri sendiri." },
   );
 });

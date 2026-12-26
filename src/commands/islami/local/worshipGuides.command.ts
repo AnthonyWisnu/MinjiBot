@@ -9,7 +9,7 @@ async function handleDoaHarian(context: CommandContext): Promise<void> {
       const lines = res.list.map((d, idx) => `${String(idx + 1)}. *${d.id}* - ${d.title}`);
       await context.reply(
         [
-          "*── [ DAFTAR DOA HARIAN ] ──*",
+          "*[ DAFTAR DOA HARIAN ]*",
           "",
           ...lines,
           "",
@@ -23,7 +23,7 @@ async function handleDoaHarian(context: CommandContext): Promise<void> {
     if (!item) return;
     await context.reply(
       [
-        `*── [ ${item.title.toUpperCase()} ] ──*`,
+        `*[ ${item.title.toUpperCase()} ]*`,
         "",
         item.arabic,
         "",
@@ -48,7 +48,7 @@ async function handleNiatShalat(context: CommandContext): Promise<void> {
       );
       await context.reply(
         [
-          "*── [ NIAT SHALAT ] ──*",
+          "*[ NIAT SHALAT ]*",
           "",
           ...lines,
           "",
@@ -62,7 +62,7 @@ async function handleNiatShalat(context: CommandContext): Promise<void> {
     if (!item) return;
     await context.reply(
       [
-        `*── [ ${item.title.toUpperCase()} ] ──*`,
+        `*[ ${item.title.toUpperCase()} ]*`,
         `Jumlah: ${item.rakaat}`,
         "",
         item.arabic,
@@ -89,7 +89,7 @@ async function handleDzikir(context: CommandContext): Promise<void> {
   );
 
   await context.reply(
-    ["*── [ PANDUAN DZIKIR ] ──*", "", ...blocks.flatMap((b) => [b, ""])].join("\n").trim(),
+    ["*[ PANDUAN DZIKIR ]*", "", ...blocks.flatMap((b) => [b, ""])].join("\n").trim(),
   );
 }
 

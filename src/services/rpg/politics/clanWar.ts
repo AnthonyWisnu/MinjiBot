@@ -27,6 +27,7 @@ import {
   CLAN_POWER_BONUS_PER_LEVEL_PERCENT,
   CLAN_WAR_LOOT_PERCENT,
   CLAN_WAR_MAX_LOOT,
+  CLAN_WAR_TAX_PERCENT,
   CLAN_WAR_WIN_BONUS_MONEY,
   CLAN_WAR_WIN_BONUS_XP,
   CLAN_WAR_MIN_ELIGIBLE_MEMBERS,
@@ -188,7 +189,13 @@ export abstract class ClanWar extends ClanProgression {
         if (freshLoser.treasuryBalance < 50_000n || pot <= 0n) {
           throw new AppUserError("Kas geng lawan tidak mencukupi untuk dirampas lewat perang.");
         }
-        const rewardEach = minBigInt(CLAN_WAR_WIN_BONUS_MONEY, pot / BigInt(winnerMembers.length));
+        // Pajak perang 10% ke Kas Negara untuk mencegah cuci uang bebas pajak via gengwar
+        const warTax = percentOfBigInt(pot, CLAN_WAR_TAX_PERCENT);
+        const netPot = pot > warTax ? pot - warTax : 0n;
+        const rewardEach = minBigInt(
+          CLAN_WAR_WIN_BONUS_MONEY,
+          netPot / BigInt(winnerMembers.length),
+        );
         let paidToMembers = 0n;
         const rewardedMemberJids: string[] = [];
         for (const memberJid of winnerMembers) {
@@ -252,8 +259,11 @@ export abstract class ClanWar extends ClanProgression {
           rewardedMemberJids.push(memberJid);
         }
 
-        const clanCredit = clampMoneyCredit(freshWinner.treasuryBalance, pot - paidToMembers);
-        const treasuryLoot = clanCredit + paidToMembers;
+        if (warTax > 0n) {
+          await this.creditTreasuryInTx(tx, groupJid, warTax);
+        }
+        const clanCredit = clampMoneyCredit(freshWinner.treasuryBalance, netPot - paidToMembers);
+        const treasuryLoot = clanCredit + paidToMembers + warTax;
         let updatedGroupWarCooldowns = this.clanWarCooldownsByGroup.get(groupJid);
         if (!updatedGroupWarCooldowns) {
           updatedGroupWarCooldowns = new Map<string, number>();
@@ -295,6 +305,8 @@ export abstract class ClanWar extends ClanProgression {
 
         return {
           treasuryLoot,
+          warTax,
+          memberBonusActual: rewardEach,
           rewardedMemberJids,
           winnerWarWins: freshWinner.warWins + (canCreditWarWin ? 1 : 0),
           winnerAfterTreasury: freshWinner.treasuryBalance + clanCredit,
@@ -316,9 +328,10 @@ export abstract class ClanWar extends ClanProgression {
         loserClanName: loserClan.name,
         winnerWarWins: txRes.winnerWarWins,
         treasuryLoot: txRes.treasuryLoot,
+        warTax: txRes.warTax,
         winnerTreasuryAfter: txRes.winnerAfterTreasury,
         loserTreasuryAfter: txRes.loserAfterTreasury,
-        memberBonusMoney: CLAN_WAR_WIN_BONUS_MONEY,
+        memberBonusMoney: txRes.memberBonusActual,
         memberBonusXp: CLAN_WAR_WIN_BONUS_XP,
         rewardedMemberJids: txRes.rewardedMemberJids,
         attackerMvpJid: atkCalc.mvpJid,

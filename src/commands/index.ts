@@ -1,5 +1,5 @@
 import { logger } from "../config/logger";
-import type { CommandContext, CommandDefinition } from "../types/command";
+import type { CommandContext, CommandDefinition, CommandOutcome } from "../types/command";
 import { formatUserSafeError } from "../utils/userSafeError";
 import { buildAllCommands } from "./commandRegistry";
 
@@ -27,7 +27,7 @@ export class CommandRouter {
     }));
   }
 
-  async handle(context: CommandContext): Promise<void> {
+  async handle(context: CommandContext): Promise<CommandOutcome> {
     const command = this.commands.get(context.commandName.toLowerCase());
 
     if (!command) {
@@ -40,12 +40,14 @@ export class CommandRouter {
         },
         "Command tidak terdaftar",
       );
-      return;
+      return "rejected";
     }
 
     try {
       await command.execute(context);
+      return context.outcome ?? "ok";
     } catch (error: unknown) {
+      context.outcome = "error";
       logger.error(
         {
           error,
@@ -57,6 +59,7 @@ export class CommandRouter {
       );
 
       await context.reply(formatUserSafeError(error, "Terjadi kendala saat memproses perintah."));
+      return "error";
     }
   }
 

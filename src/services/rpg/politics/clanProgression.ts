@@ -2,6 +2,7 @@ import { MemberTransactionAsset, MemberTransactionType, type GroupClan } from "@
 import { AppUserError } from "../../../errors/appUserError";
 import { lockClanRows } from "../../../repositories/economyLocks.repository";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertNotInUgd } from "../economy/playerStatus.guard";
 import { formatRemainingDuration, formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
@@ -117,6 +118,7 @@ export abstract class ClanProgression extends Coup {
       await lockMemberProfilesInTx(tx, groupJid, normUser);
       const profile = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
       const state = parseRpgState(profile.rpgState);
+      assertNotInUgd(state, nowMs, "mengklaim buff geng");
       const remCd = getRemainingCooldownMs(state, "gengbuff", CLAN_BUFF_COOLDOWN_MS, nowMs);
       if (remCd > 0) {
         throw new AppUserError(

@@ -23,7 +23,6 @@ export const TIMESTAMP_COOLDOWN_DEFS: [string, string, CooldownCategory, number]
   ["nambang", ".nambang", "kerja", RPG_COOLDOWNS_MS.nambang ?? 60 * 60 * 1000],
   ["berburu", ".berburu", "kerja", RPG_COOLDOWNS_MS.berburu ?? 60 * 60 * 1000],
   ["mancing", ".mancing", "kerja", RPG_COOLDOWNS_MS.mancing ?? 60 * 60 * 1000],
-  ["bansos", ".bansos", "kerja", RPG_COOLDOWNS_MS.bansos ?? 18 * 60 * 60 * 1000],
   ["career_shift", ".shift", "kerja", CAREER_SHIFT_COOLDOWN_MS],
   ["berbisnis", ".berbisnis", "kerja", BUSINESS_COOLDOWN_MS],
   // 3. Petualangan, Boss & Geng

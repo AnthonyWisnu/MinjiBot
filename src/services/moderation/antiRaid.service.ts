@@ -166,13 +166,13 @@ export class AntiRaidService {
 
     // 4. Send alert message
     const message = [
-      "🚨 *[ EMERGENCY ANTI-RAID LOCKDOWN ]* 🚨",
+      "*[ EMERGENCY ANTI-RAID LOCKDOWN ]*",
       "",
-      `⚠️ *Terdeteksi serbuan ${String(joinCount)} member baru dalam ${String(windowSec)} detik!*`,
+      `*Terdeteksi serbuan ${String(joinCount)} member baru dalam ${String(windowSec)} detik!*`,
       "Sistem pertahanan darurat MinjiBot telah diaktifkan untuk melindungi grup:",
       "",
-      "🔒 *Status Grup*: Ditutup sementara (Hanya Admin yang dapat mengirim pesan).",
-      "🔗 *Tautan Undangan*: Telah dicabut & di-reset secara otomatis.",
+      "*Status Grup*: Ditutup sementara (Hanya Admin yang dapat mengirim pesan).",
+      "*Tautan Undangan*: Telah dicabut & di-reset secara otomatis.",
       "",
       "Kepada para pengelola grup:",
       "Silakan periksa member yang baru saja bergabung. Ketik *.grup buka* jika situasi sudah aman.",
@@ -198,7 +198,7 @@ export class AntiRaidService {
     });
     tenantFeatureService.invalidateCache(context.chatJid);
 
-    return `🛡️ Anti-Raid Protection berhasil ${enabled ? "*diaktifkan (ON)*" : "*dinonaktifkan (OFF)*"}.`;
+    return `Anti-Raid Protection berhasil ${enabled ? "*diaktifkan (ON)*" : "*dinonaktifkan (OFF)*"}.`;
   }
 
   async configureSettings(
@@ -223,7 +223,7 @@ export class AntiRaidService {
       antiRaidWindowSec: windowSec,
     });
 
-    return `🛡️ Setelan Anti-Raid berhasil diperbarui:\n• Batas Serbuan: *${String(threshold)} member*\n• Rentang Waktu: *${String(windowSec)} detik*`;
+    return `Setelan Anti-Raid berhasil diperbarui:\n- Batas Serbuan: *${String(threshold)} member*\n- Rentang Waktu: *${String(windowSec)} detik*`;
   }
 
   async getStatus(context: CommandContext): Promise<string> {
@@ -234,11 +234,11 @@ export class AntiRaidService {
     const isEnabled = feature ? feature.antiRaidEnabled : true;
 
     return [
-      "🛡️ *[ STATUS ANTI-RAID PROTECTION ]*",
+      "*[ STATUS ANTI-RAID PROTECTION ]*",
       "",
-      `• Status: ${isEnabled ? "✅ Aktif (ON)" : "❌ Nonaktif (OFF)"}`,
-      `• Batas Serbuan: *${String(settings.antiRaidThreshold)} member*`,
-      `• Rentang Waktu: *${String(settings.antiRaidWindowSec)} detik*`,
+      `Status: *${isEnabled ? "Aktif (ON)" : "Nonaktif (OFF)"}*`,
+      `Batas Serbuan: *${String(settings.antiRaidThreshold)} member*`,
+      `Rentang Waktu: *${String(settings.antiRaidWindowSec)} detik*`,
       "",
       "Aksi Darurat Otomatis jika terpicu:",
       "1. Grup otomatis dikunci (hanya admin yang dapat chat).",
@@ -263,8 +263,8 @@ export class AntiRaidService {
     await context.socket.groupSettingUpdate(context.chatJid, setting);
 
     return mode === "open"
-      ? "🔓 *Grup telah dibuka.* Seluruh anggota sekarang dapat mengirim pesan."
-      : "🔒 *Grup telah ditutup.* Hanya admin yang dapat mengirim pesan.";
+      ? "*Grup telah dibuka.* Seluruh anggota sekarang dapat mengirim pesan."
+      : "*Grup telah ditutup.* Hanya admin yang dapat mengirim pesan.";
   }
 
   private assertGroup(context: CommandContext): void {

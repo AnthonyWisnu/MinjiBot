@@ -8,7 +8,7 @@ export function formatBlackCardCaption(target: string, summary: AssetSummary): s
     uiHeader("MINJIBOT BLACK CARD"),
     uiField("Pemilik", tagOf(target)),
     uiBoldField("Net Worth", formatRupiah(summary.netWorth)),
-    uiField("Rank", `*${summary.rank}* (Lv.${String(summary.level)} | Prestige ★${String(summary.prestige)})`),
+    uiField("Rank", `*${summary.rank}* (Lv.${String(summary.level)} | Prestige ${String(summary.prestige)})`),
     ...(summary.featuredPet
       ? [
           uiField(
@@ -27,7 +27,7 @@ export function formatNetWorthMessage(target: string, s: AssetSummary): string {
   return [
     uiHeader("RINCIAN KEKAYAAN BERSIH"),
     uiField("Pemilik", tagOf(target)),
-    uiField("Tier", `*${s.rank}* | Lv.${String(s.level)} | Prestige ★${String(s.prestige)}`),
+    uiField("Tier", `*${s.rank}* | Lv.${String(s.level)} | Prestige ${String(s.prestige)}`),
     "",
     uiBullet(`Dompet: ${formatCompactRupiah(s.moneyBalance)}`),
     uiBullet(`Bank: ${formatCompactRupiah(s.bankBalance)}`),
@@ -36,7 +36,13 @@ export function formatNetWorthMessage(target: string, s: AssetSummary): string {
     uiBullet(`Kripto: ${formatCompactRupiah(s.cryptoValue)}`),
     uiBullet(`Properti: ${formatCompactRupiah(s.propertyValue)}`),
     uiBullet(`Startup: ${formatCompactRupiah(s.startupValuation)}${s.startupName ? ` (${s.startupName})` : ""}`),
+    ...(s.inventoryValue && s.inventoryValue > 0n
+      ? [uiBullet(`Aset Tas/Peti: ${formatCompactRupiah(s.inventoryValue)}`)]
+      : []),
     uiBullet(`Utang: -${formatCompactRupiah(s.loanDebt)}`),
+    ...(s.pendingWealthTax && s.pendingWealthTax > 0n
+      ? [uiBullet(`Tunggakan Pajak: -${formatCompactRupiah(s.pendingWealthTax)}`)]
+      : []),
     "",
     uiBoldField("Net Worth", formatRupiah(s.netWorth)),
     uiQuickNav([".flex", ".portofolio"]),

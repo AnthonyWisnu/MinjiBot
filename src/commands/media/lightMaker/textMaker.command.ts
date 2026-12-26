@@ -80,7 +80,7 @@ async function handleStyle(context: CommandContext): Promise<void> {
     const text = argText.length > 0 ? argText : (context.quoted?.text?.trim() ?? "");
     const variants = generateStyledFonts(text);
     const lines = [
-      "*── [ GAYA FONT UNICODE ] ──*",
+      "*[ GAYA FONT UNICODE ]*",
       ...variants.map((v, idx) => `${String(idx + 1)}. *${v.label}:*\n${v.text}`),
     ];
     await context.reply(lines.join("\n"));

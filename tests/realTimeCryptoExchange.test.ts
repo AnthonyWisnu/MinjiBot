@@ -162,7 +162,7 @@ void test("buy 0.002 BTC, reject < 100k, calculate Net Worth without BigInt cras
   const nw = computeMemberNetWorthBreakdown(savedProfile, now, createNetWorthMarketSnapshot(now));
   assert.equal(nw.cryptoValue, 1_725_218n);
 
-  // Saat cache kedaluwarsa (>5m) dan semua API error, transaksi ditolak bersih tanpa harga palsu
+  // Saat cache kedaluwarsa (>30d) dan semua API error, transaksi ditolak bersih tanpa harga palsu
   const offlineCrypto = new CryptoMarketService(
     harness.profileRepo,
     harness.txRepo,
@@ -178,8 +178,48 @@ void test("buy 0.002 BTC, reject < 100k, calculate Net Worth without BigInt cras
         "6281@s.whatsapp.net",
         "ETH",
         0.1,
-        new Date(now.getTime() + 10 * 60_000),
+        new Date(now.getTime() + 45_000),
       ),
     /tidak dapat diakses/i,
   );
+});
+
+void test("Indodax Bid/Ask spread executes buy at Ask (sell) and sell at Bid (buy) without principal debt seizure", async () => {
+  const spreadTickers = {
+    tickers: {
+      ...SAMPLE_INDODAX_TICKERS.tickers,
+      btc_idr: { last: "862609000", buy: "860000000", sell: "865000000", name: "Bitcoin" },
+    },
+    prices_24h: SAMPLE_INDODAX_TICKERS.prices_24h,
+  };
+  const harness = createInMemoryRpgHarness([
+    buildMemberProfile({
+      id: "p2",
+      groupJid: "120@g.us",
+      userJid: "6282@s.whatsapp.net",
+      moneyBalance: 50_000_000n,
+    }),
+  ]);
+  const crypto = new CryptoMarketService(
+    harness.profileRepo,
+    harness.txRepo,
+    harness.db,
+    async () => new Response(JSON.stringify(spreadTickers), { status: 200 }),
+  );
+  const t0 = new Date("2026-12-07T03:00:00Z");
+  const bought = await crypto.buyCrypto("120@g.us", "6282@s.whatsapp.net", "BTC", 0.002, t0);
+  // Beli di Ask 865.000.000 * 0.002 = 1.730.000
+  assert.equal(bought.grossMoney, 1_730_000n);
+  const sold = await crypto.sellCrypto(
+    "120@g.us",
+    "6282@s.whatsapp.net",
+    "BTC",
+    "all",
+    new Date(t0.getTime() + 25_000),
+  );
+  // Jual di Bid 860.000.000 * 0.002 = 1.720.000 - 1% (17.200) = 1.702.800
+  assert.equal(sold.grossMoney, 1_720_000n);
+  assert.equal(sold.totalMoney, 1_702_800n);
+  assert.equal(sold.treasuryTax, 8_600n);
+  assert.equal(sold.brokerFee, 8_600n);
 });

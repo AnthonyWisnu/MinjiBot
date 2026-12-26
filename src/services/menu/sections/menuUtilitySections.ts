@@ -5,7 +5,7 @@ import type { MenuSection } from "../menu.types";
 export class MenuUtilitySections extends MenuInfoSections {
   protected buildInteractiveToolsSection(): MenuSection {
     return {
-      title: "*── [ INTERAKSI GRUP ] ──*",
+      title: "*[ INTERAKSI GRUP ]*",
       items: [
         ".mulaiabsen <judul>",
         ".absen",
@@ -61,7 +61,7 @@ export class MenuUtilitySections extends MenuInfoSections {
     }
 
     return {
-      title: "*── [ PENGINGAT ] ──*",
+      title: "*[ PENGINGAT ]*",
       items,
     };
   }
@@ -95,7 +95,7 @@ export class MenuUtilitySections extends MenuInfoSections {
     );
 
     return {
-      title: "*── [ MODERASI GRUP ] ──*",
+      title: "*[ MODERASI GRUP ]*",
       items,
     };
   }

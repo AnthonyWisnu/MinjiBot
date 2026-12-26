@@ -6,6 +6,9 @@ import {
 import { AppUserError } from "../../../errors/appUserError";
 import { roleGuard } from "../../../guards/roleGuard";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
+import { parseRpgState } from "../rpgState";
 import {
   clampMoneyCredit,
   formatRemainingDuration,
@@ -94,6 +97,7 @@ export abstract class TreasuryDistribution extends Presidency {
         activeProfiles,
         perMember,
         "presiden_bagianggaran",
+        nowMs,
         async (tx, distributedActual) => {
           president.lastBudgetAt = nowMs;
           president.totalDistributed += distributedActual;
@@ -175,6 +179,7 @@ export abstract class TreasuryDistribution extends Presidency {
         pool,
         perMember,
         "presiden_danarakyat_non_top10",
+        now.getTime(),
         async (tx, distributedActual) => {
           president.lastPeopleSubsidyDay = todayKey;
           president.totalDistributed += distributedActual;
@@ -200,6 +205,7 @@ export abstract class TreasuryDistribution extends Presidency {
     recipientsProfiles: GroupMemberProfile[],
     perMember: bigint,
     note: string,
+    nowMs: number,
     onCommittedInTx?: (tx: PoliticsTx, distributedActual: bigint) => Promise<void>,
   ): Promise<{ recipients: string[]; distributedActual: bigint; remainingTreasury: bigint }> {
     const totalToDistribute = perMember * BigInt(recipientsProfiles.length);
@@ -210,35 +216,22 @@ export abstract class TreasuryDistribution extends Presidency {
       await lockMemberProfilesInTx(
         tx,
         groupJid,
+        normActor,
         ...recipientsProfiles.map((candidate) => candidate.userJid),
       );
+      const actorProfile = await this.profileRepo.findOrCreate(groupJid, normActor, tx);
+      assertPlayerFree(parseRpgState(actorProfile.rpgState), nowMs, "mencairkan Kas Negara");
       let remainingTreasury = DEFAULT_GROUP_TREASURY;
+      let treasuryBefore = DEFAULT_GROUP_TREASURY;
+      let tenantExists = false;
       if (tx.tenantGroup) {
         const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
-        const treasuryBefore = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
+        treasuryBefore = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
+        tenantExists = Boolean(tenant);
         if (treasuryBefore < totalToDistribute) {
           throw new AppUserError(
             `Kas Negara tidak cukup! Saldo Kas Negara: ${formatRupiah(treasuryBefore)}.`,
           );
-        }
-        if (tenant) {
-          if (tx.tenantGroup.updateMany) {
-            const deb = await tx.tenantGroup.updateMany({
-              where: { groupJid, treasuryBalance: { gte: totalToDistribute } },
-              data: { treasuryBalance: { decrement: totalToDistribute } },
-            });
-            if (deb.count === 0) {
-              throw new AppUserError("Kas Negara tidak mencukupi untuk mencairkan dana.");
-            }
-            const refreshed = await tx.tenantGroup.findUnique({ where: { groupJid } });
-            remainingTreasury = refreshed?.treasuryBalance ?? treasuryBefore - totalToDistribute;
-          } else {
-            const upd = await tx.tenantGroup.update({
-              where: { groupJid },
-              data: { treasuryBalance: { decrement: totalToDistribute } },
-            });
-            remainingTreasury = upd.treasuryBalance;
-          }
         }
       }
 
@@ -275,8 +268,38 @@ export abstract class TreasuryDistribution extends Presidency {
           },
           tx,
         );
+        await applyIncomePolicyInTx({
+          tx,
+          profile: updated,
+          grossIncome: credit,
+          correlationId,
+          txRepo: this.txRepo,
+          now: new Date(nowMs),
+        });
         recipients.push(fresh.userJid);
         distributedActual += credit;
+      }
+
+      if (tx.tenantGroup && tenantExists && distributedActual > 0n) {
+        if (tx.tenantGroup.updateMany) {
+          const deb = await tx.tenantGroup.updateMany({
+            where: { groupJid, treasuryBalance: { gte: distributedActual } },
+            data: { treasuryBalance: { decrement: distributedActual } },
+          });
+          if (deb.count === 0) {
+            throw new AppUserError("Kas Negara tidak mencukupi untuk mencairkan dana.");
+          }
+          const refreshed = await tx.tenantGroup.findUnique({ where: { groupJid } });
+          remainingTreasury = refreshed?.treasuryBalance ?? treasuryBefore - distributedActual;
+        } else {
+          const upd = await tx.tenantGroup.update({
+            where: { groupJid },
+            data: { treasuryBalance: { decrement: distributedActual } },
+          });
+          remainingTreasury = upd.treasuryBalance;
+        }
+      } else {
+        remainingTreasury = treasuryBefore;
       }
 
       if (onCommittedInTx) {

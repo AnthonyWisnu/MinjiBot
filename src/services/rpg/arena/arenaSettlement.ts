@@ -12,6 +12,7 @@ import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { resolveEffectiveLevel } from "../../member/level.service";
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { ARENA_COOLDOWN_MS } from "../cooldownCatalog";
 import {
   getRemainingCooldownMs,
@@ -50,6 +51,7 @@ export abstract class ArenaSettlement extends Lottery {
       await lockMemberProfilesInTx(tx, input.groupJid, normUser);
       const profile = await this.profileRepo.findOrCreate(input.groupJid, normUser, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, input.nowMs, "bertaruh di arena");
       const cdRem = Math.max(getRemainingCooldownMs(
         state,
         input.cooldownKey,

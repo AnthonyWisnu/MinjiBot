@@ -127,7 +127,7 @@ export class AntiDeleteService {
       minute: "2-digit",
     });
 
-    const header = `⚠️ *[ DETEKSI PESAN DITARIK ]*\n• Pengirim: @${senderPhone}\n• Waktu: ${timeStr} WIB`;
+    const header = `*[ DETEKSI PESAN DITARIK ]*\nPengirim: @${senderPhone}\nWaktu: ${timeStr} WIB`;
 
     if (cached.mediaBuffer && cached.mediaType === "image") {
       await socket.sendMessage(groupJid, {

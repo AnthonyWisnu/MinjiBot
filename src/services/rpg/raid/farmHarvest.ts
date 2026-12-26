@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { isFlashWeatherActive } from "../../group/groupFlashEvent.cache";
@@ -35,6 +36,7 @@ export abstract class FarmHarvest extends FarmPlanting {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "memanen ladang");
 
       const remainingPlots: FarmPlotState[] = [];
       const yielded: Record<string, number> = {};
@@ -127,6 +129,7 @@ export abstract class FarmHarvest extends FarmPlanting {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "menjual hasil panen ladang");
       const entries = Object.entries(state.farm.harvest).filter(([, qty]) => qty > 0);
 
       if (entries.length === 0) {

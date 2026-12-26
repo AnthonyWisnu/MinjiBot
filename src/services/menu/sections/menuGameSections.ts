@@ -12,7 +12,7 @@ export class MenuGameSections extends MenuCoreSections {
     }
 
     return {
-      title: "*── [ ARENA & HADIAH ] ──*",
+      title: "*[ ARENA & HADIAH ]*",
       items: [
         ".danakaget <uang> <kuota> [Lv 15 | 24j]",
         ".ambilkaget [Lv 15 | 24j]",
@@ -46,7 +46,7 @@ export class MenuGameSections extends MenuCoreSections {
     }
 
     return {
-      title: "*── [ RAID & LADANG ] ──*",
+      title: "*[ RAID & LADANG ]*",
       items: [
         ".worldboss",
         ".serangboss [Maks 10/hari]",
@@ -80,7 +80,7 @@ export class MenuGameSections extends MenuCoreSections {
     }
 
     return {
-      title: "*── [ POLITIK & STATS ] ──*",
+      title: "*[ POLITIK & STATS ]*",
       items: [
         ".pemilu [lantik]",
         ".daftarcalon [slogan] [Lv 15]",
@@ -88,7 +88,7 @@ export class MenuGameSections extends MenuCoreSections {
         ".presiden",
         ".bagianggaran [uang]",
         ".danarakyat [uang]",
-        ".flashevent / .cuacagrup [picu] (Owner)",
+        ".flashevent / .cuacagrup [picu] (Super Owner)",
         ".kudeta [Lv 30]",
         ".gengupgrade",
         ".gengbuff",
@@ -108,7 +108,7 @@ export class MenuGameSections extends MenuCoreSections {
     }
 
     return {
-      title: "*── [ GAME & KUIS ] ──*",
+      title: "*[ GAME & KUIS ]*",
       items: [
         ".kuis",
         ".family100",
@@ -138,7 +138,7 @@ export class MenuGameSections extends MenuCoreSections {
     }
 
     return {
-      title: "*── [ TEBAK CEPAT ] ──*",
+      title: "*[ TEBAK CEPAT ]*",
       items: [
         ".susunkata",
         ".tebakbendera",
@@ -162,15 +162,15 @@ export class MenuGameSections extends MenuCoreSections {
     }
 
     return {
-      title: "*── [ KASINO & KARTU ] ──*",
+      title: "*[ KASINO & KARTU ]*",
       items: [
         ".blackjack / .bj <uang>",
         ".hilow <uang>",
         ".suit <pilih|@user> [uang] [PvP: Lv 15]",
         ".dadu [uang|all]",
-        ".koin <gambar|angka> <uang>",
-        ".roulette <pilihan> <uang>",
-        ".tebakdadu <1-6> <uang>",
+        ".koin <gambar|angka> [uang]",
+        ".roulette <pilihan> [uang]",
+        ".tebakdadu <1-6> [uang]",
         ".russian",
         ".spin / .wheel [Lv 5]",
       ],

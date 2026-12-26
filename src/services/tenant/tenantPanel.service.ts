@@ -121,7 +121,7 @@ export class TenantPanelService {
     if (context.isGroup) {
       const group = await this.tenantGroupRepo.findByGroupJid(context.chatJid);
       if (!group) {
-        throw new Error("[ERROR] Grup ini belum terdaftar sebagai tenant MinjiBot.");
+        throw new Error("Grup ini belum terdaftar sebagai tenant MinjiBot.");
       }
       return group;
     }
@@ -138,7 +138,7 @@ export class TenantPanelService {
     }
 
     throw new Error(
-      "[ERROR] Tidak ada tenant yang aktif dipilih. Gunakan .mytenant lalu .usetenant <kode>.",
+      "Tidak ada tenant yang aktif dipilih. Gunakan .mytenant lalu .usetenant <kode>.",
     );
   }
 
@@ -149,7 +149,7 @@ export class TenantPanelService {
       context.role !== "TENANT_ADMIN"
     ) {
       throw new Error(
-        "[ERROR] Panel ini hanya dapat diakses oleh Tenant Owner, Tenant Admin, atau Super Owner.",
+        "Panel ini hanya dapat diakses oleh Tenant Owner, Tenant Admin, atau Super Owner.",
       );
     }
   }

@@ -5,6 +5,7 @@ import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { creditTreasuryInTx } from "../autoWealthTax";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { parseRpgState, serializeRpgState, withUpdatedCryptoHolding } from "../rpgState";
 import {
   CRYPTO_COINS,
@@ -42,6 +43,7 @@ export abstract class CryptoBuy extends CryptoMarketView {
 
     const marketQuotes = await this.getLiveMarketSnapshot(now, true);
     const quote = this.findQuoteOrThrow(marketQuotes, symbol);
+    const execPriceMicroIdr = quote.askPriceMicroIdr ?? quote.priceMicroIdr;
 
     let unitsMicro: bigint;
     if (typeof amountInput === "number") {
@@ -63,10 +65,10 @@ export abstract class CryptoBuy extends CryptoMarketView {
           `Minimal pembelian kripto adalah *${formatRupiah(MIN_CRYPTO_ORDER_IDR)}* per transaksi.`,
         );
       }
-      unitsMicro = computeCeilMicroUnitsFromIdr(amountInput.amountIdr, quote.priceMicroIdr);
+      unitsMicro = computeCeilMicroUnitsFromIdr(amountInput.amountIdr, execPriceMicroIdr);
     }
 
-    const grossCost = computeMicroUnitsValueIdr(unitsMicro, quote.priceMicroIdr);
+    const grossCost = computeMicroUnitsValueIdr(unitsMicro, execPriceMicroIdr);
     if (grossCost < MIN_CRYPTO_ORDER_IDR) {
       throw new AppUserError(
         `Minimal transaksi beli kripto adalah *${formatRupiah(MIN_CRYPTO_ORDER_IDR)}* (nilai ${formatCryptoUnits(unitsMicro)} ${quote.symbol} saat ini hanya ${formatRupiah(grossCost)}).`,
@@ -74,6 +76,8 @@ export abstract class CryptoBuy extends CryptoMarketView {
     }
 
     const feeAmount = (grossCost * CRYPTO_FLAT_FEE_BPS) / 10_000n;
+    const treasuryTax = feeAmount / 2n;
+    const brokerFee = feeAmount - treasuryTax;
     const totalCost = grossCost + feeAmount;
     if (totalCost <= 0n || totalCost > MAX_SAFE_MONEY_BIGINT) {
       throw new AppUserError("Nominal pembelian kripto terlalu besar.");
@@ -93,6 +97,7 @@ export abstract class CryptoBuy extends CryptoMarketView {
       }
 
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "membeli kripto");
       assertCryptoOrderAvailable(state, nowMs);
 
       let currentCryptoValue = 0n;
@@ -124,7 +129,7 @@ export abstract class CryptoBuy extends CryptoMarketView {
         unitsMicro,
         grossCost,
         feeAmount,
-        quote.priceMicroIdr,
+        execPriceMicroIdr,
         nowMs,
         profile.createdAt.getTime(),
       );
@@ -144,7 +149,9 @@ export abstract class CryptoBuy extends CryptoMarketView {
         throw new AppUserError("Uang dompet tidak cukup saat membeli kripto.");
       }
 
-      await creditTreasuryInTx(tx, groupJid, feeAmount);
+      if (treasuryTax > 0n) {
+        await creditTreasuryInTx(tx, groupJid, treasuryTax);
+      }
 
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({
         where: { id: profile.id },
@@ -161,7 +168,7 @@ export abstract class CryptoBuy extends CryptoMarketView {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `buy ${formatCryptoUnits(unitsMicro)} ${quote.symbol} @ ${quote.price.toString()} (fee ${feeAmount.toString()})`,
+          note: `buy ${formatCryptoUnits(unitsMicro)} ${quote.symbol} @ ${quote.price.toString()} (fee ${feeAmount.toString()}, tax ${treasuryTax.toString()})`,
         },
         tx,
       );
@@ -182,9 +189,11 @@ export abstract class CryptoBuy extends CryptoMarketView {
         units: microUnitsToDisplayNumber(unitsMicro),
         unitsMicro,
         unitPrice: quote.price,
-        unitPriceMicroIdr: quote.priceMicroIdr,
+        unitPriceMicroIdr: execPriceMicroIdr,
         grossMoney: grossCost,
         feeAmount,
+        brokerFee,
+        treasuryTax,
         totalMoney: totalCost,
         newHolding: newHoldingDisplay,
         newHoldingMicro,

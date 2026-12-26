@@ -229,9 +229,9 @@ void test("Phase C2: jailed players cannot bypass prison via jobs, adventure, ga
   const u2AfterHunt = parseRpgState(h.profiles.get(U2)?.rpgState);
   assert.ok((u2AfterHunt.items.daging ?? 0) >= 1);
 
-  // Free U2: .nebang clearly returns Pickaxe toolLabel + level
+  // Free U2: .nebang clearly returns Kapak/Pickaxe toolLabel + level
   const gatherRes = await rpgInf.runGathering(GID, U2, "nebang", tNow);
-  assert.equal(gatherRes.toolLabel, "Pickaxe");
+  assert.equal(gatherRes.toolLabel, "Kapak/Pickaxe");
   assert.equal(gatherRes.toolLevel, 4);
   assert.ok(gatherRes.toolBonusPercent > 0);
 });

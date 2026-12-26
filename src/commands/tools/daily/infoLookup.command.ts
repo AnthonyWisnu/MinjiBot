@@ -33,12 +33,12 @@ async function handleKurs(context: CommandContext): Promise<void> {
     const res = await dailyUtilityService.convertCurrency(amount, from, to);
     await context.reply(
       [
-        "*── [ KONVERSI KURS ] ──*",
+        "*[ KONVERSI KURS ]*",
         `${res.amount.toLocaleString("id-ID", { maximumFractionDigits: 4 })} *${res.from}* =`,
         `*${res.converted.toLocaleString("id-ID", { maximumFractionDigits: 2 })} ${res.to}*`,
         "",
-        `Kurs   : 1 ${res.from} = ${res.rate.toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${res.to}`,
-        `Sumber : ${res.source} (${res.date})`,
+        `Kurs: 1 ${res.from} = ${res.rate.toLocaleString("id-ID", { maximumFractionDigits: 4 })} ${res.to}`,
+        `Sumber: ${res.source} (${res.date})`,
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -55,7 +55,7 @@ async function handleBerita(context: CommandContext): Promise<void> {
     );
     await context.reply(
       [
-        `*── [ BERITA ${feed.category.toUpperCase()} ] ──*`,
+        `*[ BERITA ${feed.category.toUpperCase()} ]*`,
         `_Sumber: ${feed.source}_`,
         "",
         ...lines,
@@ -86,7 +86,7 @@ async function handleKamusEn(context: CommandContext): Promise<void> {
 
     await context.reply(
       [
-        `*── [ KAMUS EN: ${res.word.toUpperCase()} ] ──*`,
+        `*[ KAMUS EN: ${res.word.toUpperCase()} ]*`,
         `Fonetik: ${res.phonetic}`,
         "",
         ...blocks,

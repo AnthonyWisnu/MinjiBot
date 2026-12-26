@@ -22,16 +22,16 @@ export function formatWarnThresholdMessage(params: {
 }): string {
   const footer =
     params.outcome === "kicked"
-      ? "🚪 *Member telah otomatis dikeluarkan dari grup.* Riwayat peringatan telah direset."
+      ? "*Member telah otomatis dikeluarkan dari grup.* Riwayat peringatan telah direset."
       : params.outcome === "kick_failed"
-        ? "⚠️ Gagal mengeluarkan member secara otomatis. Mohon admin mengeluarkan secara manual."
-        : "⚠️ *Bot bukan admin grup*, sehingga tidak dapat mengeluarkan member secara otomatis. Silakan admin grup menindaklanjuti.";
+        ? "Gagal mengeluarkan member secara otomatis. Mohon admin mengeluarkan secara manual."
+        : "*Bot bukan admin grup*, sehingga tidak dapat mengeluarkan member secara otomatis. Silakan admin grup menindaklanjuti.";
 
   return [
-    "🚨 *[ PERINGATAN MAKSIMAL ]* 🚨",
+    "*[ PERINGATAN MAKSIMAL ]*",
     "",
-    `Member ${params.targetMention} telah mencapai batas *${String(params.activeCount)} / ${String(params.threshold)}* peringatan!`,
-    `• Alasan terakhir: ${params.reason}`,
+    `Member ${params.targetMention} telah mencapai batas *${String(params.activeCount)} / ${String(params.threshold)}* peringatan.`,
+    `Alasan terakhir: ${params.reason}`,
     "",
     footer,
   ].join("\n");
@@ -44,13 +44,13 @@ export function formatWarnIssuedMessage(params: {
   threshold: number;
 }): string {
   return [
-    "⚠️ *[ PERINGATAN PELANGGARAN ]* ⚠️",
+    "*[ PERINGATAN PELANGGARAN ]*",
     "",
     `Member: ${params.targetMention}`,
     `Alasan: ${params.reason}`,
     `Status: *${String(params.activeCount)} / ${String(params.threshold)}* peringatan`,
     "",
-    `_Hati-hati! Mencapai ${String(params.threshold)} peringatan akan otomatis dikeluarkan dari grup._`,
+    `_Hati-hati: mencapai ${String(params.threshold)} peringatan akan otomatis dikeluarkan dari grup._`,
   ].join("\n");
 }
 
@@ -62,7 +62,7 @@ export function formatWarnsHistoryResult(params: {
 }): { message: string; mentions: string[] } {
   const mentions = [params.targetJid];
   const lines = [
-    "📋 *[ RIWAYAT PERINGATAN ]*",
+    "*[ RIWAYAT PERINGATAN ]*",
     "",
     `Member: ${params.targetMention}`,
     `Total: *${String(params.warnings.length)} / ${String(params.threshold)}* peringatan`,

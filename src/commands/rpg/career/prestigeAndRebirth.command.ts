@@ -30,10 +30,10 @@ async function handleRebirth(context: CommandContext): Promise<void> {
 
     await sendEventBannerOrReply(context, {
       scene: "jackpot_sultan",
-      headline: `PRESTIGE ★${String(res.newPrestige)} UNLOCKED!`,
+      headline: `PRESTIGE BINTANG ${String(res.newPrestige)} UNLOCKED!`,
       subjectName: getPushOrPhone(context, sender),
       details: [
-        `Permanent Boost: +${String(res.newBoostPercent)}% Uang & XP`,
+        `Boost XP Musiman: +${String(res.newBoostPercent)}% XP (+Legacy Star)`,
         `Bonus: +${String(res.limitBonus)} Limit & +${String(res.pointsBonus)} Poin`,
         `Biaya: ${formatCompactRupiah(res.costPaid)}`,
       ],

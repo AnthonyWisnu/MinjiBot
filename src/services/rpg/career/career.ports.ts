@@ -1,5 +1,6 @@
-import type { MemberTransactionAsset, MemberTransactionType} from "@prisma/client";
+import type { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { type GroupMemberProfile } from "@prisma/client";
+import type { AutoWealthTaxTx } from "../autoWealthTax";
 
 export interface CareerProfileStore {
   findOrCreate(groupJid: string, userJid: string, tx?: unknown): Promise<GroupMemberProfile>;
@@ -25,6 +26,7 @@ export interface CareerTxStore {
 }
 
 export interface CareerTx {
+  tenantGroup?: AutoWealthTaxTx["tenantGroup"];
   groupMemberProfile: {
     updateMany(args: {
       where: Record<string, unknown>;

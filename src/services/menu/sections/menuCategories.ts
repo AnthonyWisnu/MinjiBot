@@ -18,7 +18,7 @@ export class MenuCategories extends MenuGroupPages {
 
     if (category === "ai") {
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: AI ] ──*",
+        "*[ SUB-MENU: AI ]*",
         groupHeader,
         [this.buildAiSection()],
         footer,
@@ -42,7 +42,7 @@ export class MenuCategories extends MenuGroupPages {
       if (raidFarm) sections.push(raidFarm);
       if (politics) sections.push(politics);
       sections.push(this.buildEconomySection());
-      return this.renderCategoryPage("*── [ SUB-MENU: RPG ] ──*", groupHeader, sections, footer);
+      return this.renderCategoryPage("*[ SUB-MENU: RPG ]*", groupHeader, sections, footer);
     }
 
     if (category === "bisnis" || category === "ekonomi" || category === "bank") {
@@ -57,12 +57,12 @@ export class MenuCategories extends MenuGroupPages {
       if (arena) sections.push(arena);
       if (raidFarm) sections.push(raidFarm);
       if (politics) sections.push(politics);
-      return this.renderCategoryPage("*── [ SUB-MENU: BISNIS ] ──*", groupHeader, sections, footer);
+      return this.renderCategoryPage("*[ SUB-MENU: BISNIS ]*", groupHeader, sections, footer);
     }
 
     if (category === "anime" || category === "geek") {
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: ANIME ] ──*",
+        "*[ SUB-MENU: ANIME ]*",
         groupHeader,
         [this.buildGeekNetworkSection(), this.buildAnimeRpSection()],
         footer,
@@ -76,9 +76,9 @@ export class MenuCategories extends MenuGroupPages {
       if (gameSection) sections.push(gameSection);
       if (quickQuizSection) sections.push(quickQuizSection);
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: GAME ] ──*",
+        "*[ SUB-MENU: GAME ]*",
         groupHeader,
-        sections.length > 0 ? sections : [{ title: "*── [ GAME NONAKTIF ] ──*", items: [] }],
+        sections.length > 0 ? sections : [{ title: "*[ GAME NONAKTIF ]*", items: [] }],
         footer,
       );
     }
@@ -90,9 +90,9 @@ export class MenuCategories extends MenuGroupPages {
       if (kasino) sections.push(kasino);
       if (arena) sections.push(arena);
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: KASINO ] ──*",
+        "*[ SUB-MENU: KASINO ]*",
         groupHeader,
-        sections.length > 0 ? sections : [{ title: "*── [ GAME NONAKTIF ] ──*", items: [] }],
+        sections.length > 0 ? sections : [{ title: "*[ GAME NONAKTIF ]*", items: [] }],
         footer,
       );
     }
@@ -102,7 +102,7 @@ export class MenuCategories extends MenuGroupPages {
       const politics = this.buildPoliticsClanAnalyticsSection(featureSetting);
       if (politics) sections.push(politics);
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: SOSIAL ] ──*",
+        "*[ SUB-MENU: SOSIAL ]*",
         groupHeader,
         sections,
         footer,
@@ -111,7 +111,7 @@ export class MenuCategories extends MenuGroupPages {
 
     if (category === "fun") {
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: FUN ] ──*",
+        "*[ SUB-MENU: FUN ]*",
         groupHeader,
         [this.buildFunSection(), this.buildLocalFunBankSection()],
         footer,
@@ -120,7 +120,7 @@ export class MenuCategories extends MenuGroupPages {
 
     if (category === "media") {
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: MEDIA ] ──*",
+        "*[ SUB-MENU: MEDIA ]*",
         groupHeader,
         [
           this.buildMediaCreativeSection(),
@@ -140,12 +140,12 @@ export class MenuCategories extends MenuGroupPages {
       ];
       const utility = this.buildUtilitySection(featureSetting);
       if (utility) sections.push(utility);
-      return this.renderCategoryPage("*── [ SUB-MENU: UTIL ] ──*", groupHeader, sections, footer);
+      return this.renderCategoryPage("*[ SUB-MENU: UTIL ]*", groupHeader, sections, footer);
     }
 
     if (category === "islami") {
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: ISLAMI ] ──*",
+        "*[ SUB-MENU: ISLAMI ]*",
         groupHeader,
         [this.buildIslamiSection()],
         footer,
@@ -154,7 +154,7 @@ export class MenuCategories extends MenuGroupPages {
 
     if (category === "info") {
       return this.renderCategoryPage(
-        "*── [ SUB-MENU: INFO ] ──*",
+        "*[ SUB-MENU: INFO ]*",
         groupHeader,
         [
           this.buildPublicInfoSection(),
@@ -168,6 +168,6 @@ export class MenuCategories extends MenuGroupPages {
     const sections: MenuSection[] = [this.buildInteractiveToolsSection()];
     const utility = this.buildUtilitySection(featureSetting);
     if (utility) sections.push(utility);
-    return this.renderCategoryPage("*── [ SUB-MENU: GRUP ] ──*", groupHeader, sections, footer);
+    return this.renderCategoryPage("*[ SUB-MENU: GRUP ]*", groupHeader, sections, footer);
   }
 }

@@ -219,7 +219,7 @@ void test("Anti-Alt Bounty: kuota terima mingguan menyatu dengan .transfer (pra-
   assert.equal(win.netReward, 960_000n);
   assert.equal(getTreasury(), DEFAULT_GROUP_TREASURY + 240_000n);
 
-  // Kuota .transfer ikut terpotong (sisa Rp 40rb): transfer Rp 100rb ke pemburu sekarang ditolak
+  // Kuota .transfer ikut terpotong (2jt gross -> 1.9jt net + 960rb bounty = 2.86jt net; sisa 140rb): transfer Rp 200rb (190rb net) ditolak
   const hunterAfter = Array.from(profiles.values()).find((p) => p.userJid === JID.hunter30);
   assert.ok(hunterAfter);
   const parsedAfter = parseRpgState(hunterAfter.rpgState);
@@ -229,7 +229,7 @@ void test("Anti-Alt Bounty: kuota terima mingguan menyatu dengan .transfer (pra-
         senderTransferOut: { dateKey: todayKey, amount: "0" },
         targetTransferIn: parsedAfter.dailyTransferIn,
         targetKey: JID.hunter30,
-        amount: 100_000n,
+        amount: 200_000n,
         senderLevel: 30,
         targetLevel: 30,
         todayKey,
@@ -238,7 +238,7 @@ void test("Anti-Alt Bounty: kuota terima mingguan menyatu dengan .transfer (pra-
     /Batas terima transfer mingguan penerima/,
   );
 
-  // Setelah 7 hari + 1ms, kuota gabungan reset dan .transfer terbuka kembali
+  // Setelah 7 hari + 1ms, kuota gabungan reset dan .transfer terbuka kembali (1.5jt gross -> 1.425jt net tercatat)
   const afterWeekMs = t0 + WEEK_MS + 1;
   const resetEval = evaluateMoneyTransferPolicy({
     senderTransferOut: { dateKey: toWibDateKey(new Date(afterWeekMs)), amount: "0" },
@@ -250,7 +250,7 @@ void test("Anti-Alt Bounty: kuota terima mingguan menyatu dengan .transfer (pra-
     todayKey: toWibDateKey(new Date(afterWeekMs)),
     nowMs: afterWeekMs,
   });
-  assert.equal(resetEval.nextTransferIn.amount, "1500000");
+  assert.equal(resetEval.nextTransferIn.amount, "1425000");
 });
 
 void test("Anti-Alt Bounty: target tertangkap dikunci 7 hari walau pakai BPJS dan terbuka pasca 7 hari", async () => {

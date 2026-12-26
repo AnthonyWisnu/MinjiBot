@@ -44,6 +44,7 @@ export function buildQuoteFromMicroIdr(
   priceMicroIdr: bigint,
   previousPriceMicroIdr: bigint,
   changePercentOverride?: number,
+  spread?: { askPriceMicroIdr?: bigint; bidPriceMicroIdr?: bigint },
 ): CryptoQuote {
   const safePrev = previousPriceMicroIdr > 0n ? previousPriceMicroIdr : priceMicroIdr;
   const computedChange =
@@ -58,6 +59,12 @@ export function buildQuoteFromMicroIdr(
     name: spec.name,
     price: microIdrToRoundedIdr(priceMicroIdr),
     priceMicroIdr,
+    ...(spread?.askPriceMicroIdr && spread.askPriceMicroIdr > 0n
+      ? { askPriceMicroIdr: spread.askPriceMicroIdr }
+      : {}),
+    ...(spread?.bidPriceMicroIdr && spread.bidPriceMicroIdr > 0n
+      ? { bidPriceMicroIdr: spread.bidPriceMicroIdr }
+      : {}),
     previousPrice: microIdrToRoundedIdr(safePrev),
     previousPriceMicroIdr: safePrev,
     changePercent: computedChange,
@@ -107,7 +114,10 @@ async function fetchFromIndodax(
 ): Promise<CryptoMarketOverview> {
   const raw = (await fetchJsonWithTimeout(fetchFn, INDODAX_SUMMARIES_URL)) as
     | {
-        tickers?: Record<string, { last?: string | number } | undefined>;
+        tickers?: Record<
+          string,
+          { last?: string | number; buy?: string | number; sell?: string | number } | undefined
+        >;
         prices_24h?: Record<string, string | number | undefined>;
       }
     | null
@@ -125,10 +135,24 @@ async function fetchFromIndodax(
       throw new Error(`Harga Indodax untuk ${spec.symbol} (${spec.indodaxPair}) tidak tersedia`);
     }
 
+    const bidMicro = ticker?.buy !== undefined ? parseIdrPriceToMicro(ticker.buy) : null;
+    const askMicro = ticker?.sell !== undefined ? parseIdrPriceToMicro(ticker.sell) : null;
+    const hasValidSpread = Boolean(bidMicro && askMicro && askMicro >= bidMicro);
+
     const h24Key = spec.indodaxPair.replace("_", "");
     const rawH24 = raw.prices_24h?.[h24Key];
     const h24Micro = rawH24 !== undefined ? parseIdrPriceToMicro(rawH24) : null;
-    quotes.push(buildQuoteFromMicroIdr(spec, lastMicro, h24Micro ?? lastMicro));
+    quotes.push(
+      buildQuoteFromMicroIdr(
+        spec,
+        lastMicro,
+        h24Micro ?? lastMicro,
+        undefined,
+        hasValidSpread && askMicro && bidMicro
+          ? { askPriceMicroIdr: askMicro, bidPriceMicroIdr: bidMicro }
+          : undefined,
+      ),
+    );
   }
 
   return {

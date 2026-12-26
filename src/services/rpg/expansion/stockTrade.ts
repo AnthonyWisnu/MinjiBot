@@ -1,5 +1,6 @@
 import { applyIncomePolicyInTx } from "../economy/incomePolicy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { clampMoneyCredit, formatRemainingDuration, formatRupiah, MAX_SAFE_MONEY_BIGINT } from "../../../utils/currency";
@@ -7,9 +8,11 @@ import { generateCorrelationId, MAX_SAFE_ECONOMY_INT } from "../../member/member
 import {
   computeMarketFee,
   EXCHANGE_BUY_FEE_BPS,
+  splitMarketFee,
 } from "../dynamicMarket.engine";
 import {
   appendStockBatch,
+  computeSoldBatchesMaturedDividends,
   consumeAllSettledStockBatches,
   consumeSettledStockBatches,
   settleConsumedStockBatches,
@@ -22,6 +25,8 @@ import {
   MAX_STOCK_LOTS_PER_TICKER,
   MAX_STOCK_PORTFOLIO_VALUE,
   resolveStockMarketSession,
+  STOCK_DIVIDEND_MAX_DAYS,
+  STOCK_DIVIDEND_RATE_BPS,
   STOCK_MAP,
   type StockMarketOverview,
   type StockQuote,
@@ -36,7 +41,7 @@ export abstract class StockTrade extends Deposito {
     const session = resolveStockMarketSession(now);
     if (!session.isOpen) {
       throw new AppUserError(
-        `Bursa Saham sedang *TUTUP*! Jam perdagangan: *${session.openTimeLabel}*.\nBuka kembali dalam *${formatRemainingDuration(session.nextTransitionMs)}*.\n_(Pasar Kripto \`.crypto\`tetap aktif 24 jam!)_`,
+        `Bursa Saham sedang *TUTUP*! Jam perdagangan: *${session.openTimeLabel}*.\nBuka kembali dalam *${formatRemainingDuration(session.nextTransitionMs)}*.\n_Pasar Kripto (.crypto) tetap aktif 24 jam._`,
       );
     }
   }
@@ -75,6 +80,7 @@ export abstract class StockTrade extends Deposito {
     const quotedCost = quote.lotPrice * BigInt(lots);
     const grossCost = quotedCost + stockOrderSlippage(quotedCost, lots, quote.shocked === "crash" ? "buy_crash" : null);
     const feeAmount = computeMarketFee(grossCost, EXCHANGE_BUY_FEE_BPS);
+    const { brokerFee, treasuryTax } = splitMarketFee(feeAmount);
     const totalCost = grossCost + feeAmount;
     if (totalCost <= 0n || totalCost > MAX_SAFE_MONEY_BIGINT) {
       throw new AppUserError("Nominal pembelian saham terlalu besar.");
@@ -93,6 +99,7 @@ export abstract class StockTrade extends Deposito {
       }
 
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "bertransaksi saham");
       assertStockOrderAvailable(state, nowMs);
       const prev = state.stocks[quote.ticker];
       const prevLots = prev?.lots ?? 0;
@@ -131,7 +138,9 @@ export abstract class StockTrade extends Deposito {
         throw new AppUserError("Saldo dompet tidak cukup saat membeli saham.");
       }
 
-      await creditTreasuryInTx(tx, groupJid, feeAmount);
+      if (treasuryTax > 0n) {
+        await creditTreasuryInTx(tx, groupJid, treasuryTax);
+      }
 
       const updated = await tx.groupMemberProfile.findUniqueOrThrow({
         where: { id: profile.id },
@@ -148,7 +157,7 @@ export abstract class StockTrade extends Deposito {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `buy_stock:${quote.ticker}x${String(lots)}:fee_${feeAmount.toString()}`,
+          note: `buy_stock:${quote.ticker}x${String(lots)}:fee_${feeAmount.toString()}:tax_${treasuryTax.toString()}`,
         },
         tx,
       );
@@ -163,6 +172,8 @@ export abstract class StockTrade extends Deposito {
         lots,
         grossMoney: grossCost,
         feeAmount,
+        brokerFee,
+        treasuryTax,
         totalMoney: totalCost,
         remainingLots: nextLots,
         avgPrice: nextAvg,
@@ -201,6 +212,7 @@ export abstract class StockTrade extends Deposito {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "bertransaksi saham");
       assertStockOrderAvailable(state, nowMs);
       const prev = state.stocks[quote.ticker];
       if (!prev || prev.lots <= 0) {
@@ -232,24 +244,48 @@ export abstract class StockTrade extends Deposito {
         grossProceeds,
         nowMs,
       });
+      const stockSpec = STOCK_MAP.get(quote.ticker);
+      const lastDividendAnchor = Math.max(
+        state.lastStockDividendAt,
+        state.cooldowns.stock_dividend ?? 0,
+      );
+      const autoDiv = stockSpec
+        ? computeSoldBatchesMaturedDividends({
+            soldBatches: consumed.soldBatches,
+            baseLotPrice: stockSpec.baseLotPrice,
+            rateBps: STOCK_DIVIDEND_RATE_BPS,
+            nowMs,
+            fallbackDividendAtMs: lastDividendAnchor,
+            maxDays: STOCK_DIVIDEND_MAX_DAYS,
+          })
+        : { maturedLots: 0, maxDays: 0, grossDividend: 0n };
+      const autoDividendTax = computeMarketFee(autoDiv.grossDividend, 1_000);
+      const autoDividendNet =
+        autoDiv.grossDividend > autoDividendTax ? autoDiv.grossDividend - autoDividendTax : 0n;
+
       const feeAmount = settlement.totalFee;
       const netProceeds = settlement.netProceeds;
       const realizedPnl = settlement.realizedPnl ?? 0n;
-      const credit = clampMoneyCredit(profile.moneyBalance, netProceeds);
+      const totalCredit = netProceeds + autoDividendNet;
+      const credit = clampMoneyCredit(profile.moneyBalance, totalCredit);
       const remainingLots = prev.lots - sellLots;
 
       const nextState = updateStockOrder(withStockHolding(state, quote.ticker, consumed.remaining), nowMs);
+      const taxableGain = (realizedPnl > 0n ? realizedPnl : 0n) + autoDividendNet;
 
       const updated = await tx.groupMemberProfile.update({
         where: { id: profile.id },
         data: {
           moneyBalance: { increment: credit },
-          ...(realizedPnl > 0n ? { totalMoneyEarned: { increment: realizedPnl } } : {}),
+          ...(taxableGain > 0n ? { totalMoneyEarned: { increment: taxableGain } } : {}),
           rpgState: serializeRpgState(nextState),
         },
       });
 
-      await creditTreasuryInTx(tx, groupJid, feeAmount);
+      const totalTreasuryCredit = settlement.treasuryTax + autoDividendTax;
+      if (totalTreasuryCredit > 0n) {
+        await creditTreasuryInTx(tx, groupJid, totalTreasuryCredit);
+      }
 
       await this.txRepo.create(
         {
@@ -262,13 +298,13 @@ export abstract class StockTrade extends Deposito {
           balanceBefore: profile.moneyBalance,
           balanceAfter: updated.moneyBalance,
           correlationId,
-          note: `sell_stock:${quote.ticker}x${String(sellLots)}:tax_${feeAmount.toString()}`,
+          note: `sell_stock:${quote.ticker}x${String(sellLots)}:fee_${feeAmount.toString()}:tax_${settlement.treasuryTax.toString()}${autoDividendNet > 0n ? `:autodiv_${autoDividendNet.toString()}` : ""}`,
         },
         tx,
       );
 
       const settledProfile = await applyIncomePolicyInTx({
-        tx, profile: updated, grossIncome: credit, correlationId, txRepo: this.txRepo, now,
+        tx, profile: updated, grossIncome: taxableGain, correlationId, txRepo: this.txRepo, now,
       });
 
       return {
@@ -277,11 +313,17 @@ export abstract class StockTrade extends Deposito {
         lots: sellLots,
         grossMoney: grossProceeds,
         feeAmount,
+        brokerFee: settlement.brokerFee,
+        treasuryTax: settlement.treasuryTax,
         exchangeFee: settlement.exchangeFee,
         capitalGainTax: settlement.capitalGainTax,
         sellTaxBps: settlement.sellTaxBps,
         sellTaxTier: settlement.tierLabel,
-        totalMoney: credit,
+        autoDividendGross: autoDiv.grossDividend,
+        autoDividendTax,
+        autoDividendNet,
+        autoDividendDays: autoDiv.maxDays,
+        totalMoney: netProceeds,
         remainingLots,
         avgPrice,
         realizedPnl,

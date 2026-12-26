@@ -5,9 +5,11 @@ import { TenantStatus, type GroupMemberProfile, type TenantGroup } from "@prisma
 import { commandRouter } from "../src/commands";
 import { CareerPrestigeService } from "../src/services/rpg/careerPrestige.service";
 import {
+  computeJailBailCost,
+  computeUgdReleaseCost,
   INSURANCE_MAP,
-  JAIL_BAIL_COST,
-  UGD_VIP_RELEASE_COST,
+  JAIL_BASE_BAIL_COST,
+  UGD_BASE_RELEASE_COST,
 } from "../src/services/rpg/careerPrestigeCatalog";
 import { SKILL_RESET_COST } from "../src/services/rpg/raidFarmBuffBounty.service";
 import {
@@ -55,11 +57,13 @@ function makeProfile(overrides: Partial<GroupMemberProfile> = {}): GroupMemberPr
 }
 
 void test("Economy rebalance sinks: Jail Bail, UGD VIP, 3 Insurances, and Skill Reset scaled consistently", () => {
-  assert.equal(JAIL_BAIL_COST, 1_500_000n);
-  assert.equal(UGD_VIP_RELEASE_COST, 800_000n);
-  assert.equal(INSURANCE_MAP.get("brankas")?.price, 1_500_000n);
-  assert.equal(INSURANCE_MAP.get("bpjs")?.price, 800_000n);
-  assert.equal(INSURANCE_MAP.get("pengacara")?.price, 1_800_000n);
+  assert.equal(JAIL_BASE_BAIL_COST, 2_000_000n);
+  assert.equal(UGD_BASE_RELEASE_COST, 1_000_000n);
+  assert.equal(computeJailBailCost(10 * 60_000), 4_500_000n);
+  assert.equal(computeUgdReleaseCost(10 * 60_000), 2_500_000n);
+  assert.equal(INSURANCE_MAP.get("brankas")?.price, 5_000_000n);
+  assert.equal(INSURANCE_MAP.get("bpjs")?.price, 3_500_000n);
+  assert.equal(INSURANCE_MAP.get("pengacara")?.price, 8_000_000n);
   assert.equal(SKILL_RESET_COST, 500_000n);
   assert.equal(commandRouter.has("pajaktop"), true);
   assert.equal(commandRouter.has("pajaksultan"), true);
@@ -75,11 +79,11 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
 
   let profile = makeProfile({
     id: "p_auto",
-    moneyBalance: 50_000n, // wallet only 50rb
-    bankBalance: 350_000n, // bank has 350rb (combined 400rb)
+    moneyBalance: 1_500_000n, // wallet 1,5 Jt
+    bankBalance: 6_500_000n, // bank 6,5 Jt (total 8 Jt)
     rpgState: serializeRpgState(st) as never,
   });
-  const txLogs: { amount: bigint; note?: string }[] = [];
+  const txLogs: { asset: string; amount: bigint; note?: string }[] = [];
 
   const service = new CareerPrestigeService(
     {
@@ -88,7 +92,7 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
     },
     {
       create: (data) => {
-        txLogs.push({ amount: BigInt(data.amount), note: data.note });
+        txLogs.push({ asset: data.asset, amount: BigInt(data.amount), note: data.note });
         return Promise.resolve({});
       },
     },
@@ -143,30 +147,41 @@ void test("Auto-debit Dompet + ATM works for .bebaspenjara and .bebasugd when wa
     },
   );
 
-  // 1. Dynamic Jail bail = 10m * 15rb = 150rb -> takes 50rb from wallet + 100rb auto-debit from bank!
+  // 1. Dynamic Jail bail = 2 Jt + 10m * 250rb = 4,5 Jt -> takes 1,5 Jt wallet + 3 Jt bank!
   const jailRes = await service.releaseFromJail("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(jailRes.coveredByInsurance, false);
-  assert.equal(jailRes.costPaid, 150_000n);
-  assert.equal(jailRes.walletPaid, 50_000n);
-  assert.equal(jailRes.bankPaid, 100_000n);
+  assert.equal(jailRes.costPaid, 4_500_000n);
+  assert.equal(jailRes.walletPaid, 1_500_000n);
+  assert.equal(jailRes.bankPaid, 3_000_000n);
   assert.equal(jailRes.currentMoney, 0n);
-  assert.equal(jailRes.currentBank, 250_000n);
+  assert.equal(jailRes.currentBank, 3_500_000n);
   assert.equal(parseRpgState(profile.rpgState).jailedUntil, 0);
 
-  // 2. Dynamic UGD VIP = 10m * 15rb = 150rb -> wallet is 0, takes full 150rb from bank!
+  // 2. Dynamic UGD VIP = 1 Jt + 10m * 150rb = 2,5 Jt -> wallet is 0, takes full 2,5 Jt from bank!
   const ugdRes = await service.releaseFromUgd("120@g.us", "6281@s.whatsapp.net", now);
   assert.equal(ugdRes.coveredByInsurance, false);
-  assert.equal(ugdRes.costPaid, 150_000n);
+  assert.equal(ugdRes.costPaid, 2_500_000n);
   assert.equal(ugdRes.walletPaid, 0n);
-  assert.equal(ugdRes.bankPaid, 150_000n);
+  assert.equal(ugdRes.bankPaid, 2_500_000n);
   assert.equal(ugdRes.currentMoney, 0n);
-  assert.equal(ugdRes.currentBank, 100_000n);
+  assert.equal(ugdRes.currentBank, 1_000_000n);
   assert.equal(parseRpgState(profile.rpgState).ugdUntil, 0);
   assert.equal(parseRpgState(profile.rpgState).hp, 100);
-  assert.ok(txLogs.some((t) => t.note === "jail_bail_bank_autodebit" && t.amount === -100_000n));
-  assert.ok(txLogs.some((t) => t.note === "ugd_vip_release_bank_autodebit" && t.amount === -150_000n));
+  assert.ok(
+    txLogs.some(
+      (t) => t.note === "jail_bail_bank_autodebit" && t.asset === "BANK" && t.amount === -3_000_000n,
+    ),
+  );
+  assert.ok(
+    txLogs.some(
+      (t) =>
+        t.note === "ugd_vip_release_bank_autodebit" &&
+        t.asset === "BANK" &&
+        t.amount === -2_500_000n,
+    ),
+  );
 
-  // 3. Put back in jail with only 100rb combined -> must reject (< 150rb dynamic cost)
+  // 3. Put back in jail with only 1 Jt combined -> must reject (< 4,5 Jt dynamic cost)
   const st2 = parseRpgState(profile.rpgState);
   st2.jailedUntil = now.getTime() + 600_000;
   profile = { ...profile, rpgState: serializeRpgState(st2) as never };

@@ -37,37 +37,37 @@ export const textPersonaCommands: CommandDefinition[] = [
   createTextPersonaCommand(
     "pantunai",
     "pantunai",
-    "*── [ PANTUN AI ] ──*",
+    "*[ PANTUN AI ]*",
     "Format: *.pantunai <topik>*\nContoh: *.pantunai gajian telat*",
   ),
   createTextPersonaCommand(
     "cerpen",
     "cerpen",
-    "*── [ CERPEN AI ] ──*",
+    "*[ CERPEN AI ]*",
     "Format: *.cerpen <tema>*\nContoh: *.cerpen kucing jadi presiden*",
   ),
   createTextPersonaCommand(
     "curhat",
     "curhat",
-    "*── [ RUANG CURHAT ] ──*",
+    "*[ RUANG CURHAT ]*",
     "Format: *.curhat <ceritamu>*\nContoh: *.curhat capek banget kerja hari ini*",
   ),
   createTextPersonaCommand(
     "debat",
     "debat",
-    "*── [ LAWAN DEBAT AI ] ──*",
+    "*[ LAWAN DEBAT AI ]*",
     "Format: *.debat <topik/pernyataan>*\nContoh: *.debat bubur diaduk lebih enak*",
   ),
   createTextPersonaCommand(
     "koding",
     "koding",
-    "*── [ ASISTEN KODING ] ──*",
+    "*[ ASISTEN KODING ]*",
     "Format: *.koding <pertanyaan>*\nContoh: *.koding bedanya let dan const di JS*",
   ),
   createTextPersonaCommand(
     "perbaiki",
     "perbaiki",
-    "*── [ PERBAIKAN TEKS ] ──*",
+    "*[ PERBAIKAN TEKS ]*",
     "Format: *.perbaiki <teks>* (atau reply pesan yang ingin dirapikan).",
     undefined,
     1_400,
@@ -75,7 +75,7 @@ export const textPersonaCommands: CommandDefinition[] = [
   createTextPersonaCommand(
     "summarize",
     "summarize",
-    "*── [ RINGKASAN TEKS ] ──*",
+    "*[ RINGKASAN TEKS ]*",
     "Format: *.summarize <teks panjang>* (atau reply pesan panjang).",
     undefined,
     AI_MAX_CONTEXT_CHARS,
@@ -83,7 +83,7 @@ export const textPersonaCommands: CommandDefinition[] = [
   createTextPersonaCommand(
     "ide",
     "ide",
-    "*── [ BRAINSTORM IDE ] ──*",
+    "*[ BRAINSTORM IDE ]*",
     "Format: *.ide <topik>*\nContoh: *.ide bisnis modal kecil untuk mahasiswa*",
   ),
 ];

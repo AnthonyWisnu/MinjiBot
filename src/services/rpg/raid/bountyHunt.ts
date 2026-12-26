@@ -104,6 +104,18 @@ export abstract class BountyHunt extends BountyBoard {
 
         const targetState = parseRpgState(target.rpgState);
         assertBountyTargetCooldownClear(targetState.bountyActivity, nowMs);
+        const targetJailRem = getRemainingJailMs(targetState, nowMs);
+        if (targetJailRem > 0) {
+          throw new AppUserError(
+            `Target sedang ditahan di penjara (*${formatRemainingDuration(targetJailRem)}* lagi) dan tidak bisa diburu sementara.`,
+          );
+        }
+        const targetUgdRem = getRemainingUgdMs(targetState, nowMs);
+        if (targetUgdRem > 0) {
+          throw new AppUserError(
+            `Target sedang dirawat di UGD (*${formatRemainingDuration(targetUgdRem)}* lagi) dan tidak bisa diburu sementara.`,
+          );
+        }
 
         const jailRem = getRemainingJailMs(hunterState, nowMs);
         if (jailRem > 0) {
@@ -310,6 +322,9 @@ export abstract class BountyHunt extends BountyBoard {
             tx,
           );
         }
+        if (failPenaltyPaid > 0n) {
+          await creditTreasuryInTx(tx, groupJid, failPenaltyPaid);
+        }
         if (bankPenalty > 0n) {
           await this.txRepo.create(
             {
@@ -317,7 +332,7 @@ export abstract class BountyHunt extends BountyBoard {
               groupJid,
               userJid: normHunter,
               targetUserJid: normTarget,
-              asset: MemberTransactionAsset.MONEY,
+              asset: MemberTransactionAsset.BANK,
               type: MemberTransactionType.RPG_LOSS,
               amount: -bankPenalty,
               balanceBefore: hunter.bankBalance,

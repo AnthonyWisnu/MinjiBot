@@ -19,8 +19,8 @@ export async function handleUndercoverCreate(
   undercoverService.createLobby(groupJid, sender);
   await context.reply(
     [
-      "*── [ LOBBY UNDERCOVER DIBUKA ] ──*",
-      `Host   : ${tagOf(sender)}`,
+      "*[ LOBBY UNDERCOVER DIBUKA ]*",
+      `Host: ${tagOf(sender)}`,
       `Peserta: 1/${String(UNDERCOVER_MAX_PLAYERS)} (Min ${String(UNDERCOVER_MIN_PLAYERS)})`,
       "",
       "Ketik *.uc join* untuk ikut bermain!",
@@ -39,7 +39,7 @@ export async function handleUndercoverJoin(
   const session = undercoverService.joinLobby(groupJid, sender);
   await context.reply(
     [
-      "*── [ LOBBY UNDERCOVER ] ──*",
+      "*[ LOBBY UNDERCOVER ]*",
       `${tagOf(sender)} bergabung! (${String(session.players.length)}/${String(UNDERCOVER_MAX_PLAYERS)})`,
       "",
       formatUndercoverRoster(session),
@@ -77,7 +77,7 @@ export async function handleUndercoverStart(
 
   await context.reply(
     [
-      "*── [ UNDERCOVER DIMULAI! ] ──*",
+      "*[ UNDERCOVER DIMULAI! ]*",
       "Kata rahasia sudah dikirim ke DM masing-masing pemain!",
       "Setiap pemain silakan beri 1 petunjuk di grup, lalu voting tersangka dengan *.uc vote <nomor>*.",
       "",

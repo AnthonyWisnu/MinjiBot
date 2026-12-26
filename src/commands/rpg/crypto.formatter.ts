@@ -8,10 +8,10 @@ import {
   type CryptoTradeResult,
 } from "../../services/rpg/cryptoMarket.service";
 import { formatCompactRupiah, formatRemainingDuration, formatRupiah } from "../../utils/currency";
-import { uiBullet, uiDivider, uiHeader, uiQuickNav } from "../../utils/mobileUi";
+import { uiBoldField, uiBullet, uiDivider, uiField, uiHeader, uiQuickNav } from "../../utils/mobileUi";
 
 function formatSourceLabel(source: CryptoMarketOverview["source"] | undefined): string {
-  if (source === "indodax") return "Indodax Real-Time (IDR)";
+  if (source === "indodax") return "Indodax Real-Time (IDR Bid/Ask)";
   if (source === "coingecko") return "CoinGecko Real-Time (IDR)";
   if (source === "cache") return "Cache Harga Real-Time";
   return "Referensi Pasar";
@@ -21,9 +21,13 @@ function formatSourceLabel(source: CryptoMarketOverview["source"] | undefined): 
 export function formatCryptoMarketMessage(overview: CryptoMarketOverview): string {
   return [
     uiHeader("PASAR KRIPTO REAL-TIME 24 JAM"),
-    `Sumber: *${formatSourceLabel(overview.source)}* · Refresh ${formatRemainingDuration(Math.max(1_000, overview.nextRefreshMs))} lagi`,
-    `Aturan: Min order *${formatCompactRupiah(MIN_CRYPTO_ORDER_IDR)}* · Hold min *3 jam* per batch (FIFO) · Maks posisi *${formatCompactRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)}*`,
-    "Biaya beli flat *1%* · Pajak jual flat *1%* (tanpa pajak laba, jeda order 5 menit)",
+    uiField("Sumber", formatSourceLabel(overview.source)),
+    uiField("Refresh", `${formatRemainingDuration(Math.max(1_000, overview.nextRefreshMs))} lagi`),
+    uiField(
+      "Aturan",
+      `Min *${formatCompactRupiah(MIN_CRYPTO_ORDER_IDR)}* · Bebas jual kapan saja · Maks *${formatCompactRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)}*`,
+    ),
+    uiField("Biaya Beli/Jual", "1% flat (0,5% bursa + 0,5% pajak Kas Negara) · Jeda 20 detik"),
     uiDivider(),
     overview.quotes
       .map((quote) => {
@@ -41,26 +45,30 @@ export function formatCryptoMarketMessage(overview: CryptoMarketOverview): strin
   ].join("\n");
 }
 
-/** Memformat rincian portofolio kripto beserta status kematangan hold 3 jam per koin. */
+/** Memformat rincian portofolio kripto real-time. */
 export function formatCryptoPortfolioMessage(portfolio: CryptoPortfolioSummary): string {
   const itemLines =
     portfolio.items.length > 0
       ? portfolio.items.map((item) => {
           const unitText = formatCryptoUnits(item.unitsMicro);
-          const lockNote =
-            item.lockedUnitsMicro > 0n
-              ? ` | Siap jual: ${formatCryptoUnits(item.matureUnitsMicro)}, terkunci 3j: ${formatCryptoUnits(item.lockedUnitsMicro)} (${formatRemainingDuration(item.nextUnlockInMs)})`
-              : " | Siap dijual";
-          return uiBullet(
-            `*${item.symbol}*: ${unitText} unit · *${formatRupiah(item.marketValue)}*${lockNote}`,
-          );
+          return [
+            uiBullet(`*${item.symbol}*: ${unitText} unit`),
+            `  Nilai: *${formatRupiah(item.marketValue)}* · [SIAP JUAL]`,
+          ].join("\n");
         })
-      : [uiBullet("Belum ada koin. Beli mulai Rp 100 rb lewat .crypto buy <koin> <unit|500rb>.")];
+      : [
+          uiBullet(
+            `Belum ada koin. Mulai beli dari ${formatCompactRupiah(MIN_CRYPTO_ORDER_IDR)} lewat *.crypto buy <koin> <unit|500rb>*.`,
+          ),
+        ];
 
   return [
     uiHeader("PORTOFOLIO KRIPTO REAL-TIME"),
-    `Nilai kripto: *${formatRupiah(portfolio.totalValue)}* / ${formatCompactRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)}`,
-    `Dompet: ${formatRupiah(portfolio.moneyBalance)}`,
+    uiBoldField(
+      "Nilai Kripto",
+      `${formatRupiah(portfolio.totalValue)} / ${formatCompactRupiah(MAX_CRYPTO_PORTFOLIO_VALUE)}`,
+    ),
+    uiField("Dompet", formatRupiah(portfolio.moneyBalance)),
     uiDivider(),
     ...itemLines,
     uiQuickNav([
@@ -76,30 +84,44 @@ export function formatCryptoTradeMessage(trade: CryptoTradeResult): string {
   const qtyText = formatCryptoUnits(trade.unitsMicro);
   const priceText = formatCryptoPriceIdr(trade.unitPriceMicroIdr);
   const holdText = formatCryptoUnits(trade.newHoldingMicro);
+  const taxPart = trade.treasuryTax ?? trade.feeAmount / 2n;
+  const brokerPart = trade.brokerFee ?? trade.feeAmount - taxPart;
 
   if (trade.action === "buy") {
     return [
-      "*[ BELI KRIPTO BERHASIL ]*",
-      `Aset: ${qtyText} ${trade.symbol} @ ${priceText}`,
-      `Nilai koin: ${formatRupiah(trade.grossMoney)}`,
-      `Pajak beli flat (1% ke Kas Grup): +${formatRupiah(trade.feeAmount)}`,
-      `Total dibayar: ${formatRupiah(trade.totalMoney)}`,
-      `Hold minimum: 3 jam (khusus batch ini)`,
-      `Kepemilikan: ${holdText} ${trade.symbol} | Dompet: ${formatRupiah(trade.currentMoney)}`,
+      uiHeader("BELI KRIPTO BERHASIL"),
+      uiBoldField("Aset", `${qtyText} ${trade.symbol}`),
+      uiField("Harga Eksekusi", priceText),
+      uiField("Nilai Koin", formatRupiah(trade.grossMoney)),
+      uiField(
+        "Biaya & Pajak (1%)",
+        `+${formatRupiah(trade.feeAmount)} (Bursa ${formatRupiah(brokerPart)} · Kas ${formatRupiah(taxPart)})`,
+      ),
+      uiBoldField("Total Dibayar", `-${formatRupiah(trade.totalMoney)}`),
+      uiField("Kepemilikan", `${holdText} ${trade.symbol} (siap dijual kapan saja)`),
+      uiField("Dompet", formatRupiah(trade.currentMoney)),
     ].join("\n");
   }
 
   const pnlStr =
     trade.realizedPnl !== undefined && trade.realizedPnl !== null
-      ? ` (Laba/rugi bersih: ${trade.realizedPnl >= 0n ? `+${formatRupiah(trade.realizedPnl)}` : formatRupiah(trade.realizedPnl)})`
-      : "";
+      ? trade.realizedPnl >= 0n
+        ? `+${formatRupiah(trade.realizedPnl)}`
+        : formatRupiah(trade.realizedPnl)
+      : null;
 
   return [
-    "*[ JUAL KRIPTO BERHASIL ]*",
-    `Aset: ${qtyText} ${trade.symbol} @ ${priceText}`,
-    `Nilai kotor: ${formatRupiah(trade.grossMoney)}`,
-    `Pajak jual flat (1% ke Kas Grup): -${formatRupiah(trade.feeAmount)}`,
-    `Diterima bersih: +${formatRupiah(trade.totalMoney)}${pnlStr}`,
-    `Sisa koin: ${holdText} ${trade.symbol} | Dompet: ${formatRupiah(trade.currentMoney)}`,
+    uiHeader("JUAL KRIPTO BERHASIL"),
+    uiBoldField("Aset", `${qtyText} ${trade.symbol}`),
+    uiField("Harga Eksekusi", priceText),
+    uiField("Nilai Kotor", formatRupiah(trade.grossMoney)),
+    uiField(
+      "Biaya & Pajak (1%)",
+      `-${formatRupiah(trade.feeAmount)} (Bursa ${formatRupiah(brokerPart)} · Kas ${formatRupiah(taxPart)})`,
+    ),
+    uiBoldField("Diterima Bersih", `+${formatRupiah(trade.totalMoney)}`),
+    ...(pnlStr ? [uiField("Laba/Rugi Bersih", pnlStr)] : []),
+    uiField("Sisa Koin", `${holdText} ${trade.symbol}`),
+    uiField("Dompet", formatRupiah(trade.currentMoney)),
   ].join("\n");
 }

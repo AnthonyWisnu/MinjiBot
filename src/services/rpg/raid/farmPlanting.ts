@@ -5,6 +5,7 @@ import { toWibDateKey } from "../../../utils/wibDate";
 import { resolveEffectiveLevel } from "../../member/level.service";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import {
   isBuffActive,
   MAX_FARM_PLOTS,
@@ -100,6 +101,7 @@ export abstract class FarmPlanting extends RaidSkills {
         );
       }
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "menanam di ladang");
       const freeSlots = MAX_FARM_PLOTS - state.farm.plots.length;
 
       if (freeSlots < quantity) {
@@ -173,6 +175,7 @@ export abstract class FarmPlanting extends RaidSkills {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, nowMs, "menyiram ladang");
 
       let wateredCount = 0;
       const nextPlots = state.farm.plots.map((p) => {

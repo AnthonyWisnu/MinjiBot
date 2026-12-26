@@ -19,12 +19,14 @@ function formatPurchaseResult(result: LimitPurchaseResult): string {
 
 async function executeLimitPurchase(context: CommandContext): Promise<void> {
   if (!context.isGroup || !context.tenantGroup) {
+    context.markFailed?.("rejected");
     await context.reply("Perintah ini hanya bisa digunakan di grup aktif.");
     return;
   }
 
   const rawAmount = context.args[0];
   if (!rawAmount) {
+    context.markFailed?.("rejected");
     await context.reply(
       `Gunakan: .belilimit <jumlah>\nHarga: ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} poin per limit.`,
     );
@@ -48,17 +50,20 @@ async function executeLimitPurchase(context: CommandContext): Promise<void> {
     await context.reply(formatPurchaseResult(result));
   } catch (error: unknown) {
     if (error instanceof InvalidAmountError) {
+      context.markFailed?.("rejected");
       await context.reply(
         `Jumlah tidak valid. Masukkan bilangan bulat positif.\nContoh: .belilimit 2`,
       );
       return;
     }
     if (error instanceof InsufficientPointsError) {
+      context.markFailed?.("rejected");
       await context.reply(
         `Poin tidak cukup. Harga ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} poin per limit.`,
       );
       return;
     }
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal membeli limit. Silakan coba lagi."));
   }
 }
@@ -83,11 +88,13 @@ async function executeBuyAllLimits(context: CommandContext): Promise<void> {
     await context.reply(formatPurchaseResult(result));
   } catch (error: unknown) {
     if (error instanceof InsufficientPointsError) {
+      context.markFailed?.("rejected");
       await context.reply(
         `Poin tidak cukup. Harga ${LIMIT_PRICE_POINTS.toLocaleString("id-ID")} poin per limit.`,
       );
       return;
     }
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal membeli limit. Silakan coba lagi."));
   }
 }

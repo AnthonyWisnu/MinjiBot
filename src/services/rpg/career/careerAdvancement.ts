@@ -1,10 +1,16 @@
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { formatRupiah } from "../../../utils/currency";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
 import { resolveEffectiveLevel } from "../../member/level.service";
-import { CAREER_MAP, CAREER_MAX_LEVEL, type CareerSpec } from "../careerPrestigeCatalog";
+import {
+  CAREER_MAP,
+  CAREER_MAX_LEVEL,
+  getRequiredShiftsForPromotion,
+  type CareerSpec,
+} from "../careerPrestigeCatalog";
 import { parseRpgState, serializeRpgState, withCareer } from "../rpgState";
 import { WorkShift } from "./workShift";
 
@@ -19,6 +25,7 @@ export abstract class CareerAdvancement extends WorkShift {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "mengajukan promosi karir");
       const spec = state.career ? CAREER_MAP.get(state.career.jobId) : undefined;
       if (!state.career || !spec) {
         throw new AppUserError("Kamu belum punya profesi. Lamar dulu di .karir!");
@@ -32,6 +39,13 @@ export abstract class CareerAdvancement extends WorkShift {
       if (state.career.level >= CAREER_MAX_LEVEL) {
         throw new AppUserError(
           `Jabatan *${spec.title}* sudah di level maksimal (Lv.${String(CAREER_MAX_LEVEL)}). Coba lamar profesi lebih tinggi di .karir!`,
+        );
+      }
+
+      const requiredShifts = getRequiredShiftsForPromotion(state.career.level);
+      if (state.career.shiftsDone < requiredShifts) {
+        throw new AppUserError(
+          `Promosi ke Lv.${String(state.career.level + 1)} membutuhkan minimal *${String(requiredShifts)} shift* selesai (progresmu: ${String(state.career.shiftsDone)}/${String(requiredShifts)} shift). Selesaikan shift lewat *.shift* dulu!`,
         );
       }
 
@@ -81,6 +95,7 @@ export abstract class CareerAdvancement extends WorkShift {
       await lockMemberProfilesInTx(tx, groupJid, userJid);
       const profile = await this.profileRepo.findOrCreate(groupJid, userJid, tx);
       const state = parseRpgState(profile.rpgState);
+      assertPlayerFree(state, Date.now(), "mengundurkan diri dari profesi");
       const spec = state.career ? CAREER_MAP.get(state.career.jobId) : undefined;
       if (!state.career || !spec) {
         throw new AppUserError("Kamu sedang tidak bekerja di profesi mana pun.");

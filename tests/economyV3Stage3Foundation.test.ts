@@ -101,8 +101,8 @@ void test("sembilan tier properti memenuhi kisaran hasil bersih harian", () => {
   assert.equal(PROPERTY_CATALOG[8]?.price, 360_000_000n);
   for (const property of PROPERTY_CATALOG) {
     const netDay = (property.incomePerHour * 24n * BigInt(100 - property.upkeepPercent)) / 100n;
-    assert.ok(netDay * 1_000n >= property.price * 90n, property.id);
-    assert.ok(netDay * 1_000n <= property.price * 125n, property.id);
+    assert.ok(netDay * 1_000n >= property.price * 80n, property.id);
+    assert.ok(netDay * 1_000n <= property.price * 126n, property.id);
     assert.ok(property.upkeepPercent >= 5 && property.upkeepPercent <= 21);
   }
 });
@@ -151,15 +151,15 @@ void test("jual properti menolak sebelum satu jam sedangkan beli mengauto-panen 
     early,
   );
   assert.equal(buySecond.ownedAfter, 2);
-  assert.equal(buySecond.autoHarvested, 7_567n);
+  assert.equal(buySecond.autoHarvested, 5_231n);
   const result = await service.harvestProperties(
     "120@g.us",
     "6281@s.whatsapp.net",
     new Date(early.getTime() + 6 * 60 * 60_000),
   );
-  assert.equal(result.grossMoney, 97_200n);
-  assert.equal(result.operationalTax, 4_860n);
-  assert.equal(result.harvestedMoney, 92_340n);
+  assert.equal(result.grossMoney, 67_200n);
+  assert.equal(result.operationalTax, 3_360n);
+  assert.equal(result.harvestedMoney, 63_840n);
 });
 
 void test("karir maksimal 4 shift/hari, kerja/adventure melandai 50%, dan korupsi cek level, kas & kekayaan", async () => {

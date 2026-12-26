@@ -103,6 +103,10 @@ function createHarness(initial: Partial<GroupMemberProfile>[] = []) {
         if (cond?.gte !== undefined && found.moneyBalance < cond.gte) {
           return Promise.resolve({ count: 0 });
         }
+        const bankCond = args.where.bankBalance as { gte?: bigint } | undefined;
+        if (bankCond?.gte !== undefined && found.bankBalance < bankCond.gte) {
+          return Promise.resolve({ count: 0 });
+        }
         applyData(found, args.data);
         return Promise.resolve({ count: 1 });
       },
@@ -261,28 +265,32 @@ void test("Tahap 12: Career, Startup, Pinjol Debt Collector, Insurance release, 
     },
   ]);
 
-  // 1. Rebirth Prestige ★1 (+2% XP permanent boost + 5 Limit + 250 Points)
+  // 1. Rebirth Prestige Bintang 1 (+2% XP permanent boost + 5 Limit + 250 Points)
   const rebirth = await service.performRebirth("120@g.us", "6281@s.whatsapp.net");
   assert.equal(rebirth.newPrestige, 1);
   assert.equal(rebirth.newBoostPercent, 2);
   assert.equal(rebirth.limitBonus, 5);
   assert.equal(rebirth.pointsBonus, 250);
 
-  // 2. Career apply, shift, promote
+  // 2. Career apply, 3 shifts (required for Lv.1 -> Lv.2), then promote
   await service.applyCareer("120@g.us", "6281@s.whatsapp.net", "ceo");
   const shift1 = await service.workShift("120@g.us", "6281@s.whatsapp.net", t0);
   assert.equal(shift1.moneyEarned, 950_000n); // Gaji dasar CEO V3 (tanpa bonus uang Prestige)
   assert.equal(shift1.debtSeized, 0n);
+  await service.workShift("120@g.us", "6281@s.whatsapp.net", new Date(t0.getTime() + 4 * 3_600_000));
+  await service.workShift("120@g.us", "6281@s.whatsapp.net", new Date(t0.getTime() + 8 * 3_600_000));
 
   const promo = await service.promoteCareer("120@g.us", "6281@s.whatsapp.net");
   assert.equal(promo.newLevel, 2);
 
-  // 3. Startup create, recruit, upgrade, dividend
-  await service.createStartup("120@g.us", "6281@s.whatsapp.net", "PT Minji Empire");
+  // 3. Startup create (timer starts at t0), recruit, upgrade, claim dividend after 18h
+  await service.createStartup("120@g.us", "6281@s.whatsapp.net", "PT Minji Empire", t0);
   await service.recruitEmployees("120@g.us", "6281@s.whatsapp.net", 2);
   await service.upgradeStartup("120@g.us", "6281@s.whatsapp.net");
-  const div = await service.claimDividend("120@g.us", "6281@s.whatsapp.net", t0);
+  const tStartupReady = new Date(t0.getTime() + 18 * 3_600_000);
+  const div = await service.claimDividend("120@g.us", "6281@s.whatsapp.net", tStartupReady);
   assert.ok(div.dividendGross > 0n);
+  assert.ok((div.corporateTax ?? 0n) > 0n);
 
   // 4. Pinjol borrow -> overdue Debt Collector automatic seizure on shift -> full repay
   await service.borrowLoan("120@g.us", "6281@s.whatsapp.net", 100_000_000n, t0);
@@ -290,7 +298,7 @@ void test("Tahap 12: Career, Startup, Pinjol Debt Collector, Insurance release, 
   assert.ok(shiftOverdue.debtSeized > 0n);
   assert.ok(shiftOverdue.remainingDebt > 0n);
 
-  const paid = await service.repayLoan("120@g.us", "6281@s.whatsapp.net", "all");
+  const paid = await service.repayLoan("120@g.us", "6281@s.whatsapp.net", "all", tOverdue);
   assert.equal(paid.totalDebtRemaining, 0n);
 
   // 5. Insurance Pengacara & BPJS free jail/UGD release

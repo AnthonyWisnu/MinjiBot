@@ -276,15 +276,15 @@ void test("GeekNetworkService character lookup supports aliases, case-insensitiv
   assert.equal(picked?.name, "Satoru Gojou");
 });
 
-void test("Casino card formatting uses playing card suit icons and supports legacy suit names", () => {
-  assert.deepEqual([...SUITS], ["♠️", "♥️", "♦️", "♣️"]);
-  assert.equal(formatCard({ rank: "A", suit: "♠️" }), "[A♠️]");
-  assert.equal(formatCard({ rank: "9", suit: "Keriting" }), "[9♣️]");
+void test("Casino card formatting uses clean suit codes and supports legacy suit names", () => {
+  assert.deepEqual([...SUITS], ["S", "H", "D", "K"]);
+  assert.equal(formatCard({ rank: "A", suit: "♠️" }), "[AS]");
+  assert.equal(formatCard({ rank: "9", suit: "Keriting" }), "[9K]");
   assert.equal(
     formatHand([
       { rank: "K", suit: "Hati", value: 10 },
       { rank: "10", suit: "Wajik", value: 10 },
     ]),
-    "[K♥️] [10♦️]",
+    "[KH] [10D]",
   );
 });

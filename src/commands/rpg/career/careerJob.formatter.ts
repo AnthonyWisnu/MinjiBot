@@ -23,7 +23,12 @@ export function formatCareerOverviewMessage(sender: string, info: CareerOverview
             : "*Siap .shift*",
         ),
         ...(info.current.nextPromoteCost
-          ? [uiField("Promosi", `${formatCompactRupiah(info.current.nextPromoteCost)} (.promosi)`)]
+          ? [
+              uiField(
+                "Promosi",
+                `${formatCompactRupiah(info.current.nextPromoteCost)}${info.current.requiredShiftsForPromote ? ` (min ${String(info.current.requiredShiftsForPromote)} shift)` : ""} · .promosi`,
+              ),
+            ]
           : [uiBoldField("Jabatan", "MAX LEVEL")]),
       ]
     : [uiField("Profesi", "_Belum bekerja_")];
@@ -37,7 +42,7 @@ export function formatCareerOverviewMessage(sender: string, info: CareerOverview
 
   return [
     uiHeader("PUSAT KARIR GRUP"),
-    uiField("Pemain", `${tagOf(sender)} (Lv.${String(info.playerLevel)} · ★${String(info.prestige)})`),
+    uiField("Pemain", `${tagOf(sender)} (Lv.${String(info.playerLevel)} · Prestige ${String(info.prestige)})`),
     ...statusBlock,
     uiDivider(),
     uiSection("Daftar Lowongan Profesi"),
@@ -85,7 +90,7 @@ export function formatCareerPromoteMessage(
   return [
     uiHeader("PROMOSI JABATAN"),
     `${tagOf(sender)} naik pangkat di profesi *${res.spec.title}*.`,
-    uiBoldField("Level Baru", `Lv.${String(res.newLevel)}/${String(CAREER_MAX_LEVEL)} (+35% gaji shift)`),
+    uiBoldField("Level Baru", `Lv.${String(res.newLevel)}/${String(CAREER_MAX_LEVEL)} (+15% gaji shift)`),
     uiField("Biaya", `-${formatRupiah(res.costPaid)}`),
     uiField("Dompet", formatRupiah(res.currentMoney)),
   ].join("\n");

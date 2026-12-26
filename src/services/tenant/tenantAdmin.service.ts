@@ -94,7 +94,7 @@ export class TenantAdminService {
     allowedRoles: Role[],
   ): Promise<TenantGroup> {
     if (!allowedRoles.includes(context.role)) {
-      throw new Error("[ERROR] Kamu tidak punya izin untuk mengelola tenant admin.");
+      throw new Error("Kamu tidak punya izin untuk mengelola tenant admin.");
     }
 
     const tenantGroup = context.isGroup
@@ -103,7 +103,7 @@ export class TenantAdminService {
 
     if (!tenantGroup) {
       throw new Error(
-        "[ERROR] Belum ada tenant aktif dipilih. Gunakan .mytenant lalu .usetenant <nomor/kode>.",
+        "Belum ada tenant aktif dipilih. Gunakan .mytenant lalu .usetenant <nomor/kode>.",
       );
     }
 
@@ -113,7 +113,7 @@ export class TenantAdminService {
       tenantGroup.isBlocked ||
       tenantGroup.expiresAt.getTime() <= Date.now()
     ) {
-      throw new Error("[ERROR] Command ini hanya dapat digunakan untuk tenant aktif.");
+      throw new Error("Command ini hanya dapat digunakan untuk tenant aktif.");
     }
 
     if (
@@ -121,7 +121,7 @@ export class TenantAdminService {
       tenantGroup.ownerJid &&
       !this.getActorCandidateJids(context).includes(normalizeUserJid(tenantGroup.ownerJid))
     ) {
-      throw new Error("[ERROR] Kamu tidak punya izin untuk mengelola tenant admin.");
+      throw new Error("Kamu tidak punya izin untuk mengelola tenant admin.");
     }
 
     return tenantGroup;
@@ -142,13 +142,13 @@ export class TenantAdminService {
     if (rawTarget?.includes("@")) {
       const normalizedRawTarget = normalizeJid(rawTarget);
       if (isGroupJid(normalizedRawTarget) || isStatusBroadcastJid(normalizedRawTarget)) {
-        throw new Error("[ERROR] Target tenant admin tidak valid.");
+        throw new Error("Target tenant admin tidak valid.");
       }
     }
 
     const targetJid = extractTargetJidFromMessage(context, { allowPhoneArgument: true });
     if (!targetJid) {
-      throw new Error("[ERROR] Target tenant admin tidak valid.");
+      throw new Error("Target tenant admin tidak valid.");
     }
 
     const participant = context.isGroup
@@ -197,22 +197,22 @@ export class TenantAdminService {
   ): void {
     const normalizedTargetJid = normalizeJid(canonicalTargetJid);
     if (isGroupJid(normalizedTargetJid) || isStatusBroadcastJid(normalizedTargetJid)) {
-      throw new Error("[ERROR] Target tenant admin tidak valid.");
+      throw new Error("Target tenant admin tidak valid.");
     }
 
     if (this.isBotTarget(socket, targetCandidateJids)) {
-      throw new Error("[ERROR] Bot tidak dapat dijadikan tenant admin.");
+      throw new Error("Bot tidak dapat dijadikan tenant admin.");
     }
 
     if (targetCandidateJids.some((jid) => this.superOwnerJids.has(jid))) {
-      throw new Error("[ERROR] Super owner tidak dapat dijadikan tenant admin.");
+      throw new Error("Super owner tidak dapat dijadikan tenant admin.");
     }
 
     if (
       tenantGroup.ownerJid &&
       targetCandidateJids.includes(normalizeUserJid(tenantGroup.ownerJid))
     ) {
-      throw new Error("[ERROR] Tenant owner tidak dapat dijadikan tenant admin.");
+      throw new Error("Tenant owner tidak dapat dijadikan tenant admin.");
     }
   }
 

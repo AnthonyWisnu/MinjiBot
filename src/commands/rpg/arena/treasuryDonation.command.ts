@@ -15,8 +15,9 @@ async function handleSedekah(context: CommandContext): Promise<void> {
   if (!(await ensureActiveGroup(context))) return;
   const amount = parsePositiveBigIntMoneyInput(context.args[0]);
   if (!amount) {
+    context.markFailed?.("rejected");
     await context.reply(
-      `Format: .sedekah <uang>\nContoh: .sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})\nDibagikan acak hingga 10 warga di luar Top 10 Net Worth & naikkan peringkatmu di *.topdermawan*!`,
+      `Format: .sedekah <uang>\nContoh: .sedekah 5jt (min ${formatCompactRupiah(SEDEKAH_MIN_AMOUNT)})\nDibagikan acak hingga 10 warga di luar Top 10 Net Worth dan naikkan peringkatmu di *.topdermawan*.`,
     );
     return;
   }
@@ -30,12 +31,12 @@ async function handleSedekah(context: CommandContext): Promise<void> {
     const mentions = Array.from(new Set([sender, ...res.recipients.map((r) => r.userJid)]));
     await context.reply(
       [
-        "*SEDEKAH ACAK NON-TOP-10*",
-        `*Dermawan*: ${tagOf(sender)}`,
-        `*Disumbangkan*: ${formatRupiah(res.amountDonated)}`,
-        `*Berkah XP*: +${String(res.xpGained)} XP`,
-        `*Total Amalmu*: ${formatCompactRupiah(res.totalDonatedAllTime)} (Cek *.topdermawan*)`,
-        `*Sisa Dompet*: ${formatRupiah(res.currentMoney)}`,
+        "*[ SEDEKAH ACAK NON-TOP-10 ]*",
+        `Dermawan: ${tagOf(sender)}`,
+        `Disumbangkan: *${formatRupiah(res.amountDonated)}*`,
+        `Berkah XP: *+${String(res.xpGained)} XP*`,
+        `Total Amalmu: *${formatCompactRupiah(res.totalDonatedAllTime)}* (Cek *.topdermawan*)`,
+        `Sisa Dompet: *${formatRupiah(res.currentMoney)}*`,
         "",
         `Penerima Beruntung (${String(res.recipients.length)} warga):`,
         ...recipientLines,
@@ -49,6 +50,7 @@ async function handleSedekah(context: CommandContext): Promise<void> {
       { mentions },
     );
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Gagal memproses sedekah."));
   }
 }

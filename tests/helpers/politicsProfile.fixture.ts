@@ -52,7 +52,7 @@ export function makeProfile(
     messageCount: 150,
     lastActiveAt: now,
     rpgState: serializeRpgState(mergedState),
-    createdAt: now,
+    createdAt: new Date("2025-01-01T00:00:00Z"),
     updatedAt: now,
     ...overrides,
   });

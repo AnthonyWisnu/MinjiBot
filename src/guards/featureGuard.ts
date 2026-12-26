@@ -51,7 +51,7 @@ export class FeatureGuard {
 
     return {
       allowed: false,
-      message: "Fitur ini sedang dinonaktifkan untuk grup ini.",
+      message: `Fitur ini sedang dinonaktifkan di grup ini. Admin dapat mengaktifkannya lewat *.feature ${feature} on*.`,
     };
   }
 }

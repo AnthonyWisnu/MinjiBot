@@ -25,7 +25,8 @@ async function handleHd(context: CommandContext): Promise<void> {
   try {
     const target = resolveImageMediaTarget(context);
     if (!target) {
-      await context.reply("Kirim foto dengan caption .hd atau reply foto dengan .hd.");
+      context.markFailed?.("rejected");
+      await context.reply("Kirim foto dengan caption *.hd* atau reply foto dengan *.hd*.");
       return;
     }
 
@@ -72,6 +73,7 @@ async function handleHd(context: CommandContext): Promise<void> {
       }
     });
   } catch (error: unknown) {
+    context.markFailed?.("error");
     await context.reply(formatUserSafeError(error, "Foto gagal diproses. Silakan coba lagi."));
   }
 }

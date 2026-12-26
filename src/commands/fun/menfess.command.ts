@@ -37,7 +37,7 @@ async function handleMenfess(context: CommandContext): Promise<void> {
     const code = context.tenantGroup?.tenantCode ?? "<KODE_GRUP>";
     await context.reply(
       [
-        "*── [ MENFESS ANONIM GRUP ] ──*",
+        "*[ MENFESS ANONIM GRUP ]*",
         "Demi menjaga kerahasiaan pengirim, kirim menfess lewat *Private Chat (DM)* ke bot ya!",
         "",
         "*Format di DM Bot:*",
@@ -56,7 +56,7 @@ async function handleMenfess(context: CommandContext): Promise<void> {
     if (!parsed?.messageBody) {
       await context.reply(
         [
-          "*── [ CARA KIRIM MENFESS ] ──*",
+          "*[ CARA KIRIM MENFESS ]*",
           "Format: *.menfess <kodeGrup> <pesan>*",
           "Tag target: *.menfess <kodeGrup> @628xxx <pesan>*",
           "",

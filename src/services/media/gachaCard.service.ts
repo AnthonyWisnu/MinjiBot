@@ -30,7 +30,7 @@ const RARITY_THEMES: Record<GachaRarity, RarityTheme> = {
     accent: "#7DD3FC",
     badgeBg: "#0284C7",
     badgeText: "#F8FAFC",
-    stars: "★ ★",
+    stars: "TIER II",
     tierLabel: "RARE",
   },
   SR: {
@@ -41,7 +41,7 @@ const RARITY_THEMES: Record<GachaRarity, RarityTheme> = {
     accent: "#E9D5FF",
     badgeBg: "#7E22CE",
     badgeText: "#FAF5FF",
-    stars: "★ ★ ★",
+    stars: "TIER III",
     tierLabel: "SUPER RARE",
   },
   SSR: {
@@ -52,7 +52,7 @@ const RARITY_THEMES: Record<GachaRarity, RarityTheme> = {
     accent: "#FEF08A",
     badgeBg: "#CA8A04",
     badgeText: "#1C1917",
-    stars: "★ ★ ★ ★",
+    stars: "TIER IV",
     tierLabel: "SUPER SPECIAL RARE",
   },
   UR: {
@@ -63,7 +63,7 @@ const RARITY_THEMES: Record<GachaRarity, RarityTheme> = {
     accent: "#FDA4AF",
     badgeBg: "#E11D48",
     badgeText: "#FFF1F2",
-    stars: "★ ★ ★ ★ ★",
+    stars: "TIER V",
     tierLabel: "ULTRA RARE",
   },
 };

@@ -5,7 +5,7 @@ export class MenuCoreSections {
 
   protected buildAiSection(): MenuSection {
     return {
-      title: "*── [ AI & CHAT ] ──*",
+      title: "*[ AI & CHAT ]*",
       items: [
         ".ai <tanya/foto> (L)",
         ".tanya <tanya/foto> (L)",
@@ -32,13 +32,13 @@ export class MenuCoreSections {
 
   protected buildEconomySection(): MenuSection {
     return {
-      title: "*── [ DOMPET & BANK ] ──*",
+      title: "*[ DOMPET & BANK ]*",
       items: [
         ".profile [@user]",
         ".temaprofil [beli|pakai]",
         ".dompet [@user]",
         ".ekonomigrup (Admin)",
-        ".eventxp [durasi] (Owner)",
+        ".eventxp [durasi] (Super Owner)",
         ".poin",
         ".limit",
         ".xp",
@@ -52,7 +52,7 @@ export class MenuCoreSections {
         ".pullall",
         ".transfer @user <jumlah> [Lv 15 | 24j]",
         ".tukar <jumlah poin>",
-        ".buy <jumlah>",
+        ".belilimit <jumlah>",
         ".buyall",
         ".giftpoint @user <jumlah> [Lv 15 | 24j]",
         ".giftlimit @user <jumlah> [Lv 15 | 24j]",
@@ -81,7 +81,7 @@ export class MenuCoreSections {
     }
 
     return {
-      title: "*── [ RPG & CHAOS ] ──*",
+      title: "*[ RPG & CHAOS ]*",
       items: [
         ".mulung [Lv 1]",
         ".ojek [Lv 5]",
@@ -98,7 +98,7 @@ export class MenuCoreSections {
         ".duel @user <jumlah> [Lv 15 | 24j]",
         ".terimaduel",
         ".tolakduel",
-        ".crypto market",
+        ".crypto <market|buy|sell|portofolio>",
         ".cooldown",
       ],
     };
@@ -110,7 +110,7 @@ export class MenuCoreSections {
     }
 
     return {
-      title: "*── [ RPG INFINITE ] ──*",
+      title: "*[ RPG INFINITE ]*",
       items: [
         ".inventory / .inv",
         ".kandang",
@@ -143,10 +143,10 @@ export class MenuCoreSections {
         ".fightnaga",
         ".fightphonix",
         ".fighttitan [Gear Lv 15+]",
-        ".fightmonarch [Gear Lv 25+]",
-        ".fightoverlord [Gear Lv 35+]",
+        ".fightmonarch [Gear Lv 22+]",
+        ".fightoverlord [Gear Lv 27+]",
         ".fightwarden [Lv 120 | Gear 40 | 3 Pet 40]",
-        ".fightsovereign [Lv 160 | Gear 45 | Divine]",
+        ".fightsovereign [Lv 160 | Gear 45 | 3 Pet 40 | Divine]",
         ".berbisnis @user [Lv 15 | 24j]",
         ".dungeon [join|mulai] [Co-op]",
         ".serang @user [Target >= 500rb]",
@@ -162,7 +162,7 @@ export class MenuCoreSections {
     }
 
     return {
-      title: "*── [ BISNIS & KOLEKSI ] ──*",
+      title: "*[ BISNIS & KOLEKSI ]*",
       items: [
         ".misi / .quest",
         ".klaimmisi",
@@ -198,7 +198,7 @@ export class MenuCoreSections {
     }
 
     return {
-      title: "*── [ KARIR & PRESTIGE ] ──*",
+      title: "*[ KARIR & PRESTIGE ]*",
       items: [
         ".karir [Lv 1-200]",
         ".lamar <profesi> [Lv 1-200]",

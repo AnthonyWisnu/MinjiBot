@@ -17,11 +17,11 @@ async function handleHitungUmur(context: CommandContext): Promise<void> {
     const res = dailyUtilityService.calculateAge(birth);
     await context.reply(
       [
-        "*── [ KALKULATOR UMUR ] ──*",
-        `Lahir  : ${res.birthWeekday}, ${raw ?? ""}`,
-        `Umur   : *${String(res.years)} tahun, ${String(res.months)} bulan, ${String(res.days)} hari*`,
-        `Total  : ${res.totalDaysLived.toLocaleString("id-ID")} hari hidup`,
-        `Ultah  : ${String(res.daysUntilNextBirthday)} hari lagi`,
+        "*[ KALKULATOR UMUR ]*",
+        `Lahir: ${res.birthWeekday}, ${raw ?? ""}`,
+        `Umur: *${String(res.years)} tahun, ${String(res.months)} bulan, ${String(res.days)} hari*`,
+        `Total: ${res.totalDaysLived.toLocaleString("id-ID")} hari hidup`,
+        `Ultah: ${String(res.daysUntilNextBirthday)} hari lagi`,
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -40,11 +40,11 @@ async function handleBmi(context: CommandContext): Promise<void> {
     const res = dailyUtilityService.calculateBmi(w, h);
     await context.reply(
       [
-        "*── [ KALKULATOR BMI ] ──*",
-        `Berat  : ${String(w)} kg | Tinggi: ${String(h)} cm`,
-        `BMI    : *${res.bmi.toFixed(1)}*`,
-        `Status : *${res.category}*`,
-        `Ideal  : ${res.idealMinKg.toFixed(1)} kg - ${res.idealMaxKg.toFixed(1)} kg`,
+        "*[ KALKULATOR BMI ]*",
+        `Berat: ${String(w)} kg | Tinggi: ${String(h)} cm`,
+        `BMI: *${res.bmi.toFixed(1)}*`,
+        `Status: *${res.category}*`,
+        `Ideal: ${res.idealMinKg.toFixed(1)} kg - ${res.idealMaxKg.toFixed(1)} kg`,
       ].join("\n"),
     );
   } catch (error: unknown) {
@@ -63,9 +63,9 @@ async function handleDiskon(context: CommandContext): Promise<void> {
   const finalPrice = parsedPrice - discount;
   await context.reply(
     [
-      "*── [ HITUNG DISKON ] ──*",
-      `Harga Awal : ${formatRupiah(parsedPrice)}`,
-      `Diskon     : ${String(pct)}% (-${formatRupiah(discount)})`,
+      "*[ HITUNG DISKON ]*",
+      `Harga Awal: ${formatRupiah(parsedPrice)}`,
+      `Diskon: ${String(pct)}% (-${formatRupiah(discount)})`,
       `Harga Akhir: *${formatRupiah(finalPrice)}*`,
     ].join("\n"),
   );
@@ -99,12 +99,12 @@ async function handleSplitBill(context: CommandContext): Promise<void> {
   const perPerson = grandTotal / BigInt(people);
   await context.reply(
     [
-      "*── [ SPLIT BILL PATUNGAN ] ──*",
-      `Subtotal  : ${formatRupiah(total)}`,
-      ...(taxPct > 0 ? [`Pajak/PB1 : ${String(taxPct)}% (+${formatRupiah(taxAmount)})`] : []),
+      "*[ SPLIT BILL PATUNGAN ]*",
+      `Subtotal: ${formatRupiah(total)}`,
+      ...(taxPct > 0 ? [`Pajak/PB1: ${String(taxPct)}% (+${formatRupiah(taxAmount)})`] : []),
       `GrandTotal: ${formatRupiah(grandTotal)}`,
-      `Peserta   : ${String(people)} orang`,
-      `Per Orang : *${formatRupiah(perPerson)}*`,
+      `Peserta: ${String(people)} orang`,
+      `Per Orang: *${formatRupiah(perPerson)}*`,
     ].join("\n"),
   );
 }

@@ -15,11 +15,11 @@ import { normalizeUserJid } from "../../../../utils/jid";
 import { generateCorrelationId } from "../../../member/memberEconomy.service";
 import { resolveEffectiveLevel } from "../../../member/level.service";
 import { lockMemberProfilesInTx } from "../concurrencyLock.helper";
+import { assertPlayerFree } from "../playerStatus.guard";
 import { assertPvpTargetAllowed, protectPvpTarget } from "../pvpProtection";
 import { RPG_COOLDOWNS_MS } from "../../cooldownCatalog";
 import {
   getRemainingCooldownMs,
-  getRemainingJailMs,
   isInsuranceActive,
   parseRpgState,
   serializeRpgState,
@@ -62,13 +62,7 @@ export abstract class Robbery extends LocalTax {
       const tenant = await tx.tenantGroup.findUnique({ where: { groupJid } });
       const currentTreasury = tenant?.treasuryBalance ?? DEFAULT_GROUP_TREASURY;
       const thiefState = parseRpgState(thief.rpgState);
-
-      const jailRemaining = getRemainingJailMs(thiefState, nowMs);
-      if (jailRemaining > 0) {
-        throw new AppUserError(
-          `Kamu masih di dalam sel! Tunggu *${formatRemainingDuration(jailRemaining)}* lagi.`,
-        );
-      }
+      assertPlayerFree(thiefState, nowMs, "melakukan aksi .maling");
 
       const remaining = getRemainingCooldownMs(thiefState, "maling", cooldownMs, nowMs);
       if (remaining > 0) {
@@ -159,17 +153,29 @@ export abstract class Robbery extends LocalTax {
           tx,
         );
 
-        await applyIncomePolicyInTx({
-          tx, profile: updatedThief, grossIncome: creditToThief, correlationId: correlationId,
-          txRepo: this.txRepo, now: now,
+        const settledThief = await applyIncomePolicyInTx({
+          tx,
+          profile: updatedThief,
+          grossIncome: creditToThief,
+          correlationId: correlationId,
+          txRepo: this.txRepo,
+          now: now,
         });
+        const actualPct =
+          victim.moneyBalance > 0n
+            ? Math.max(1, Number((stolen * 100n) / victim.moneyBalance))
+            : stealPercent;
+        const story =
+          stolen < rawSteal
+            ? `Aksi mulus! Berhasil menyikat ${formatRupiah(stolen)} (~${String(actualPct)}% dompet, kena batas maksimal rampasan) tanpa ketahuan ronda!`
+            : `Aksi mulus! Berhasil menyikat ${String(stealPercent)}% isi dompet target tanpa ketahuan ronda!`;
         return {
           success: true,
-          story: `Aksi mulus! Berhasil menyikat ${String(stealPercent)}% isi dompet target tanpa ketahuan ronda!`,
+          story,
           amountMoved: stolen,
           treasuryShare: 0n,
           jailMinutes: 0,
-          thiefMoney: updatedThief.moneyBalance,
+          thiefMoney: settledThief.moneyBalance,
           victimMoney: updatedVictim.moneyBalance,
         };
       }
@@ -220,7 +226,7 @@ export abstract class Robbery extends LocalTax {
         });
       }
 
-      if (fine > 0n) {
+      if (walletDebit > 0n) {
         await this.txRepo.create(
           {
             profileId: thief.id,
@@ -229,11 +235,49 @@ export abstract class Robbery extends LocalTax {
             targetUserJid: normVictim,
             asset: MemberTransactionAsset.MONEY,
             type: MemberTransactionType.RPG_LOSS,
-            amount: -fine,
+            amount: -walletDebit,
             balanceBefore: thief.moneyBalance,
             balanceAfter: updatedThief.moneyBalance,
             correlationId,
             note: "rob_caught",
+          },
+          tx,
+        );
+      }
+
+      if (bankDebit > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: thief.id,
+            groupJid,
+            userJid: normThief,
+            targetUserJid: normVictim,
+            asset: MemberTransactionAsset.BANK,
+            type: MemberTransactionType.RPG_LOSS,
+            amount: -bankDebit,
+            balanceBefore: thief.bankBalance,
+            balanceAfter: updatedThief.bankBalance,
+            correlationId,
+            note: "rob_caught_bank",
+          },
+          tx,
+        );
+      }
+
+      if (victimCompensation > 0n) {
+        await this.txRepo.create(
+          {
+            profileId: victim.id,
+            groupJid,
+            userJid: normVictim,
+            actorJid: normThief,
+            asset: MemberTransactionAsset.MONEY,
+            type: MemberTransactionType.ROB_CREDIT,
+            amount: victimCompensation,
+            balanceBefore: victim.moneyBalance,
+            balanceAfter: updatedVictim.moneyBalance,
+            correlationId,
+            note: "rob_caught_victim_compensation",
           },
           tx,
         );

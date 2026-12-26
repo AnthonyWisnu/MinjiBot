@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { InvalidAmountError } from "../../../types/memberEconomy";
+import { MAX_SAFE_ECONOMY_INT } from "../../../utils/currency";
 
-export const MAX_SAFE_ECONOMY_INT = 1_000_000_000;
+export { MAX_SAFE_ECONOMY_INT };
 
 export function validatePositiveAmount(amount: number): void {
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_SAFE_ECONOMY_INT) {

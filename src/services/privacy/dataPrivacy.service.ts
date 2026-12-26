@@ -18,7 +18,7 @@ export class DataPrivacyService {
   async deleteMyData(context: CommandContext, confirmed: boolean): Promise<string> {
     if (!confirmed) {
       return [
-        "⚠️ *[ KONFIRMASI PENGHAPUSAN DATA ]*",
+        "*[ KONFIRMASI PENGHAPUSAN DATA ]*",
         "",
         "Aksi ini akan menghapus seluruh data profil pribadimu (saldo Poin, Limit, XP, status AFK, dan sesi privat).",
         "",
@@ -66,7 +66,7 @@ export class DataPrivacyService {
         });
       });
 
-      return "✅ Seluruh data profilmu di grup ini dan sesi privat berhasil dihapus.";
+      return "Seluruh data profilmu di grup ini dan sesi privat berhasil dihapus.";
     }
 
     // Invocation in private chat
@@ -102,7 +102,7 @@ export class DataPrivacyService {
       });
     });
 
-    return "✅ Seluruh data profil dan sesi pribadimu di seluruh grup berhasil dihapus secara permanen.";
+    return "Seluruh data profil dan sesi pribadimu di seluruh grup berhasil dihapus secara permanen.";
   }
 
   async purgeTenant(tenantCode: string, _actorJid?: string): Promise<string> {
@@ -135,7 +135,7 @@ export class DataPrivacyService {
     tenantFeatureService.invalidateCache(tenant.groupJid);
     identityResolverService.invalidateGroup(tenant.groupJid);
 
-    return `🗑️ Tenant *${tenant.tenantCode}* (*${tenant.name ?? tenant.groupJid}*) dan seluruh data terkait berhasil dihapus permanen.`;
+    return `Tenant *${tenant.tenantCode}* (*${tenant.name ?? tenant.groupJid}*) dan seluruh data terkait berhasil dihapus permanen.`;
   }
 }
 

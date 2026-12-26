@@ -1,6 +1,9 @@
 import { MemberTransactionAsset, MemberTransactionType } from "@prisma/client";
 import { AppUserError } from "../../../errors/appUserError";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertAccountMinAge } from "../economy/p2pSecurity.guard";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
+import { parseRpgState } from "../rpgState";
 import { formatRupiah } from "../../../utils/currency";
 import { normalizeUserJid } from "../../../utils/jid";
 import { generateCorrelationId } from "../../member/memberEconomy.service";
@@ -10,6 +13,7 @@ import {
   ELECTION_MAX_CANDIDATES,
   CANDIDATE_MIN_LEVEL,
   CANDIDATE_REGISTRATION_FEE,
+  VOTE_MIN_LEVEL,
   VOTE_PARTICIPATION_XP,
 } from "./politics.constants";
 import type {
@@ -142,6 +146,7 @@ export abstract class ElectionVoting extends PoliticsState {
         await this.lockPoliticsInTx(tx, groupJid);
         await lockMemberProfilesInTx(tx, groupJid, normUser);
         const profile = await this.profileRepo.findOrCreate(groupJid, normUser, tx);
+        assertPlayerFree(parseRpgState(profile.rpgState), nowMs, "mendaftar sebagai calon Presiden");
         const playerLevel = resolveEffectiveLevel(profile);
         if (playerLevel < CANDIDATE_MIN_LEVEL) {
           throw new AppUserError(
@@ -248,11 +253,23 @@ export abstract class ElectionVoting extends PoliticsState {
           "Target belum terdaftar sebagai calon Presiden. Cek nomor/daftar kandidat di *.pemilu*.",
         );
       }
+      if (candidate.userJid === normVoter) {
+        throw new AppUserError("Calon Presiden tidak boleh memilih dirinya sendiri di Pemilu.");
+      }
 
       const correlationId = generateCorrelationId();
       await this.db.$transaction(async (tx) => {
         await this.lockPoliticsInTx(tx, groupJid);
         await lockMemberProfilesInTx(tx, groupJid, normVoter);
+        const voterProfile = await this.profileRepo.findOrCreate(groupJid, normVoter, tx);
+        assertAccountMinAge(voterProfile, nowMs);
+        const voterLevel = resolveEffectiveLevel(voterProfile);
+        if (voterLevel < VOTE_MIN_LEVEL) {
+          throw new AppUserError(
+            `Syarat menggunakan hak suara (.vote) minimal *Level ${String(VOTE_MIN_LEVEL)}* (levelmu saat ini Lv.${String(voterLevel)}).`,
+          );
+        }
+        assertPlayerFree(parseRpgState(voterProfile.rpgState), nowMs, "memberikan suara Pemilu");
         await this.grantXpInTx(
           tx,
           groupJid,

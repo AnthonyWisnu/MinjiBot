@@ -1,5 +1,6 @@
 import { MAX_BOUNTIES_PER_GROUP } from "./raid.constants";
 import { lockMemberProfilesInTx } from "../economy/concurrencyLock.helper";
+import { assertPlayerFree } from "../economy/playerStatus.guard";
 import { assertBountyTargetCooldownClear, recordWeeklyBountyPost } from "../economy/p2pDailyUsage";
 import {
   assertActiveChatForP2pTransfer,
@@ -61,6 +62,7 @@ export abstract class BountyBoard extends BlackMarket {
         const poster = await this.profileRepo.findOrCreate(groupJid, normPoster, tx);
         const target = await this.profileRepo.findOrCreate(groupJid, normTarget, tx);
         const posterState = assertEligibleForP2pEconomy(poster, nowMs, "Pemasang");
+        assertPlayerFree(posterState, nowMs, "memasang sayembara buronan");
         assertWealthTaxClearForP2p(posterState, "Pemasang");
         assertActiveChatForP2pTransfer(poster, P2P_VALUE_TRANSFER_MIN_MESSAGES, "Pemasang");
 

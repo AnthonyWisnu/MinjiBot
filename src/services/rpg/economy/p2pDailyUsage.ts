@@ -1,13 +1,10 @@
 import { InvalidAmountError } from "../../../types/memberEconomy";
+import { formatRupiah } from "../../../utils/currency";
 import { toWibDateKey } from "../../../utils/wibDate";
 import {
   getWeeklyTransferInCap,
   TRANSFER_WEEKLY_WINDOW_MS,
 } from "../../member/wallet/wallet.constants";
-
-function formatRp(amount: bigint): string {
-  return `Rp ${amount.toLocaleString("id-ID")}`;
-}
 
 export const DAILY_POINT_GIFT_CAP = 100;
 export const DAILY_LIMIT_GIFT_CAP = 10;
@@ -217,7 +214,7 @@ export function assertAuctionProceedsQuota(
   if (receivedInWindow + bidAmount > cap) {
     const left = cap > receivedInWindow ? cap - receivedInWindow : 0n;
     throw new InvalidAmountError(
-      `Batas hasil lelang mingguan penjual (${formatRp(cap)} per 7 hari untuk Lv.${String(sellerLevel)}) tercapai. Sisa kuota masuk 7 hari: ${formatRp(left)}.`,
+      `Batas hasil lelang mingguan penjual (${formatRupiah(cap)} per 7 hari untuk Lv.${String(sellerLevel)}) tercapai. Sisa kuota masuk 7 hari: ${formatRupiah(left)}.`,
     );
   }
   return {
@@ -312,7 +309,7 @@ export function recordWeeklyBountyPost(
   if (postedInWindow + amount > cap) {
     const left = cap > postedInWindow ? cap - postedInWindow : 0n;
     throw new InvalidAmountError(
-      `Batas pasang sayembara mingguanmu (${formatRp(cap)} per 7 hari untuk Lv.${String(posterLevel)}) tercapai. Sisa kuota pasang 7 hari: ${formatRp(left)}.`,
+      `Batas pasang sayembara mingguanmu (${formatRupiah(cap)} per 7 hari untuk Lv.${String(posterLevel)}) tercapai. Sisa kuota pasang 7 hari: ${formatRupiah(left)}.`,
     );
   }
   return {
